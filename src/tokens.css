@@ -19,6 +19,8 @@
   --text-edge:        8px; /* T = 2I: 2n − 18. where text starts inside a field, menu row, list row or table edge */
   --button-end:       13px; /* button end: 2n − 13. a text button's empty end */
   --slot:             18px; /* S: 2n − 8. the icon box inside a control */
+  --control-pad:      3px; /* I − b: n − 10. padding inside a bordered control at an icon edge */
+  --field-pad:        7px; /* T − b: 2n − 19. padding inside a bordered field at a text edge */
   --control-h:        26px; /* h = S + 2I: 4n − 26. button, field, select and segmented-control height */
   --control-h-inline: 18px; /* h_o = S + 2g_c: 2n − 8. a control inside a line of text or a dense row */
   --title-bar:        28px; /* B = h + 2: 4n − 24. a bar holding one row of controls */
