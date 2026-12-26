@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitte
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { IS_MAC } from './canvas/keymap.js';
+import { IS_MAC, harmsUnderModal, underModal } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
@@ -34,7 +34,7 @@ import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
 import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
-import { acceptStatus, agentProposal, decisionReply } from './ui/decisionCards.js';
+import { acceptStatus, agentProposal, decisionReply, hearsLater } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
 import { EXPORT_FORMATS } from './export/formats.js';
@@ -158,9 +158,15 @@ function setTool(id) {
 session.canvas.setUi({ manifest: uiManifest(PANELS), tool: activeTool });
 $('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${toolKey(t)})">${t.label}</button>`).join('');
 for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
+// Heard first, since a dialog may keep its keys to itself (src/ui/shortcuts.js, src/ui/fileMenu.js).
+/** The fields typed in, until the dialog they are in closes; weak, so a field taken off the page is not kept. @type {WeakSet<EventTarget>} */
+const typedIn = new WeakSet();
+window.addEventListener('input', (e) => { if (e.target) typedIn.add(e.target); }, { capture: true });
+window.addEventListener('close', (e) => { for (const field of /** @type {Element} */ (e.target).querySelectorAll('input, textarea')) typedIn.delete(field); }, { capture: true });
+window.addEventListener('keydown', (e) => { if (underModal(document) && harmsUnderModal(e, (field) => typedIn.has(field))) e.preventDefault(); }, { capture: true });
 window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
-  if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
+  if (underModal(document) || e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
   if (!workHalf().scene() || halves.main.pen.drawing || halves.split.pen.drawing) return;
   // A tool key with Shift picks the Shift tool when there is one (Shift-V, the Lasso), else the plain tool.
   const letter = e.key.toLowerCase();
@@ -457,9 +463,10 @@ function drawCategories() {
 
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
 // A decision taken on the agent's own proposal, from a card or the Decisions tab, goes to the
-// agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js).
+// agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js);
+// a rejected export goes with the next message the person sends.
 function tellAgent(asked, action, result, error) {
-  if (asked) chat.deliver(decisionReply(asked, action, result, error));
+  if (asked) chat.deliver(decisionReply(asked, action, result, error), { later: hearsLater(asked, action, error) });
 }
 let acceptSaid = ''; // what the last accept left on the status line
 function acceptDecision(id) {
