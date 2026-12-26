@@ -8,7 +8,7 @@ Every colour outside a built font's own pixels is a token, and every token is a 
 ## The system
 
 - **Modes.** Light and dark, each generated for its own scheme (never inverted), and a higher-contrast twin of each that the page takes on its own under `prefers-contrast: more` (Media Queries Level 5, https://www.w3.org/TR/mediaqueries-5/#prefers-contrast, checked 15 December 2026). The OS preference picks the mode; the classes `.light`, `.dark` and `.contrast-more` on the root force one.
-- **Neutrals.** Three neutral families, generated separately: the ground (the page and the canvas), the surface (panes, bars, fields, menus) and the ink (text). All three are generated with no tint, as Figma's own interface is (the middle steps keep at most 0.005 OKLCH chroma, under half a just-noticeable difference), and their ends are pinned to Figma's: in dark the canvas #1e1e1e, the panel #2c2c2c and the ink #ececec (sampled from Kim's screenshot of Figma, 18 December 2026); in light the canvas #f5f5f5, the panel white and the ink #1e1e1e (assumed: the light theme was not sampled). The contrast modes pin the ink to black in light and white in dark.
+- **Neutrals.** The canvas keeps its neutral ground and the nodes use the original surface ramp. Six warm roles cover panels, dividers, inputs, secondary text, hover and pressed states. The generator’s `translucent` section supplies named colours with separate light and dark values. These six use alpha 1 so their appearance stays constant over different backgrounds. Higher contrast keeps the existing ramps.
 - **Accents.** Twelve hue families of twelve steps each, every step placed at an APCA contrast against its mode's page. The primary is Figma's blue (#3f8ae2, sampled from the same screenshot) deepened at its own hue to #206ec4, where the page-coloured label holds 4.71:1 (a margin over 4.5:1; #2471c7 would hold 4.52:1), and pinned in both schemes; the secondary (the agent) is pinned to the app's purple #b04ad8 in light, and dark generates its own. Warning is orange, critical red, success green, info cyan.
 - **Modes follow the OS, or the theme the person chose.** The File menu's Theme rows (System, Light, Dark; `src/ui/theme.js`) force a mode by putting `.light` or `.dark` on the root, with `.contrast-more` while the OS asks for more contrast. `src/colors.css` already declares those classes and turns its media rules off under them; `src/tokens.css` writes each mode's re-pointing and the dark shadows twice, under the media query on a root with no theme class and under the class (`colorsCss` in `src/ui/uiColors.js`, `tokensCss` in `src/ui/uiGeometry.js`). A class on a subtree is not supported: the tokens resolve on the root.
 - **Gamut.** sRGB values first, with a Display P3 upgrade under `@media (color-gamut: p3)` (Media Queries Level 4, https://www.w3.org/TR/mediaqueries-4/#color-gamut, checked 15 December 2026). Every value is an `oklch()` colour or an alias: nothing is mixed in the browser. The generator's P3 rules hold only the values that differ from sRGB in their mode, and its P3 rule for dark comes after its sRGB rule for dark with more contrast at the same specificity, so on its own the file shows 86 variables of that mode in plain dark on a P3 screen (issue #395, where it was 87; today the held primary label falls to Lc 12.8 there). `build-colors.mjs` appends a patch after the generated body that redeclares, for each contrast mode's P3 rule, what its scheme's P3 rule has and it lacks, at the contrast mode's sRGB value (`p3Patch` in `src/ui/uiColors.js`). Light needs none: its P3 scheme rule is `:where(:root)`, specificity 0. Once the generator redeclares those values itself, the patch comes out empty.
@@ -36,29 +36,31 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 | Pair | Floor | Light | Dark | Light, more contrast | Dark, more contrast |
 |---|---|---|---|---|---|
 | `--ink` on `--bg` | 75 (90) | 97.7 | 93.6 | 100.1 | 106 |
-| `--ink` on `--panel` | 75 (90) | 103.6 | 91.2 | 106 | 103.6 |
-| `--muted` on `--panel` | 60 (75) | 92.8 | 71.2 | 99.8 | 93.9 |
-| `--muted` on `--bg` | 60 (75) | 86.8 | 73.6 | 93.8 | 96.3 |
-| `--subtle` on `--panel` | 45 (60) | 80.7 | 61.3 | 91.9 | 69.8 |
+| `--ink` on `--field` | 75 (90) | 100 | 94.3 | 100.1 | 106 |
+| `--muted` on `--field` | 60 (75) | 83.5 | 66.8 | 93.8 | 96.3 |
+| `--ink` on `--panel` | 75 (90) | 91.7 | 92.1 | 106 | 103.6 |
+| `--muted` on `--panel` | 60 (75) | 75.2 | 64.6 | 99.8 | 93.9 |
+| `--muted` on `--bg` | 60 (75) | 81.2 | 66.2 | 93.8 | 96.3 |
+| `--subtle` on `--panel` | 45 (60) | 68.7 | 62.2 | 91.9 | 69.8 |
 | `--accent-ink` on `--accent` | 60 (75) | 73.7 | 73.7 | 78.3 | 77.2 |
 | `--accent-ink` on `--accent-hover` | 60 (75) | 81.9 | 86.5 | 87.5 | 84.9 |
 | `--accent-ink` on `--accent-active` | 60 (75) | 89.9 | 76.7 | 96.1 | 92.6 |
 | `--agent-ink` on `--agent-solid` | 60 (75) | 78.4 | 80.4 | 77.8 | 77.4 |
 | `--ink` on `--accent-subtle` | 75 (90) | 86 | 89 | 93.6 | 100.6 |
-| `--ink` on `--panel-hover` | 75 (90) | 90.7 | 86.6 | 98.9 | 102.1 |
-| `--ink` on `--panel-active` | 75 (90) | 75.2 | 76.7 | 91 | 98.2 |
-| `--muted` on `--panel-hover` | 60 (75) | 79.8 | 66.6 | 92.6 | 92.4 |
-| `--accent-text` on `--panel` | 60 (75) | 92.3 | 66.5 | 99.4 | 91.5 |
+| `--ink` on `--panel-hover` | 75 (90) | 83.1 | 87.9 | 98.9 | 102.1 |
+| `--ink` on `--panel-active` | 75 (90) | 75.1 | 84.5 | 91 | 98.2 |
+| `--muted` on `--panel-hover` | 60 (75) | 66.6 | 60.5 | 92.6 | 92.4 |
+| `--accent-text` on `--panel` | 60 (75) | 80.3 | 67.3 | 99.4 | 91.5 |
 | `--alert-ink` on `--alert` | 60 (75) | 76.4 | 85.8 | 77.5 | 79 |
-| `--alert-text` on `--panel` | 60 (75) | 89.2 | 70.2 | 98.9 | 92.1 |
-| `--warn` on `--panel` | 60 (75) | 90 | 70.8 | 99.4 | 92 |
+| `--alert-text` on `--panel` | 60 (75) | 77.2 | 71.1 | 98.9 | 92.1 |
+| `--warn` on `--panel` | 60 (75) | 78.1 | 71.6 | 99.4 | 92 |
 | `--warn` on `--bg` | 60 (75) | 84 | 73.2 | 93.5 | 94.4 |
-| `--focus` on `--panel` | 45 (60) | 92.3 | 66.5 | 99.4 | 91.5 |
+| `--focus` on `--panel` | 45 (60) | 80.3 | 67.3 | 99.4 | 91.5 |
 | `--focus` on `--bg` | 45 (60) | 86.3 | 68.9 | 93.5 | 93.9 |
 | `--inverse-ink` on `--inverse` | 75 (90) | 99.5 | 92.4 | 101.3 | 103.6 |
-| `--line-strong` on `--panel` | 15 (30) | 53.3 | 39.2 | 63 | 44.7 |
-| `--ink` on `--row-selected` over `--panel` | 75 (90) | 94.4 | 88.9 | 93.6 | 104.3 |
-| `--selection` on `--row-selected` over `--panel` | 30 (45) | 74.3 | 64.2 | 77.1 | 75.3 |
+| `--line-strong` on `--panel` | 15 (30) | 41.4 | 40.1 | 63 | 44.7 |
+| `--ink` on `--row-selected` over `--panel` | 75 (90) | 83.9 | 89.9 | 93.6 | 104.3 |
+| `--selection` on `--row-selected` over `--panel` | 30 (45) | 63.7 | 65.1 | 77.1 | 75.3 |
 | `--ink` on `--row-selected` over `--bg` | 75 (90) | 89.2 | 91.7 | 93.6 | 104.3 |
 | `--selection` on `--row-selected` over `--bg` | 30 (45) | 69 | 66.9 | 77.1 | 75.3 |
 | `--outline-stroke` on `--bg` | 90 (90) | 97.7 | 93.6 | 100.1 | 106 |
@@ -69,6 +71,10 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 | `--selection` on `--bg` | 45 (60) | 77.5 | 68.9 | 83.6 | 77.1 |
 | `--selection` on `--node` | 45 (60) | 83.5 | 66.5 | 89.5 | 74.7 |
 | `--agent` on `--bg` | 45 (60) | 73.9 | 54.3 | 82.9 | 77.4 |
+| `--agent` on `--panel` | 45 (60) | 67.9 | 52.7 | 88.9 | 75 |
+| `--agent` on `--row-selected` over `--panel` | 45 (60) | 60.1 | 50.6 | 76.4 | 75.6 |
+| `--agent` on `--row-selected` over `--bg` | 45 (60) | 65.4 | 52.4 | 76.4 | 75.6 |
+| `--agent` on `--panel-hover` | 45 (60) | 59.3 | 48.6 | 81.7 | 73.5 |
 | `--highlight` on `--bg` | 30 (45) | 61 | 36.4 | 73.7 | 79 |
 | `--anchor` on `--bg` | 60 (75) | 83.2 | 72.6 | 93 | 94.5 |
 | `--segment-line` on `--bg` | 30 (45) | 72.9 | 54.3 | 84.7 | 77.1 |
@@ -104,6 +110,8 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 - `test/uiColors.test.js`: APCA against the published APCA-W3 values, the cascade on a hand-written fixture, the generated body alone failing with 86 leaks and the held primary label at Lc 12.8 (the negative control for #395), the patch as derived and a dropped line of it leaking again, every token resolving in every mode, every pair at its floor with a broken system as the negative control, a known miss that worsens failing, every dimmed rule in `app.css` listed in `DIMMED` and its more-contrast alpha in the stylesheet, the per-mode fallback, and every `var(--…)` in `app.css` declared.
 
 ## Decisions
+
+- **2026-12-26. Warm panels and quieter dividers.** Kim chose B in both themes with more separation in dark mode. The dark panel moves from the study’s #222220 to #282826 against #1e1e1e. The light panel is #ecebe6. Slightly darker pressed controls in light mode and brighter secondary text in dark mode keep the existing state distance and text contrast floors. The guide and editor share these roles. Design 0.16.0’s ui-colors generator reproduces the previous request byte for byte.
 
 - **2026-12-21. A light, dark or system theme in the File menu (Kim's option A on card 4 of `docs/design/noise-ui-study.md`).**
   - **The choice.** System, Light and Dark are radio rows (menuitemradio) in the File menu. They follow the APG menu pattern (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read 21 December 2026):

@@ -10,6 +10,16 @@ import { TOKENS } from '../src/ui/uiMaterial.js';
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
+test('warm panels stay distinct from the neutral canvas without tinting nodes', () => {
+  for (const { mode, vars, gamut } of environmentsOf(css)) {
+    if (mode !== 'light' && mode !== 'dark') continue;
+    const rgb = (/** @type {string} */ token) => resolve(vars, token, mode, gamut).rgb;
+    assert.ok(deltaE(rgb('--panel'), rgb('--bg'), gamut) >= 3, mode + ' panel against canvas');
+    assert.deepEqual(rgb('--node'), rgb('--colors-surface'));
+    assert.ok(deltaE(rgb('--line'), rgb('--panel'), gamut) < deltaE(rgb('--line-strong'), rgb('--panel'), gamut));
+  }
+});
+
 test('APCA matches APCA-W3 0.0.98G-4g on its published values', () => {
   // The reference values of the apca-w3 README (checked 2026-12-15): #888 on #fff, black on white, white on black.
   assert.equal(apcaLc(hex('#888888'), hex('#ffffff')).toFixed(1), '63.1');

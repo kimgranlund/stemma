@@ -42,15 +42,16 @@ const MODES = [
 export const COLORS = [
   // The page and its material.
   ['--bg', 'bg', 'the page and the canvas: ground 1'],
-  ['--panel', 'surface', 'panes, bars, menus, fields: the surface on the page'],
-  ['--panel-hover', { light: 'bg-muted', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
-  ['--panel-active', { light: 'bg-muted-active', 'light-contrast': 'surface-3', 'dark-contrast': 'surface-3' }, 'a neutral button or row held down: a step past its hover'],
+  ['--panel', { light: 'chrome-panel', 'light-contrast': 'surface', 'dark-contrast': 'surface' }, 'warm panels, bars and menus'],
+  ['--panel-hover', { light: 'chrome-hover', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
+  ['--panel-active', { light: 'chrome-active', 'light-contrast': 'surface-3', 'dark-contrast': 'surface-3' }, 'a neutral button or row held down: a step past its hover'],
+  ['--field', { light: 'chrome-field', 'light-contrast': 'bg', 'dark-contrast': 'bg' }, 'input surface inside a panel'],
   ['--scrim', 'scrim', 'behind a modal dialog'],
   // Text and lines.
   ['--ink', 'fg', 'body text'],
-  ['--muted', 'fg-muted', 'secondary text, labels, captions'],
+  ['--muted', { light: 'chrome-muted', 'light-contrast': 'fg-muted', 'dark-contrast': 'fg-muted' }, 'secondary text, labels, captions'],
   ['--subtle', 'fg-subtle', 'placeholders and hints'],
-  ['--line', 'border', 'dividers and quiet edges'],
+  ['--line', { light: 'chrome-line', 'light-contrast': 'border', 'dark-contrast': 'border' }, 'dividers and quiet edges'],
   ['--line-strong', 'control-border', 'the edge of a control a person operates'],
   ['--inverse', 'bg-inverse', 'a notice that floats over the canvas'],
   ['--inverse-ink', 'fg-inverse', 'text on the inverse'],
@@ -107,6 +108,8 @@ export const COLORS = [
  */
 export const PAIRS = [
   { fg: '--ink', bg: '--bg', min: 75, why: 'body text on the page' },
+  { fg: '--ink', bg: '--field', min: 75, why: 'text in an input' },
+  { fg: '--muted', bg: '--field', min: 60, why: 'secondary text in an input' },
   { fg: '--ink', bg: '--panel', min: 75, why: 'body text in a pane' },
   { fg: '--muted', bg: '--panel', min: 60, why: 'labels and secondary text in a pane' },
   { fg: '--muted', bg: '--bg', min: 60, why: 'the canvas status line' },

@@ -84,6 +84,36 @@
       "of": "#000000",
       "alpha": 0.32,
       "darkAlpha": 0.56
+    },
+    "chrome-hover": {
+      "of": "#dedcd5",
+      "darkOf": "#393936",
+      "alpha": 1
+    },
+    "chrome-active": {
+      "of": "#d0cec6",
+      "darkOf": "#444440",
+      "alpha": 1
+    },
+    "chrome-line": {
+      "of": "#d0cec6",
+      "darkOf": "#484845",
+      "alpha": 1
+    },
+    "chrome-muted": {
+      "of": "#54524c",
+      "darkOf": "#c1bfb9",
+      "alpha": 1
+    },
+    "chrome-field": {
+      "of": "#faf9f6",
+      "darkOf": "#191918",
+      "alpha": 1
+    },
+    "chrome-panel": {
+      "of": "#ecebe6",
+      "darkOf": "#282826",
+      "alpha": 1
     }
   },
   "modes": {
