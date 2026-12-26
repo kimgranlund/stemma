@@ -60,6 +60,8 @@ function iconUses(sources) {
         || (text.includes('id="redo"') && 'Redo in toolbar')
         || (text.includes('data-rail="find"') && 'Find in rail')
         || (text.includes('id="glyph-filter"') && 'Filter in Glyphs')
+        || (text.includes('data-chat-send') && 'Send in Chat')
+        || (text.includes('role="tab"') && text.match(/title="([^"]+)"/)?.[1]?.concat(' tab'))
         || label?.[1] || label?.[2] || ({
           'arrow-u-up-left': 'Back to glyph in Components', quotes: 'Samples in Proof',
           bell: 'Problems', warning: 'Problem notice',
