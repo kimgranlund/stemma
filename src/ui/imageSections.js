@@ -13,6 +13,7 @@ export const IMAGE_SECTIONS = [
   { id: 'split', label: 'Split view', words: ['second half', 'split half'], find: '#split-half', open: 'split the canvas (scene split grid)', svg: true },
   { id: 'glyphs', label: 'Glyph list', words: ['glyph pane'], find: '#glyph-list', open: 'open the Glyphs pane' },
   { id: 'selection', label: 'Selection', words: ['inspector'], find: '#inspector', open: 'open the Selection pane' },
+  { id: 'find', label: 'Find', words: ['find pane', 'command line'], find: '.pane[data-pane="find"]', open: 'open the Find pane' },
   { id: 'info', label: 'Info', words: ['numbers', 'selection numbers'], find: '#info', open: 'open the left pane' },
   { id: 'decisions', label: 'Decisions', words: ['proposals'], find: '#panel-decisions', open: 'open the Decisions tab' },
   { id: 'changes', label: 'Changes', words: ['undo steps', 'history'], find: '#panel-changes', open: 'open the Changes tab' },

@@ -8,6 +8,7 @@
 
 import { COMMANDS } from '../tools/commands.js';
 import { escapeHtml as esc } from '../core/html.js';
+import { IMAGE_SECTIONS } from './imageSections.js';
 
 const MAX_GLYPHS = 8;
 
@@ -19,6 +20,17 @@ const CANVAS_ACTIONS = [
   { id: 'balanceHandles', label: 'Balance handles' },
   { id: 'unionThisMaster', label: 'Union in this master only' },
 ];
+
+/** The pictures of the app a query asks for: it says picture, image or screenshot, and its other words fit a section. @param {string[]} asked */
+function pictures(asked) {
+  const starts = (/** @type {string[]} */ words, /** @type {string} */ w) => words.some((x) => x.startsWith(w));
+  if (!asked.some((w) => w.length >= 3 && starts(['picture', 'image', 'screenshot'], w))) return [];
+  return IMAGE_SECTIONS.flatMap((s) => {
+    const label = `Export a picture of the ${s.label.toLowerCase().replace(/^the /, '')}`;
+    const words = [label, 'image screenshot png', s.id, ...s.words].join(' ').toLowerCase().split(' ');
+    return asked.every((w) => starts(words, w)) ? [{ kind: 'run', label, hint: 'picture', value: `export image ${s.id}` }] : [];
+  });
+}
 
 /**
  * The choices for a query, best first: [{ kind, label, hint, value }].
@@ -36,6 +48,8 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
   const first = lower.replace(/^[/>]\s*/, '').split(/\s+/)[0];
   const isCommand = q.length > 0 && commands.includes(first);
   if (isCommand) out.push({ kind: 'run', label: `Run ${q.replace(/^[/>]\s*/, '')}`, hint: 'command', value: q.replace(/^[/>]\s*/, '') });
+
+  if (isCommand && first === 'export') out.push(...pictures(lower.split(/\s+/)).filter((p) => p.value !== out[0].value));
 
   if (q && !isCommand) {
     const glyphs = Object.entries(font?.glyphs ?? {});
@@ -56,6 +70,7 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
       // Three letters at least, so a one-letter glyph name such as o is not taken for "only".
       if (lower.length >= 3 && lower.split(/\s+/).every((w) => words.some((x) => x.startsWith(w)))) out.push({ kind: 'action', label: a.label, hint: 'canvas', value: a.id });
     }
+    out.push(...pictures(lower.split(/\s+/)));
     for (const s of scenes) {
       if (s.label.toLowerCase().startsWith(lower) || `scene ${s.label.toLowerCase()}`.startsWith(lower)) out.push({ kind: 'scene', label: `Show ${s.label}`, hint: 'scene', value: s.id });
     }
@@ -67,7 +82,7 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
     // A single word that names a glyph or scene is a place to go; anything longer is probably a question.
     const ask = { kind: 'ask', label: `Ask the agent: ${q}`, hint: 'chat', value: q };
     // A canvas action it matches word by word goes first, before asking.
-    if (out.length && (!/\s/.test(q) || out.some((i) => i.kind === 'action'))) out.push(ask); else out.unshift(ask);
+    if (out.length && (!/\s/.test(q) || out.some((i) => i.kind === 'action' || i.hint === 'picture'))) out.push(ask); else out.unshift(ask);
   }
   return out;
 }

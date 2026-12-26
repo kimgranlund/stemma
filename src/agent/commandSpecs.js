@@ -127,7 +127,7 @@ export const COMMAND_SPECS = {
   checkpoint: { summary: "Keep a named copy of the glyphs to come back to.", whose: 'anyone', tools: ['project'], effect: 'file', flags: { why: 'value' } },
   checkpoints: { summary: "List the checkpoints.", whose: 'anyone', tools: ['project'], effect: 'file' },
   restore: { summary: "Bring the glyphs back to a checkpoint, as an edit.", whose: 'anyone', tools: ['project'], effect: 'file' },
-  export: { summary: "Build font or source files; --propose holds them for the designer.", whose: 'anyone', tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool' } },
+  export: { summary: "Build font or source files; --propose holds them for the designer.", whose: 'anyone', tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool', format: 'value' } },
   words: { summary: "List the words the vocabulary did not know.", whose: 'anyone', tools: ['words'], effect: 'read' },
   skill: { summary: "Print a skill's steps and rules.", whose: 'anyone', refusedNamed: 'it would print the skill without starting it; call the skill tool', tools: ['skill'], effect: 'help' },
   skills: { summary: "List the skills, or those that match some words.", whose: 'anyone', tools: ['skill'], effect: 'help', freeText: true },

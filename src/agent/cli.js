@@ -16,6 +16,7 @@
 //   glyph o           master Bold       master Light~i1     (the glyph and master in view, or an intermediate layer of it)
 //   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
 //   view --offer open-folder --why "To bring in your UFOs"   (a button in the chat the person clicks; a file picker needs their click)
+//   export image chat   (a picture of a section of the app; the person's, and only in the page)
 //   report            diagnostics export   (the Report a problem form and the diagnostics bundle; browser steps, never replayed)
 //   ticket {"kind":"feature","title":"…","fields":{"problem":"…","proposal":"…"},"labels":["area:treatments"]}   (a drafted ticket: a card in the chat opens the Report form filled in; nothing is sent)
 //   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
@@ -634,6 +635,8 @@ export const COMMAND_TABLE = {
   },
   export({ t, rest }) {
     const read = wordsOf(rest), toks = read.filter(isFlag).map((w) => w.text);
+    if (read[0] && !isFlag(read[0]) && read[0].text === 'image') return exportImage(t, read.slice(1));
+    if (toks.includes('--format')) throw new Error('export: --format is for a picture, as in: export image canvas --format svg. A font format is the word after export, as in: export otf');
     const propose = toks.includes('--propose');
     const at = read.findIndex((w) => isFlag(w) && w.text === '--only');
     const only = at >= 0 ? read[at + 1]?.text : null;
@@ -1175,6 +1178,24 @@ async function runOne(session, text, cmd, rest, record, who) {
     write?.failed(err);
     throw err;
   }
+}
+
+/**
+ * export image SECTION [--format png|svg]: a picture of a section of the app as it is on screen (issue #1091). The page makes it
+ * (src/ui/fileMenu.js), so without one it is refused, and it is the person's step.
+ * @param {any} t @param {ReturnType<typeof wordsOf>} read the words after "image"
+ */
+function exportImage(t, read) {
+  /** @type {string[]} */
+  const words = [];
+  let as = 'png';
+  for (let i = 0; i < read.length; i++) {
+    if (!isFlag(read[i])) { words.push(read[i].text); continue; }
+    if (read[i].text !== '--format') throw new Error(`export image: ${read[i].text} is for font files; a picture takes only --format png or --format svg`);
+    as = read[++i]?.text ?? '';
+    if (as !== 'png' && as !== 'svg') throw new Error('export image: --format is png or svg, as in: export image canvas --format svg');
+  }
+  return t.project({ action: 'export', format: 'image', section: words.join(' '), as }, PERSON);
 }
 
 /** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */

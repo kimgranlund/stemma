@@ -338,6 +338,12 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
 
 ## Decisions
 
+- **2026-12-26. `export image SECTION` hands over a picture of a part of the app as it is on screen (Kim, #1091).** `export image chat` gives the whole feed as a PNG at twice the size of the screen, however long it is, in the theme on screen; `export image canvas --format svg` gives the canvas as shapes. ⌘K offers it for the words picture, image and screenshot. The sections are data in `src/ui/imageSections.js`.
+  - *How it is drawn.* The page copies the section with every element's computed style and draws the copy as an SVG image (`src/ui/sectionImage.js`). It asks the person for nothing, needs no library and sends nothing: an image from another address is left out. The browser's own screen capture was not chosen, since it asks which window to share each time and sees only what is scrolled into view.
+  - *Whose step.* The person's. A picture can show the whole chat and leaves the editor, so the agent, a web page and an MCP client are refused, and the agent is told the line to hand on. The shell and a CI run have no screen, and say so. Asking the agent for a picture in words is the next part of #1091: it changes what the model sees and needs a paid run.
+  - *Limits.* Above 32,500 px the picture is at the size of the screen, and above 65,000 px it is several in a zip, since neither engine reads back a higher one. The whole window is drawn as seen, without ⌘K.
+  - *Not tried:* Safari itself, Firefox, and opening the SVG in Illustrator or Figma.
+  - *Check:* `test/sectionImage.test.js` and `scripts/section-image-smoke.cjs`, in the timing job.
 - **2026-12-22. The in-app chat gets access to every command, on a par with any other harness (Kim, #872, #875).** It is built now, with one recorded paid run before it merges.
 - **2026-12-22. The chat stays the `agent` caller (a thread's call, #875).** Settled decision SD3, on when the agent edits and when it proposes, still holds. Kim is asked about the steps that are the designer's.
 - **2026-12-22. The designer's own steps stay the designer's in the chat (Kim, question 1, option A).** They are delete, free storage, drop unsaved changes, write an export, save a skill, confirm tags and answer a question. The chat names the line to run. Not chosen: a card that runs the step on one click, which is new UI and can follow, and running them directly, where a mistake or a hostile font name could delete a project.

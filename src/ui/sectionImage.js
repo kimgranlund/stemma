@@ -1,13 +1,14 @@
 // A picture of a section of the app as it is on screen (issue #1091), the whole of it where it scrolls. The section is copied with each
 // element's computed style written on the copy, and the copy is drawn as an SVG image; nothing on the page is changed and nothing is sent.
 //
-//   sectionPng(el, { whole })    one PNG, or several where it is too high for one: [{ bytes, width, height, scale }]
-//   sectionSvg(el)               the drawing of a canvas as true shapes, as SVG text
+//   sectionFile(section, { svg }) the file for a section of the list (imageSections.js): a .png, an .svg, or a .zip of several .png
+//                                  sectionPng draws the PNG; sectionSvg copies a canvas's shapes
 //
 // The SVG is loaded from a data: URL. From a blob: URL, Chromium and WebKit refuse to read the canvas back (measured with Playwright
 // 1.66, 26 December 2026: the comment of that day on issue #1091), as does a canvas higher than 65,535 pixels.
 
-import { pieces } from './imageSections.js';
+import { IMAGE_SECTIONS, pieces } from './imageSections.js';
+import { zipTree } from '../store/glyphImages.js';
 
 const MAX_HEIGHT = 65_000, SCALE = 2;
 const HTML = 'http://www.w3.org/1999/xhtml', SVG = 'http://www.w3.org/2000/svg';
@@ -68,7 +69,7 @@ function copyOf(el, { whole }) {
     if (node.nodeType === Node.TEXT_NODE) return node.cloneNode();
     if (!(node instanceof Element)) return null;
     const cs = getComputedStyle(node);
-    if (cs.display === 'none' || (node !== el && node.matches('script, style, iframe'))) return null;
+    if (cs.display === 'none' || (node !== el && node.matches('script, style, iframe, #cmdk'))) return null; // ⌘K is where the picture is asked for
     let k = /** @type {any} */ (node.cloneNode(false));
     if (node instanceof HTMLCanvasElement) k = Object.assign(document.createElement('img'), { src: node.toDataURL() });
     if (node instanceof HTMLInputElement) { k.setAttribute('value', node.value); k.toggleAttribute('checked', node.checked); }
@@ -128,7 +129,7 @@ function groundOf(el) {
 }
 
 /** @param {Element} el @param {{ whole?: boolean, max?: number }} [opts] max: the most pixels a file is high */
-export async function sectionPng(el, { whole = true, max = MAX_HEIGHT } = {}) {
+async function sectionPng(el, { whole = true, max = MAX_HEIGHT } = {}) {
   const { root, rules, width, height, ground } = await prepared(el, whole);
   root.style.cssText += `;box-sizing:border-box;width:${el.getBoundingClientRect().width}px;height:${height}px;max-height:none;min-height:0;margin:0;position:relative;inset:auto;translate:none;transform:none;overflow:hidden;`;
   const holder = document.createElementNS(HTML, 'div'), sheet = document.createElementNS(HTML, 'style');
@@ -164,6 +165,22 @@ async function drawn(svg, width, height, scale, ground) {
 /** What a shape's look is made of. As attributes, which every program that opens SVG reads, not only a browser. */
 const LOOK = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'visibility', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline'];
 
+/**
+ * The file to hand over for a section. @param {import('./imageSections.js').ImageSection} section @param {{ svg?: boolean, max?: number }} [opts]
+ * @returns {Promise<{ fileName: string, bytes: Uint8Array | string, section: string, width?: number, height?: number, note?: string }>}
+ */
+export async function sectionFile(section, { svg = false, max } = {}) {
+  const el = document.querySelector(section.find), box = el?.getBoundingClientRect();
+  if (svg && !section.svg) throw new Error(`export image: ${section.label} has no drawing to give as SVG; only ${IMAGE_SECTIONS.filter((x) => x.svg).map((x) => x.id).join(' and ')} can be SVG. Leave out --format svg for a PNG`);
+  if (!el || !box?.width || !box.height) throw new Error(`export image: ${section.label} is not on screen. First ${section.open}`);
+  const name = `stemma-${section.id}`;
+  if (svg) return { fileName: `${name}.svg`, bytes: await sectionSvg(el), section: section.id };
+  const files = await sectionPng(el, { whole: !section.asSeen, max });
+  if (files.length === 1) return { fileName: `${name}.png`, bytes: files[0].bytes, section: section.id, width: files[0].width, height: files[0].height };
+  const bytes = await zipTree(new Map(files.map((f, i) => [`${name}-${i + 1}.png`, f.bytes])));
+  return { fileName: `${name}.zip`, bytes, section: section.id, note: `Too high for one picture: ${files.length} in the zip, from top to bottom` };
+}
+
 /** A colour as #rrggbb, and how much of it shows: a design program may not read the oklch() the app is written in. */
 function plainColours() {
   const ctx = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }));
@@ -182,7 +199,7 @@ function plainColours() {
 }
 
 /** The drawing of a canvas: its shapes, with their look on them. @param {Element} el a section with a canvas in it @returns {Promise<string>} */
-export async function sectionSvg(el) {
+async function sectionSvg(el) {
   const stage = el.querySelector('svg.stage');
   if (!stage) throw new Error('export image: this section has no drawing to give as SVG; leave out --format svg');
   const box = stage.getBoundingClientRect(), bare = bareStyles(), plain = plainColours();

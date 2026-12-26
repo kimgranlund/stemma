@@ -108,10 +108,10 @@ export function projectTools(shared) {
      * running caller has them (asksDesigner), so a line the agent runs gets what its tool call gets. The agent (the default) cannot drop unsaved changes, delete a project, free
      * storage or accept an export (id: its $p), and its export is always a proposal: those steps cannot be undone, or write outside the
      * editor, so they are the person's.
-     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string }} [req]
+     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string, section?: string, as?: string }} [req]
      * @param {{ by?: 'agent' | 'person' }} [who]
      */
-    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars } = {}, { by = 'agent' } = {}) {
+    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars, section, as } = {}, { by = 'agent' } = {}) {
       const f = shared.api.files;
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
@@ -148,7 +148,13 @@ export function projectTools(shared) {
         case 'delete': return f.remove({ project, permanently: !!permanently });
         case 'storage': return f.storage();
         case 'free': return f.freeStorage();
-        case 'export': return f.export({
+        case 'export': if (format === 'image') {
+          // A picture of the screen may show the whole chat, and it leaves the editor, so only the person takes one.
+          if (!person) throw new Error(`project: a picture of the app is the person's step; ask them to run "export image ${section || 'chat'}".`);
+          if (!shared.api.sectionPicture) throw new Error('export image: there is no screen here to take a picture of. Run it in the app, in ⌘K or on the command line.');
+          return shared.api.sectionPicture(section, { svg: as === 'svg' });
+        }
+          return f.export({
           format, only, keepOverlaps, omitSkipped, autohint,
           ...(masters ? { masters } : {}),
           // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
