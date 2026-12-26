@@ -67,7 +67,8 @@
   padding-block: var(--gap-groups);
   min-height: var(--scroll-sm);
 }
-.kit-live .pane-sample { width: var(--pane); padding: var(--panel-inset); background: var(--ground-face); }
+/* The right pane includes its tab rail in the measured width. */
+.kit-live .pane-sample { width: var(--pane); padding: var(--panel-inset); background: var(--ground-face); padding-inline-end: calc(var(--panel-inset) + var(--rail-w)); }
 .kit-live .chat-log { overflow: visible; }
 .kit-live [data-coordinate] { grid-template-rows: auto; }
 .kit-guide { font-size: 1.1rem; overflow-wrap: anywhere; }
