@@ -363,7 +363,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
   }
   .rail { --raised-face: transparent; }
 }
-:where(body:has(> #layout)) .bar .brand { letter-spacing: .12em; text-transform: lowercase; }
+.app-menu > summary.brand img { display: block; inline-size: calc(var(--control-h) - 2 * var(--border)); }
 .rail button[aria-expanded="true"] {
   background: var(--solid-face); color: var(--on-solid); box-shadow: none;
 }
@@ -788,7 +788,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
 .menu-label { padding: 0 calc(var(--text-edge) - var(--frame-pad)); line-height: var(--segment-row); font-weight: 600; }
-.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: calc(var(--text-edge) - var(--border)); }
+.app-menu > summary.brand { display: flex; border-color: transparent; padding: 0 var(--inset); }
 .menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: var(--text-ui); }
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
 .save-state:empty { display: none; }
