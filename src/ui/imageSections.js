@@ -4,16 +4,16 @@
 //   sectionNamed(words)          the section an id, a label or another word means, or an error that lists them
 //   pieces(height, scale, max)   the scale and the heights of the files a picture of this height needs
 
-/** @typedef {{ id: string, label: string, words: string[], find: string, open: string, svg?: boolean, asSeen?: boolean }} ImageSection */
+/** @typedef {{ id: string, label: string, words: string[], find: string, open: string, svg?: boolean, asSeen?: boolean, note?: string }} ImageSection */
 
 /** @type {readonly ImageSection[]} */
 export const IMAGE_SECTIONS = [
   { id: 'chat', label: 'Chat', words: ['chat feed', 'conversation', 'messages'], find: '#chat [data-chat-log]', open: 'open the Chat tab' },
   { id: 'canvas', label: 'Canvas', words: ['stage', 'letter', 'glyph'], find: '#canvas-wrap', open: 'open an editing view', svg: true },
   { id: 'split', label: 'Split view', words: ['second half', 'split half'], find: '#split-half', open: 'split the canvas (scene split grid)', svg: true },
-  { id: 'glyphs', label: 'Glyph list', words: ['glyph pane'], find: '#glyph-list', open: 'open the Glyphs pane' },
+  { id: 'glyphs', label: 'Glyph list', words: ['glyph pane'], find: '.pane-body:has(> [data-pane="glyphs"]:not([hidden]))', open: 'open the Glyphs pane', asSeen: true, note: 'Only the glyphs in view: the list draws no others. Scroll it for more' },
   { id: 'selection', label: 'Selection', words: ['inspector'], find: '#inspector', open: 'open the Selection pane' },
-  { id: 'find', label: 'Find', words: ['find pane', 'command line'], find: '.pane[data-pane="find"]', open: 'open the Find pane' },
+  { id: 'find', label: 'Find', words: ['find pane', 'command line'], find: '.pane-body:has(> [data-pane="find"]:not([hidden]))', open: 'open the Find pane' },
   { id: 'info', label: 'Info', words: ['numbers', 'selection numbers'], find: '#info', open: 'open the left pane' },
   { id: 'decisions', label: 'Decisions', words: ['proposals'], find: '#panel-decisions', open: 'open the Decisions tab' },
   { id: 'changes', label: 'Changes', words: ['undo steps', 'history'], find: '#panel-changes', open: 'open the Changes tab' },

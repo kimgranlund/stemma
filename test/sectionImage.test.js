@@ -63,7 +63,7 @@ test('only the person takes a picture, and only where there is a screen', async 
     assert.ok(r.isError, `${by}: the tool`);
     await assert.rejects(async () => s.asCaller(by, () => runCommand(s, 'export image chat'), { untilSettled: true }), /the person's step/, `${by}: a typed line`);
   }
-  await assert.rejects(async () => s.tools.project({ action: 'export', format: 'image', section: 'chat' }), /the person's step; ask them to run "export image chat"/);
+  await assert.rejects(async () => s.tools.project({ action: 'export', format: 'image', section: 'chat' }), /the person's step; ask them to run "export image", the part/);
   assert.deepEqual(asked, []);
   delete s.sectionPicture;
   await assert.rejects(async () => runCommand(s, 'export image chat'), /no screen here/);
@@ -72,7 +72,8 @@ test('only the person takes a picture, and only where there is a screen', async 
 test('⌘K offers the pictures when a picture is asked for', () => {
   const values = (/** @type {string} */ q) => cmdkItems(q, { font: createSampleFont() }).map((i) => `${i.kind}:${i.value}`);
   assert.deepEqual(values('picture of the chat').slice(0, 1), ['run:export image chat']);
-  assert.ok(values('screenshot').includes('run:export image window'));
+  assert.equal(values('screenshot')[0], 'run:export image window');
+  for (const q of ['screen', 'pic', 'ima', 'split screen']) assert.ok(!values(q).some((v) => v.includes('export image')), q);
   assert.deepEqual(values('export image chat'), ['run:export image chat'], 'the typed line, once');
   assert.ok(values('export picture canvas').includes('run:export image canvas'));
   assert.ok(!values('chat').some((v) => v.includes('export image')), 'the section alone offers none');

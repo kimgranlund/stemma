@@ -150,7 +150,7 @@ export function projectTools(shared) {
         case 'free': return f.freeStorage();
         case 'export': if (format === 'image') {
           // A picture of the screen may show the whole chat, and it leaves the editor, so only the person takes one.
-          if (!person) throw new Error(`project: a picture of the app is the person's step; ask them to run "export image ${section || 'chat'}".`);
+          if (!person) throw new Error(`project: a picture of the app is the person's step; ask them to run "export image", the part (chat, canvas or window, say)${as === 'svg' ? ' and --format svg' : ''}.`);
           if (!shared.api.sectionPicture) throw new Error('export image: there is no screen here to take a picture of. Run it in the app, in ⌘K or on the command line.');
           return shared.api.sectionPicture(section, { svg: as === 'svg' });
         }

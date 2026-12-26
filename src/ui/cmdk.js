@@ -21,10 +21,11 @@ const CANVAS_ACTIONS = [
   { id: 'unionThisMaster', label: 'Union in this master only' },
 ];
 
-/** The pictures of the app a query asks for: it says picture, image or screenshot, and its other words fit a section. @param {string[]} asked */
+/** The pictures of the app a query asks for: it says picture, image or screenshot in full, and its other words fit a section. Screenshot alone is the window's. @param {string[]} asked */
 function pictures(asked) {
   const starts = (/** @type {string[]} */ words, /** @type {string} */ w) => words.some((x) => x.startsWith(w));
-  if (!asked.some((w) => w.length >= 3 && starts(['picture', 'image', 'screenshot'], w))) return [];
+  if (!asked.some((w) => ['picture', 'image', 'screenshot'].includes(w))) return [];
+  if (asked.length === 1 && asked[0] === 'screenshot') asked = ['screenshot', 'window'];
   return IMAGE_SECTIONS.flatMap((s) => {
     const label = `Export a picture of the ${s.label.toLowerCase().replace(/^the /, '')}`;
     const words = [label, 'image screenshot png', s.id, ...s.words].join(' ').toLowerCase().split(' ');
