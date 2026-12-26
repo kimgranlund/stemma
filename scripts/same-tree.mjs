@@ -7,7 +7,8 @@
 // merging H with its own ancestor gives H's files. So H's files were tested, and when C has the same ones, C was.
 //
 // Exports `doubts` (pure). Usage in CI, on a push: node scripts/same-tree.mjs >> "$GITHUB_OUTPUT" prints tested=true or tested=false.
-// Any doubt, any error and any missing answer is tested=false, and everything runs.
+// GitHub's own words for a merged pull request's commits and for a base that changed: docs.github.com/en/rest/commits/commits and
+// /rest/using-the-rest-api/issue-event-types, read 26 December 2026. Any doubt, any error and any missing answer is tested=false, and everything runs.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
