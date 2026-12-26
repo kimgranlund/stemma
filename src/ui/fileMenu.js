@@ -99,7 +99,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
       </form>
     </dialog>
-    <span class="save-state muted small" data-act="save-state" aria-live="polite"><span class="icon icon-warning" aria-hidden="true"></span><span data-save-label></span></span>
+    <span class="save-state muted small" data-act="save-state" aria-live="polite"><span data-save-label></span></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
     <input type="file" data-act="font-input" accept=".otf,font/otf" hidden>

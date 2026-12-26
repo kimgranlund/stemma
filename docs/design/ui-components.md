@@ -100,7 +100,7 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
-- **2026-12-26. Before the first save.** Kim chose a warning icon beside the family name. Keep “Not saved yet” in the tooltip and live region. Saved projects still show their save state and any linked folder.
+- **2026-12-26. Before the first save.** Kim chose a large amber dot after the family name. Keep “Not saved yet” in the tooltip and live region. Saved projects still show their save state and any linked folder.
 
 - **2026-12-26. Two peaks in the editor.** Kim chose the guide’s Poster icon for the browser tab (16 px) and File menu (24 px). The menu keeps its accessible name, Stemma. The tab reads “Stemma” until a family has a name, then “Family · Stemma”. A preview keeps its label first. Download both SVGs from the [guide](../../design-system/index.html#identity) when the artwork changes. The [browser check](../../design-system/host-check.mjs) compares the editor assets with those downloads.
 
