@@ -5,6 +5,7 @@
 //
 // Exports: stateOfPlace, asNamedNow, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
 
+import { glyphNameOf } from '../core/ids.js';
 import { basename, dirname } from '../formats/filePaths.js';
 import { TRANSFORM_KEYS, TRANSFORM_DEFAULTS } from './glif.js';
 
@@ -175,17 +176,21 @@ function heldInMaster({ file, at }, font, m) {
 /** Whether a place is the kerning of a pair. @param {ReadPlace} place */
 const isPair = ({ file, at }) => basename(file) === 'kerning.plist' && at.length === 2;
 
+/** Whether a place goes by names: the kerning of a pair, or all of one glyph's. @param {ReadPlace} place */
+const goesByName = ({ file, at }) => basename(file) === 'kerning.plist' && at.length > 0;
+
 /**
  * A place by the names the font has now, or null when a glyph or a group it names is gone. The kerning file names its glyphs,
- * and a glyph can have another name since. named: whether the font as read says which glyphs those were; a record does not.
+ * and a glyph can have another name since. A name nothing had is not that of a glyph read under another. named: whether the font as read says which glyphs those were; a record does not.
  * @param {ReadPlace} place @param {AsRead | null} read @param {Font} font @returns {{ place: ReadPlace | null, named: boolean }}
  */
 export function asNamedNow(place, read, font) {
-  if (!isPair(place) || !read?.font) return { place, named: !isPair(place) };
+  if (!goesByName(place) || !read?.font) return { place, named: !goesByName(place) };
   const { font: was } = read, groups = (/** @type {Font} */ f) => f.masters.find((m) => m.id === place.master)?.groups ?? {};
   const at = place.at.map((name) => {
-    if (Object.hasOwn(was.glyphs, name)) return Object.values(font.glyphs).find((g) => g.id === was.glyphs[name].id)?.name ?? null;
-    return name in groups(was) && !(name in groups(font)) ? null : name;
+    if (Object.hasOwn(was.glyphs, name)) return glyphNameOf(font, was.glyphs[name].id, name);
+    if (Object.hasOwn(groups(was), name)) return Object.hasOwn(groups(font), name) ? name : null;
+    return Object.hasOwn(font.glyphs, name) && glyphNameOf(was, font.glyphs[name].id) !== null ? null : name;
   });
   return { place: at.every((x) => x !== null) ? { ...place, at } : null, named: true };
 }

@@ -209,6 +209,12 @@ test('what a place is on has changed: a point added to its contour, another base
   const nn = `${LIGHT}glyphs/nn.glif`;
   const s = await openBroken({ [`${LIGHT}glyphs/v.glif`]: badPoint('n2'), [nn]: (t) => t.replace(/(<anchor[^>]* x=")[^"]*/, '$12OO').replace(/(<component [^>]*xOffset=")[^"]*/, '$155O') }, richFont());
   assert.deepEqual(Object.values(await states(s)), ['open', 'open', 'open']);
+  const asRead = s.session.font, moved = structuredClone(asRead).glyphs.nn;
+  moved.layers['m-light'].anchors[0].y += 7;
+  for (const c of moved.layers['m-light'].components) c.transform[5] += 7;
+  s.session.state.font = { ...asRead, glyphs: { ...asRead.glyphs, nn: moved } };
+  assert.deepEqual(Object.values(await states(s)).sort(), ['not known', 'not known', 'open']);
+  s.session.state.font = asRead;
   const now = structuredClone(s.session.font), v = now.glyphs.v.layers['m-light'].paths[0], light = now.glyphs.nn.layers['m-light'];
   v.points.push({ ...v.points[0], id: 'n99', x: 5 });
   light.anchors[0].name = 'other';
@@ -322,6 +328,52 @@ test('kerning follows its glyphs to their new names, and from a record has no st
   assert.deepEqual(await states(r), { [P]: 'not known' });
 });
 
+test('a name in the kerning that no glyph had is not that of one read under another, and a row that is no list of pairs goes by its glyph', async () => {
+  const change = (/** @type {any} */ s, /** @type {(font: any) => void} */ fn) => { const font = structuredClone(s.session.font); fn(font); s.session.state.font = font; };
+  const call = (/** @type {any} */ f, /** @type {string} */ from, /** @type {string} */ to) => { f.glyphs[to] = { ...f.glyphs[from], name: to }; delete f.glyphs[from]; };
+  const only = async (/** @type {any} */ s) => Object.values(await states(s));
+  const kern = (/** @type {string} */ rows) => openBroken({ [`${LIGHT}kerning.plist`]: () => PLIST(rows), [`${LIGHT}groups.plist`]: () => PLIST('<key>public.kern1.x</key><array><string>v</string></array>') });
+
+  const s = await kern('<key>zed</key><dict><key>o</key><string>-4O</string></dict>'), asRead = s.session.font;
+  assert.deepEqual(await only(s), ['open']);
+  change(s, (f) => { call(f, 'v', 'zed'); f.masters[0].kerning = { zed: { o: -15 } }; });
+  assert.deepEqual(await only(s), ['not known']);
+  s.session.state.font = asRead;
+  change(s, (f) => { f.glyphs.zed = { ...structuredClone(f.glyphs.v), name: 'zed', id: 'new' }; f.masters[0].kerning = { zed: { o: -40 } }; });
+  assert.deepEqual(await only(s), ['mended']);
+
+  const row = await kern('<key>n</key><array><integer>1</integer></array>');
+  await again(row);
+  await row.run(edit({ op: 'setKerningPair', args: { first: 'n', second: 'v', value: -20, masters: ['Light'] } }));
+  assert.deepEqual(await only(row), ['not known']);
+  const here = await kern('<key>n</key><array><integer>1</integer></array>');
+  change(here, (f) => { call(f, 'n', 'eng'); call(f, 'o', 'n'); f.masters[0].kerning = { n: { v: -20 } }; });
+  assert.deepEqual(await only(here), ['open']);
+
+  const group = await kern('<key>public.kern1.x</key><dict><key>o</key><string>-4O</string></dict>');
+  change(group, (f) => { f.masters[0].groups = {}; });
+  assert.deepEqual(await only(group), ['not known']);
+});
+
+test('many kerning pairs are judged in one pass over the glyphs', async () => {
+  const row = Array.from({ length: 4000 }, (_, i) => `<key>g${i}</key><string>-3O</string>`).join('');
+  const s = await openBroken({ [`${LIGHT}kerning.plist`]: () => PLIST(`<key>n</key><dict>${row}</dict>`) });
+  const { glyphs } = s.session.font, seen = { times: 0 };
+  s.session.state.font = { ...s.session.font, glyphs: new Proxy(glyphs, { ownKeys: (t) => { seen.times++; return Reflect.ownKeys(t); } }) };
+  assert.equal((await s.run('triage')).open, 4000);
+  assert.ok(seen.times < 20, `the glyphs were listed ${seen.times} times`);
+});
+
+test('a missing glyph from a record, or one that is gone, is not known', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>gone.glif<').replace('<dict>', '<dict><key>lost</key><string>lost.glif</string>') });
+  await again(s);
+  const missing = async () => (await s.run('triage')).places.filter((/** @type {any} */ p) => p.kind === 'missing').map((/** @type {Listed} */ p) => p.state).sort();
+  assert.deepEqual(await missing(), ['open', 'open']);
+  await s.run(edit({ op: 'createGlyph', args: { name: 'lost' } }));
+  await s.run(edit({ op: 'deleteGlyph', args: { glyph: 'o' } }));
+  assert.deepEqual(await missing(), ['not known', 'not known']);
+});
+
 test('the plists of a master, and an axis limit', async () => {
   const s = await openBroken({
     [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', '<dict><key>italicAngle</key><real>1e999</real>').replace(/(<key>xHeight<\/key>\s*)<[a-z]+>[^<]*<\/[a-z]+>/, '$1<real>1e999</real>'),
@@ -394,12 +446,15 @@ test('a point\'s type and an opened contour count as a change, a height has no s
 });
 
 test('the same point in another glyph or another layer is another place', async () => {
-  const s = await openBroken({ [`${LIGHT}glyphs/o.glif`]: badPoint('n2'), [MIDDLE]: badPoint('n2') }, richFont());
+  const s = await openBroken({ [`${LIGHT}glyphs/o.glif`]: badPoint('n2'), [MIDDLE]: badPoint('n2'), [smartN()]: badWidth }, richFont());
   await s.run('save');
   await s.run('new Between --discard');
   await outside(s, N, badPoint('n2'));
+  // The smart layer's folder can be another layer's by now, so another text there is another place.
+  await outside(s, smartN(), (t) => t.replace(/<advance width="[^"]*"/, '<advance width="6OO"'));
   await s.open();
-  assert.deepEqual(Object.keys(await states(s)).sort(), ['the x of n/Light/n2', 'the x of n/Light~i1/n2', 'the x of o/Light/n2']);
+  assert.equal((await s.run('triage')).places.filter((/** @type {Listed} */ p) => p.what.startsWith('the width')).length, 2);
+  assert.deepEqual(Object.keys(await states(s)).filter((w) => w.startsWith('the x')).sort(), ['the x of n/Light/n2', 'the x of n/Light~i1/n2', 'the x of o/Light/n2']);
 });
 
 test('what no save loses is only counted', async () => {

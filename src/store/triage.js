@@ -33,7 +33,7 @@ function isWhole(r) {
   if (!isRecord(r)) return false;
   const { files, places } = /** @type {{ files?: unknown, places: ReadPlace[] }} */ (r);
   return Array.isArray(files) && files.every((f) => typeof f?.file === 'string' && typeof f.sha256 === 'string')
-    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string'));
+    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.layer, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string'));
 }
 
 /**
@@ -220,12 +220,16 @@ export function triageTools({ session, store, projectId, opened }) {
     }
     // Nothing shows the value, so the designer is asked, with what the other masters have to choose from.
     const others = valuesElsewhere(place, here), can = repairOf(place, 0, here);
+    const notes = [
+      ...(!found.sure && !place.file.endsWith('.glif') ? ['The record has the glyphs by the names they had then. Check that they are still called so.'] : []),
+      ...(can ? [] : ['No step is offered for this one: set it by hand, or in the file and open the project again.']),
+    ];
     return {
       ...out, ...(meant ? { suggests: meant.value, because: meant.how } : {}),
       ask: `What should ${what.what} be?${place.was === undefined ? '' : ` The file had ${JSON.stringify(place.was)}.`}${place.used === undefined ? '' : ` It is ${place.used} now.`}`,
       ...(Object.keys(others).length ? { otherMasters: others } : {}),
-      ...(!found.sure && !place.file.endsWith('.glif') ? { note: 'The record has the glyphs by the names they had then. Check that they are still called so.' } : {}),
-      ...(can ? { with: can.op } : { note: 'No step is offered for this one: set it by hand, or in the file and open the project again.' }),
+      ...(can ? { with: can.op } : {}),
+      ...(notes.length ? { note: notes.join(' ') } : {}),
     };
   }
 
