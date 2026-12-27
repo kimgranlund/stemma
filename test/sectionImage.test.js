@@ -18,7 +18,7 @@ function withPage() {
   const { session: s } = setup();
   /** @type {any[]} */
   const asked = [];
-  s.sectionPicture = async (/** @type {string} */ name, /** @type {{ svg: boolean }} */ { svg }) => { asked.push([sectionNamed(name).id, svg]); return { exported: `stemma-${sectionNamed(name).id}.png` }; };
+  s.sectionPicture = async (/** @type {string} */ name, /** @type {{ svg: boolean, show?: boolean }} */ { svg, show }) => { asked.push([sectionNamed(name).id, svg, ...(show ? ['shown'] : [])]); return { exported: `stemma-${sectionNamed(name).id}.png` }; };
   s.pictureAsked = (/** @type {string} */ name, /** @type {{ svg: boolean }} */ as) => { const { id, label, note } = sectionNamed(name, as); return { section: id, label, note }; };
   return { s, asked };
 }
@@ -91,9 +91,9 @@ test('the agent asks for a picture in words, and it is taken at the person\'s cl
   await assert.rejects(async () => accept('$p1'), /no screen here/);
   s.sectionPicture = page;
   assert.deepEqual(await accept('$p1'), { accepted: '$p1', exported: 'stemma-glyphs.png' }, 'an edit since does not make it stale');
-  assert.deepEqual([asked, s.state.exports.size], [[['glyphs', false]], 0]);
+  assert.deepEqual([asked, s.state.exports.size], [[['glyphs', false, 'shown']], 0]);
   await accept((await runCommand(s, 'export image canvas --format svg', { by: 'agent' })).proposal);
-  assert.deepEqual(asked[1], ['canvas', true]);
+  assert.deepEqual(asked[1], ['canvas', true, 'shown']);
   const { proposal } = await runCommand(s, 'export image chat', { by: 'agent' });
   await runCommand(s, `reject ${proposal}`, { by: 'agent' });
   assert.deepEqual([asked.length, s.state.exports.size], [2, 0]);

@@ -438,6 +438,23 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     signal.addEventListener('abort', () => lines.disconnect(), { once: true });
   }
 
+  /**
+   * Show the right pane's tab of this name for a moment, where there is one and it is not in view; the answer goes back to
+   * the tab, the fold and the focus from before, unless the person has gone elsewhere meanwhile.
+   * @param {string} name @returns {() => void}
+   */
+  function peekTab(name) {
+    const was = { tab: state.tab, open: agentOpen }, { narrow } = /** @type {{ narrow?: boolean }} */ (state), doc = layout.ownerDocument, at = doc.activeElement;
+    if (!tabs.some((t) => t.dataset.tab === name) || (was.tab === name && (!narrow || was.open))) return () => {};
+    selectTab(name);
+    return () => {
+      if (state.tab !== name) return;
+      if (was.tab !== name) selectTab(was.tab);
+      if (narrow && !was.open) setAgentOpen(false);
+      if (at instanceof HTMLElement && doc.activeElement === doc.body) at.focus();
+    };
+  }
+
   // Only the panel folds. Its rail keeps the last tab as a keyboard entry point.
   const right = $('#right-pane');
   function setAgentOpen(on) {
@@ -502,5 +519,5 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }
   // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
-  return { state, openPane, selectTab, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, setGlyphList: (/** @type {boolean} */ on) => { state.glyphList = on; save(); }, dispose: () => { ac.abort(); stopMounted(); } };
+  return { state, openPane, selectTab, peekTab, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, setGlyphList: (/** @type {boolean} */ on) => { state.glyphList = on; save(); }, dispose: () => { ac.abort(); stopMounted(); } };
 }

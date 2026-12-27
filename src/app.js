@@ -784,6 +784,7 @@ const files = mountFileControls({
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
   onFailed: recordFailedFileAction,
   tell: canvasNote.show,
+  peekTab: (name) => layout.peekTab(name),
 });
 showTheme = files.showTheme;
 mountAskBeforeLeaving({ session, dirty: files.files.dirty });

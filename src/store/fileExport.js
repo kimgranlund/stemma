@@ -284,7 +284,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     // A picture of the app is of the screen at the click, whatever changed in the font since it was asked for.
     if (p.format === 'image') {
       if (!session.sectionPicture) throw new Error(`${id} is a picture of the app, and there is no screen here to take it of.`);
-      const r = await session.sectionPicture(p.options.section, { svg: p.options.as === 'svg' });
+      const r = await session.sectionPicture(p.options.section, { svg: p.options.as === 'svg', show: true });
       session.settleExport(id, { tool: 'commit', proposal: id, accepted: [r.exported] });
       return { accepted: id, ...r };
     }

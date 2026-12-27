@@ -338,7 +338,7 @@ The five questions asked on 22 December 2026 are answered; see Decisions. One is
 
 ## Decisions
 
-- **2026-12-27. The chat's agent may ask for a picture of the app, and the person's click takes it (Kim, 25 December 2026, #1091).** "Export an image of the whole chat" becomes the line `export image chat`, which waits as a card, as a font export does. This replaces the refusal of 26 December for the agent; an MCP client and a web page are still refused, and so is every caller where there is no screen.
+- **2026-12-27. The chat's agent may ask for a picture of the app, and the person's click takes it (Kim, 25 December 2026, #1091).** "Export an image of the whole chat" becomes the line `export image chat`, which waits as a card, as a font export does. The card is in a tab of the right pane, so for a picture of another tab there (Changes, Problems) the click shows that tab while the picture is taken, and goes back. This replaces the refusal of 26 December for the agent; an MCP client and a web page are still refused, and so is every caller where there is no screen.
   - *It always waits,* also in a font whose `alwaysPropose` leaves out `export`: that setting speaks of font files, and a picture can show the whole chat.
   - *It is of the screen at the click,* so an edit in between does not make it stale, and the card says so. The card itself is in a picture of the chat, since it is open then. What no picture can be made of (an unknown section, SVG of the chat) is refused when it is asked for. A section that is closed at the click is refused then, with how to open it, and the card stays.
   - *It is not saved with the project.* A held font export is asked for again when the project opens; a picture is of a screen that is gone.

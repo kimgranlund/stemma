@@ -36,10 +36,11 @@ const themeTitle = (t) => (t === 'system' ? 'Follow the light or dark setting of
 /**
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
+ * peekTab(name): shows the right pane's tab of that name, where there is one, and answers how to go back (layout.js).
  * theme: the page's theme (src/ui/theme.js mountTheme); with none the menu has no Theme rows.
- * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, tell?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, tell?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, peekTab?: (name: string) => () => void, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
  */
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null, tell = () => {} }) {
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null, tell = () => {}, peekTab = () => () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const store = createStoreClient({ scope: storageScope });
@@ -124,9 +125,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   /** The section that words name, for a picture that is asked for and waits for the person's click. Refuses what no picture can be made of. @param {string | undefined} name @param {{ svg?: boolean }} [as] */
   session.pictureAsked = (name, as) => { const { id, label, note } = sectionNamed(name, as); return { section: id, label, ...(note ? { note } : {}) }; };
-  /** A picture of a section of the app, to the person's disk (issue #1091): `export image chat`. @param {string | undefined} name @param {{ svg?: boolean }} [as] */
-  session.sectionPicture = async (name, { svg = false } = {}) => {
-    const file = await sectionFile(sectionNamed(name, { svg }), { svg });
+  /** A picture of a section of the app, to the person's disk (issue #1091): `export image chat`. show: a tab of the right pane that is not in view is shown while the picture is taken, since the button that was clicked is in another. @param {string | undefined} name @param {{ svg?: boolean, show?: boolean }} [as] */
+  session.sectionPicture = async (name, { svg = false, show = false } = {}) => {
+    const section = sectionNamed(name, { svg }), back = show ? peekTab(section.id) : () => {};
+    const file = await sectionFile(section, { svg }).finally(back);
     download(file.bytes, file.fileName);
     const { bytes, fileName, ...said } = file;
     return { exported: fileName, ...said };
