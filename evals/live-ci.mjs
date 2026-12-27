@@ -6,20 +6,21 @@
 // changes what the model sees (evals/modelView.mjs), it sends the cases the change's run records
 // claim as passes through the real chat loop and the model, with your key, and scores
 // them against the base branch's case definitions (the change's own for cases new in it), at the
-// effort the run recorded. A case that fails live is run once more; a case that fails twice fails
+// effort and on the model the run recorded. A case that fails live is run once more; a case that fails twice fails
 // the run. The runner and assertion code are still the change's own, so this shows a model passes
 // the cases with this code, not that the code is honest: review the diff before you run it.
 //
-//   node evals/live-ci.mjs --base origin/main              run them; needs a key
+//   node evals/live-ci.mjs --base origin/main --max-cost USD --spend-log FILE    run them; needs a key
 //   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed
 //
 // Flags: --head REF (default HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
 // a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
+// --max-cost USD --spend-log FILE: the cap, as for agent-run.mjs; a live run needs them.
 // With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
 
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -84,11 +85,20 @@ export function effortOf(runs, file) {
 }
 
 
+/** The model the change's runs for a case file were made on, when they agree; else null. */
+export function modelOf(runs, file) {
+  const models = new Set(runs.filter(({ run }) => (run?.casesFile ?? 'evals/agent.json') === file).map(({ run }) => run?.model ?? null));
+  const model = models.size === 1 ? [...models][0] : null;
+  return typeof model === 'string' && /^claude-[a-z0-9-]+$/.test(model) ? model : null;
+}
+
+/** What agent-run.mjs is given. @param {string} casesPath @param {string} jsonPath @param {number} maxCalls @param {{ effort: string | null, model: string }} on @param {{ usd: string, log: string, start: boolean }} cap start: the log is new */
+export const runArgs = (casesPath, jsonPath, maxCalls, { effort, model }, { usd, log, start }) => ['--cases', casesPath, '--json', jsonPath, '--max-calls', String(Math.max(0, maxCalls)),
+  '--model', model, ...(effort ? ['--effort', effort] : []), '--max-cost', usd, '--spend-log', log, ...(start ? ['--start-log'] : [])];
+
 /** Run agent-run.mjs live on a case file and return its run file, parsed. */
-function runLive(casesPath, jsonPath, maxCalls, effort) {
-  const args = [AGENT_RUN, '--cases', casesPath, '--json', jsonPath, '--max-calls', String(Math.max(0, maxCalls))];
-  if (effort) args.push('--effort', effort);
-  execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+function runLive(casesPath, jsonPath, maxCalls, { effort, model }, cap) {
+  execFileSync(process.execPath, [AGENT_RUN, ...runArgs(casesPath, jsonPath, maxCalls, { effort, model }, { ...cap, start: !existsSync(resolve(root, cap.log)) })], { cwd: root, stdio: 'inherit' });
   return JSON.parse(readFileSync(jsonPath, 'utf8'));
 }
 
@@ -97,8 +107,8 @@ const calls = (run) => records(run).reduce((k, r) => k + (r.modelCalls ?? 0), 0)
 const cost = (run) => (run.repeats ?? []).reduce((k, rep) => k + (rep.summary?.totalCost ?? 0), 0);
 
 async function main() {
-  const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'dry-run': { type: 'boolean' } } });
-  if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
+  const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'max-cost': { type: 'string' }, 'spend-log': { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] --max-cost USD --spend-log FILE | --dry-run'); process.exitCode = 2; return; }
   const say = (/** @type {string} */ line) => console.log(line.replace(/^::(error|warning|notice)::/, (_, k) => `${k}: `));
   const finish = (/** @type {number} */ code) => { process.exitCode = code; };
   const base = values.base;
@@ -130,16 +140,21 @@ async function main() {
     const take = cases.slice(0, Math.max(0, maxCases - total));
     if (take.length < cases.length) say(`::warning::${file}: ${cases.length - take.length} claimed cases NOT run live, to stay within --max-cases ${maxCases}: ${cases.slice(take.length).map((c) => plain(c.id)).join(', ')}.`);
     total += take.length;
-    if (take.length) plan.push({ file, cases: take, fresh, effort: effortOf(runs, file) });
+    if (take.length) plan.push({ file, cases: take, fresh, effort: effortOf(runs, file), model: modelOf(runs, file) });
   }
   if (!plan.length) { say('::error::What the model sees changed, but none of the claimed cases exists in a case file, so nothing can run live.'); finish(1); return; }
-  say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
+  say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} on ${p.model ?? 'no one model'} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
   for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.map(plain).join(', ')}.`);
   if (values['dry-run']) { finish(0); return; }
+  const split = plan.filter((p) => !p.model).map((p) => p.file);
+  if (split.length) { say(`::error::${split.join(', ')}: the change's runs name no model, or not all the same, so there is no one model to run its cases on again.`); finish(1); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
     say('::notice::No STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY is set, so nothing ran.');
     finish(0); return;
   }
+
+  if (!values['max-cost'] || !values['spend-log']) { say('::error::A live run costs money: give it --max-cost USD and --spend-log FILE.'); finish(1); return; }
+  const cap = { usd: values['max-cost'], log: values['spend-log'] };
 
   const out = values.out ?? mkdtempSync(join(tmpdir(), 'stemma-live-'));
   mkdirSync(out, { recursive: true });
@@ -149,13 +164,13 @@ async function main() {
     const write = (cases, tag) => { const path = join(out, `${name}-${tag}.cases.json`); writeFileSync(path, JSON.stringify({ cases }, null, 1)); return path; };
     let first, second = null;
     try {
-      first = runLive(write(p.cases, 'try1'), join(out, `${name}-try1.json`), budget, p.effort);
+      first = runLive(write(p.cases, 'try1'), join(out, `${name}-try1.json`), budget, p, cap);
     } catch (err) { say(`::error::${p.file}: the live run stopped: ${plain(err.message)}`); failed = true; continue; }
     budget -= calls(first); spent += cost(first);
     const again = records(first).filter((r) => !r.pass).map((r) => r.id);
     if (again.length && budget > 0) {
       try {
-        second = runLive(write(p.cases.filter((c) => again.includes(c.id)), 'try2'), join(out, `${name}-try2.json`), budget, p.effort);
+        second = runLive(write(p.cases.filter((c) => again.includes(c.id)), 'try2'), join(out, `${name}-try2.json`), budget, p, cap);
         budget -= calls(second); spent += cost(second);
       } catch (err) { say(`::warning::${p.file}: the second try stopped: ${plain(err.message)}`); }
     }

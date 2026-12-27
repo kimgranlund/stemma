@@ -191,7 +191,7 @@ async function main() {
   const view = fresh[0];
   if (view?.changed && fresh.every((f) => f.missing)) {
     const what = baseView ? view.keys.join(', ') : 'files the model reads (the base view could not be computed)';
-    console.log(`::error::this change alters what the model sees (${what}) and adds no clean run recorded with it. Commit the change, then record one on a clean tree: node evals/agent-run.mjs --json evals/runs/<date>-<topic>-<effort>.json`);
+    console.log(`::error::this change alters what the model sees (${what}) and adds no clean run recorded with it. Commit the change, then record one on a clean tree: node evals/agent-run.mjs --model claude-sonnet-5-6 --json evals/runs/<date>-<topic>-<effort>.json${view.keys.includes('config') ? '. A change of the gateway config needs the run on its default model, which Kim approves first' : ''}`);
     failed = true;
   } else if (view?.changed) console.log(`What the model sees changed (${view.keys.join(', ')}); a fresh clean run is recorded.`);
   if (!runs.length) console.log('No recorded runs added or changed.');

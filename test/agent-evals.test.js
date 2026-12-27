@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
-import { loadAgentCases, callRecord, checkCases, viewKey, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
+import { loadAgentCases, callRecord, checkCases, viewKey, runReference, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -98,6 +98,60 @@ test('the runner writes the tool of every call in a run\'s record', () => {
     assert.ok(calls > 0);
     assert.equal(tools.length, calls);
     assert.deepEqual(tools[0], { tool: 'context', line: 'status' });
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('a run on a picked model asks for it in every request, stores it, and stops when another model answers', async () => {
+  const sonnet = 'claude-sonnet-5-6', bodies = /** @type {any[]} */ ([]);
+  const fetch = /** @type {any} */ (async (/** @type {string} */ _url, /** @type {any} */ init) => { bodies.push(JSON.parse(init.body)); return new Response('{"error":"no"}', { status: 400 }); });
+  for (const model of [sonnet, undefined]) await assert.rejects(async () => { for await (const _ of transportTo('/x', model, fetch)([])); });
+  assert.deepEqual(bodies, [{ model: sonnet, messages: [] }, { messages: [] }]);
+  // A fallback is the API's own and is named in the record; the record is still the picked model's.
+  assert.deepEqual(answeredByOthers([{ id: 'a', models: [sonnet] }, { id: 'b', models: [sonnet, 'claude-sonnet-5'], fallback: true }, { id: 'c', models: [] }, { id: 'd', skipped: true }, { id: 'e', models: ['claude-opus-5-6'] }, { id: 'f', models: ['claude-fable-5-2'], fallback: true }], sonnet), ['e (claude-opus-5-6)', 'f (claude-fable-5-2)']);
+
+  const dir = mkdtempSync(join(tmpdir(), 'stemma-run-'));
+  try {
+    // From recorded streams, which Opus answered; the second folder says that Sonnet did. No key is read and nothing is sent.
+    const { STEMMA_ANTHROPIC_API_KEY: _a, ANTHROPIC_API_KEY: _b, ...env } = process.env, cwd = fileURLToPath(new URL('..', import.meta.url));
+    const own = join(dir, 'own'), sent = join(dir, 'sent.txt');
+    // The runner's own requests, as they leave it: the model each one asks for.
+    const sends = `data:text/javascript,${encodeURIComponent("import { appendFileSync } from 'node:fs'; const real = globalThis.fetch; globalThis.fetch = (url, init) => { if (init?.body) appendFileSync(process.env.SENT, `${JSON.parse(init.body).model ?? 'none'}\\n`); return real(url, init); };")}`;
+    const asked = () => { const all = existsSync(sent) ? readFileSync(sent, 'utf8').trim().split('\n') : []; rmSync(sent, { force: true }); return { calls: all.length, models: [...new Set(all)] }; };
+    mkdirSync(own);
+    for (const n of readdirSync(join(cwd, 'gateway/replay'))) writeFileSync(join(own, n), readFileSync(join(cwd, 'gateway/replay', n), 'utf8').replaceAll('claude-opus-5-5', sonnet));
+    const run = (/** @type {string} */ replay, /** @type {string[]} */ ...args) => {
+      const file = join(dir, `${basename(replay)}.json`), r = spawnSync(process.execPath, ['--import', sends, 'evals/agent-run.mjs', '--replay', replay, '--max-cases', '2', '--json', file, ...args], { cwd, env: { ...env, SENT: sent }, encoding: 'utf8' });
+      return { ...r, run: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null };
+    };
+    const wrong = run('gateway/replay', '--model', sonnet);
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /Asked for claude-sonnet-5-6, but another model answered: \S+ \(claude-opus-5-5\)\. The run stopped there/);
+    assert.deepEqual(wrong.run.repeats[0].records.map((/** @type {any} */ r) => !!r.skipped), [false, true]);
+    // Such a run says so, and is priced as what was asked for.
+    assert.deepEqual(wrong.run.answeredByOthers.length, 1);
+    const costs = (/** @type {any} */ x, /** @type {string} */ model) => x.repeats[0].records.reduce((/** @type {number} */ k, /** @type {any} */ r) => k + /** @type {number} */ (costOf(r.usage, model)), 0);
+    assert.ok(Math.abs(wrong.run.repeats[0].summary.totalCost - costs(wrong.run, sonnet)) < 1e-9 && costs(wrong.run, sonnet) < costs(wrong.run, 'claude-opus-5-6'));
+    asked();
+    const right = run(own, '--model', sonnet), first = asked();
+    assert.deepEqual(first.models, [sonnet]);
+    assert.ok(first.calls > 1);
+    // With a cap too, whose guard stands between the runner and the gateway.
+    run(own, '--model', sonnet, '--max-cost', '30', '--spend-log', join(dir, 'spend.jsonl'), '--start-log');
+    assert.deepEqual(asked(), first);
+    assert.doesNotMatch(right.stderr, /another model/);
+    assert.deepEqual(right.run.repeats[0].records.map((/** @type {any} */ r) => !!r.skipped), [false, false]);
+    const { modelView } = await import('../evals/modelView.mjs'), view = await modelView(cwd);
+    assert.equal(right.run.model, sonnet);
+    assert.deepEqual(right.run.picked, { model: sonnet, config: (await modelView(cwd, sonnet)).config });
+    assert.equal(right.run.config, view.config);
+    assert.ok(Math.abs(right.run.repeats[0].summary.totalCost - right.run.repeats[0].records.reduce((/** @type {number} */ k, /** @type {any} */ r) => k + /** @type {number} */ (costOf(r.usage, sonnet)), 0)) < 1e-9);
+    // Without a pick the run is as it was.
+    assert.equal(run(own).run.picked, undefined);
+    assert.deepEqual(asked().models, ['none']);
+    for (const no of ['claude-fable-5-2', 'claude-haiku-5-5']) assert.match(run('none', '--model', no).stderr, /--model must be one of claude-opus-5-6, claude-sonnet-5-6: /);
+    // A live run names its model and has a cap before anything starts, key or none.
+    const live = [[], ['--model', sonnet], ['--max-cost', '1', '--spend-log', join(dir, 'none.jsonl')]].map((given) => spawnSync(process.execPath, ['evals/agent-run.mjs', '--max-cases', '1', '--max-calls', '0', ...given], { cwd, env, encoding: 'utf8' })); // no call, also if it did start
+    for (const r of live) { assert.equal(r.status, 1); assert.match(r.stderr, /names its model and has a cap: --model claude-sonnet-5-6 --max-cost USD/); }
   } finally { rmSync(dir, { recursive: true }); }
 });
 

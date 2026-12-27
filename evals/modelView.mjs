@@ -17,7 +17,7 @@ export const hash = (/** @type {string | Buffer} */ text) => createHash('sha256'
 
 /**
  * The gateway config as a run meets it: all of it but the models the page may pick that are neither the default nor the one the run picks. The runs that
- * grade-runs.mjs reads (evals/agent-run.mjs) send no pick, so they are on the default model and say nothing of the others.
+ * grade-runs.mjs reads (evals/agent-run.mjs) store this without a pick; one that picks a model (--model) stores the hash with it beside, under picked.
  * @param {any} config @param {string} [picked] the model of a run that picks one, as the render study does
  */
 export function configSeen(config, picked) {
@@ -51,7 +51,8 @@ export async function modelView(root, picked) {
 /**
  * Whether a change that moves the model view from base to head lacks a fresh run: true when the
  * view changed and no run is clean (dirty false), holds at least one record, and has every key equal
- * to head's.
+ * to head's. A run on a picked model counts for the prompt, the tools and the skills, which every model is given, and not
+ * for a change of the config, which holds the default model's own settings. One that another model answered counts for nothing (Kim, 27 December 2026: paid runs are on Sonnet).
  * @param {Record<string, string> | null} base null when the base view could not be read
  * @param {Record<string, string>} head
  * @param {any[]} runs the run files the change adds or edits
@@ -60,7 +61,7 @@ export function needsFreshRun(base, head, runs) {
   const changed = !base || VIEW_KEYS.some((k) => base[k] !== head[k]);
   if (!changed) return { changed, missing: false, keys: [] };
   const keys = base ? VIEW_KEYS.filter((k) => base[k] !== head[k]) : VIEW_KEYS;
-  const fresh = runs.some((r) => r?.dirty === false && VIEW_KEYS.every((k) => r[k] === head[k]) && (r.repeats ?? []).some((rep) => rep.records?.length));
+  const fresh = runs.some((r) => r?.dirty === false && !r.answeredByOthers && !(r.picked && keys.includes('config')) && VIEW_KEYS.every((k) => r[k] === head[k]) && (r.repeats ?? []).some((rep) => rep.records?.length));
   return { changed, missing: !fresh, keys };
 }
 

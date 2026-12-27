@@ -6,7 +6,9 @@
 //
 //   node evals/agent-run.mjs --reference              no key: every case's reference solution passes,
 //                                                     and the untouched font fails (no case passes vacuously)
-//   node evals/agent-run.mjs --effort medium          live: every case once at effort medium
+//   node evals/agent-run.mjs --model claude-sonnet-5-6 --max-cost 5 --spend-log FILE --start-log
+//                                                     live: every case once; it needs a model the page may pick and a cap,
+//                                                     and stops when another model answers. The lines below need them too:
 //   node evals/agent-run.mjs --effort high --repeat 3 --json evals/runs/high.json
 //   node evals/agent-run.mjs --filter metrics --max-cases 5     a cheap pilot
 //   node evals/agent-run.mjs --cases evals/agent-hard.json      the multi-step set, built to separate effort levels
@@ -51,16 +53,17 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 // Published per-token prices, in US dollars per million tokens, used only for the cost estimate.
 // Source: platform.claude.com/docs/en/about-claude/pricing (checked 22 December 2026): cache writes
-// (5-minute) at 1.25x input; cache reads at 0.05x, and 0.1x on Haiku 5.5, Opus 5 and Opus 4.8. Opus 5.5 and Sonnet 5.5 cost the same
+// (5-minute) at 1.25x input; cache reads at 0.05x, and 0.1x on Haiku 5.5, Opus 5, Opus 4.8 and Sonnet 5. Opus 5.5 and Sonnet 5.5 cost the same
 // as their 5.6 versions. Opus 5 and Opus 4.8 are here because they can take over a request that Opus 5.5 or 5.6
-// declines (.../refusals-and-fallback/reference/fallback-models, checked the same day). Haiku 5.5 costs five times as much for a request whose prompt is over 100,000 tokens. A
+// declines (.../refusals-and-fallback/reference/fallback-models, checked the same day). Sonnet 5 and Sonnet 5.5 can take one over from Sonnet 5.6, and cost the same but for Sonnet 5's cache reads (both pages checked again 27 December 2026). Haiku 5.5 costs five times as much for a request whose prompt is over 100,000 tokens. A
 // record sums its requests, so it can't tell which were; they are priced as under it (in the run of 22 December
 // 2026 no case averaged over 32,000 a request).
 const OPUS = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 const OPUS_5 = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
 const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
+const SONNET_5 = { ...SONNET, cacheRead: 0.2 };
 const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
-export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-opus-5': OPUS_5, 'claude-opus-4-8': OPUS_5, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
+export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-opus-5': OPUS_5, 'claude-opus-4-8': OPUS_5, 'claude-sonnet-5-5': SONNET, 'claude-sonnet-5': SONNET_5, 'claude-haiku-5-5': HAIKU };
 
 const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view', 'lookupFixture', 'firstInterpretation']);
 
@@ -244,13 +247,22 @@ export function viewKey(session) {
  */
 export const callRecord = (e) => ({ tool: e.name, line: e.name === 'lookupReference' ? LOOKUP_SUMMARY : e.cli ? commandEcho(e.cli) : null, ...(e.isError ? { error: true } : {}) });
 
-async function runLive(c, { url, spend = null }) {
+/** The way to the gateway: with a model, each request picks it as the page does. @param {string} url @param {string} [model] @param {typeof fetch} [fetchImpl] */
+export const transportTo = (url, model, fetchImpl = globalThis.fetch) => httpTransport(url, fetchImpl, () => (model ? { model } : {}));
+
+/**
+ * The cases that a model answered which the run is not on, unless the API reported a fallback to one that has a price here: such
+ * a run would be priced and read as another model's. @param {any[]} records @param {string} model @returns {string[]}
+ */
+export const answeredByOthers = (records, model) => records.filter((r) => r.models?.some((/** @type {string} */ m) => m !== model && !(r.fallback && Object.hasOwn(PRICES, m)))).map((r) => `${r.id} (${r.models.join(', ')})`);
+
+async function runLive(c, { url, spend = null, model }) {
   const { session, startFont, shelf, interpretation } = await startCase(c);
   const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, tools: [], modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
   let reply = '';
   const chat = createChat({
     session,
-    transport: spend ? spend.guard(httpTransport(url), c.id) : httpTransport(url),
+    transport: spend ? spend.guard(transportTo(url, model), c.id) : transportTo(url, model),
     onEvent(e) {
       if (e.type === 'delta') reply += e.text;
       else if (e.type === 'tool') { rec.calls++; if (e.isError) rec.toolErrors++; rec.tools.push(callRecord(e)); }
@@ -444,18 +456,20 @@ async function capOn(cap, log, start, model) {
   });
 }
 
-async function provenance(effort, casesFile) {
+async function provenance(effort, casesFile, model) {
   const sh = (...a) => { try { return execFileSync('git', a, { cwd: here('..'), encoding: 'utf8' }).trim(); } catch { return null; } };
   const cfg = readFileSync(here('../gateway/config.json'));
   const cases = readFileSync(casesFile);
   const h = (b) => createHash('sha256').update(b).digest('hex').slice(0, 12);
   const view = await modelView(here('..'));
-  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: sh('status', '--porcelain') !== '', config: view.config, system: view.system, tools: view.tools, skills: view.skills, casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
+  // config is the default model's in every run, so that runs compare; a picked model's own settings are hashed beside it (docs/design/agent-evals.md, 27 December 2026).
+  const picked = model && model !== JSON.parse(cfg).model ? { picked: { model, config: (await modelView(here('..'), model)).config } } : {};
+  return { ...picked, git: sh('rev-parse', '--short', 'HEAD'), dirty: sh('status', '--porcelain') !== '', config: view.config, system: view.system, tools: view.tools, skills: view.skills, casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
-    reference: { type: 'boolean' }, cases: { type: 'string' }, effort: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
+    reference: { type: 'boolean' }, cases: { type: 'string' }, effort: { type: 'string' }, model: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
     filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-cost': { type: 'string' }, 'spend-log': { type: 'string' }, 'start-log': { type: 'boolean' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' }, 'replay-runs': { type: 'string' },
   } });
   const casesFile = values.cases ? resolve(values.cases) : here('./agent.json');
@@ -491,6 +505,10 @@ async function main() {
 
   if (!values['max-cost'] !== !values['spend-log']) { console.error('--max-cost and --spend-log go together: the log is what the cap is counted on.'); process.exitCode = 1; return; }
   if (values['start-log'] && !values['spend-log']) { console.error('--start-log goes with --max-cost and --spend-log.'); process.exitCode = 1; return; }
+  // Not Haiku 5.5: a request of over 100,000 tokens costs five times as much on it, which the cap cannot see ahead (PRICES).
+  const offered = loadConfig().choices.models.map((/** @type {{ id: string }} */ m) => m.id).filter((/** @type {string} */ id) => id !== 'claude-haiku-5-5');
+  if (values.model !== undefined && !offered.includes(values.model)) { console.error(`--model must be one of ${offered.join(', ')}: the models the page may pick (gateway/config.json), but for Haiku, whose cost a cap cannot hold.`); process.exitCode = 1; return; }
+  if (!values.replay && (values.model === undefined || !values['max-cost'])) { console.error('A live run costs money, so it names its model and has a cap: --model claude-sonnet-5-6 --max-cost USD --spend-log FILE (evals/INSTRUCTIONS.md).'); process.exitCode = 1; return; }
   const { createAppServer } = await import('../scripts/serve.mjs');
   const app = createAppServer({ port: 0, replay: values.replay ?? null, record: values.record ?? null, gatewayOptions: values.effort ? { effort: values.effort } : {} });
   await app.listen();
@@ -500,20 +518,24 @@ async function main() {
   const k = values.record || values.replay ? 1 : Number(values.concurrency);
   const maxCalls = values['max-calls'] ? Number(values['max-calls']) : Infinity;
   const repeats = Number(values.repeat);
-  const model = app.gateway.status().model;
+  const model = values.model ?? app.gateway.status().model;
   let spend = null;
   if (values['max-cost']) {
     try { spend = await capOn(Number(values['max-cost']), resolve(values['spend-log']), !!values['start-log'], model); } catch (err) { console.error(err.message); app.server.close(); process.exitCode = 1; return; }
   }
   const runs = [];
+  /** Cases another model answered than the one asked for: no more start then. @type {string[]} */
+  const others = [];
   let calls = 0;
   try {
     for (let rep = 1; rep <= repeats; rep++) {
       const records = await pool(cases, k, async (c) => {
-        if (calls >= maxCalls || spend?.stopped) return { id: c.id, category: c.category, skipped: true, infra: true, pass: false, usage: {}, calls: 0, toolErrors: 0, modelCalls: 0, ms: 0 };
-        let r = await runLive(c, { url, spend });
-        if (r.infra && !r.skipped) { const again = await runLive(c, { url, spend }); again.retried = true; again.firstError = r.errors.at(-1); r = again; }
+        if (calls >= maxCalls || spend?.stopped || others.length) return { id: c.id, category: c.category, skipped: true, infra: true, pass: false, usage: {}, calls: 0, toolErrors: 0, modelCalls: 0, ms: 0 };
+        const once = () => runLive(c, { url, spend, model: values.model });
+        let r = await once();
+        if (r.infra && !r.skipped) { const again = await once(); again.retried = true; again.firstError = r.errors.at(-1); r = again; }
         calls += r.modelCalls;
+        if (values.model) others.push(...answeredByOthers([r], model));
         console.log(`${r.pass ? 'pass' : r.skipped ? 'CUT' : r.infra ? 'INFRA' : 'FAIL'} ${c.id}${r.asked ? ' (asked)' : ''} · ${r.modelCalls} calls · ${(r.ms / 1000).toFixed(0)} s${r.pass ? '' : `\n  ${(r.failures ?? r.errors).join('\n  ')}`}`);
         return r;
       });
@@ -529,8 +551,9 @@ async function main() {
   // The run file first: what follows reads the spend log, and the records are paid for whatever that says.
   if (values.json) {
     mkdirSync(dirname(values.json), { recursive: true });
-    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model, ...(await provenance(values.effort, casesFile)), repeats: runs }, null, 1) + '\n');
+    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model, ...(others.length ? { answeredByOthers: others } : {}), ...(await provenance(values.effort, casesFile, values.model)), repeats: runs }, null, 1) + '\n');
   }
+  if (others.length) { console.error(`Asked for ${model}, but another model answered: ${others.join('; ')}. The run stopped there and says nothing about ${model}.`); process.exitCode = 1; }
   if (spend) {
     const cut = runs.flatMap((r) => r.records.filter((x) => x.skipped).map((x) => `${x.id} (run ${r.repeat})`));
     let line;
