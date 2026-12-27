@@ -195,7 +195,7 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
     if (has(LIST) !== list) await put(LIST, list);
   }
   const gave = { restored, spoiled, guards, written: written.get(last) ?? [], wrote: copies.slice(0, -1).flatMap((c) => written.get(c) ?? []) };
-  return { ...gave, emptied: await emptyOut(copies, { texts, unread, mine, lists, records: [...records], listed: [...listed], keep: needed, wrote: written }) };
+  return { ...gave, emptied: await emptyOut(copies, { texts, unread, mine, lists, records: [...records], listed: [...listed], wrote: written }) };
 }
 
 /**
@@ -203,11 +203,11 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
  * so a record stays while one of its own does, and the next join finds it. When something in any copy leaves it unknown which
  * files are needed, nothing goes from any. A removal that fails is counted and never thrown: no save or open fails for one.
  * @param {Copy[]} copies
- * @param {{ texts: Map<string, Map<Copy, string>>, unread: Set<string>, mine: Set<string>, lists: string[], records: [string, string][], listed: [string, string][], keep: Map<string, Uint8Array>, wrote: Map<Copy, string[]> }} read
- *   records, listed: as the join leaves them, by name; keep: kept files that are to stay whatever names them
+ * @param {{ texts: Map<string, Map<Copy, string>>, unread: Set<string>, mine: Set<string>, lists: string[], records: [string, string][], listed: [string, string][], wrote: Map<Copy, string[]> }} read
+ *   records, listed: as the join leaves them, by name
  * @returns {Promise<Emptied>}
  */
-async function emptyOut(copies, { texts, unread, mine, lists, records, listed, keep, wrote }) {
+async function emptyOut(copies, { texts, unread, mine, lists, records, listed, wrote }) {
   const idOf = (/** @type {string} */ name) => name.slice(0, -'.json'.length), goes = (/** @type {string} */ name) => mine.has(idOf(name));
   const into = copies.filter((c) => c.into && !c.taken), here = (/** @type {Copy} */ c) => [...c.names].filter((n) => RECORD.test(`${ORIGINALS}/${n}`) && goes(n));
   /** @type {Emptied} */
@@ -228,7 +228,7 @@ async function emptyOut(copies, { texts, unread, mine, lists, records, listed, k
   }
   if (out.stuck) return { ...out, waiting: waiting() };
   const filesOf = (/** @type {[string, string][]} */ of) => of.flatMap(([n, t]) => { const r = parsed(t); return saysItsFiles(r) ? r.files.filter((f) => f.kept).map((f) => ({ record: n, sha256: f.sha256 })) : []; });
-  const needed = new Set([...filesOf(stay).map((f) => f.sha256), ...[...keep.keys()].map((n) => keptDigest(`${ORIGINALS}/${n}`))]);
+  const needed = new Set(filesOf(stay).map((f) => f.sha256));
   /** A digest -> the listed records that name it. @type {Map<string, Set<string>>} */
   const by = new Map();
   // Every text a copy had under a listed name, since each may name files of its own.

@@ -238,7 +238,7 @@ test('a move that fails: the open and the save go on, triage empty says so and w
   const s = await lost();
   await tell(s);
   const mend = failing(s.rootFS, 'rename', (p) => /originals\/[0-9a-f]{64}/.test(p));
-  await assert.rejects(s.run(DO), /triage empty: 0 records and 0 files went\. 1 emptied record is still in originals\/: The disk says no\. Run triage empty --permanently again\./);
+  await assert.rejects(s.run(DO), /triage empty: 0 records and 0 files went\. 1 emptied record is still in originals\/: The disk says no\. Run triage empty, and then triage empty --permanently, again\./);
   const report = (await createProjectStore(s.rootFS).load({ projectId: s.id })).report;
   assert.deepEqual([report.emptied.waiting, report.emptied.failed], [1, 'The disk says no']);
   const opened = await s.open();
@@ -259,6 +259,7 @@ test('with a linked folder both are emptied; one that cannot be reached holds ba
     assert.equal(names(disk).length, 2);
     assert.match((await tell(s)).note, /in the folder Desk they are removed for good/);
     const mend = reached ? () => {} : failing(disk, 'list', () => true), kids = reached ? () => {} : failing(disk, 'children', () => true);
+    if (!reached) assert.match((await s.run(DO)).note, /^This is not what was told last, so nothing was emptied\..* The folder Desk could not be looked at \(The disk says no\), so what it still holds is not in this\./);
     const done = await s.run(DO);
     if (!reached) {
       assert.match(done.note, /^The folder Desk could not be reached \(The disk says no\), so no file was removed yet/);
@@ -293,9 +294,9 @@ test('a record that comes into the folder while it is joined: nothing goes in ei
   await tell(s);
   const [file] = names(disk).filter((n) => /^[0-9a-f]{64}/.test(n)), { list: was } = disk;
   let looks = 0;
-  disk.list = async (p) => { if (p === 'originals' && looks++ === 1) disk.files.set(`originals/${ULID(9)}.json`, enc(JSON.stringify({ version: 1, id: ULID(9), t: '2026-12-23T00:00:00Z', from: null, files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }], places: [], morePlaces: 0, settled: [] }))); return was.call(disk, p); };
+  disk.list = async (p) => { if (p === 'originals' && looks++ === 3) disk.files.set(`originals/${ULID(9)}.json`, enc(JSON.stringify({ version: 1, id: ULID(9), t: '2026-12-23T00:00:00Z', from: null, files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }], places: [], morePlaces: 0, settled: [] }))); return was.call(disk, p); };
   await assert.rejects(s.run(DO), /another program wrote originals\/01KC6YT7AG0000000000000009\.json meanwhile/);
-  assert.ok(looks > 1 && names(disk).includes(file) && names(s.rootFS, s.base).includes(file));
+  assert.ok(looks > 3 && names(disk).includes(file) && names(s.rootFS, s.base).includes(file));
   disk.list = was;
   await s.store.syncLinked({ projectId: s.id, linkedFS: disk });
   for (const fs of [names(disk), names(s.rootFS, s.base)]) assert.deepEqual(fs, [file, `${ULID(9)}.json`, 'emptied.json'].sort());
@@ -362,13 +363,129 @@ test('an emptying in another tab: this one\'s next save carries no word over fro
   await s.run('edit setWidth width=640 -- Wider');
   assert.equal((await s.run('save')).notice, undefined, 'this tab still lists what went');
   assert.deepEqual(names(s.rootFS, s.base), ['emptied.json']);
+});
+
+test('an emptying in another tab that left its record: a record this tab makes takes no settle from it, though this tab never saw the list', async () => {
+  const s = await lost({ remember: true });
   await s.rootFS.write(s.base + O, marked(dec(await s.rootFS.read(s.base + O))));
   await s.open();
+  await s.run(`triage settle ${(await s.run('triage')).places[0].id}`);
+  const there = () => names(s.rootFS, s.base).filter((n) => /^[0-9A-Z]{26}\.json$/.test(n)), was = there();
+  const other = createProjectStore(s.rootFS), { facts } = await other.emptyOriginals({ projectId: s.id }), mend = failing(s.rootFS, 'rename', (p) => /originals\/[0-9a-f]{64}/.test(p));
+  assert.equal(facts.settled, 1);
+  assert.equal((await other.emptyOriginals({ projectId: s.id, expect: facts })).emptied?.waiting, 1);
+  mend();
   await s.run(`edit ${JSON.stringify([{ op: 'setWidth', glyph: 'o', args: { width: 640 } }])} -- Wider`);
   await s.run('save');
-  const made = names(s.rootFS, s.base).filter((n) => /^[0-9A-Z]{26}\.json$/.test(n));
-  assert.equal(made.length, 1);
+  const made = there().filter((n) => !was.includes(n));
+  assert.deepEqual([was.length, made.length], [1, 1]);
   assert.deepEqual(JSON.parse(dec(await s.rootFS.read(`${s.base}originals/${made[0]}`))).settled, []);
+});
+
+test('what only the linked folder has left of an emptying is told before it goes, and said to go for good; a record nobody emptied stays there', async () => {
+  const s = await lost(), disk = createMemoryFS();
+  await link(s, disk);
+  const [record, file] = names(disk), other = `${ULID(9)}.json`;
+  for (const n of [file, record]) await s.rootFS.remove(`${s.base}originals/${n}`);
+  // No list names it: nothing to empty, and the second line touches neither copy.
+  for (const line of ['triage empty', DO, DO]) assert.equal((await s.run(line)).note, 'There is nothing to empty in originals/.');
+  assert.deepEqual([names(s.rootFS, s.base), names(disk)], [[], [record, file]]);
+  await s.rootFS.write(`${s.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [record.slice(0, 26)] }));
+  disk.files.set(`originals/${other}`, enc(kept(9, ['z'])[1][1]));
+  disk.files.set(`originals/${sha('z')}.glif`, enc('z'));
+  const told = await tell(s);
+  assert.deepEqual([told.records, told.waiting, told.files], [0, 1, 1]);
+  assert.match(told.note, /^1 record emptied before is still there and goes too\. triage empty --permanently removes them from the folder Desk for good\. This browser has no copy of them\.$/);
+  assert.equal(names(disk).length, 4);
+  const done = await s.run(DO);
+  assert.deepEqual([done.emptied, done.files, done.note, trashed(s).length], [1, 1, 'In the folder Desk they are gone.', 0]);
+  assert.deepEqual(names(disk), [`${sha('z')}.glif`, other, 'emptied.json'].sort());
+});
+
+test('a file that a record only the folder has names is not told as going, and stays', async () => {
+  const s = await lost(), disk = createMemoryFS();
+  await link(s, disk);
+  const [, file] = names(disk);
+  disk.files.set(`originals/${ULID(9)}.json`, enc(kept(9, [], { files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }] })[0][1]));
+  const told = await tell(s);
+  assert.deepEqual([told.records, told.files], [1, 0]);
+  const done = await s.run(DO);
+  assert.deepEqual([done.emptied, done.files], [1, 0]);
+  assert.deepEqual(names(disk), [`${ULID(9)}.json`, file, 'emptied.json'].sort());
+});
+
+test('with nothing to empty, neither line writes anything', async () => {
+  const s = await openBroken({}), before = [...s.rootFS.files.keys()].sort();
+  for (const line of ['triage empty', DO, DO]) assert.equal((await s.run(line)).note, 'There is nothing to empty in originals/.');
+  assert.deepEqual([...s.rootFS.files.keys()].sort(), before);
+});
+
+test('triage says that emptied records wait, and an open whose note of the folder cannot be read lets them wait', async () => {
+  const s = await lost(), id = names(s.rootFS, s.base).find((n) => /^[0-9A-Z]{26}\.json$/.test(n))?.slice(0, 26);
+  await s.rootFS.write(`${s.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [id] }));
+  assert.match((await s.run('triage')).notes.join(' '), /1 emptied record is still in originals\/\. triage empty tells what would go\./);
+  const mend = failing(s.rootFS, 'read', (p) => p.endsWith('cache/linked.json'));
+  await createProjectStore(s.rootFS).load({ projectId: s.id });
+  assert.equal(names(s.rootFS, s.base).length, 3);
+  mend();
+  await createProjectStore(s.rootFS).load({ projectId: s.id });
+  assert.deepEqual(names(s.rootFS, s.base), ['emptied.json']);
+});
+
+test('a file of originals/ that cannot be read: both lines say so, and nothing is emptied', async () => {
+  const s = await lost(), before = names(s.rootFS, s.base);
+  await tell(s);
+  const mend = failing(s.rootFS, 'read', (p) => /originals\/[0-9A-Z]{26}\.json$/.test(p));
+  for (const line of ['triage empty', DO]) await assert.rejects(s.run(line), /^Error: triage empty: originals\/ could not be read \(The disk says no\), so nothing was emptied\.$/);
+  mend();
+  assert.deepEqual(names(s.rootFS, s.base), before);
+});
+
+test('what holds an emptied file back: a later version\'s record that shares it, a record that cannot be read, and a copy that only gives', async () => {
+  const side = (/** @type {[string, string][]} */ files) => createMemoryFS([...new Map(files)].map(([n, t]) => [`originals/${n}`, t]));
+  const held = side([...kept(1, ['a', 'b']), ...kept(2, ['a']), ['emptied.json', JSON.stringify({ version: 1, ids: [ULID(1), ULID(2)], later: [ULID(2)] })]]);
+  assert.equal((await joinOriginals([await originalsIn(held, '')])).emptied.records, 1);
+  assert.deepEqual(names(held), [`${sha('a')}.glif`, `${ULID(2)}.json`, 'emptied.json'].sort());
+
+  const unread = side([...kept(1, ['a']), ...kept(2, ['a']), list(1)]), mend = failing(unread, 'read', (p) => p.endsWith(`${ULID(2)}.json`));
+  assert.deepEqual((await joinOriginals([await originalsIn(unread, '')])).emptied.stuck, { why: 'record', file: `${ULID(2)}.json` });
+  mend();
+  assert.equal(names(unread).length, 4);
+
+  // One of a later version in this one's shape may keep files in a way nobody here knows.
+  const newer = side([...kept(1, ['a']), list(1), ...kept(2, [], { version: 2, also: [sha('a')] })]);
+  assert.deepEqual((await joinOriginals([await originalsIn(newer, '')])).emptied.stuck, { why: 'record', file: `${ULID(2)}.json` });
+  assert.equal(names(newer).length, 4);
+
+  const own = side([...kept(1, ['a']), list(1)]), trash = side(kept(1, ['a']));
+  assert.equal((await joinOriginals([await originalsIn(trash, '', { into: false }), await originalsIn(own, '')])).emptied.records, 1);
+  assert.deepEqual([names(own), names(trash).length], [['emptied.json'], 2]);
+});
+
+test('a record that only a later version listed goes with the person\'s own word', async () => {
+  const s = await lost(), id = names(s.rootFS, s.base).find((n) => /^[0-9A-Z]{26}\.json$/.test(n))?.slice(0, 26);
+  await s.rootFS.write(`${s.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [id], later: [id] }));
+  const told = await tell(s);
+  assert.deepEqual([told.records, told.files, told.waiting], [1, 1, undefined]);
+  assert.equal((await s.run(DO)).emptied, 1);
+  assert.deepEqual(names(s.rootFS, s.base), ['emptied.json']);
+});
+
+test('a source that a sync removes from the folder has its kept file there again first', async () => {
+  const s = await openBroken({}), disk = createMemoryFS();
+  await link(s, disk);
+  const theirs = marked(dec(disk.files.get(O))), name = `originals/${sha(theirs)}.glif`;
+  disk.files.set(O, enc(theirs));
+  await s.run('new Other --discard');
+  const opened = createProjectStore(createMemoryFS()), r = await opened.importFiles({ files: [...disk.files].map(([p, d]) => [`X.stemma/${p}`, d]), linked: true });
+  const { font } = await opened.load({ projectId: r.projectId });
+  delete font.glyphs.o;
+  await opened.save({ font });
+  const { write } = disk;
+  let taken = false;
+  disk.write = async (p, d) => { await write.call(disk, p, d); if (p === name && !taken) { taken = true; disk.files.delete(name); } };
+  await opened.syncLinked({ projectId: r.projectId, linkedFS: disk });
+  assert.deepEqual([taken, disk.files.has(O), dec(disk.files.get(name))], [true, false, theirs]);
 });
 
 test('a load with no list asks once for it and never lists originals/; with a list and nothing left, one listing more', async () => {
@@ -418,8 +535,7 @@ test('in the binary: an emptying that cannot reach the disk emptied nothing, als
   const b = await onDisk(), before = await b.there(), host = await openHost({ folder: b.at, caller: 'shell' });
   await host.run('triage empty');
   await chmod(join(b.at, 'originals'), 0o555);
-  await assert.rejects(host.run(DO), /triage empty: nothing was emptied, since .* could not be written: .*\. Run it again\./);
-  await chmod(join(b.at, 'originals'), 0o755);
+  try { await assert.rejects(host.run(DO), /triage empty: nothing was emptied, since .* could not be written: .*\. Run it again\./); } finally { await chmod(join(b.at, 'originals'), 0o755); }
   await host.run('edit setWidth width=640 -- Wider');
   await host.run('save');
   assert.deepEqual(await b.there(), before);

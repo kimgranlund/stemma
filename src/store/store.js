@@ -342,7 +342,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         const dir = await shallowRoot(fs), before = await tokenAt(dir);
         // What is left of an emptying goes now, before the files are listed. A folder that was linked once may have a record
         // that needs one of them, so then it waits for the next sync, or for the person's own triage empty.
-        if (dir != null && (await waitingIn(fs, dir).catch(() => null))?.waiting.length && (await fs.read(join(dir, LINKED_STATE))) == null) emptied = await finishEmptied(fs, dir, { remove: toTrash(projectId) }).catch(() => null);
+        if (dir != null && (await waitingIn(fs, dir).catch(() => null))?.waiting.length && await fs.read(join(dir, LINKED_STATE)).then((/** @type {unknown} */ d) => d == null, () => false)) emptied = await finishEmptied(fs, dir, { remove: toTrash(projectId) }).catch(() => null);
         if (!remember) { known.token = before; return loadProject(fs); }
         const seen = new Map(), listed = new Set();
         const loaded = await loadProject(fs, { seen, listed });
@@ -500,7 +500,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /**
-     * What an emptying of originals/ would take away (triageEmpty.js); with expect, the same as it was told, do it. The list of
+     * What an emptying of originals/ would take away, from the linked folder too (triageEmpty.js); with expect, the same as it was told, do it. The list of
      * what goes is written first, so an emptying that stops is finished by the next join, load or open.
      * @param {{ projectId: string, linkedFS?: import('./storeLinked.js').FolderFS | null, expect?: import('./triageEmpty.js').ToEmpty | null }} req
      * @returns {Promise<{ facts: import('./triageEmpty.js').ToEmpty, wasLinked: boolean, emptied?: import('./originalsJoin.js').Emptied | null, unjoined?: string }>}
@@ -511,7 +511,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       return holding(projectId, async () => {
         const fs = projectFS(projectId), root = await shallowRoot(fs);
         if (root === null) throw new Error(`No project ${projectId} in this browser.`);
-        const facts = await toEmpty(fs, root), wasLinked = (await fs.read(join(root, LINKED_STATE))) != null;
+        const facts = await toEmpty(fs, root, linkedFS), wasLinked = (await fs.read(join(root, LINKED_STATE))) != null;
         if (!expect || !sameToEmpty(facts, expect)) return { facts, wasLinked };
         forget(projectId);
         await listEmptied(fs, root, facts.ids);

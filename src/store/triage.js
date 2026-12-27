@@ -45,14 +45,14 @@ function isWhole(r) {
 }
 
 /**
- * The records of a project, the newest first. unread: how many could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read.
- * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: number, later: boolean }}
+ * The records of a project, the newest first. unread: how many could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read; waiting: how many are still there though they were emptied.
+ * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: number, later: boolean, waiting: number }}
  */
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
-  const read = files.filter(([p]) => RECORD.test(p) && !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
+  const all = files.filter(([p]) => RECORD.test(p)), read = all.filter(([p]) => !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
   const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
-  return { records, unread: read.length - records.length, later: !!newest && !isRecord(newest.r) };
+  return { records, unread: read.length - records.length, later: !!newest && !isRecord(newest.r), waiting: all.length - read.length };
 }
 
 /** The path of the original of a record's file, when the save kept one. @param {OriginalsRecord} record @param {string} file */
@@ -71,6 +71,9 @@ function spotOf({ kind, file, at, glyph, master }) {
   return JSON.stringify([kind, glyph === undefined ? file : [glyph, master, file.split('/').at(-2)], at]);
 }
 
+/** A path as one word of a shell line. @param {string} path */
+const shellWord = (path) => (/^[\w./-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
+
 /** One word of this open, so that another tab's is told from it. @param {Word} w */
 const wordKey = (w) => `${w.id} ${w.t}`;
 
@@ -87,7 +90,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
 
   /** Every place of this open and of the records, once. */
   async function gather() {
-    const open = opened(), { records, unread, later } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }));
+    const open = opened(), { records, unread, later, waiting } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }));
     const altered = open.problems.flatMap((p) => (p.altered ? /** @type {ReadPlace[]} */ (p.places ?? []) : []));
     /** @type {Map<string, Entry>} */
     const entries = new Map();
@@ -101,7 +104,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
         else if (spot === null || !spots.has(spot)) entries.set(id, { id, place, here: false, lists: [{ record, place }], original: originalOf(record, place.file) });
       });
     }
-    return { open, entries: [...entries.values()], unread, later, past: records.reduce((n, r) => n + (Number(r.morePlaces) || 0), 0) };
+    return { open, entries: [...entries.values()], unread, later, waiting, past: records.reduce((n, r) => n + (Number(r.morePlaces) || 0), 0) };
   }
 
   /**
@@ -251,13 +254,16 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
     const project = projectId();
     if (!project || !store.emptyOriginals) throw new Error(`triage empty: this font was never saved, so ${ORIGINALS}/ holds nothing.`);
     if (session.font.project?.readOnly) throw new Error('triage empty: this project is open read-only.');
-    const { open, entries, judged } = await look();
+    const { open, entries, judged } = await look().catch((err) => {
+      const { message } = /** @type {Error} */ (err);
+      throw message.startsWith('triage') ? err : new Error(`triage empty: ${ORIGINALS}/ could not be read (${message}), so nothing was emptied.`, { cause: err });
+    });
     // Places that no list has any more afterwards. One that this open found gets a new record with its first save, and none after that.
     const lost = entries.filter((e) => !e.here || open.saved).map((e) => judged.get(e)?.state);
     const now = { open: lost.filter((s) => s === 'open').length, notKnown: lost.filter((s) => s === 'not known').length };
-    const folder = linked(), { facts, wasLinked } = await store.emptyOriginals({ projectId: project });
+    const folder = linked(), { facts, wasLinked } = await store.emptyOriginals({ projectId: project, ...(folder ? { handle: folder.handle } : {}) });
     const again = !!told && told.problems === open.problems && told.open === now.open && told.notKnown === now.notKnown && sameToEmpty(told.facts, facts);
-    if (permanently && again) {
+    if (permanently && again && (facts.ids.length || facts.waiting)) {
       const r = await store.emptyOriginals({ projectId: project, ...(folder ? { handle: folder.handle } : {}), expect: facts });
       if (r.emptied !== undefined || r.unjoined) { told = null; return emptied(r, folder); }
       return tell({ ...r, changed: true });
@@ -268,16 +274,19 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
     function tell({ facts: { ids, ...counts }, wasLinked: once, changed }) {
       told = { problems: open.problems, facts: { ids, ...counts }, ...now };
       const some = Object.fromEntries(Object.entries({ open: now.open, notKnown: now.notKnown, settled: counts.settled, unread: counts.unread, unnamed: counts.unnamed, waiting: counts.waiting }).filter(([, n]) => n));
-      if (!ids.length && !counts.waiting) return { records: 0, files: 0, ...some, note: `There is nothing to empty in ${ORIGINALS}/.` };
+      const unseen = counts.unseen === undefined || !folder ? [] : [`The folder ${folder.name} could not be looked at (${counts.unseen}), so what it still holds is not in this.`];
+      if (!ids.length && !counts.waiting) return { records: 0, files: 0, ...some, note: [`There is nothing to empty in ${ORIGINALS}/.`, ...unseen].join(' ') };
       return {
         records: ids.length, files: counts.files, ...some,
         note: [
           ...(changed ? ['This is not what was told last, so nothing was emptied.'] : permanently ? ['Nothing was emptied yet: this is what would go.'] : []),
           ...(now.open || now.notKnown ? [`${now.open + now.notKnown} place${now.open + now.notKnown === 1 ? '' : 's'} that ${now.open + now.notKnown === 1 ? 'is' : 'are'} open or not known would be on no list any more.`] : []),
           ...(counts.unread ? [`${counts.unread} record${counts.unread === 1 ? '' : 's'} could not be read; ${counts.unread === 1 ? 'it goes' : 'they go'}, and the files ${counts.unread === 1 ? 'it kept stay' : 'they kept stay'}.`] : []),
+          ...(counts.waiting ? [`${counts.waiting} record${counts.waiting === 1 ? '' : 's'} emptied before ${counts.waiting === 1 ? 'is still there and goes' : 'are still there and go'} too.`] : []),
+          ...unseen,
           ...(once && !folder ? ['This project was in step with a folder that is not linked now. That folder is not asked, and keeps its copy until it is linked again.'] : []),
-          ...(store.noTrash ? [`triage empty --permanently removes them from the disk for good. Each run of stemma is a new open, so give both in one: stemma ${folder?.name ?? 'FONT'} -e 'triage empty' -e 'triage empty --permanently'.`]
-            : [`triage empty --permanently empties it. The files go to the trash until storage free${folder ? `, and in the folder ${folder.name} they are removed for good` : ''}.`]),
+          ...(store.noTrash ? [`triage empty --permanently removes them from the disk for good. Each run of stemma is a new open, so give both in one: stemma ${shellWord(/** @type {{ root?: string } | undefined} */ (folder?.handle)?.root ?? folder?.name ?? 'FONT')} -e 'triage empty' -e 'triage empty --permanently'.`]
+            : [counts.here ? `triage empty --permanently empties it. The files go to the trash until storage free${folder ? `, and in the folder ${folder.name} they are removed for good` : ''}.` : `triage empty --permanently removes them from the folder ${folder?.name} for good. This browser has no copy of them.`]),
         ].join(' '),
       };
     }
@@ -285,8 +294,8 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
   /** @param {{ facts: ToEmpty, emptied?: Emptied | null, unjoined?: string }} r @param {{ name: string } | null} folder */
   function emptied({ facts, emptied: went, unjoined }, folder) {
     if (unjoined) return { emptied: 0, listed: facts.ids.length + facts.waiting, note: `The folder ${folder?.name} could not be reached (${unjoined}), so no file was removed yet. The next save removes them here and there.` };
-    if (went?.waiting) throw new Error(`triage empty: ${went.records} record${went.records === 1 ? '' : 's'} and ${went.files} file${went.files === 1 ? '' : 's'} went. ${stuckText(went)}. ${went.stuck ? 'Once that is mended, the next save or triage empty --permanently takes them out.' : 'Run triage empty --permanently again.'}`);
-    return { emptied: went?.records ?? 0, files: went?.files ?? 0, note: store.noTrash ? 'They are gone from the disk.' : `The files are in the trash until storage free.${folder ? ` In the folder ${folder.name} they are gone.` : ''}` };
+    if (went?.waiting) throw new Error(`triage empty: ${went.records} record${went.records === 1 ? '' : 's'} and ${went.files} file${went.files === 1 ? '' : 's'} went${folder && !store.noTrash ? ` from both this browser and the folder ${folder.name}` : ''}. ${stuckText(went)}. ${went.stuck ? 'Once that is mended, the next save takes them out.' : 'Run triage empty, and then triage empty --permanently, again.'}`);
+    return { emptied: went?.records ?? 0, files: went?.files ?? 0, note: store.noTrash ? 'They are gone from the disk.' : [...(facts.here ? ['The files are in the trash until storage free.'] : []), ...(folder ? [`In the folder ${folder.name} they are gone.`] : [])].join(' ') };
   }
 
   /**
@@ -331,7 +340,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
    * @param {{ id?: string, from?: number }} [ask] id: as the list shows it, or any beginning of it that is unique
    */
   async function triage({ id, from = 1 } = {}) {
-    const { open, entries, unread, past, font, judged } = await look(), now = { font, open }, shown = shownIds(entries);
+    const { open, entries, unread, waiting, past, font, judged } = await look(), now = { font, open }, shown = shownIds(entries);
     const at = (/** @type {Entry} */ e) => /** @type {Judged} */ (judged.get(e));
     for (const e of entries) {
       const { drawn, place, found } = at(e), value = isOnDrawing(e.place) && drawn === 'mended' ? heldAt(place, { font, glyph: at(e).glyph, found }) : null;
@@ -353,6 +362,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
         ...(page.some((e) => at(e).state === 'not known') ? [NOT_KNOWN] : []),
         ...(past ? [`The records count ${past} more that they do not list.`] : []),
         ...(unread ? [`${unread} record${unread === 1 ? '' : 's'} in ${ORIGINALS}/ could not be read.`] : []),
+        ...(waiting ? [`${waiting} emptied record${waiting === 1 ? ' is' : 's are'} still in ${ORIGINALS}/. triage empty tells what would go.`] : []),
         ...(entries.length ? [] : ['Opening found nothing that a save would lose, and no record does.']),
       ],
     };

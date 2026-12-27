@@ -294,7 +294,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         }
         const write = () => projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
         // Deferred, the copy holds the lock until it is written and keeps it while it fails, so waiting
-        // for it here could wait for ever; cache/linked.json is read only by syncLinked, under the lock.
+        // for it here could wait for ever; cache/linked.json is read under the lock alone.
         await (deferCopy ? write() : holding(r.projectId, write));
       }
       return r;
