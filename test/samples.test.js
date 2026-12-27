@@ -174,6 +174,10 @@ test('samples and build receipts of another shape: the project opens, says which
     const now = new TextDecoder().decode(await s.rootFS.read(s.base + file) ?? undefined);
     const kept = [...s.rootFS.files].some(([p, d]) => p.includes('/originals/') && new TextDecoder().decode(d) === text);
     if (takes && says) assert.ok(kept, `${what}: the file as it was is in originals/`);
+    if (/"Two"/.test(text)) {
+      const [, record] = [...s.rootFS.files].find(([p]) => /\/originals\/[0-9A-Z]{26}\.json$/.test(p)) ?? [], { lost } = JSON.parse(new TextDecoder().decode(record)).files[0];
+      assert.deepEqual(lost?.items.map((/** @type {any} */ i) => i.at.join(' ')), ['samples place 2', 'samples place 3 text', 'samples place 4 name'], 'the record names the entries left out, not the whole file');
+    }
     if (!takes) assert.equal(now, text, `${what}: no save writes it before a build`);
   }
 });
