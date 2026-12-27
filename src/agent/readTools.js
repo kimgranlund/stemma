@@ -20,7 +20,6 @@ import { activeSurface, SURFACES } from '../surfaces/index.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
-import { asksDesigner, landsChanges } from './commitTools.js';
 
 /** A name find keeps a set under: one word, with or without its $. */
 const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
@@ -34,10 +33,12 @@ const HANDLE_UNITS = Object.freeze({ length: 'fontUnit', tension: 'ratio', angle
 /** What a comparison of handles leaves unsaid: a glyph with one layer, and masters that a glyph has no layer in. @param {{ masters: { id: string, name: string }[], glyphs: Record<string, { layers: Record<string, object> }> }} font @param {string[]} names @returns {{ note?: string }} */
 function alone(font, names) {
   const said = names.flatMap((name) => {
-    const g = glyphNamed(font, name), lacks = font.masters.filter((m) => !g?.layers[m.id]).map((m) => m.name);
+    const g = glyphNamed(font, name);
+    if (!g) return [`${name} is gone.`]; // deleted while a job over many glyphs ran
+    const lacks = font.masters.filter((m) => !g.layers[m.id]).map((m) => m.name);
     return [
       ...(lacks.length ? [`${name} has no layer in ${lacks.join(', ')}, which is not compared.`] : []),
-      ...(g && sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
+      ...(sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
     ];
   });
   return said.length ? { note: said.join(' ') } : {};
@@ -59,9 +60,9 @@ export function readTools(shared) {
     const operations = {};
     // An op kept out of the edit tool's list (agent: 'line') is left out here too; describe(<op>) and the page of system explain it.
     for (const o of registry.list()) if (!registry.get(o.name)?.agent) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
-    // An MCP client and a web page have no tool that runs a line, so they are told of none.
-    const { caller } = shared.whoNow(), noLines = asksDesigner(caller) && !landsChanges(caller);
-    return { operations, tools: modelToolDocs().filter((d) => !noLines || !docTools.chatOnly(d.name)).map((d) => d.name), more: `${noLines ? '' : 'describe("commands") lists every command; '}describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.` };
+    // A web page has no tool that runs a line, so it is told of none.
+    const { caller } = shared.whoNow(), noLines = !docTools.offered('command', caller);
+    return { operations, tools: modelToolDocs().filter((d) => docTools.offered(d.name, caller)).map((d) => d.name), more: `${noLines ? '' : 'describe("commands") lists every command; '}describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.` };
   }
 
   /**
@@ -422,9 +423,9 @@ export function readTools(shared) {
      */
     describe(name) {
       if (!name) return describeAll();
-      if (/^commands$/i.test(name)) return commandsPage();
+      if (/^commands$/i.test(name)) return commandsPage(shared.whoNow().caller);
       const page = pageOf(name), cmd = name.toLowerCase();
-      return Object.hasOwn(COMMAND_SPECS, cmd) && !page.command ? { ...page, commandLine: { command: cmd, ...commandPage(cmd) } } : page;
+      return Object.hasOwn(COMMAND_SPECS, cmd) && !page.command ? { ...page, commandLine: { command: cmd, ...commandPage(cmd, shared.whoNow().caller) } } : page;
     },
   };
 
@@ -461,7 +462,7 @@ export function readTools(shared) {
     const senses = vocab.senses(name);
     if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
     // A CLI command with no model tool and no word of its own (gesture, explain, man ...): its declaration.
-    if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name) };
+    if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name, shared.whoNow().caller) };
     const style = vocab.style(name);
     if (style) return vocab.describe(style);
     s.words.add(name, { source: 'describe' });

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import { glyphsJSON } from './helpers.js';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
+import { connect } from 'node:net';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -275,6 +277,55 @@ test('with no key the gateway says how to add one', async () => {
     assert.equal(offList.status, 400);
     assert.match(JSON.parse(offList.text).error, /model must be one of/);
   } finally { app.server.close(); }
+});
+
+test('the server goes on after a request that breaks off halfway and an address that is none', { timeout: 20_000 }, async (t) => {
+  const app = await start({});
+  t.after(() => { app.server.close(); app.server.closeAllConnections(); }); // also when an address is never answered
+  // A rejection nobody handles ends a server; the test runner reports one too.
+  /** @type {unknown[]} */
+  const ends = [];
+  const caught = (/** @type {unknown} */ err) => { ends.push(err); };
+  process.on('unhandledRejection', caught);
+  try {
+    const host = `127.0.0.1:${app.port}`;
+    const closed = new Promise((ok) => app.server.once('connection', (s) => s.once('close', ok)));
+    const half = connect(app.port, '127.0.0.1');
+    const arrived = new Promise((ok) => app.server.once('request', ok));
+    half.write(`POST /api/messages HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"messages":`);
+    await arrived;
+    half.destroy();
+    await closed;
+    const odd = await call(app, { path: '//' });
+    assert.equal(odd.status, 400);
+    assert.equal((await call(app, { path: '/api/status' })).status, 200);
+    await new Promise((ok) => { setImmediate(ok); });
+    assert.deepEqual(ends, []);
+  } finally { process.off('unhandledRejection', caught); }
+});
+
+test('an answer to a page that went away ends, while it waits for room and before it writes', { timeout: 20_000 }, async () => {
+  const enc = new TextEncoder();
+  /** @param {boolean} gone whether the page is gone before the first write, so that no event is still to come */
+  const answered = async (gone) => {
+    const res = Object.assign(new EventEmitter(), {
+      destroyed: gone, writes: 0, ended: false, writeHead() {}, end() { this.ended = true; },
+      write() {
+        const last = ++this.writes > 1;
+        if (!gone) setImmediate(() => { this.destroyed = last; this.emit(last ? 'close' : 'drain'); });
+        return false;
+      },
+    });
+    let stopped = false, sent = 0;
+    const body = new ReadableStream({ pull(c) { c.enqueue(enc.encode('a')); if (++sent > 50) c.close(); }, cancel() { stopped = true; } });
+    const gw = createGateway(loadConfig(), { key: KEY, fetchImpl: async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }) });
+    await gw.messages({ messages: hi }, res, {});
+    assert.equal(res.ended, true);
+    assert.ok(stopped && sent < 5, 'the answer is read no further, whatever fetch does with its signal');
+    assert.deepEqual([res.listenerCount('drain'), res.listenerCount('close')], [0, 0], 'no listener is left behind');
+  };
+  await answered(false);
+  await answered(true);
 });
 
 test('live: the request carries the pinned headers and the stream passes through', async () => {

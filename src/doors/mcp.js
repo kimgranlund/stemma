@@ -60,6 +60,7 @@ const INSTRUCTIONS = [
   'Stemma is a type design editor. These tools work on one font project, the folder this server opened.',
   'Things are addressed by stable id (n/Light/p1/n4) or by selector (find), never by point index; describe explains any op, tool or word.',
   'Every edit you make comes back as a proposal ($p1, $p2…) that the designer accepts in Stemma; you may reject your own. Exports are proposals too.',
+  'command runs one line of Stemma\'s command line, for what no other tool does. An edit in a line ends with -- and why, and comes back as a proposal too. describe("commands") lists the commands and names the steps that are the designer\'s.',
   'project with action save writes the folder, open proposals and exports included, so the designer can review and accept them.',
   'If the folder changed on disk meanwhile (the designer accepted and saved), save reads it again: the answer says what changed and gives your open proposals their new handles.',
 ].join(' ');
@@ -103,15 +104,15 @@ export function mcpContent(content) {
  * (https://modelcontextprotocol.io/specification/2026-07-28/server/tools, "Message Flow", checked 22 December 2026).
  * instructions would not do: a modern client need not ask for server/discover, the answer is cached as the same for
  * every caller, a legacy client MAY leave it out of the prompt, and a font's own text does not belong there.
- * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, chatOnly: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[], notices?: () => string[] }} options
+ * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, offered: (n: string, by: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[], notices?: () => string[] }} options
  */
 export function createMcpServer({ session, tools, name = 'stemma', version = VERSION, log = () => {}, extraTools = [], notices = () => [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
   let legacy = null;
   let queue = Promise.resolve();
   const serverInfo = { name, title: 'Stemma', version };
-  // A tool of the chat's alone is left out, so a call of it is a call of an unknown tool.
-  const toolList = tools.definitions({ eagerInputStreaming: false }).filter((d) => !tools.chatOnly(d.name)).map((d) => ({
+  // A tool that is not offered to an MCP client is left out, so a call of it is a call of an unknown tool.
+  const toolList = tools.definitions({ eagerInputStreaming: false }).filter((d) => tools.offered(d.name, 'mcp')).map((d) => ({
     name: d.name,
     description: d.description,
     inputSchema: d.input_schema,

@@ -110,6 +110,9 @@ test('a master that a glyph has no layer in is named, for one glyph and for seve
   assert.equal((await runCommand(s, 'measure handleBalance s10')).note, said);
   assert.equal((await s.tools.measure('handleBalance', ['n/Light/p1/s10', 'o/Light/p1/s5'])).note, `${said} o has no layer in Mid, which is not compared.`);
   assert.equal((await runCommand(createSession({ font, glyph: 'n' }), 'measure handleBalance s10')).note, undefined);
+  // An intermediate layer is another one to compare with.
+  const two = createSession({ font: { ...font, glyphs: { ...font.glyphs, n: /** @type {any} */ ({ ...only, intermediates: { i1: only.layers[light.id] } }) } }, glyph: 'n' });
+  assert.equal((await runCommand(two, 'measure handleBalance s10')).note, 'n has no layer in Bold, which is not compared.');
 });
 
 test('no selector filters by a record, and nothing in the vocabulary promises a warning about uneven handles', async () => {
