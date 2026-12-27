@@ -61,6 +61,7 @@ test('a head opens only when it is clean, checked, merges and has the approval i
 test('only a last block that approves this commit in the exact form approves', () => {
   const yes = answer('approve', HEAD);
   assert.deepEqual(verdictOf(yes, 'fable'), { by: 'fable', approve: true, head: HEAD });
+  assert.deepEqual(verdictOf(`${yes}Notes:\n1. scripts/ci-verdict.mjs is fine.\n`, 'fable'), { by: 'fable', approve: true, head: HEAD }, 'a note that names the script');
   assert.deepEqual(verdictOf(answer('changes-requested', OTHER) + yes, 'fable'), { by: 'fable', approve: true, head: HEAD }, 'a later round');
   assert.equal(verdictOf(yes.replace('Notes: none', 'Notes:\n1. The records keep their verdicts, as the PR text says.'), 'fable').approve, true, 'a note that speaks of others\' verdicts');
   for (const [text, why] of [

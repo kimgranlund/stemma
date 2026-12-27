@@ -57,10 +57,11 @@ export function checksLine({ head, node, parts }) {
 /**
  * What a reviewer's answer decides. Its last line that holds the word "verdict" or asks for changes, in any case and wherever in the line, is the one
  * that counts, with the first "Head" line after it. Only the exact form the reviewers' instructions ask for approves, so a slip never does.
+ * The script ci-verdict.mjs, named in a note, decides nothing.
  * @param {string} text @param {string | null} by @returns {ReviewVerdict}
  */
 export function verdictOf(text, by) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()), at = lines.findLastIndex((l) => /(?<![a-z])verdict(?![a-z])|changes[-\s]+requested|request(?:s|ed|ing)?\s+changes/i.test(l));
+  const lines = text.split(/\r?\n/).map((l) => l.trim()), at = lines.findLastIndex((l) => /(?<![a-z]|\bci-)verdict(?![a-z])|changes[-\s]+requested|request(?:s|ed|ing)?\s+changes/i.test(l));
   const head = at < 0 ? undefined : lines.slice(at + 1).find((l) => /^[\W_]*head\b/i.test(l));
   return { by, approve: lines[at] === 'Verdict: approve', head: /^Head: `?([0-9a-f]{40})`?$/.exec(head ?? '')?.[1] ?? null };
 }

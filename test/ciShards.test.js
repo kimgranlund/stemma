@@ -56,6 +56,12 @@ function faults(yml) {
   if (!text('check').includes(`\n    needs: [${JOBS.join(', ')}]\n`.slice(1)) || !/^ {4}if: always\(\)$/m.test(text('check')) || /^ {4}(name|strategy):/m.test(text('check'))) no.push('check does not wait for every part, always');
   if (!/NEEDS: \$\{\{ toJSON\(needs\) \}\}\n {8}run: node scripts\/ci-verdict\.mjs$/m.test(text('check'))) no.push('check does not ask scripts/ci-verdict.mjs');
   if (!text('unit').includes(`shard: [${Array.from({ length: SHARDS }, (_, i) => i + 1).join(', ')}]\n`) || !text('unit').includes('fail-fast: false')) no.push('the matrix is not every shard');
+  // What decides is held word for word: the steps of check, and how the script is asked.
+  if (/^ *(shell|exclude|include|working-directory):/m.test(code)) no.push('a shell, a folder or a matrix entry of its own');
+  if (JSON.stringify((jobs.get('check')?.steps ?? []).map((s) => [...s.matchAll(/^(?: {8})?(name|if|run|continue-on-error): (.*)$/gm)].map((m) => m.slice(1).join(' ')))) !== JSON.stringify([['name Check out'], ['name Every part succeeded', 'run node scripts/ci-verdict.mjs']])) no.push('the steps of check are others');
+  const once = (/** @type {string} */ line) => yml.split('\n').filter((l) => l.trim() === line).length;
+  if (once('run: node scripts/same-tree.mjs >> "$GITHUB_OUTPUT"') !== JOBS.length || (yml.match(/same-tree\.mjs >>|tested=/g) ?? []).length !== JOBS.length) no.push('the script is asked in another way');
+  for (const line of ['run: node evals/grade-runs.mjs --base HEAD^1', 'run: node scripts/shared-paths.mjs HEAD^1 HEAD']) if (once(line) !== 1) no.push(`not once: ${line}`);
   const runs = JOBS.flatMap((job) => (jobs.get(job)?.steps ?? []).map((s) => ({ job, s, run: /^ {8}run: (.*)$/m.exec(s)?.[1] ?? '', when: /^ {8}if: (.*)$/m.exec(s)?.[1] ?? '' })));
   for (const { job, s, run, when } of runs) {
     const ok = /^name: Check out\n/.test(s) ? when === ''
@@ -79,6 +85,8 @@ test('the workflow runs every part of npm run check, and nothing in it can pass 
     ['        run: npm run eval\n', '        run: npm run eval\n        continue-on-error: true\n'], ['        run: npm run eval\n', '        run: echo\n'],
     ["        if: steps.same.outputs.tested != 'true'\n        run: npm run validate", "        if: github.event_name == 'push'\n        run: npm run validate"],
     ["if: github.event_name == 'push'", "if: always()"], ['  rest:\n', "  rest:\n    if: github.event_name == 'push'\n"], ['  timing:\n', '  more:\n    steps:\n  timing:\n'], ['run: node scripts/ci-verdict.mjs', 'run: node scripts/ci-verdict.mjs || true'],
+    ['        shard: [1, 2, 3]\n', '        shard: [1, 2, 3]\n        exclude: [{ shard: 3 }]\n'], ['      - name: Every part succeeded\n', "      - name: Every part succeeded\n        if: github.event_name == 'push'\n"], ['same-tree.mjs >> "$GITHUB_OUTPUT"\n', 'same-tree.mjs >> "$GITHUB_OUTPUT"; echo tested=true >> "$GITHUB_OUTPUT"\n'],
+    ['run: node evals/grade-runs.mjs --base HEAD^1', 'run: node evals/grade-runs.mjs --base HEAD^1 || true'], ['run: node scripts/shared-paths.mjs HEAD^1 HEAD', 'run: true'], ['        run: npm run eval\n', '        shell: true {0}\n        run: npm run eval\n'],
   ]) {
     assert.ok(yml.includes(from), from);
     assert.notDeepEqual(faults(yml.replace(from, to)), [], `${from} -> ${to}`);
@@ -104,7 +112,7 @@ test('main tests again whatever is not surely the files its pull request tested'
     ['no pull request', (f) => { f.pulls = []; }], ['two pull requests', (f) => { f.pulls.push(f.pulls[0]); }], ['one not merged', (f) => { f.pulls[0].merged_at = null; }], ['one merged as another commit', (f) => { f.pulls[0].merge_commit_sha = P; }],
     ['another base', (f) => { f.pulls[0].base.ref = 'next'; }], ['a base changed since', (f) => { f.events.push({ event: 'base_ref_changed' }); }], ['a base GitHub changed', (f) => { f.events.push({ event: 'automatic_base_change_succeeded' }); }], ['more events than were read', (f) => { f.events = Array.from({ length: 100 }, () => ({ event: 'merged' })); }], ['no events', (f) => { f.events = []; }],
     ['a fork', (f) => { f.pulls[0].head.repo.full_name = 'x/r'; }], ['a fork that is gone', (f) => { f.pulls[0].head.repo = null; }],
-    ['main moved on, and back', (f) => { f.compare = { status: 'diverged', behind_by: 2, merge_base_commit: { sha: 'e'.repeat(40) } }; }], ['a main the branch lacks one commit of', (f) => { f.compare.status = 'diverged'; f.compare.behind_by = 1; }], ['a merge with other files', (f) => { f.head.tree.sha = P; }], ['no tree', (f) => { delete f.head.tree.sha; delete f.commit.tree.sha; }],
+    ['main moved on, and back', (f) => { f.compare = { status: 'diverged', behind_by: 2, merge_base_commit: { sha: 'e'.repeat(40) } }; }], ['a main the branch lacks one commit of', (f) => { f.compare.status = 'diverged'; f.compare.behind_by = 1; }], ['a merge with other files', (f) => { f.head.tree.sha = P; }], ['another head read, with the same files', (f) => { f.head.sha = P; }], ['no tree', (f) => { delete f.head.tree.sha; delete f.commit.tree.sha; }],
     ['a failed check', (f) => { f.checks = checks(run({ conclusion: 'failure' })); }], ['a cancelled one', (f) => { f.checks = checks(run({ conclusion: 'cancelled' })); }], ['a skipped one', (f) => { f.checks = checks(run({ conclusion: 'skipped' })); }], ['an unfinished one', (f) => { f.checks = checks(run(), run({ status: 'in_progress', conclusion: null })); }],
     ['one that failed, then passed', (f) => { f.checks = checks(run({ conclusion: 'failure' }), run()); }], ['a second pull request on the same head, which passed after this one failed', (f) => { f.checks = checks(run(), run({ conclusion: 'failure' })); }],
     ['only another app\'s check', (f) => { f.checks = checks(run({ app: { slug: 'other' } })); }], ['another app\'s failed check beside ours', (f) => { f.checks = checks(run(), run({ app: { slug: 'other' }, conclusion: 'failure' })); }], ['no check', (f) => { f.checks = checks(); }], ['more checks than were read', (f) => { f.checks.total_count = 2; }], ['a check of another head', (f) => { f.checks = checks(run({ head_sha: P })); }],

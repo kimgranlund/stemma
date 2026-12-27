@@ -1,4 +1,4 @@
-# The gate: every pull request and every push to main runs the parts of `npm run check`
+# The gate: every pull request, and every push to main whose files were not tested yet, runs the parts of `npm run check`
 # (validate, unit tests, geometric evals and the reference agent evals), the
 # same command a thread runs before it pushes, divided between four machines; the
 # required status `check` says whether all of them passed. No key: the agent evals run
@@ -29,7 +29,7 @@ permissions:
 
 concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
-  # A newer push to a pull request replaces its run; every push to main is checked.
+  # A newer push to a pull request replaces its run; a push to main is never cut off by the next.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
