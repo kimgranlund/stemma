@@ -16,6 +16,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `controls.js` | The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children stay the app's own native buttons and details, styled by the … |
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
+| `dialogUndo.js` | Undo and redo in the text fields of an open dialog, done by the app (issue #1132; docs/design/bezier-editor-spec.md, 26 December 2026). |
 | `favicon.svg` |  |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma icon (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
 | `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |

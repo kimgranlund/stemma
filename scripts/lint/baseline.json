@@ -64,7 +64,7 @@
     "src/canvas/editPlace.js": 4,
     "src/canvas/hittest.js": 5,
     "src/canvas/inspectGuides.js": 2,
-    "src/canvas/keymap.js": 8,
+    "src/canvas/keymap.js": 7,
     "src/canvas/measureTool.js": 4,
     "src/canvas/navTool.js": 3,
     "src/canvas/overlay.js": 1,
