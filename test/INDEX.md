@@ -28,9 +28,11 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `changedLayers.test.js` | An open says that a glyph's intermediate or smart layers changed since a saved proposal was made (#1038), as it does of its masters' layers. |
 | `characterSets.test.js` | Full character inventory (#834). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
+| `chatReferences.test.js` | Offline Chat routing and the reviewed specimen identities. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `checkpointLayers.test.js` | A checkpoint holds the intermediate and smart layers of a glyph, and a restore puts them back (#1032). |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
+| `ciShards.test.js` | The Check workflow divides `npm run check` between machines (docs/design/code-rubric.md, 26 December 2026): nothing falls between them, its status is green only when every part … |
 | `closedCounter.test.js` | A counter that runs the wrong way in one master: closed by a heavy stroke, or really reversed (src/core/checks.js). |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |

@@ -21,12 +21,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { JUDGES, loosened } from './loosened.mjs';
+import { ALONE } from './test.mjs';
 import { REVIEWERS, SETTLED_PATH, VERSIONED, WAITING_LABEL, decide, reviewLines, settledUnchanged, versionOnly } from './pr-guard.mjs';
 
 /** The statuses main asks for. */
 export const REQUIRED = ['check', 'pr-guard', 'timing'];
-/** Test files that time something, so nothing may run beside them. */
-const ALONE = ['test/budget.test.js', 'test/fontImport.test.js'];
 /** The parts of `npm run check`: say reads how many passed from what a part printed. @type {{ name: string, node?: string[], npm?: string, say: RegExp }[]} */
 export const PARTS = [
   { name: 'validate', npm: 'validate', say: /()/ },
@@ -58,10 +57,11 @@ export function checksLine({ head, node, parts }) {
 /**
  * What a reviewer's answer decides. Its last line that holds the word "verdict" or asks for changes, in any case and wherever in the line, is the one
  * that counts, with the first "Head" line after it. Only the exact form the reviewers' instructions ask for approves, so a slip never does.
+ * The script ci-verdict.mjs, named in a note, decides nothing.
  * @param {string} text @param {string | null} by @returns {ReviewVerdict}
  */
 export function verdictOf(text, by) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()), at = lines.findLastIndex((l) => /(?<![a-z])verdict(?![a-z])|changes[-\s]+requested|request(?:s|ed|ing)?\s+changes/i.test(l));
+  const lines = text.split(/\r?\n/).map((l) => l.trim()), at = lines.findLastIndex((l) => /(?<![a-z]|\bci-)verdict(?![a-z])|changes[-\s]+requested|request(?:s|ed|ing)?\s+changes/i.test(l));
   const head = at < 0 ? undefined : lines.slice(at + 1).find((l) => /^[\W_]*head\b/i.test(l));
   return { by, approve: lines[at] === 'Verdict: approve', head: /^Head: `?([0-9a-f]{40})`?$/.exec(head ?? '')?.[1] ?? null };
 }
