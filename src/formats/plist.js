@@ -118,3 +118,14 @@ function formatReal(v) {
 
 /** The number in a plist value that may be { $real }. */
 export const num = (v) => (markOf(v) === '$real' ? v.$real : v);
+
+/** A plist value with every { $real } in it as its number, for a file that is no plist. @template T @param {T} v @returns {T} */
+export function plainNumbers(v) {
+  /** @type {(x: unknown) => unknown} */
+  const plain = (x) => {
+    const n = num(x);
+    if (Array.isArray(n)) return n.map(plain);
+    return n && Object.getPrototypeOf(n) === Object.prototype ? Object.fromEntries(Object.entries(n).map(([k, y]) => [k, plain(y)])) : n;
+  };
+  return /** @type {T} */ (plain(v));
+}

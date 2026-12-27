@@ -2,9 +2,9 @@
 // The reverse of readGlyphs.js, on the same glyphsLib mapping:
 //   masters      -> fontMaster with axesValues and metricValues (ascender, cap height, x-height, baseline, descender)
 //   glyphs       -> glyphname, unicode (decimal), category, subCategory, color (the label, or an RGBA list), note, tags, export = 0 from public.skipExportGlyphs
-//                   or the com.schriftgestaltung.Glyphs.Export glyph lib key, kernLeft / kernRight from groups.plist
+//                   or the com.schriftgestaltung.Glyphs.Export glyph lib key, kernLeft / kernRight from the groups as read
 //   layers       -> the live outline (treatments drawn, as on the canvas), components and anchors
-//   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
+//   the kerning as read -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
 //   features.fea -> one feature prefix, written as it is
 //   default master -> the Variable Font Origin custom parameter (its id)
 //   vertical metrics and other font info with a Glyphs parameter -> master custom parameters (customParams.js),
@@ -21,8 +21,7 @@
 // and fontinfo keys with no Glyphs field. The summary lists them.
 
 import { writeOpenStep } from './openstep.js';
-import { parsePlist } from '../../formats/plist.js';
-import { soundEntries } from '../unreadable.js';
+import { num, plainNumbers } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf, settingsOf } from '../../core/model.js';
@@ -39,7 +38,7 @@ import { firstElement, sourceOf } from '../../formats/xml.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 /** A layer's width in Glyphs: a nonspacing mark read with no width gets its width from Glyphs back (glyphsLib builder/glyph.py, to_glyphs). */
-const glyphsWidth = (layer) => (!layer.width && typeof layer.lib?.[ORIGINAL_WIDTH_KEY] === 'number' ? layer.lib[ORIGINAL_WIDTH_KEY] : layer.width ?? 0);
+const glyphsWidth = (layer) => { const own = num(layer.lib?.[ORIGINAL_WIDTH_KEY]); return !layer.width && typeof own === 'number' ? own : layer.width ?? 0; };
 
 /**
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
@@ -49,7 +48,6 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   const notes = new Set();
   // Live treatments that cannot be drawn (target gone or ambiguous): refused, or named with omitSkipped (#59).
   const skipped = [];
-  const plistAt = (p) => { const t = toText(tree.get(p)); return t == null ? null : parsePlist(t); };
   const def = defaultMasterOf(font);
   const ufoDir = (m) => join(sourcesDir, m.ufo?.dir ?? '');
   const axes = font.designspace?.axes ?? [];
@@ -84,7 +82,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 
   const fontMaster = font.masters.map((m) => {
     const mm = m.metrics ?? {};
-    const params = paramsFromInfo(m.ufo?.fontinfo ?? {});
+    const params = paramsFromInfo(plainNumbers(m.ufo?.fontinfo ?? {}));
     return {
       axesValues: axes.length ? axes.map((a) => r5(m.location?.[a.tag] ?? 0)) : undefined,
       customParameters: params.length ? params : undefined,
@@ -156,16 +154,13 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 
   const kerningLTR = {};
   for (const m of font.masters) {
-    const k = plistAt(join(ufoDir(m), 'kerning.plist'));
-    if (!k) continue;
+    if (!m.kerning) continue; // as the font was read, like the groups: a number is a number then, however the file wrote it
     const side = (key, first) => String(key).replace(first ? /^public\.kern1\./ : /^public\.kern2\./, first ? '@MMK_L_' : '@MMK_R_');
-    // The file as it is on disk, before a save: a pair the open left out is left out here too.
-    const sound = (/** @type {Record<string, any>} */ row) => soundEntries(row, () => {});
     // Pairs a bracket glyph inherited from its glyph on import are left out (glyphsLib's to_glyphs_kerning).
-    kerningLTR[m.id] = Object.fromEntries(Object.entries(k).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(sound(row)).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
+    kerningLTR[m.id] = Object.fromEntries(Object.entries(m.kerning).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(row).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
   }
 
-  const info = def.ufo?.fontinfo ?? {};
+  const info = plainNumbers(def.ufo?.fontinfo ?? {});
   const properties = [];
   const prop = (key, v) => { if (v != null && v !== '') properties.push({ key, values: [{ language: 'dflt', value: String(v) }] }); };
   prop('copyrights', info.copyright);
@@ -350,7 +345,7 @@ function variableSettings(font, axes, notes) {
     const lib = firstElement(vf, 'lib');
     const { info, problem } = libFontInfo(lib ? sourceOf(xml, lib) : null);
     if (problem) notes.add(`The variable font ${name} loses its own font info: ${problem}.`);
-    const { properties, customParameters, left } = variableSettingFromInfo(info ?? {});
+    const { properties, customParameters, left } = variableSettingFromInfo(plainNumbers(info ?? {}));
     if (left.length) notes.add(`The variable font ${name} loses font info Glyphs has no field for: ${left.join(', ')}.`);
     const glyphsName = `${font.familyName}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');
     if (vf.attrs.filename != null && vf.attrs.filename !== glyphsName) customParameters.unshift({ name: 'fileName', value: vf.attrs.filename });

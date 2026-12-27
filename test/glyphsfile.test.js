@@ -513,6 +513,39 @@ test('export glyphs before a save leaves out what the open left out (#872)', asy
   assert.deepEqual(Object.values(doc.kerningLTR), [{ n: { v: '-10' } }]);
 });
 
+test('export glyphs gives the kerning as the font was read: the same before the first save as after it (#872)', async () => {
+  const text = async (/** @type {any} */ s) => new TextDecoder().decode((await s.store.exportFile({ projectId: s.id, format: 'glyphs' })).bytes).replace(/^date = .*$/m, '');
+  const row = (/** @type {string} */ value) => PLIST(`<key>n</key><dict><key>o</key>${value}<key>v</key><integer>-7</integer></dict>`);
+  for (const [kerning, pairs] of /** @type {[string, Record<string, Record<string, string>>][]} */ ([
+    [row('<integer>-20</integer>'), { n: { o: '-20', v: '-7' } }],
+    [row('<real>-20</real>'), { n: { o: '-20', v: '-7' } }], // a whole number that the file writes as a real
+    [row('<real>-20.5</real>'), { n: { o: '-20.5', v: '-7' } }],
+    [row('<real>1OO</real>'), { n: { v: '-7' } }], [row('<string>abc</string>'), { n: { v: '-7' } }], [row('<true/>'), { n: { v: '-7' } }],
+    [PLIST('<key>n</key><integer>3</integer><key>o</key><dict><key>v</key><real>5</real></dict>'), { o: { v: '5' } }],
+  ])) {
+    const s = await openBroken({ [`${LIGHT}kerning.plist`]: () => kerning }), before = await text(s);
+    assert.deepEqual(/** @type {any} */ (parseOpenStep(before)).kerningLTR?.['m-light'], pairs, kerning);
+    await s.run('save');
+    assert.equal(await text(s), before, kerning);
+  }
+});
+
+test('a whole number written as a real in the font info, the version or the kept width of a mark is a number in the Glyphs file (#872)', async () => {
+  const text = async (/** @type {any} */ s) => new TextDecoder().decode((await s.store.exportFile({ projectId: s.id, format: 'glyphs' })).bytes).replace(/^date = .*$/m, '');
+  const info = (/** @type {string} */ tag) => ['openTypeHheaAscender', 'openTypeOS2TypoAscender', 'postscriptUnderlinePosition', 'versionMajor', 'versionMinor'].map((k, i) => `<key>${k}</key><${tag}>${900 + i}</${tag}>`).join('')
+    + `<key>openTypeOS2Selection</key><array><${tag}>7</${tag}></array><key>openTypeOS2Panose</key><array>${`<${tag}>2</${tag}>`.repeat(10)}</array>`;
+  const vf = (/** @type {string} */ tag) => `<variable-fonts><variable-font name="Regular"><axis-subsets><axis-subset name="Weight"/></axis-subsets><lib><dict><key>public.fontInfo</key><dict><key>openTypeHheaAscender</key><${tag}>800</${tag}></dict></dict></lib></variable-font></variable-fonts></designspace>`;
+  const made = async (/** @type {string} */ tag) => openBroken({
+    [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', `<dict>${info(tag)}`), 'sources/StemmaTest.designspace': (t) => t.replace('</designspace>', vf(tag)),
+    [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(/<advance width="[^"]*"/, '<advance width="0"').replace(/<lib>\s*<dict>/, `$&<key>com.schriftgestaltung.Glyphs.originalWidth</key><${tag}>600</${tag}>`),
+  });
+  const [real, whole] = [await made('real'), await made('integer')], wanted = await text(whole);
+  assert.deepEqual(['versionMajor = 903;', 'versionMinor = 904;', 'Use Typo Metrics', 'width = 600;', 'value = 800;'].filter((x) => !wanted.includes(x)), []);
+  assert.equal(await text(real), wanted);
+  await real.run('save');
+  assert.equal(await text(real), wanted);
+});
+
 test('export glyphs gives the groups as the font was read: the same before the first save as after it (#872)', async () => {
   const text = async (/** @type {any} */ s) => new TextDecoder().decode((await s.store.exportFile({ projectId: s.id, format: 'glyphs' })).bytes).replace(/^date = .*$/m, '');
   for (const [body, lines] of /** @type {[string, string[]][]} */ ([
