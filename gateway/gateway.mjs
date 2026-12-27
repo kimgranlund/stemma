@@ -264,6 +264,7 @@ export function createGateway(cfg, {
         if (Date.now() - started > lim.totalTimeoutMs) throw new Error(`The answer took longer than ${lim.totalTimeoutMs / 1000} s.`);
         file?.write(chunk.value);
         if (!res.write(chunk.value) && !res.destroyed) await roomOrGone(res);
+        if (res.destroyed) { reader.cancel().catch(() => {}); break; } // nobody reads it, so nothing more is asked of the API
       }
     } catch (err) {
       if (!signal?.aborted) {

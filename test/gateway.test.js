@@ -279,9 +279,10 @@ test('with no key the gateway says how to add one', async () => {
   } finally { app.server.close(); }
 });
 
-test('the server goes on after a request that breaks off halfway and an address that is none', async () => {
+test('the server goes on after a request that breaks off halfway and an address that is none', { timeout: 20_000 }, async (t) => {
   const app = await start({});
-  // A rejection nobody handles ends a server; in a test it is caught here.
+  t.after(() => { app.server.close(); app.server.closeAllConnections(); }); // also when an address is never answered
+  // A rejection nobody handles ends a server; the test runner reports one too.
   /** @type {unknown[]} */
   const ends = [];
   const caught = (/** @type {unknown} */ err) => { ends.push(err); };
@@ -300,7 +301,7 @@ test('the server goes on after a request that breaks off halfway and an address 
     assert.equal((await call(app, { path: '/api/status' })).status, 200);
     await new Promise((ok) => { setImmediate(ok); });
     assert.deepEqual(ends, []);
-  } finally { process.off('unhandledRejection', caught); app.server.close(); }
+  } finally { process.off('unhandledRejection', caught); }
 });
 
 test('an answer to a page that went away ends, while it waits for room and before it writes', { timeout: 20_000 }, async () => {
@@ -315,10 +316,12 @@ test('an answer to a page that went away ends, while it waits for room and befor
         return false;
       },
     });
-    const body = new ReadableStream({ start(c) { for (const t of ['a', 'b', 'c']) c.enqueue(enc.encode(t)); c.close(); } });
+    let stopped = false, sent = 0;
+    const body = new ReadableStream({ pull(c) { c.enqueue(enc.encode('a')); if (++sent > 50) c.close(); }, cancel() { stopped = true; } });
     const gw = createGateway(loadConfig(), { key: KEY, fetchImpl: async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }) });
     await gw.messages({ messages: hi }, res, {});
     assert.equal(res.ended, true);
+    assert.ok(stopped && sent < 5, 'the answer is read no further, whatever fetch does with its signal');
     assert.deepEqual([res.listenerCount('drain'), res.listenerCount('close')], [0, 0], 'no listener is left behind');
   };
   await answered(false);
