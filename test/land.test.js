@@ -204,7 +204,7 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   assert.equal(git('ls-remote', 'origin', 'refs/heads/claude/one').split('\t')[0], head, 'the commit that was checked, though the branch moved on meanwhile');
   assert.notEqual(git('rev-parse', 'HEAD'), head);
   git('reset', '-q', '--hard', head);
-  assert.deepEqual(calls().map((c) => c.verb), ['list', 'create', 'merge', 'comment']);
+  assert.deepEqual(calls().map((c) => c.verb), ['list', 'create', 'comment', 'merge']);
   assert.match(calls()[1].file, new RegExp(`pass on the head \`${head.slice(0, 8)}\`.*2 geometric evals`));
   // Again: the text is brought up to date, and the approval is not said twice.
   writeFileSync(body, 'Lane: standard\n\nMore.\n\n- CHECKS\n');
@@ -221,9 +221,10 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   assert.equal(pushed(), before);
   writeFileSync(state, JSON.stringify({ url: 'https://example.com/pull/1', comments: [{ body: `Opus review: changes-requested ${OTHER}`, authorAssociation: 'OWNER' }] }));
   assert.equal(open('One, better').code, 0, 'a no to an earlier commit');
-  assert.equal(calls().at(-1).verb, 'comment');
+  assert.deepEqual(calls().slice(-2).map((c) => c.verb), ['comment', 'merge']);
   writeFileSync(state, JSON.stringify({ url: 'https://example.com/pull/1', comments: [], fails: 'merge' }));
   assert.equal(open('One, better').code, 2);
+  assert.equal(JSON.parse(readFileSync(state, 'utf8')).comments.length, 1, 'the review stands where auto-merge is refused, as on a draft');
   assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('stemma-open-')), [], 'nothing is left where GitHub does not answer');
   writeFileSync(state, JSON.stringify({ url: 'https://example.com/pull/1', comments: [] }));
 

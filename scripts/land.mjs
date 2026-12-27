@@ -168,7 +168,7 @@ function filesOf(cwd, head) {
 
 /** @param {string} cwd @param {boolean} [full] */
 async function check(cwd, full = false) {
-  try { git(cwd, 'fetch', '-q', 'origin', 'main'); } catch (err) { console.log(`main as it was last fetched: ${/** @type {Error} */ (err).message}`); } // an older main only makes the change look larger
+  try { git(cwd, 'fetch', '-q', 'origin', 'main'); } catch (err) { console.log(`main as it was last fetched: ${/** @type {Error} */ (err).message}`); } // an older main can only show more of main's own changes as this one's
   const head = git(cwd, 'rev-parse', 'HEAD'), dirty = () => git(cwd, 'status', '--porcelain') !== '';
   if (dirty()) throw new Error('check: commit the changes first, since what is checked is the head');
   const logs = mkdtempSync(join(tmpdir(), 'stemma-check-'));
@@ -232,8 +232,9 @@ function open(cwd, { title, body: bodyFile, by, verdict: verdictFile }) {
     if (there) out(cwd, 'gh', ['pr', 'edit', there, '--title', title, '--body-file', bodyText]);
     const url = there || (out(cwd, 'gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyText, '--assignee', '@me']).split('\n').at(-1) ?? '');
     console.log(url);
-    out(cwd, 'gh', ['pr', 'merge', url, '--auto', '--squash', '--body-file', squash]);
+    // The review first: auto-merge is refused on a draft, and the review must stand there all the same.
     if (verdictFile && by && !onHead(comments, head).some((r) => r.verdict === 'approve' && r.by === by.toLowerCase())) out(cwd, 'gh', ['pr', 'comment', url, '--body', `${by[0].toUpperCase()}${by.slice(1).toLowerCase()} review: approve ${head}`]);
+    out(cwd, 'gh', ['pr', 'merge', url, '--auto', '--squash', '--body-file', squash]);
   } finally { rmSync(dir, { recursive: true }); }
   return 0;
 }
