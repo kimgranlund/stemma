@@ -205,15 +205,13 @@ async function built() {
     const card = page.locator('#chat .decision.full', { hasText: 'Export a picture: Canvas' });
     await card.waitFor();
     check(left === 0 && /^\$p/.test(asked.proposal), `asked for by the agent, it waits: ${asked.proposal}, ${left} files`);
-    // No message here takes one of the server's recorded answers, which all smokes of a CI run share and can use up. What the agent is told after a click
-    // is not looked at, so it fails, once the canvas is compared, since the notice of that lies over the canvas. The message with an image, below, is answered.
-    let compared = () => {};
-    const held = new Promise((go) => { compared = () => go(null); });
-    await page.route('**/api/messages', (route) => held.then(() => route.abort()));
+    // Every message from here on is answered here. The server's recorded answers are shared by the smokes of a CI run, which can use them up, and a
+    // message that fails leaves a red line in the chat, which would pass for the red image below, and puts its image back in the box.
+    const { turnEvents, toSSE } = await import('../test/support/sse.js');
+    await page.route('**/api/messages', (route) => route.fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: 'Done.' }])) }));
     const [given] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), card.getByRole('button', { name: 'Accept and download' }).click()]);
     check(given.suggestedFilename() === 'stemma-canvas.png', `the click hands it over: ${given.suggestedFilename()}`);
     await like('the canvas the agent asked for', '#canvas-wrap', readFileSync(await given.path()));
-    compared();
     await page.waitForFunction(() => window.stemma.session.state.exports.size === 0);
     // The button is in the right pane, which shows one tab: a picture of another tab there shows it for the moment it takes, and goes back.
     const ask = (id) => page.evaluate((line) => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, line, { by: 'agent' })), `export image ${id}`);
@@ -235,9 +233,6 @@ async function built() {
     check(await page.evaluate(() => window.stemma.session.state.exports.size) === 1, 'and its card stays');
     await page.evaluate(() => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, `reject ${[...window.stemma.session.state.exports.keys()][0]}`, { by: 'agent' })));
     await page.waitForTimeout(300);
-    await page.unroute('**/api/messages');
-    const { turnEvents, toSSE } = await import('../test/support/sse.js');
-    await page.route('**/api/messages', (route) => route.fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: 'Done.' }])) }));
     page.off('download', count);
     // What the chat and the canvas hold beyond text: an image sent, the same one traced over, and characters no XML file may hold.
     const red = await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 300, height: 300 }), x = c.getContext('2d'); x.fillStyle = '#e00000'; x.fillRect(0, 0, 300, 300); return c.toDataURL().split(',')[1]; });
