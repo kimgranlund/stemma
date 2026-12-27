@@ -31,13 +31,13 @@ const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
 /** What each number of measure handleBalance is in. */
 const HANDLE_UNITS = Object.freeze({ length: 'fontUnit', tension: 'ratio', angle: 'degree' });
 
-/** What a comparison of handles leaves unsaid: a glyph with one layer, and masters that a glyph has no layer in. @param {import('../core/types.js').Font} font @param {string[]} names @returns {{ note?: string }} */
+/** What a comparison of handles leaves unsaid: a glyph with one layer, and masters that a glyph has no layer in. @param {{ masters: { id: string, name: string }[], glyphs: Record<string, { layers: Record<string, object> }> }} font @param {string[]} names @returns {{ note?: string }} */
 function alone(font, names) {
   const said = names.flatMap((name) => {
-    const g = glyphNamed(font, name), lacks = font.masters.filter((m) => !g.layers[m.id]).map((m) => m.name);
+    const g = glyphNamed(font, name), lacks = font.masters.filter((m) => !g?.layers[m.id]).map((m) => m.name);
     return [
       ...(lacks.length ? [`${name} has no layer in ${lacks.join(', ')}, which is not compared.`] : []),
-      ...(sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
+      ...(g && sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
     ];
   });
   return said.length ? { note: said.join(' ') } : {};
