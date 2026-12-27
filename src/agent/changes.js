@@ -197,8 +197,10 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     };
     const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
       ? `${say(b.host)} would place ${say(b.base)} (${b.placement}) in a loop in ${list(b.masters)}.`
+      : b.reason === 'taken' ? `${say(b.host)}, which ${toPick(b.host) ? 'this selection leaves out' : 'the proposal does not show'}, places ${b.base} (${b.placement}) in ${list(b.masters)}, and the selection gives that name to another glyph.`
       : `${say(inFont(b)?.host ?? b.host)} uses ${say(inFont(b)?.base ?? b.base)} (${b.placement}) in ${list(b.masters)}, which ${missing(b.base) ? 'is not in the font any more' : `${whole ? 'the proposal' : 'this selection'} ${whole || Object.hasOwn(changes, b.base) ? 'renames or deletes' : 'leaves out'}`}.`));
-    const fix = required.length ? ` Include ${list(needed.map(say))} to keep the new component, or revise your selection.` : !whole ? ' Revise your selection.' : broken.every(inFont) ? ` Decompose or change ${list([...new Set(broken.map((b) => say(inFont(b)?.host ?? b.host)))])} first, or reject the proposal.` : ' Reject the proposal, and make the edit again without that component.';
+    // A glyph the proposal does not show follows only in the whole.
+    const fix = broken.some((b) => b.reason === 'taken' && !toPick(b.host)) ? ' Accept the whole proposal, or revise your selection.' : required.length ? ` Include ${list(needed.map(say))}${broken.every((b) => b.reason === 'taken') ? '' : ' to keep the new component'}, or revise your selection.` : !whole ? ' Revise your selection.' : broken.every(inFont) ? ` Decompose or change ${list([...new Set(broken.map((b) => say(inFont(b)?.host ?? b.host)))])} first, or reject the proposal.` : ' Reject the proposal, and make the edit again without that component.';
     const err = new Error(`${p.id} was not accepted. ${lines.join(' ')}${fix} ${p.id} is still open.`);
     Object.assign(err, { code: 'component-broken', proposal: p.id, broken: [...byPlacement.values()], required });
     return err;
