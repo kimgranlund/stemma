@@ -178,6 +178,10 @@ async function built() {
     const svg = await run('export image canvas --format svg');
     const text = svg.bytes?.toString() ?? '';
     check(svg.name === 'stemma-canvas.svg' && /<path/.test(text) && !/<image|class=/.test(text), `the canvas as SVG: ${svg.name ?? svg.error}, ${text.length} characters`);
+    // Where the stage is on the page and not to be seen, no empty file and no error of the browser's.
+    const unseen = async (where) => { const r = await run('export image canvas --format svg'); check(/no shapes to give as SVG/.test(r.error ?? ''), `with ${where}, the canvas as SVG is refused, and says what to do: ${r.error ?? r.name}`); };
+    for (const scene of ['proof', 'grid', 'table']) { await run(`scene ${scene}`); await unseen(`the ${scene} scene`); }
+    await run('scene letter');
     check(/only canvas and split/.test((await run('export image chat --format svg')).error ?? ''), 'the chat as SVG is refused, and says which can');
     check(/Sections: chat/.test((await run('export image toolbar')).error ?? ''), 'an unknown section is refused with the list');
     // What the chat and the canvas hold beyond text: an image sent, the same one traced over, and characters no XML file may hold.
@@ -238,6 +242,12 @@ async function built() {
     await page.evaluate(() => { HTMLImageElement.prototype.decode = window.kept; });
     const traced = (await run('export image canvas --format svg')).bytes?.toString() ?? '';
     check(/<image[^>]*href="data:image\/\w+;base64/.test(traced), `the image traced over is in the SVG too (${/data:image\/\w+/.exec(traced)?.[0] ?? 'no image'})`);
+    // Last, since what it says in the chat moves the feed.
+    await page.evaluate(() => { window.stemma.chat.deliver('/references 5', { typed: true }); });
+    await page.locator('.ref-compare-board [data-return]').waitFor();
+    await unseen('a reference comparison');
+    await page.locator('.ref-compare-board [data-return]').click();
+    check((await run('export image canvas --format svg')).bytes?.toString() === traced, 'and the same drawing as before once it is closed');
 
     await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`);
     await page.locator('#cmdk-input').fill('picture of the canvas');

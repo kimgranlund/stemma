@@ -297,7 +297,10 @@ function plainColours() {
 async function sectionSvg(el) {
   const stage = el.querySelector('svg.stage');
   if (!stage) throw new Error('export image: this section has no drawing to give as SVG; leave out --format svg');
-  const box = stage.getBoundingClientRect(), bare = bareStyles(), plain = plainColours();
+  const box = stage.getBoundingClientRect();
+  // Another scene, or a reference comparison, takes the stage's place and leaves it on the page: its copy would be missing or draw nothing.
+  if (!box.width || !box.height || getComputedStyle(stage).visibility !== 'visible') throw new Error('export image: the glyph drawing is not on screen, so there are no shapes to give as SVG. Go to the Letter scene (`scene letter`) and close any reference comparison, or leave out --format svg for a PNG of what is there');
+  const bare = bareStyles(), plain = plainColours();
   /** @param {Element} node @param {CSSStyleDeclaration | null} parent @returns {Element | null} */
   const copy = (node, parent) => {
     const cs = getComputedStyle(node);
