@@ -50,11 +50,11 @@ function originalOf(record, file) {
 
 /**
  * One name for the same place in two lists, whose ids differ when the glyph's file has another name now or the text is another.
- * null where only the id can tell: a smart layer's folder can be another layer's by now, and of a dropped thing nothing says where.
+ * null where only the id can tell: a smart layer's folder can be another layer's by now.
  * @param {ReadPlace} place
  */
 function spotOf({ kind, file, at, glyph, master }) {
-  if (kind === 'dropped' || /\/glyphs\.com\.stemma\.smart\./.test(file)) return null;
+  if (/\/glyphs\.com\.stemma\.smart\./.test(file)) return null;
   return JSON.stringify([kind, glyph === undefined ? file : [glyph, master, file.split('/').at(-2)], at]);
 }
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { readAs } from '../src/store/triagePlaces.js';
+import { runCommand } from '../src/agent/cli.js';
 import { setup } from './support/files.js';
 import { BOLD, LIGHT, N, PLIST, SMART, listing, openBroken, richFont } from './support/problemKinds.js';
 
@@ -204,6 +205,59 @@ test('a layer taken from another master mends what is a value of its own name, a
   assert.deepEqual(await states(s), { 'the x of o/Light/n2': 'not known', [anchor]: 'mended' });
 });
 
+test('what a place is on has changed: a point added to its contour, another base or anchor name', async () => {
+  const nn = `${LIGHT}glyphs/nn.glif`;
+  const s = await openBroken({ [`${LIGHT}glyphs/v.glif`]: badPoint('n2'), [nn]: (t) => t.replace(/(<anchor[^>]* x=")[^"]*/, '$12OO').replace(/(<component [^>]*xOffset=")[^"]*/, '$155O') }, richFont());
+  assert.deepEqual(Object.values(await states(s)), ['open', 'open', 'open']);
+  const now = structuredClone(s.session.font), v = now.glyphs.v.layers['m-light'].paths[0], light = now.glyphs.nn.layers['m-light'];
+  v.points.push({ ...v.points[0], id: 'n99', x: 5 });
+  light.anchors[0].name = 'other';
+  for (const c of light.components) c.base = 'o';
+  s.session.state.font = now;
+  assert.deepEqual(Object.values(await states(s)), ['not known', 'not known', 'not known']);
+});
+
+test('no step for a component that follows an anchor or for a width below zero, and no value of a master whose contour differs', async () => {
+  const nn = `${LIGHT}glyphs/nn.glif`;
+  const s = await openBroken({
+    [nn]: (t) => t.replace(/(<component [^>]*xOffset=")[^"]*/, '$155O'), [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(/<advance width="[^"]*"/, '<advance width="-5O"'),
+    [`${LIGHT}glyphs/v.glif`]: badPoint('n2', 'x', 'wide'),
+  }, richFont());
+  const bent = Object.keys(await states(s)).find((w) => w.includes('component')) ?? '';
+  assert.deepEqual([(await place(s, 'the width of o in Light')).run, (await place(s, 'the width of o in Light')).suggests], [undefined, -50]);
+  assert.ok((await place(s, bent)).run);
+  assert.deepEqual(Object.keys((await place(s, 'the x of v/Light/n2')).otherMasters ?? {}), ['Medium', 'Bold']);
+  const now = structuredClone(s.session.font);
+  for (const c of now.glyphs.nn.layers['m-light'].components) c.bind = { mode: 'live', anchor: 'top' };
+  now.glyphs.v.layers['m-bold'].paths[0].points.pop();
+  s.session.state.font = now;
+  assert.equal((await place(s, bent)).run, undefined);
+  assert.deepEqual(Object.keys((await place(s, 'the x of v/Light/n2')).otherMasters ?? {}), ['Medium']);
+});
+
+test('a smart layer whose file is missing is open until the glyph\'s smart layers change', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs.${SMART}/contents.plist`]: (t) => t.replace('n.glif', 'gone.glif') }, alike(2));
+  const [what] = Object.keys(await states(s));
+  assert.deepEqual(await states(s), { [what]: 'open' });
+  await s.run(edit({ op: 'addSmartLayer', args: { glyph: 'n', location: { Height: 50 } } }));
+  assert.deepEqual(await states(s), { [what]: 'not known' });
+});
+
+test('one place in this open and in a record is listed once, as this open has it', async () => {
+  const s = await openBroken({ [N]: badPoint('n2'), [smartN()]: badWidth }, richFont());
+  await s.run('save');
+  const kept = await place(s, X);
+  assert.match(kept.original ?? '', /^originals\/[0-9a-f]{64}\.glif$/);
+  assert.equal(kept.saved, undefined);
+  // The record names no layer: only the session that read the font knows it.
+  assert.ok((await changeRecord(s, () => undefined)).places.every((/** @type {any} */ p) => !('layer' in p)));
+  await s.run('new Between --discard');
+  await outside(s, N, badPoint('n2', 'x', '2OO'));
+  await s.open();
+  const { places } = await s.run('triage');
+  assert.deepEqual(places.map((/** @type {Listed} */ p) => [p.what, p.was, p.saved]), [[X, '2OO', false], ['the width of n in Light~s1', 'wide', undefined]]);
+});
+
 test('kerning, a code point and a lib entry', async () => {
   const s = await openBroken({
     [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><string>-3O</string></dict>'),
@@ -272,7 +326,14 @@ test('a record: no copy, a damaged copy, a settle, one that was emptied and one 
   const [id] = await problemIds((await changeRecord(settled, () => undefined)).places);
   await changeRecord(settled, (r) => { r.settled = [{ id, t: '2027-01-01T00:00:00Z', settled: true }]; });
   assert.deepEqual(await states(settled), { [X]: 'settled' });
-  await changeRecord(settled, (r) => { r.settled.push({ id, t: '2027-01-02T00:00:00Z', settled: false }); });
+  // The same text found again by an open keeps its settle, as the same value stands in for it.
+  await settled.run('new Between --discard');
+  await outside(settled, N, badPoint('n2'));
+  await settled.open();
+  assert.deepEqual(await states(settled), { [X]: 'settled' });
+  await changeRecord(settled, (r) => { r.places[0].used = 7; });
+  assert.deepEqual(await states(settled), { [X]: 'open' });
+  await changeRecord(settled, (r) => { r.places[0].used = 0; r.settled.push({ id, t: '2027-01-02T00:00:00Z', settled: false }); });
   assert.deepEqual(await states(settled), { [X]: 'open' });
 
   const gone = await broken(), record = await changeRecord(gone, () => undefined);
@@ -289,6 +350,7 @@ test('triage changes nothing, a CI run may ask it, and an answer for another pro
   const s = await openBroken({ [N]: badPoint('n2') });
   const font = s.session.font, files = [...s.rootFS.files].map(([p, d]) => [p, String(d)]), { undoStack } = s.session.state;
   await s.run('triage');
+  await s.session.asCaller('ci', () => runCommand(s.session, 'triage'), { untilSettled: true });
   await place(s, X);
   assert.ok(s.session.font === font && s.session.state.undoStack === undoStack && !undoStack.length);
   assert.deepEqual([...s.rootFS.files].map(([p, d]) => [p, String(d)]), files);
