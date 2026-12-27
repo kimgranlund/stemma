@@ -123,7 +123,13 @@ function dropNotContent(path, was, is) {
 // defaults, and a string inside these two lib entries.
 const KEYS = 'the keys';
 /** @type {Record<string, string>} */
-const SCHEMES = { [LIB.treatments]: 'treatment', [LIB.anatomy]: 'anatomy' };
+const SCHEMES = { [LIB.treatments]: 'treatment', [LIB.anatomy]: 'anatomy', [LIB.glyphLocation]: 'the axes', [LIB.componentValues]: 'the axes' };
+
+/** A setting on a smart part's one axis, where the axis is called $real: Stemma wrote it as a bare number before 27 December 2026, and as a dictionary since. @param {Element | undefined} el */
+function settingOf(el) {
+  const entries = el?.name === 'dict' ? entriesOf(el).entries : [];
+  return entries.length === 1 && entries[0][0] === '$real' ? entries[0][1] : el;
+}
 
 /** Whether an element is a number, whichever way a plist has it. @param {Element} el */
 const isNumber = (el) => el.name === 'integer' || el.name === 'real';
@@ -240,6 +246,7 @@ function createWalk(root) {
    * @returns {boolean} whether nothing is lost
    */
   function lose(a, b, at, out, scheme) {
+    if (scheme === 'the axes' && isNumber(a)) b = settingOf(b);
     if (b && a.name !== b.name && !(isNumber(a) && isNumber(b))) b = undefined; // another type of value: a number in a string
     if (!b && a.name === 'lib' && elements(a).every((c) => !c.children.length)) return true;
     let none = true;

@@ -570,15 +570,22 @@ test('a whole number that another program writes as a real is a number in Stemma
   assert.equal(await exported(real), await exported(whole));
 });
 
-test('a smart part whose one axis is named like the mark of a real keeps its values through a save (#872)', async () => {
-  const s = createSession({ font: createSampleFont(), glyph: 'o' }), m = s.font.masters[0].id;
-  s.tools.edit([
-    { op: 'addGlyphAxis', args: { glyph: 'o', name: '$real', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'o', location: { $real: 0 } } },
-    { op: 'createGlyph', args: { glyph: 'x1' } }, { op: 'addComponent', glyph: 'x1', args: { base: 'o', x: 0 } },
-  ], { allMasters: true });
-  s.tools.edit([{ op: 'setComponentValues', glyph: 'x1', args: { id: s.font.glyphs.x1.layers[m].components?.[0].id, values: { $real: 50 } } }], { allMasters: true });
-  const at = (/** @type {any} */ f) => [f.glyphs.o.layers[m].location, f.glyphs.o.smartLayers[m][0].location, f.glyphs.x1.layers[m].components[0].values];
-  assert.deepEqual(at((await openBroken({}, s.font)).session.font), at(s.font));
+test('a smart part\'s one axis may have a name that a plist keeps for itself: its places and values are the same after a save, and through a Glyphs file (#872)', async () => {
+  for (const name of ['$real', '$date', '$data', 'Tall']) for (const [low, value] of [[0, 50], [0.5, 40.5]]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'o' }), m = s.font.masters[0].id;
+    s.tools.edit([
+      { op: 'addGlyphAxis', args: { glyph: 'o', name, min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'o', location: { [name]: low } } },
+      { op: 'createGlyph', args: { glyph: 'x1' } }, { op: 'addComponent', glyph: 'x1', args: { base: 'o', x: 0 } },
+    ], { allMasters: true });
+    s.tools.edit([{ op: 'setComponentValues', glyph: 'x1', args: { id: s.font.glyphs.x1.layers[m].components?.[0].id, values: { [name]: value } } }], { allMasters: true });
+    const at = (/** @type {any} */ f) => { const k = f.masters[0].id; return [f.glyphs.o.layers[k].location, f.glyphs.o.smartLayers?.[k][0].location, f.glyphs.x1.layers[k].components[0].values]; };
+    assert.deepEqual(at(s.font), [undefined, { [name]: low }, { [name]: value }]);
+    const { session, store, id } = await openBroken({}, s.font);
+    assert.deepEqual(at(session.font), at(s.font), `${name} ${value}`);
+    const file = await store.exportFile({ projectId: id, format: 'glyphs' });
+    const [, smart, values] = at((await store.importGlyphs({ bytes: file.bytes, fileName: file.fileName })).font);
+    assert.deepEqual([smart, values], [low ? undefined : { [name]: 0 }, { [name]: value }], `${name} ${value} in a Glyphs file, which has a smart layer at an end of its axis alone`);
+  }
 });
 
 test('export glyphs gives the groups as the font was read: the same before the first save as after it (#872)', async () => {

@@ -27,7 +27,7 @@ import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatN
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { EPOCH_KEY, isSavedEpoch, savedEpoch } from '../core/idEpoch.js';
-import { fromElement, plainNumbers, toPlistLines } from '../formats/plist.js';
+import { asDict, fromElement, plainNumbers, toPlistLines } from '../formats/plist.js';
 import { soundEntries, hexCodePoint } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
@@ -398,10 +398,10 @@ function emitGlif(glyph, layer, { isDefault, codeNames }, sink) {
   const bakedHatch = layer.paths.filter((p) => p.perMaster === 'bakedHatch').map((p) => p.id).sort();
   if (bakedHatch.length) lib[LIB.bakedHatchPaths] = bakedHatch;
   if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);
-  for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
+  for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = key === LIB.glyphLocation ? asDict(layer[field]) : layer[field];
   const mark = savedEpoch(layer.idEpoch);
   if (mark) lib[LIB.idEpoch] = mark;
-  const values = Object.fromEntries(components.filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
+  const values = Object.fromEntries(components.filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, asDict(c.values)]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;
   const binds = Object.fromEntries(components.filter((c) => c.bind).map((c) => [c.id, c.bind]));
   if (Object.keys(binds).length) lib[LIB.componentBindings] = binds;
