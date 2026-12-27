@@ -15,6 +15,22 @@ function stepFor(id, dy) {
   return { op: 'moveNodes', args: { ids: ['n8'], dx: 0, dy, keepHandles: id !== 'leave', preserveCurvature: id === 'scale' } };
 }
 
+export function applyTrial(session, steps, allMasters, stage) {
+  // Rebase each comparison on the same sample. Preview never accumulates displacement.
+  if (session.state.preview) session.canvas.preview(null);
+  if (session.state.undoStack.length) session.tools.history('undo');
+  session.canvas.setAllMasters(allMasters);
+  if (stage === 'preview') {
+    const { glyph } = runStepsOnGlyph(session.registry, session.glyph, session.state.master, steps, {
+      allMasters: allMasters || undefined, env: { font: session.font },
+    });
+    session.canvas.preview(glyph);
+  } else if (stage === 'release' || stage === 'undo') {
+    session.canvas.commitSteps(steps, 'Move');
+    if (stage === 'undo') session.tools.history('undo');
+  }
+}
+
 function trial(grid, [id, gesture, name]) {
   const session = createSession({ font: createSampleFont(), glyph: 'o', master: 'm-bold' });
   session.canvas.setSelection(['n8']);
@@ -27,20 +43,7 @@ function trial(grid, [id, gesture, name]) {
   const originals = { Bold: readDrag(session.layer), Light: readDrag(session.glyph.layers['m-light']) };
 
   function apply(dy, allMasters, stage) {
-    // Rebase each comparison on the same sample. Preview never accumulates displacement.
-    if (session.state.preview) session.canvas.preview(null);
-    if (session.state.undoStack.length) session.tools.history('undo');
-    session.canvas.setAllMasters(allMasters);
-    const steps = [stepFor(id, dy)];
-    if (stage === 'preview') {
-      const { glyph } = runStepsOnGlyph(session.registry, session.glyph, session.state.master, steps, {
-        allMasters: allMasters || undefined, env: { font: session.font },
-      });
-      session.canvas.preview(glyph);
-    } else if (stage === 'release' || stage === 'undo') {
-      session.canvas.commitSteps(steps, 'Move');
-      if (stage === 'undo') session.tools.history('undo');
-    }
+    applyTrial(session, [stepFor(id, dy)], allMasters, stage);
   }
 
   function paint(guides) {
@@ -54,12 +57,16 @@ function trial(grid, [id, gesture, name]) {
 }
 
 function recipe(get, id, dy, both) {
-  const step = stepFor(id, dy);
+  writeRecipe(get, stepFor(id, dy), both, 'Raise the top of o',
+    [['continuity', 'n8'], ['turnAngle', 'n8'], ['turnAngle', 'n11'], ['turnAngle', 'n5']]);
+}
+
+export function writeRecipe(get, step, both, why, measures) {
   const fields = Object.entries(step.args).map(([key, value]) => key + '=' + value).join(' ');
-  const cli = [`edit moveNodes ${fields} --glyph o ${both ? '--all-masters' : '--master Bold'}`];
+  const cli = [`edit ${step.op} ${fields} --glyph o ${both ? '--all-masters' : '--master Bold'}`];
   const edit = { ...step, glyph: 'o', master: 'Bold', scope: both ? 'all' : 'this' };
-  const js = [`session.tools.edit([${JSON.stringify(edit)}], { why: 'Raise the top of o' });`];
-  for (const [measure, point] of [['continuity', 'n8'], ['turnAngle', 'n8'], ['turnAngle', 'n11'], ['turnAngle', 'n5']]) {
+  const js = [`session.tools.edit([${JSON.stringify(edit)}], { why: '${why}' });`];
+  for (const [measure, point] of measures) {
     cli.push(`measure ${measure} o/Bold/p1/${point}`);
     js.push(`session.tools.measure('${measure}', 'o/Bold/p1/${point}');`);
   }
@@ -184,18 +191,24 @@ export function mountDrag(root) {
   window.addEventListener('keydown', e => { if (e.key === 'Escape') end(true); });
   window.addEventListener('blur', () => end(true));
   window.addEventListener('popstate', () => { end(true); restore(); });
+  wireCopy(root, 'drag', code);
+  restore();
+}
+
+export function wireCopy(root, key, code) {
+  const get = q => root.querySelector(q);
+  const notice = get('.dg-notice');
   async function copy(value) {
     try { await navigator.clipboard.writeText(value); notice.textContent = 'Copied to clipboard.'; }
     catch { window.prompt('Copy', value); }
   }
   get('[data-dg-link]').onclick = () => {
     const url = new URL(location.href);
-    url.search = '?drag=' + code();
-    url.hash = 'drag';
+    url.search = '?' + key + '=' + code();
+    url.hash = key;
     copy(url.href);
   };
   for (const b of root.querySelectorAll('[data-dg-copy]')) {
     b.onclick = () => copy(get('[data-dg-' + b.dataset.dgCopy + ']').textContent);
   }
-  restore();
 }

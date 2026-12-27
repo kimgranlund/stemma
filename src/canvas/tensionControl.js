@@ -106,12 +106,13 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
   const deaf = session.subscribe(follow);
   signal?.addEventListener('abort', deaf, { once: true });
   // An undo or a redo drops the drag, as it does the canvas's own: written later, it would leave nothing to redo.
-  // Native range controls can fire change and blur on the first keydown. A repeat can then
+  // In Chromium 160 and WebKit 27.2 (26 December 2026), change and blur on the first keydown can let a repeat
   // reach the canvas. Track the physical hold through focus changes until its own keyup.
   const heldKeys = new Set(), cancelledKeys = new Set();
   window.addEventListener('keydown', (e) => {
     if (!e.repeat) { heldKeys.delete(e.key); cancelledKeys.delete(e.key); }
     if (cancelledKeys.has(e.key)) {
+      if (e.target !== input && e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return;
       e.preventDefault();
       e.stopPropagation();
       return;

@@ -118,8 +118,8 @@
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
   --agent-ink:         var(--colors-secondary-on-solid); /* text on the agent’s fill */
-  --unsaved-dot:       var(--colors-amber-9); /* the amber centre of the dot before the first save */
-  --unsaved-edge:      var(--colors-fg); /* the visible edge of the dot on the header */
+  --unsaved-dot:       var(--colors-amber-9); /* the amber centre of both the first-save and unsaved changes dots */
+  --unsaved-edge:      var(--colors-fg); /* the visible edge of both unsaved dots on the header */
   --warn:              var(--colors-warning-fg); /* warnings as text and as marks */
   --alert:             var(--colors-critical-solid-hover); /* the count on the Problems bell */
   --alert-ink:         var(--colors-critical-on-solid); /* text on the alert */

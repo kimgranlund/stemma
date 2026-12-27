@@ -900,6 +900,10 @@ test('an empty Undo or Redo cancels a preview even when the release was lost (#7
       send('pointerdown', x, y); send('pointermove', x + 20, y);
       s.tools.history('list');
       assert.ok(s.state.preview);
+      for (const caller of ['mcp', 'web', 'ci']) {
+        assert.throws(() => s.asCaller(caller, () => s.tools.history(action)), /history|read.only/i);
+        assert.ok(s.state.preview && select.dragging, caller);
+      }
       assert.equal(s.tools.history(action)[action], null);
       assert.equal(select.dragging, false);
       assert.equal(s.state.preview, null);

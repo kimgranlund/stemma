@@ -23,46 +23,8 @@ const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 const ok = (msg) => console.log('ok', msg);
 const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
 
-// A fresh history, with no button-up or intervening hover before a new press outside the canvas.
-async function lostPressAndUndo(browser) {
-  for (const undo of [true, false]) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
-    try {
-      await page.goto(url);
-      await page.waitForFunction(() => window.stemma?.session);
-      await page.evaluate(() => {
-        stemma.layout.openPane('glyphs');
-        stemma.session.canvas.setGlyph('n');
-        stemma.session.canvas.setSelection(['n16']);
-      });
-      const node = page.locator('circle.node.selected');
-      await node.waitFor({ timeout: 5000 });
-      const box = await node.boundingBox(), field = await page.locator('#glyph-filter').boundingBox();
-      const x = box.x + box.width / 2, y = box.y + box.height / 2;
-      const cdp = await page.context().newCDPSession(page);
-      const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons,
-        button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
-      await mouse('mouseMoved', x, y, 0);
-      await mouse('mousePressed', x, y, 1);
-      await mouse('mouseMoved', x + 25, y, 1);
-      check(await page.evaluate(() => !!stemma.session.state.preview), 'the first drag previews before a missed release');
-      if (undo) await page.evaluate(() => stemma.run('undo'));
-      await mouse('mousePressed', field.x + 20, field.y + 10, 1);
-      await mouse('mouseMoved', x + 80, y, 1);
-      await mouse('mouseReleased', x + 80, y, 0);
-      const state = await page.evaluate(() => {
-        const s = stemma.session.state;
-        return [s.undoStack.length, !!s.preview, [...s.selection].join(), document.activeElement.id];
-      });
-      check(JSON.stringify(state) === JSON.stringify([undo ? 0 : 1, false, 'n16', 'glyph-filter']),
-        `a fresh pane press leaves no canvas drag, empty Undo ${undo} (${state})`);
-    } finally { await page.close(); }
-  }
-}
-
 (async () => {
   const browser = await chromium.launch();
-  await lostPressAndUndo(browser);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

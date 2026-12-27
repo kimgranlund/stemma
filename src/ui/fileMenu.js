@@ -96,7 +96,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <header><h2 id="copy-title">Save as a copy</h2></header>
         <div class="report-fields">
           <label>Family name of the copy <input name="family" autocomplete="off" required pattern=".*\\S.*" autofocus></label>
-          <p id="copy-name-error" role="alert" hidden>Enter a family name. Spaces alone don’t count.</p>
+          <p id="copy-name-error" role="alert" hidden></p>
           <p class="muted small">The copy stays open. The original is unchanged.</p>
         </div>
         <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
@@ -276,6 +276,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   copyName.addEventListener('invalid', (/** @type {Event} */ e) => {
     e.preventDefault();
     nameError.hidden = false;
+    nameError.replaceChildren('Enter a family name. Spaces alone don’t count.');
     copyName.setAttribute('aria-invalid', 'true');
     copyName.setAttribute('aria-describedby', nameError.id);
     copyName.focus();

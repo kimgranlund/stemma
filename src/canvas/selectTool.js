@@ -129,7 +129,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   /** Drop the drag, for good and with nothing written: Escape, an undo or a redo. A pan goes on. Whether there was one. */
   function dropDrag() {
     if (!drag || drag.kind === 'pan') return false;
-    // A missed release can otherwise deliver the next pane press to this canvas in Chromium.
+    // A missed release can otherwise deliver the next pane press to this canvas (Chromium 160, 26 December 2026).
     if (input.hasPointerCapture?.(captured)) input.releasePointerCapture(captured);
     lastClick = { time: 0, id: null };
     drag = null;

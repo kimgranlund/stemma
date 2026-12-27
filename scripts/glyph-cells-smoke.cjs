@@ -443,6 +443,15 @@ const CAP = 200;
   await frames(4);
   if (!/^\d{3,4} of \d{4}$/.test(head.text) || head.title !== head.text || head.lines !== 1 || head.room < 20 || head.cut || head.gap < 0 || !head.inside) fail(`the filtered count at 160 px: ${JSON.stringify(head)}`);
   else ok(`at 160 px "${head.text}" fits on one line before the button, the button stays in the pane, and the tooltip has the count whole`);
+  const longest = await page.evaluate(() => {
+    const count = document.querySelector('[data-pane="glyphs"] .pane-count'), saved = count.textContent;
+    count.textContent = '12345 of 65535';
+    const result = { fits: count.scrollWidth <= count.clientWidth, height: count.closest('.pane-head').offsetHeight,
+      reserved: parseFloat(getComputedStyle(count.closest('.pane-body')).scrollPaddingBlockStart) };
+    count.textContent = saved;
+    return result;
+  });
+  if (!longest.fits || longest.height !== 34 || longest.height !== longest.reserved) fail('five-digit totals at 160 px: ' + JSON.stringify(longest));
   const savedList = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')).glyphList);
   await page.click('#glyph-as-list');
   await frames(4);
