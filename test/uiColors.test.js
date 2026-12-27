@@ -232,10 +232,25 @@ test('src/app.css paints only with tokens that exist', () => {
   assert.deepEqual([...new Set(used.filter((u) => !declared.has(u)))], []);
 });
 
+// WCAG 2 relative luminance (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, checked 2026-12-15).
+const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test('the first-save dot keeps its amber centre and a visible edge against the header', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const dot = app.match(/\.save-state\[data-state="new"\]::before\s*\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(dot, /background: var\(--unsaved-dot\)/);
+  assert.match(dot, /border: var\(--border\) solid var\(--unsaved-edge\)/);
+  for (const { mode, vars, gamut } of environmentsOf(css)) {
+    const rgb = (/** @type {string} */ token) => resolve(vars, token, mode, gamut).rgb;
+    const bar = mode.endsWith('-contrast') ? '--bg' : '--panel';
+    assert.deepEqual(rgb('--unsaved-dot'), rgb('--colors-amber-9'));
+    assert.ok(PAIRS.some(p => p.fg === '--unsaved-edge' && p.bg === bar && p.min >= 45));
+    if (gamut === 'srgb') assert.ok(ratio(rgb('--unsaved-edge'), rgb(bar)) >= 3, mode);
+  }
+});
+
 test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor, in every mode', () => {
-  // WCAG 2 relative luminance (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, checked 2026-12-15).
-  const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const modes = modesOf(css);
   const labels = [['--accent-ink', '--accent'], ['--alert-ink', '--alert'], ['--agent-ink', '--agent-solid']];
   for (const mode of /** @type {(keyof typeof modes)[]} */ (Object.keys(modes))) {

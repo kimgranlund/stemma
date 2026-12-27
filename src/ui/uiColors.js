@@ -73,6 +73,8 @@ export const COLORS = [
   // floor: in light and dark the family's deeper solid, where its own step 9 leaves white at 3.3 to 4.0:1.
   ['--agent-solid', { light: 'secondary-solid-hover', dark: 'secondary-solid-active', 'light-contrast': 'secondary-solid', 'dark-contrast': 'secondary-solid' }, 'the agent as a fill: its note numbers'],
   ['--agent-ink', 'secondary-on-solid', 'text on the agent’s fill'],
+  ['--unsaved-dot', 'amber-9', 'the amber centre of the dot before the first save'],
+  ['--unsaved-edge', { light: 'fg', dark: 'amber-9' }, 'the visible edge of the dot on the header'],
   ['--warn', 'warning-fg', 'warnings as text and as marks'],
   ['--alert', { light: 'critical-solid-hover', dark: 'critical-solid-active', 'light-contrast': 'critical-solid', 'dark-contrast': 'critical-solid' }, 'the count on the Problems bell'],
   ['--alert-ink', 'critical-on-solid', 'text on the alert'],
@@ -126,6 +128,8 @@ export const PAIRS = [
   { fg: '--accent-text', bg: '--panel', min: 60, why: 'links and the accent as text' },
   { fg: '--alert-ink', bg: '--alert', min: 60, why: 'the problem count' },
   { fg: '--alert-text', bg: '--panel', min: 60, why: 'an error line' },
+  { fg: '--unsaved-edge', bg: '--panel', min: 45, why: 'the unsaved dot on the header' },
+  { fg: '--unsaved-edge', bg: '--bg', min: 45, why: 'the unsaved dot when the header uses the canvas ground' },
   { fg: '--warn', bg: '--panel', min: 60, why: 'a warning line' },
   { fg: '--warn', bg: '--bg', min: 60, why: 'the probe’s readout on the canvas' },
   { fg: '--focus', bg: '--panel', min: 45, why: 'the focus ring around a control' },

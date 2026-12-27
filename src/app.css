@@ -805,7 +805,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .file-controls:has(.save-state[data-state="new"]) .app-menu, .file-controls:has(.save-state[data-state="new"]) + .project-name { order: -1; }
 .save-state:is(:not([data-state]), [data-state="none"]) { display: none; }
 .save-state[data-state="new"] { min-width: 0; flex: none; }
-.save-state[data-state="new"]::before { width: var(--icon-sm); height: var(--icon-sm); background: var(--warn); }
+.save-state[data-state="new"]::before { width: var(--icon-sm); height: var(--icon-sm); box-sizing: border-box; background: var(--unsaved-dot); border: var(--border) solid var(--unsaved-edge); }
 .save-state::before { content: ""; width: var(--badge-dot); height: var(--badge-dot); border-radius: 50%; background: var(--muted); }
 .save-state[data-state="saved"]::before { background: var(--ok); }
 .save-state[data-state="unsaved"]::before { background: var(--warn); }
@@ -1164,7 +1164,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
-  .save-state[data-state="new"]::before { forced-color-adjust: none; background: CanvasText; }
+  .save-state[data-state="new"]::before { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
   .cell-label { forced-color-adjust: none; border-color: CanvasText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] .cell-label { border-color: HighlightText; }
   /* The presence ring is outside the cell, on the page's Canvas, so it is CanvasText there, selected or not. */
