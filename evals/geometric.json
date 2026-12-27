@@ -5776,6 +5776,28 @@
    ]
   },
   {
+   "id": "drawing-not-accepted-over-a-new-part",
+   "category": "component",
+   "request": "A new drawing of H waits. H is given an o as a component meanwhile. The drawing is not accepted over it, and H keeps the o.",
+   "calls": [
+    "draw H -- H",
+    "system set stem=100 --case upper -- Stem",
+    "draw H --replace --propose -- Again",
+    "edit [{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":300}}] --glyph H --all-masters -- By hand",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "H was given a component since the drawing was proposed.*still open"
+    },
+    {
+     "component": "H/Light",
+     "base": "o",
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "swapped-names-keep-the-letter-placed",
    "category": "component",
    "request": "host places the o. Propose that n and o change names and accept only those two: it is refused, and host still draws the round letter.",
