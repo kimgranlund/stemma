@@ -69,8 +69,8 @@ function renameOne(font, g, name, to, ctx) {
   }
   updateKerning(font, (/** @type {any} */ m) => {
     const now = renameInKerning(m, name, to);
-const n = now.left.length;
-    if (n) ctx.warn('kerningLeft', `${m.name}: kerning was left under the name ${to} by a glyph that is gone. It is taken out, so that this glyph keeps the kerning it had: ${now.left.slice(0, 5).join(', ')}${n > 5 ? `, and ${n - 5} more` : ''}`);
+    const n = now.removed.length;
+    if (n) ctx.warn('kerningRemoved', `${m.name}: there was kerning under the name ${to}, which no glyph had. It is removed, so that this glyph keeps the kerning it has: ${now.removed.slice(0, 5).join(', ')}${n > 5 ? `, and ${n - 5} more` : ''}`);
     return now;
   });
   return updated;

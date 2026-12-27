@@ -152,17 +152,23 @@ export function kerningChanges(before, after) {
   return out.sort((p, q) => (p.pair[0] + ' ' + p.pair[1]).localeCompare(q.pair[0] + ' ' + q.pair[1]));
 }
 
+/** Whether a name is in one master's groups or in its pairs; an empty row is neither. @param {{ groups?: KernGroups, kerning?: KernPairs }} m @param {string} name */
+const hasKerning = ({ groups, kerning }, name) => Object.values(groups ?? {}).some((l) => l?.includes(name))
+  || Object.keys(kerning?.[name] ?? {}).length > 0 || Object.values(kerning ?? {}).some((row) => row && name in row);
+
 /**
  * A glyph renamed in one master's groups and pairs; returns { groups, kerning } (new objects only when something changed).
- * Kerning left under the new name, by a glyph that is gone, is taken out first: it was nobody's, and in the pairs or the
- * groups of the renamed glyph it would change values that are this glyph's own. left: what went, in words.
+ * Kerning can be there under the new name, which no glyph has. A glyph with kerning of its own keeps that alone: the other
+ * is taken out first, since in its pairs or groups it would change this glyph's values. A glyph with none takes it on, which
+ * is how one that a restore gave its old name back finds its kerning again. removed: what went, in words.
  * @param {{ groups?: KernGroups, kerning?: KernPairs }} m
  * @param {string} from
  * @param {string} to
- * @returns {{ groups?: KernGroups, kerning?: KernPairs, left: string[] }}
+ * @returns {{ groups?: KernGroups, kerning?: KernPairs, removed: string[] }}
  */
 export function renameInKerning(m, from, to) {
-  const left = [
+  if (!hasKerning(m, from)) return { ...(m.kerning && from in m.kerning ? deleteFromKerning(m, from) : { groups: m.groups, kerning: m.kerning }), removed: [] };
+  const removed = !hasKerning(m, to) ? [] : [
     ...Object.entries(m.groups ?? {}).filter(([, l]) => l?.includes(to)).map(([k]) => `its place in ${k}`),
     ...Object.entries(m.kerning ?? {}).flatMap(([l, row]) => Object.entries(row ?? {}).filter(([r]) => l === to || r === to).map(([r, v]) => `${l} ${r} ${v}`)),
   ];
@@ -174,7 +180,7 @@ export function renameInKerning(m, from, to) {
     kerning = Object.fromEntries(Object.entries(kerning).map(([l, row]) => [l === from ? to : l,
       row && from in row ? Object.fromEntries(Object.entries(row).map(([r, v]) => [r === from ? to : r, v])) : row]));
   }
-  return { groups, kerning, left };
+  return { groups, kerning, removed };
 }
 
 /** A deleted glyph taken out of one master's groups and exact pairs; returns { groups, kerning }.

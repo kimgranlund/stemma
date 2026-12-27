@@ -107,6 +107,7 @@ export function glyphNameProblem(name) {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(name)) return 'a glyph name cannot contain control characters';
   if (name.includes('/')) return 'a glyph name cannot contain / (Stemma addresses use it: K/Bold/p1/n4)';
+  if (/^public\.kern[12]\./.test(name)) return `a glyph name cannot start with ${name.slice(0, 13)} (kerning groups are named so)`;
   if (name in Object.prototype) return `a glyph name cannot be ${name} (it is reserved in JavaScript objects)`;
   return null;
 }
