@@ -59,7 +59,7 @@ function pixelsOf(img) {
 const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
 
 /** A text as an XML file holds it, in an attribute or between tags (where `]]>` may not stand). @param {string} s */
-const attr = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+export const xmlText = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /** The faces loaded from bytes that these fonts name, as rules: an image has none of the page's own (a built font's, in Samples). @param {string[]} fonts */
 async function facesIn(fonts) {
@@ -85,7 +85,7 @@ async function closer(font, said, faces) {
   line.remove();
   const mark = `<i style="display:inline-block;vertical-align:top;width:4px;height:${high}px;background:#f00"></i>`; // stands where the line ends, from its top, also where the font standing in is taller; raw px: raw colour: it is measured, never seen
   const img = new Image();
-  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${attr(style)}">${xmlSafe(attr(text))}${mark}</div></foreignObject></svg>`)}`;
+  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${xmlText(style)}">${xmlSafe(xmlText(text))}${mark}</div></foreignObject></svg>`)}`;
   try { await img.decode(); } catch { return 0; } // then its letters stay as far apart as they were: the picture matters more
   const ctx = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: size, height: 1 }).getContext('2d'));
   ctx.drawImage(img, 0, 0);
