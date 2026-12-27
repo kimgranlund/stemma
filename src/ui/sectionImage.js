@@ -7,7 +7,7 @@
 // The SVG is loaded from a data: URL. From a blob: URL, Chromium and WebKit refuse to read the canvas back (measured with Playwright
 // 1.66, 26 December 2026: the comment of that day on issue #1091), as does a canvas higher than 65,535 pixels.
 
-import { IMAGE_SECTIONS, pieces } from './imageSections.js';
+import { pieces } from './imageSections.js';
 import { escapeHtml } from '../core/html.js';
 import { zipTree } from '../store/glyphImages.js';
 import { faceBytes } from './binaryFace.js';

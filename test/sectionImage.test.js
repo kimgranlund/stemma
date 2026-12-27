@@ -101,11 +101,12 @@ test('the agent asks for a picture in words, and it is taken at the person\'s cl
 });
 
 test('a picture that waits is not saved with the project: it is of this screen', async () => {
-  const { session: s, run } = setup();
+  const { session: s, run, rootFS } = setup();
   Object.assign(s, { sectionPicture: async () => ({ exported: 'stemma-chat.png' }), pictureAsked: () => ({ section: 'chat', label: 'Chat' }) });
   await runCommand(s, 'export image chat', { by: 'agent' });
   await runCommand(s, 'export otf', { by: 'agent' });
   const { projectId } = await run('save');
+  assert.equal([...rootFS.files.keys()].filter((p) => p.includes('/proposals/')).length, 1, 'the font export alone has a file');
   await run('new Other --discard');
   await run(`open ${projectId} --discard`);
   assert.deepEqual([...s.state.exports.values()].map((/** @type {any} */ p) => p.format), ['otf']);
