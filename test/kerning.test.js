@@ -333,45 +333,51 @@ test('Proof: a gap in the default text is dropped when the glyphs in view move u
   assert.equal((await runCommand(s, 'gap kerning OFF')).proofKerning, false);
 });
 
-test('a rename keeps the kerning of the glyph where the new name already has some, and says what it replaced (#1147)', () => {
-  /** Rename v to zed in the groups and pairs, written in both orders. @param {Record<string, any>} kerning @param {Record<string, string[]>} [groups] */
-  const both = (kerning, groups) => {
-    const turned = (/** @type {any} */ o) => (o && Object.fromEntries(Object.entries(o).reverse().map(([k, v]) => [k, v && !Array.isArray(v) && typeof v === 'object' ? turned(v) : v])));
-    const one = renameInKerning({ kerning, groups }, 'v', 'zed'), other = renameInKerning({ kerning: turned(kerning), groups: turned(groups) }, 'v', 'zed');
-    assert.deepEqual(other, { ...one, replaced: other.replaced }, 'the order in the file does not matter');
-    assert.deepEqual([...other.replaced].sort(), [...one.replaced].sort());
-    return one;
-  };
+test('a renamed glyph keeps the kerning it had, whatever was left under its new name (#1147)', () => {
+  const A = 'public.kern1.A', B = 'public.kern1.B', L = 'public.kern2.L', G = 'public.kern2.G';
+  /** Each: the kerning, the groups, and what is left out in words. @type {[Record<string, any>, Record<string, string[]>, string[]][]} */
   const cases = [
-    [{ v: { o: -15 }, zed: {} }, { zed: { o: -15 } }, []],
-    [{ v: { o: -15 }, zed: { n: 4 } }, { zed: { o: -15, n: 4 } }, []],
-    [{ v: { o: -15 }, zed: { o: 4, n: 4 } }, { zed: { o: -15, n: 4 } }, ['zed o 4']],
-    [{ a: { v: -15, zed: 3 } }, { a: { zed: -15 } }, ['a zed 3']],
-    [{ a: { v: 3, zed: 3 } }, { a: { zed: 3 } }, []],
-    [{ v: { v: 1, zed: 2 }, zed: { v: 3, zed: 4 }, n: { o: 5 } }, { zed: { zed: 1 }, n: { o: 5 } }, ['zed zed 2', 'zed zed 3', 'zed zed 4']],
-    [{ v: { v: 1, o: 2 } }, { zed: { zed: 1, o: 2 } }, []],
-    [{ zed: { v: 3 }, v: {} }, { zed: { zed: 3 } }, []],
+    [{ v: { o: -15 }, zed: {} }, {}, []],
+    [{ v: { o: -15 }, zed: { n: 4 } }, {}, ['zed n 4']],
+    [{ v: { o: -15 }, zed: { o: 4 } }, {}, ['zed o 4']],
+    [{ a: { v: -15, zed: 3 } }, {}, ['a zed 3']],
+    [{ v: { v: 1, zed: 2 }, zed: { v: 3, zed: 4 }, n: { o: 5 } }, {}, ['v zed 2', 'zed v 3', 'zed zed 4']],
+    [{ [A]: { o: -5 }, zed: { o: 40 } }, { [A]: ['v', 'n'] }, ['zed o 40']],
+    [{ o: { [L]: -9, zed: 33 } }, { [L]: ['v', 'n'] }, ['o zed 33']],
+    [{ [A]: { [G]: -5 }, zed: { [G]: 40 } }, { [A]: ['v'], [G]: ['o'] }, [`zed ${G} 40`]],
+    [{ [A]: { o: -5 }, [B]: { o: 7 } }, { [A]: ['v'], [B]: ['zed', 'n'] }, [`its place in ${B}`]],
+    [{ o: { [L]: -5, [G]: 7 } }, { [L]: ['v', 'zed'], [G]: ['zed', 'n'] }, [`its place in ${L}`, `its place in ${G}`]],
+    [{ [B]: { o: 7 }, zed: { o: 3 } }, { [B]: ['zed'] }, [`its place in ${B}`, 'zed o 3']],
+    [{ v: { o: -15 }, zed: /** @type {any} */ (null) }, {}, []],
   ];
-  for (const [before, after, gone] of /** @type {[any, any, string[]][]} */ (cases)) {
-    const r = both(before);
-    assert.deepEqual(r.kerning, after, JSON.stringify(before));
-    assert.deepEqual([...r.replaced].sort(), gone);
+  const others = ['v', 'n', 'o', 'a'];
+  for (const [kerning, groups, left] of cases) for (const turn of [false, true]) {
+    const turned = (/** @type {any} */ o) => (turn && o && !Array.isArray(o) && typeof o === 'object' ? Object.fromEntries(Object.entries(o).reverse().map(([k, x]) => [k, turned(x)])) : o);
+    const before = { kerning: turned(kerning), groups: turned(groups) }, was = structuredClone(before), r = renameInKerning(before, 'v', 'zed');
+    assert.deepEqual([...r.left].sort(), [...left].sort(), JSON.stringify(kerning));
+    assert.deepEqual(before, was, 'what was given is not changed');
+    const now = (/** @type {string} */ n) => (n === 'v' ? 'zed' : n);
+    for (const a of others) for (const b of others) {
+      assert.equal(explainPair(r.kerning, r.groups, now(a), now(b)).value, explainPair(before.kerning, before.groups, a, b).value, `${a} ${b} of ${JSON.stringify(kerning)}`);
+    }
+    assert.equal(JSON.stringify(r).includes('"v"'), false);
   }
-  const g = both({}, { 'public.kern1.A': ['v', 'zed'], 'public.kern1.B': ['zed', 'o'], 'public.kern2.B': ['zed'], other: ['zed'] });
-  assert.deepEqual(g.groups, { 'public.kern1.A': ['zed'], 'public.kern1.B': ['o'], 'public.kern2.B': ['zed'], other: ['zed'] });
-  assert.deepEqual(g.replaced, ['zed in public.kern1.B']);
+  const m = { kerning: { a: { o: 1 } }, groups: { [A]: ['a'] } }, same = renameInKerning(m, 'v', 'zed');
+  assert.ok(same.kerning === m.kerning && same.groups === m.groups, 'nothing new where neither name is');
 });
 
-test('renameGlyph and renameGlyphs say which kerning left under the new name they replaced, and undo brings it back (#1147)', async () => {
+test('renameGlyph and renameGlyphs say which kerning they took out, master by master, and undo brings it back (#1147)', async () => {
   for (const line of ['edit renameGlyph glyph=v to=v.alt', 'edit [{"op":"renameGlyphs","args":{"glyphs":["v"],"find":"","replace":".alt"}}]']) {
-    const font = createSampleFont();
-    for (const m of font.masters) m.kerning = { v: { o: -15 }, 'v.alt': { o: 4 } };
-    const s = createSession({ font }), was = structuredClone(font.masters[0].kerning);
-    const r = await runCommand(s, line);
-    assert.deepEqual(s.font.masters[0].kerning, { 'v.alt': { o: -15 } });
-    assert.match(JSON.stringify(r.warnings), /Light: kerning was left under the name v\.alt, and what v had takes its place\. Gone: v\.alt o 4/);
+    const font = createSampleFont(), [light, bold] = font.masters;
+    light.kerning = { v: { o: -15 }, 'v.alt': { o: 4 } };
+    bold.kerning = { 'v.alt': Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`g${i}`, i + 1])) };
+    const s = createSession({ font }), was = structuredClone(font.masters.map((m) => m.kerning));
+    const said = JSON.stringify((await runCommand(s, line)).warnings);
+    assert.deepEqual([s.font.masters[0].kerning, s.font.masters[1].kerning], [{ 'v.alt': { o: -15 } }, {}]);
+    assert.match(said, new RegExp(`${light.name}: kerning was left under the name v\\.alt by a glyph that is gone\\. It is taken out, so that this glyph keeps the kerning it had: v\\.alt o 4"`));
+    assert.match(said, new RegExp(`${bold.name}: kerning was left .*v\\.alt g4 5, and 2 more`));
     await runCommand(s, 'undo');
-    assert.deepEqual(s.font.masters[0].kerning, was);
+    assert.deepEqual(s.font.masters.map((m) => m.kerning), was);
   }
 });
 

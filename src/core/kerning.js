@@ -152,44 +152,29 @@ export function kerningChanges(before, after) {
   return out.sort((p, q) => (p.pair[0] + ' ' + p.pair[1]).localeCompare(q.pair[0] + ' ' + q.pair[1]));
 }
 
-/** The side a kerning group is for, public.kern1 or public.kern2; null for a group of another kind. @param {string} group */
-const sideOf = (group) => /^public\.kern[12](?=\.)/.exec(group)?.[0] ?? null;
-
 /**
  * A glyph renamed in one master's groups and pairs; returns { groups, kerning } (new objects only when something changed).
- * The new name can be in both already, left from a glyph that is gone. Where both have a value or a group on one side, the
- * renamed glyph's stays, whatever the order; replaced names what went.
+ * Kerning left under the new name, by a glyph that is gone, is taken out first: it was nobody's, and in the pairs or the
+ * groups of the renamed glyph it would change values that are this glyph's own. left: what went, in words.
  * @param {{ groups?: KernGroups, kerning?: KernPairs }} m
  * @param {string} from
  * @param {string} to
- * @returns {{ groups?: KernGroups, kerning?: KernPairs, replaced: string[] }}
+ * @returns {{ groups?: KernGroups, kerning?: KernPairs, left: string[] }}
  */
 export function renameInKerning(m, from, to) {
-  let groups = m.groups, kerning = m.kerning;
-  /** @type {string[]} */
-  const replaced = [];
+  const left = [
+    ...Object.entries(m.groups ?? {}).filter(([, l]) => l?.includes(to)).map(([k]) => `its place in ${k}`),
+    ...Object.entries(m.kerning ?? {}).flatMap(([l, row]) => Object.entries(row ?? {}).filter(([r]) => l === to || r === to).map(([r, v]) => `${l} ${r} ${v}`)),
+  ];
+  let { groups, kerning } = deleteFromKerning(m, to);
   if (groups && Object.values(groups).some((l) => l?.includes(from))) {
-    const sides = new Set(Object.entries(groups).filter(([, l]) => l?.includes(from)).map(([k]) => sideOf(k)));
-    groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => {
-      const own = l?.includes(from), side = sideOf(k);
-      if (!l || !(own || (side && sides.has(side)))) return [k, l];
-      if (!own && l.includes(to)) replaced.push(`${to} in ${k}`);
-      return [k, l.filter((g) => g !== to).map((g) => (g === from ? to : g))];
-    }));
+    groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l?.includes(from) ? l.map((g) => (g === from ? to : g)) : l]));
   }
-  if (kerning && (Object.hasOwn(kerning, from) || Object.values(kerning).some((row) => row && Object.hasOwn(row, from)))) {
-    const had = kerning, left = (/** @type {string} */ first, /** @type {string} */ second, /** @type {number} */ was, /** @type {number} */ now) => { if (was !== now) replaced.push(`${first} ${second} ${was}`); };
-    /** The pairs of a row under the new name. @param {string} first @param {Record<string, number>} row @returns {Record<string, number>} */
-    const pairs = (first, row) => {
-      if (!row || !Object.hasOwn(row, from)) return row;
-      if (Object.hasOwn(row, to)) left(first, to, row[to], row[from]);
-      return Object.fromEntries(Object.entries(row).map(([r, v]) => (r === from || r === to ? [to, row[from]] : [r, v])));
-    };
-    const own = Object.hasOwn(had, from) ? pairs(to, had[from]) : null, under = Object.hasOwn(had, to) ? pairs(to, had[to]) : null;
-    if (own && under) for (const [r, v] of Object.entries(under)) if (Object.hasOwn(own, r)) left(to, r, v, own[r]);
-    kerning = Object.fromEntries(Object.entries(had).map(([l, row]) => (l === from || l === to ? [to, own && under ? { ...under, ...own } : own ?? under ?? row] : [l, pairs(l, row)])));
+  if (kerning && (from in kerning || Object.values(kerning).some((row) => row && from in row))) {
+    kerning = Object.fromEntries(Object.entries(kerning).map(([l, row]) => [l === from ? to : l,
+      row && from in row ? Object.fromEntries(Object.entries(row).map(([r, v]) => [r === from ? to : r, v])) : row]));
   }
-  return { groups, kerning, replaced };
+  return { groups, kerning, left };
 }
 
 /** A deleted glyph taken out of one master's groups and exact pairs; returns { groups, kerning }.
