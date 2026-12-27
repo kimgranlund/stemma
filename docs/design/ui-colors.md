@@ -111,6 +111,8 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 
 ## Decisions
 
+- **2026-12-26. Unsaved changes after the first save.** Both dots mean work remains to save. The 8 px dot beside “Unsaved changes” now shares the 13 px first-save dot’s amber fill (`--unsaved-dot`) and 1 px ring (`--unsaved-edge`). The ring sits inside each dot so its size stays the same. In forced colours both use CanvasText. The Saved dot keeps `--ok`.
+
 - **2026-12-26. The dot before the first save.** Kim chose bright amber for the dot beside the family name. Use `--unsaved-dot` (amber-9) with a 1 px `--unsaved-edge` inside the 13 px circle. In light mode Chromium measured #ffb732 on #ecebe6 at 1.46:1 and WebKit measured 1.52:1. The ink edge carries the shape at 13.97:1 in both browsers. In dark mode the edge matches the amber centre at 8.79:1 in Chromium and 8.40:1 in WebKit. With more contrast the edge reaches 19.26:1 in light and at least 10.89:1 in dark. Forced colours use CanvasText throughout.
 
 - **2026-12-26. Warm panels and quieter dividers.** Kim chose B in both themes with more separation in dark mode. The dark panel moves from the study’s #222220 to #282826 against #1e1e1e. The light panel is #ecebe6. Filled controls use a separate hover role. Light keeps the warm muted colour. Dark uses the original muted ink because the warm secondary text is only ΔE 1.5 from the held face. The state check covers rest, hover and press in both gamuts. The guide and editor share these roles. Design 0.16.0’s ui-colors generator reproduces the previous request byte for byte.
