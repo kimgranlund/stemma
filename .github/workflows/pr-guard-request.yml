@@ -2,7 +2,7 @@
 # is edited or relabelled. It does nothing itself and has no permissions: the
 # guard runs from main when this one completes (workflow_run). A pull request
 # that deletes this file is still guarded by every other run, and `.github/` is
-# one of Kim's paths, so it waits for Kim.
+# one of the paths that need the kim-approved label.
 #
 # The guard does not use pull_request_target: since 2 December 2026 GitHub's
 # default event policy blocks it in public repositories (preview-request.yml,

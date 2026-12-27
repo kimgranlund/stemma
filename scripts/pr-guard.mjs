@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // The pull request guard: decides whether a pull request may merge, from its
-// lane, its changed files, its review and Kim's label, and posts that as the
+// lane, its changed files, its review and the kim-approved label, and posts that as the
 // commit status `pr-guard` on the head commit (.github/workflows/pr-guard.yml;
 // the lanes are in docs/design/code-rubric.md, Decisions of 16 December 2026, and who
 // reviews what in those of 23 December 2026).
 // `pr-guard` is a required status in the main ruleset, beside `check` and
 // `timing`, so a thread switches auto-merge on when it opens a pull request and
-// GitHub merges it once all three are green. While it waits for a reviewer or Kim the status is pending.
+// GitHub merges it once all three are green. While it waits for a reviewer or the label the status is pending.
 // A new push has no `pr-guard` status until the guard runs on it, and both
 // approvals are tied to a head commit, so neither carries over to a commit it
 // did not see. Threads act as Kim's GitHub account, so the approvals are
@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { SHARED } from './shared-paths.mjs';
 import { JUDGES, loosened } from './loosened.mjs';
 
-/** Paths only Kim merges: new dependencies, CI, what the strict types cover, the guard and what it imports, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
+/** Paths that need the kim-approved label, which Kim adds, or the lead session on its own pull request (docs/design/delivery.md, 27 December 2026): new dependencies, CI, what the strict types cover, the guard and what it imports, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
  * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026), and
  * `package.json` and its lock only when more than Stemma's own version does (`VERSIONED`; Kim, 24 December 2026). */
 export const KIM_PATHS = [/^package(-lock)?\.json$/, /^tsconfig(\.strict)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/(shared-paths|loosened|ci-scope|ci-verdict|same-tree)\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
@@ -48,10 +48,10 @@ const STEERS = [...NOT_QUICK, /(^|\/)INSTRUCTIONS\.md$/];
 export const FIX_MAX_LINES = 100;
 /** The status context the ruleset requires. */
 export const CONTEXT = 'pr-guard';
-/** The label the guard puts on a pull request only Kim merges, and the label only Kim adds to let it merge. */
+/** The label the guard puts on a pull request that needs the second one, and the one that lets it merge. */
 export const KIM_LABEL = 'needs-kim';
 export const KIM_APPROVED = 'kim-approved';
-/** The label on a pull request whose only missing approval is Kim's (needs Kim, not yet approved, reviewed or no review needed, not a draft),
+/** The label on a pull request whose only missing approval is Kim's (it needs the label, has none yet, is reviewed and is no draft),
  * so one saved search lists what waits on Kim; the guard takes it off when that stops being true. */
 export const WAITING_LABEL = 'waiting-on-kim';
 /** The file whose settled-decisions section only Kim changes; the rest of it is an ordinary docs index. */
@@ -110,7 +110,7 @@ export function reviewLines(comments) {
  * Who must review a pull request that is not a Quick one, before a small fix is allowed for: Fable a Deep one and
  * any that touches FABLE_PATHS, a shared contract or one of Kim's paths, or adds a design doc, which is a plan; Sonnet one of
  * documentation alone that does not steer later work (STEERS); Opus the rest.
- * @param {Lane} lane @param {string[]} paths @param {boolean} kims whether Kim merges it @param {boolean} [plan] whether it adds a design doc
+ * @param {Lane} lane @param {string[]} paths @param {boolean} kims whether it needs the kim-approved label @param {boolean} [plan] whether it adds a design doc
  * @returns {Reviewer}
  */
 export function reviewerFor(lane, paths, kims, plan = false) {
@@ -204,7 +204,7 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   const kim = match(KIM_PATHS).filter((p) => !(p === SETTLED_PATH && settledUntouched) && !released.includes(p));
   // One who builds a change does not lower what judges it (Kim, 24 December 2026).
   for (const f of files) if (f.loosened) kim.push(`${f.previous ?? f.path} ${f.loosened}`);
-  if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
+  if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so this one needs the ${KIM_APPROVED} label.`); }
   if (lane === 'quick') {
     const lines = files.reduce((n, f) => n + f.changes, 0);
     const steers = match(NOT_QUICK).filter((p) => !(p === 'CONTEXT.md' && paths.every((q) => DOCS.test(q))));
@@ -215,6 +215,7 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
       files.some((f) => f.previous || f.status === 'renamed') && 'it moves a file',
       files.some((f) => f.binary) && 'it changes a binary file',
       files.some((f) => f.loosened) && 'it loosens a limit',
+      kim.length > 0 && `it needs the ${KIM_APPROVED} label, and a Quick one has no reviewer`,
     ].filter(Boolean);
     if (why.length) { lane = 'standard'; notes.push(`Not Quick: ${why.join('; ')}. It is Standard.`); }
   }
@@ -235,8 +236,8 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   /** @type {Verdict['kimAction']} */
   const kimAction = !labelled ? null : seenAt === null ? 'record' : seenAt === head ? null : 'revoke';
   const kimApproved = labelled && kimAction !== 'revoke';
-  if (kimAction === 'revoke') notes.push(`Kim approved ${seenAt?.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
-  if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
+  if (kimAction === 'revoke') notes.push(`The ${KIM_APPROVED} label was for ${seenAt?.slice(0, 7)}, not this head: it comes off until it is added again.`);
+  if (kim.length && !kimApproved) notes.push(`Needs ${KIM_APPROVED}, from Kim or the lead session on its own: ${kim.join(', ')}.`);
   const name = reviewer && (fix ? 'Sonnet' : reviewer[0].toUpperCase() + reviewer.slice(1));
   const done = (reviewer === null || reviewed) && !held;
   if (held) notes.push(onHead.some((r) => r.verdict === 'changes-requested' && !r.sha) ? 'A review asks for changes and names no commit, so it holds every head: put the sha on its line.' : 'A reviewer asks for changes on this head.');

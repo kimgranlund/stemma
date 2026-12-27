@@ -88,5 +88,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   try { base = git('merge-base', ref, 'HEAD').trim(); } catch { console.error(`loosened: git finds no commit that ${ref} and HEAD share. Name a branch or commit that is here, such as origin/main after git fetch.`); process.exit(2); }
   const at = (/** @type {string} */ ref, /** @type {string} */ path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
   const found = Object.keys(JUDGES).filter((p) => at(base, p) !== null).flatMap((p) => { const what = loosened(p, at(base, p), at('HEAD', p)); return what ? [`${p} ${what}`] : []; });
-  console.log(found.length ? `Kim merges this one:\n${found.map((f) => `  ${f}`).join('\n')}` : 'No limit is loosened.');
+  console.log(found.length ? `This one needs the kim-approved label:\n${found.map((f) => `  ${f}`).join('\n')}` : 'No limit is loosened.');
 }

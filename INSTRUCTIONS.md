@@ -20,7 +20,7 @@ These rules add to the project description's architecture rules, settled decisio
 
 ## Lanes and merging (stemma-project; decided 2026-12-16)
 - Every PR declares a lane in its body, and lists under "Calls made" the reversible choices it made without asking.
-  - Quick: docs, copy, a config value or a one-file fix; at most 100 changed lines; no shared contract, rule, move or binary. No plan and no review.
+  - Quick: docs, copy, a config value or a one-file fix; at most 100 changed lines; no shared contract, rule, move or binary, and nothing that needs `kim-approved`. No plan and no review.
   - Standard: one module or feature. A three-line plan, then build, self-review with /code-review at medium effort, then the PR is reviewed.
   - Deep: core, a shared contract, a format version, concurrency or an open decision. Fable reviews the written plan before building, the builder self-reviews with /code-review at high effort, and Fable reviews the PR.
 - Pick the smallest lane that fits. Allow one re-plan per thread. If the work stalls twice, stop and ask Kim.

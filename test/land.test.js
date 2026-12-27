@@ -228,12 +228,12 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('stemma-open-')), [], 'nothing is left where GitHub does not answer');
   writeFileSync(state, JSON.stringify({ url: 'https://example.com/pull/1', comments: [] }));
 
-  // A change to what judges a change needs Fable, and Kim's label; a Quick one that deletes a picture needs nobody.
+  // A change to what judges a change needs Fable, and the kim-approved label; a Quick one that deletes a picture needs nobody.
   put('evals/geometric.json', '{ "cases": [{ "id": "b" }] }');
   writeFileSync(verdict, answer('approve', commit('looser')));
   assert.equal(land('check').code, 0);
   assert.match(open('Two').text, /not opened:\n- opus reviewed it, and it needs fable$/);
-  assert.match(open('Two', 'fable').text, /it needs Kim's label: evals\/geometric\.json changes 1 eval case\n/);
+  assert.match(open('Two', 'fable').text, /it needs the kim-approved label: evals\/geometric\.json changes 1 eval case\n/);
   git('switch', '-q', '-c', 'claude/two', 'main'); git('rm', '-q', 'notes/old.png'); commit('no picture');
   assert.equal(land('check').code, 0);
   writeFileSync(body, 'Lane: quick\n');
@@ -245,10 +245,10 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   assert.equal(land('check').code, 0);
   const release = open('Release');
   assert.equal(release.code, 0, release.text);
-  assert.doesNotMatch(release.text, /Kim's label/);
+  assert.doesNotMatch(release.text, /kim-approved label/);
   put('package.json', pack('1.1.0').replace('"x"', '"y"')); writeFileSync(verdict, answer('approve', commit('renamed')));
   assert.equal(land('check').code, 0);
-  assert.match(open('Renamed', 'fable').text, /it needs Kim's label: package\.json\n/);
+  assert.match(open('Renamed', 'fable').text, /it needs the kim-approved label: package\.json\n/);
   // Little rests on a drawing that one test imports and two name, so those are run, the two that time something each by itself, and the evals are not.
   git('switch', '-q', '-c', 'claude/four', 'main'); writeFileSync(state, JSON.stringify({ url: '', comments: [] })); writeFileSync(body, 'Lane: standard\n\n- CHECKS\n');
   const near = (says = '') => put('test/a.test.js', `require('../src/canvas/v.js'); require('node:test').test('t', () => {${says}});`);
