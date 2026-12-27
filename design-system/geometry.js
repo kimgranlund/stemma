@@ -1,5 +1,5 @@
 // Draw the bounds of the editor fields already mounted in the coordinate lab.
-import { NARROW_MAX, PANES, paneFit, readLayout, shownWidth } from '../src/ui/layout.js';
+import { COMPACT_RAILS_BELOW, NARROW_MAX, PANES, paneFit, readLayout, shownWidth } from '../src/ui/layout.js';
 
 const defaults = readLayout(null);
 const slim = NARROW_MAX + 1 - (defaults.left - PANES.left.slim) - (defaults.right - PANES.right.slim);
@@ -58,7 +58,7 @@ function layout(root, width) {
   const fit = paneFit(width, defaults);
   const left = shownWidth('left', defaults.left, fit);
   const right = shownWidth('right', defaults.right, fit);
-  const rail = parseFloat(getComputedStyle(root).getPropertyValue('--rail-w'));
+  const rail = parseFloat(getComputedStyle(root).getPropertyValue(width < COMPACT_RAILS_BELOW ? '--rail-compact' : '--rail-w'));
   const floating = fit === 'float';
   const rightWidth = floating ? rail : right;
   const canvas = width - rail - rightWidth - (floating ? 0 : left);

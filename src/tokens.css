@@ -57,6 +57,7 @@
   --gutter:           8px; /* G: 2n − 18. between cells of a grid */
   --header-h:         44px; /* header: 6n − 34. the top bar */
   --measure:          572px; /* measure: 44n. the longest line of reading text */
+  --rail-compact:     34px; /* h + 2I: 6n − 44. a rail beside the smallest canvas */
   --rail-w:           48px; /* rail: fixed. the rail's column (layout.js NARROW_MAX counts it) */
   --pane-left:        240px; /* left pane: fixed. the left pane's start width (layout.js PANES.left.start) */
   --pane-right:       360px; /* right pane: fixed. the right pane's start width (layout.js PANES.right.start) */

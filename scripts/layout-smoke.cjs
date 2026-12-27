@@ -261,11 +261,14 @@ async function run(browser, scheme) {
   else console.log(`ok ${scheme} 720: the right pane folds away, opens ${paneW} px wide from its rail, closes with Escape, and a tab request shows it`);
   await page.click('.tabs [tabindex="0"]');
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.waitForSelector('#layout.compact-rails');
+  const smallCanvas = await page.locator('#canvas-wrap').boundingBox();
+  if (smallCanvas.width < 250) fail(`${scheme} 320: the two rails leave too little room for the tool bar`);
   const railVisible = () => page.evaluate(() => {
     const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
     return tabs.length === 4 && tabs.every(t => {
       const r = t.getBoundingClientRect();
-      return r.width > 0 && r.left >= innerWidth - 50 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[role=tab]') === t;
+      return r.width >= 24 && r.height >= 24 && r.left >= innerWidth - 50 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[role=tab]') === t;
     });
   });
   if (!(await railVisible())) fail(`${scheme} 320: folded rail is obscured`);

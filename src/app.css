@@ -1021,6 +1021,9 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 
 /* Narrow windows: in the float fit (paneFit in src/ui/layout.js), when not even slim panes leave 400 px of canvas,
    only the rails reserve space. The active panels float over the canvas. The slim fit needs no rule here: layout.js sets the narrower widths. */
+.layout.compact-rails { --rail-w: var(--rail-compact); }
+.layout.compact-rails :is(.rail, .tabs) { padding-inline: var(--focus-w); }
+.layout.compact-rails :is(.rail button, .tabs [role="tab"]) { inline-size: var(--control-h); }
 .layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rail-w); }
 .layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
 .layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); max-width: calc(100% - 2 * var(--rail-w)); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }

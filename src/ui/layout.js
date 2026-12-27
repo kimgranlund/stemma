@@ -33,6 +33,8 @@ export const TAB_INFO = {
 /** The rail's width (--rail-w) and the narrowest canvas between the panes, round 3's floor for a letter (screen-layout.md). */
 const RAIL_W = 48;
 const CANVAS_MIN = 400;
+/** Leave at least 250 px for the one-row tool bar with both rails visible. */
+export const COMPACT_RAILS_BELOW = 250 + 2 * RAIL_W;
 /** How far the pointer moves sideways on a pane's edge, in px, before the press is a drag. */
 const DRAG_MIN = 3;
 /** The widest window whose panes may slim or float: 48 + 240 + 360 + 400 px of canvas is 1048. */
@@ -478,6 +480,7 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   /** Fit the panes to the window: on mounting, when the window resizes and when a pane's width is set. */
   function refit() {
     if (!view) return;
+    layout.classList.toggle('compact-rails', view.innerWidth < COMPACT_RAILS_BELOW);
     const fit = paneFit(view.innerWidth, state);
     if (fit === state.fit) { showWidth('left'); showWidth('right'); return; } // the widest each can go follows the window
     const wasFloat = state.fit === 'float';
