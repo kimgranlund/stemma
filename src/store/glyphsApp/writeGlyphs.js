@@ -54,7 +54,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   const ufoDir = (m) => join(sourcesDir, m.ufo?.dir ?? '');
   const axes = font.designspace?.axes ?? [];
   const defLib = def.ufo?.lib ?? {};
-  const groups = plistAt(join(ufoDir(def), 'groups.plist')) ?? {};
+  const groups = def.groups ?? {}; // as the font was read: what no group can be was left out then, and said
   const fea = toText(tree.get(join(ufoDir(def), 'features.fea')));
   const skipExport = new Set(defLib['public.skipExportGlyphs'] ?? []);
 

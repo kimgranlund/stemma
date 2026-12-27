@@ -363,6 +363,8 @@ const FOUND = {
   'an id two glyphs hold': ['Light glyphs/o.glif | repeated-glyph-id: lib com.stemma.glyphId=ULID'],
   'a treatment listed twice': ['settings/treatments.json | listed-twice: inkTrap depth=2'],
   'proof samples that are not JSON': ['proof/samples.json | not-json:'],
+  'proof samples that are no list': ['proof/samples.json | unread: samples=x'],
+  'a proof sample with no name beside a sound one': ['proof/samples.json | unread: samples place 1 text=mine'],
   'masters whose nodes differ': ['Light glyphs/o.glif | dropped: point id n2 type=curve'],
   'a component by its id and one with none, and an anchor': ['Light glyphs/nn.glif | unread: anchor id a3 y=; component id c1 xScale=1OO; component place 2 xScale=1OO'],
   'two components with one id': ['Light glyphs/nn.glif | unread: component id c1 xScale=1OO; component place 2 xScale=1OO'],

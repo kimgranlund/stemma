@@ -21,7 +21,7 @@ Tried on 22 December 2026. The rows marked B were run with the `stemma` binary o
 | The same, with a checkpoint made first | 1 problem | The same: a checkpoint saves first, and holds the font as read. |
 | A listed `.glif` is missing (B) | 1 problem | The glyph leaves `contents.plist`. |
 | That file put back after the save (B) | nothing | The next save deletes it. |
-| `proof/samples.json` is not JSON | 1 problem | It is written over. |
+| `proof/samples.json` is not JSON, or has another shape | 1 problem | It is written over. |
 | An MCP client proposes an edit, then saves | not told | The edit waits for review, but the old number is written over at once. |
 | Settings that are not JSON (B) | the open is refused, and the message does not name the file | Nothing is written. |
 
@@ -142,7 +142,7 @@ $ stemma Test.stemma -e 'triage x5d5be6aa'
   - *A place that this open found* is counted only once a save has landed. Before that the next save makes a record of it.
   - *Whose step.* The person's, as `storage free` is. The agent and an MCP client are told what to ask for, and CI is refused. It never runs again from a saved script. `triage settle`, `reopen` and `empty` are no stage of a pipeline, since a pipeline would run them on a replay; `triage` that lists still is one, and so its effect in the command table stays `read`.
   - *In the binary* each run is a new open, so the two lines go into one run, and the telling gives it.
-  - *When it cannot finish,* it says what went, what is still there and why, and the two lines try again. `triage` says it as well when emptied records are still there. A linked folder that cannot be reached holds back the browser's files too, until the next sync.
+  - *When it cannot finish,* it says what went, what is still there and why, and the two lines try again. `triage` says it as well when emptied records are still in the project's own copy; of ones that only a linked folder has, `triage empty` tells. A linked folder that cannot be reached holds back the browser's files too, until the next sync.
   - *A place whose record was emptied* while its person settled it is refused with that reason. One whose record is only gone gets a new record, as before.
   - *Two rare cases of "mended" that stay.* A place that is mended, drawn on, and mended back by hand can read mended with no word on it. A memory whose record was emptied goes with it, and its place is on no list. *`save --as`* begins a project with no originals, so its list is what this open found.
 - **2026-12-27. `triage settle`, `triage reopen` and `triage --strict`, and a save remembers what was mended (step 3, second pull request, #872; Lane: deep).**

@@ -19,7 +19,7 @@ import { ulid } from '../core/ids.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { lostItems, itemsNoPlaceExplains } from './lostItems.js';
 import { isText } from './plistTypes.js';
-import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+import { createSampleBook, readProof, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 
 /** @typedef {import('../core/problemIds.js').ProblemPlace} ProblemPlace */
 /** @typedef {import('./lostItems.js').LostItem} LostItem */
@@ -136,8 +136,8 @@ function writtenBack(path, before, refused) {
   if (refused.has(path)) return null;
   try {
     const read = JSON.parse(toText(before) ?? '');
-    if (path === SAMPLES_FILE) return JSON.stringify({ samples: createSampleBook({ samples: read.samples ?? [] }).toJSON().samples });
-    if (path === BUILDS_FILE) return JSON.stringify({ builds: read.builds ?? [] });
+    if (path === SAMPLES_FILE) return JSON.stringify({ samples: createSampleBook({ samples: readProof(read, 'samples').list }).toJSON().samples });
+    if (path === BUILDS_FILE) return JSON.stringify({ builds: readProof(read, 'builds').list });
     if (path === 'vocab/unknown.json') return JSON.stringify(mergeQueues(read, null));
     return JSON.stringify(read);
   } catch { return null; } // the open reported it, and holds nothing of it

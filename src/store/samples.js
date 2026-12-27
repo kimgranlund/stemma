@@ -20,10 +20,30 @@
 // Saved in the project folder under proof/ (docs/design/stemma-project-folder.md).
 
 import { textToGlyphs, textCharacters as characterList } from '../core/text.js';
+import { dictAtTop, isDict, isList, isText } from './plistTypes.js';
 
 export const SAMPLES_FILE = 'proof/samples.json';
 export const BUILDS_FILE = 'proof/builds.json';
 const MAX_BUILDS = 200;
+
+/** A sample as a file has it: only its name is sure. @typedef {{ name: string, text: string, group: string | null, size: number, direction: string, language: string | null, features: Record<string, boolean>, from: { kind: string, digest?: string, targetId?: string }, occurrence: number | null }} Sample */
+/** A receipt as a file has it. @typedef {{ fileName: string, digest: string, rev: number, targetId: string | null, styleName: string | null, format: string, at: string }} BuildReceipt */
+
+/**
+ * What the book can hold of a parsed proof/samples.json (key samples) or proof/builds.json (key builds), and what it cannot, for the open to
+ * say. A sample goes by its name, so one with none is left out; what else a sample or a receipt lacks is no matter here.
+ * @template {'samples' | 'builds'} K
+ * @param {unknown} value @param {K} key @returns {{ list: (K extends 'samples' ? Sample : BuildReceipt)[], wrong: import('./plistTypes.js').WrongType[] }}
+ */
+export function readProof(value, key) {
+  /** @type {import('./plistTypes.js').WrongType[]} */
+  const wrong = [];
+  const found = dictAtTop(value, wrong)[key] ?? [];
+  if (!isList(found)) { wrong.push({ at: [key], value: found, wanted: 'a list' }); return { list: [], wrong }; }
+  const sound = key === 'samples' ? (/** @type {unknown} */ x) => isDict(x) && isText(/** @type {Sample} */ (x).name) : isDict;
+  found.forEach((x, i) => { if (!sound(x)) wrong.push({ at: [key, 'place', String(i + 1)], called: `${key === 'samples' ? 'sample' : 'receipt'} ${i + 1}`, value: x, wanted: key === 'samples' ? 'a sample with a name' : 'a build receipt' }); });
+  return { list: found.filter(sound), wrong };
+}
 
 /**
  * An occurrence as an index: a number is taken as it is; "last E", "first E",
@@ -78,6 +98,7 @@ export function normalizeSample(input, { font = null } = {}) {
   };
 }
 
+/** @param {{ samples?: Sample[], builds?: BuildReceipt[] }} [saved] */
 export function createSampleBook({ samples = [], builds = [] } = {}) {
   const book = new Map(samples.map((s) => [s.name.toLowerCase(), s]));
   let receipts = [...builds];

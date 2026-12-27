@@ -572,6 +572,22 @@ test('in the binary: a folder that another program emptied gives its records up 
   }
 });
 
+test('in the binary: the telling counts what only the disk still has', async (t) => {
+  t.after(() => useSurface('node'));
+  for (const how of ['listed', 'needed']) {
+    const b = await onDisk(), before = await b.there(), id = before.find((n) => /^[0-9A-Z]{26}\.json$/.test(n))?.slice(0, 26), file = before.find((n) => /^[0-9a-f]{64}/.test(n)) ?? '';
+    if (how === 'listed') await writeFile(join(b.at, 'originals', 'emptied.json'), JSON.stringify({ version: 1, ids: [id] }));
+    const host = await openHost({ folder: b.at, caller: 'shell' });
+    // A record that came after the open, and names the same kept file.
+    if (how === 'needed') await writeFile(join(b.at, 'originals', `${ULID(9)}.json`), JSON.stringify({ version: 1, id: ULID(9), t: '2026-12-23T00:00:00Z', from: null, files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }], places: [], morePlaces: 0, settled: [] }));
+    const told = await host.run('triage empty');
+    assert.deepEqual([told.records, told.files, told.waiting ?? 0], how === 'listed' ? [0, 1, 1] : [1, 0, 0], `${how}: ${told.note}`);
+    const done = await host.run(DO);
+    assert.equal(done.files, told.files, how);
+    assert.deepEqual(await b.there(), how === 'listed' ? ['emptied.json'] : [`${ULID(9)}.json`, file, 'emptied.json'].sort(), how);
+  }
+});
+
 /** Run fn with one call of node:fs/promises put in the way of the binary. @param {'writeFile' | 'rm'} name @param {(path: string) => void | Promise<void>} first what happens just before it @param {() => Promise<any>} fn */
 async function during(name, first, fn) {
   const was = /** @type {any} */ (fsp)[name];
