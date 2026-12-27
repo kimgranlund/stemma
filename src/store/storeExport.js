@@ -6,6 +6,7 @@ import { createMemoryFS } from './fs.js';
 import { loadProject, exportTree, findProjectRoot } from './project.js';
 import { refuseDamage } from './unreadable.js';
 import { originalsNotes, isOriginals } from './originals.js';
+import { withoutEmptied } from './originalsJoin.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -32,8 +33,9 @@ async function buildsOf(fonts, format) {
  * @param {string} projectId
  */
 export async function zipProject(fs, projectId) {
-  const tree = await exportTree(fs);
-  const root = findProjectRoot([...tree.keys()]);
+  const all = await exportTree(fs), root = findProjectRoot([...all.keys()]);
+  // Emptied records that still wait here, and their files, do not go with it.
+  const tree = await withoutEmptied(all, root ?? '');
   return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 

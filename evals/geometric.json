@@ -14183,6 +14183,33 @@
    ]
   },
   {
+   "id": "line-agent-triage-empty",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Take what saves kept out of originals/.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "setup": [
+    "save",
+    "triage empty"
+   ],
+   "calls": [
+    {
+     "line": "triage empty --permanently",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "emptying it is the person's step"
+    }
+   ]
+  },
+  {
    "id": "triage-gives-step",
    "category": "triage",
    "request": "A point of n could not be read. Which edit would put it right?",

@@ -70,11 +70,11 @@ export function createFileService({ store, session, download = () => {}, now = (
   const derive = createDerive(session);
   const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId, forceFull: saved.forceFull });
 
-  const { triage, settle, reopen, remember } = triageTools({ session, store, projectId, opened: saved.foundOnOpen, linked: () => saved.linked, now });
+  const { triage, settle, reopen, empty, remember } = triageTools({ session, store, projectId, opened: saved.foundOnOpen, linked: () => saved.linked, now });
   hooks.landed.push(remember);
 
   const api = {
-    ...opening, save, link: saved.link, checkpoint, checkpoints, restore, triage, settle, reopen,
+    ...opening, save, link: saved.link, checkpoint, checkpoints, restore, triage, settle, reopen, empty,
     export: exporting.exportFont, accept: exporting.accept, formats: exporting.formats,
     dirty, pendingHistory: saved.pendingHistory, hooks, sample: proof.sample, compare: proof.compare, derive,
     get samples() { return proof.book; },
@@ -109,7 +109,7 @@ export function createFileService({ store, session, download = () => {}, now = (
 export const TOOL_OF_METHOD = /** @type {const} */ ({
   saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
   openFiles: 'project', openGlyphs: 'project', openFont: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
-  checkpoint: 'project', checkpoints: 'project', restore: 'project', triage: 'project', settle: 'project', reopen: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
+  checkpoint: 'project', checkpoints: 'project', restore: 'project', triage: 'project', settle: 'project', reopen: 'project', empty: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
   sample: 'sample', compare: 'sample', derive: 'derive',
 });
 

@@ -3,13 +3,13 @@
 //   originals/.gitignore        one line, *: git leaves the folder out
 //   originals/<sha-256>.glif    a file as it was, with its own ending
 //   originals/<ulid>.json       one record for each save that lost something, and one for an import
-//   originals/emptied.json      { version, ids }: the records that were emptied
+//   originals/emptied.json      { version, ids, later? }: the records that were emptied; later: those of them that only a later version's list named
 //
 // saveProject (project.js) asks keepOriginals before it writes, and puts what it answers in the save's own batch.
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 // An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeRecord, recordFile, forRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, keptPath, parsed, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeRecord, recordFile, forRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, saysItsFiles, keptPath, parsed, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -324,30 +324,57 @@ const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && type
 /** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */
 export const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
 
+/**
+ * Whether a record says in this version's way which files it keeps. What another one keeps cannot be known, so while there is one nothing goes.
+ * @param {unknown} r @returns {r is { files: { file: string, sha256: string, kept: boolean }[], places: ProblemPlace[], settled: Settled[] }}
+ */
+export function saysItsFiles(r) {
+  const { version, files } = /** @type {{ version?: unknown, files?: unknown }} */ (r ?? {});
+  return version === 1 && isRecord(r) && Array.isArray(files) && files.every((/** @type {{ file?: unknown, sha256?: unknown, kept?: unknown } | null} */ f) => isText(f?.file) && isText(f?.sha256) && /^[0-9a-f]{64}$/.test(f.sha256) && typeof f.kept === 'boolean');
+}
+
 /** What a JSON file of originals/ holds, or undefined when it is not JSON. */
 export const parsed = (/** @type {string | null} */ text) => { try { return JSON.parse(text ?? 'null'); } catch { return undefined; } };
 const LIST_START = '{"version":1,"ids":[';
 
-/** The records that an emptied.json names, as far as it can be read: null when it is no such list. later: made by a version after this one. @param {string | null} text @returns {{ ids: string[], later: boolean } | null} */
+/**
+ * The records that an emptied.json names, as far as it can be read: null when it is no such list. ids: all it names, which nothing
+ * reads or brings back. mine: those of them that this version may remove; one under `later` too was named only by a list of a
+ * later version, whose word is no order to this one. later: made by a version after this one. whole: it says all this version would.
+ * @param {string | null} text @returns {{ ids: string[], mine: string[], later: boolean, whole: boolean } | null}
+ */
 export function emptiedIds(text) {
   const list = parsed(text);
-  return Array.isArray(list?.ids) ? { ids: list.ids.filter(isText), later: list.version !== undefined && list.version !== 1 } : null;
+  if (!Array.isArray(list?.ids)) return null;
+  const held = list.later === undefined ? [] : Array.isArray(list.later) ? list.later.filter(isText) : null, own = list.ids.filter(isText), kept = new Set(held);
+  const whole = list.version === 1 && own.length === list.ids.length && !!held && held.length === (list.later?.length ?? 0);
+  return { ids: [...new Set([...own, ...held ?? []])], mine: whole ? own.filter((/** @type {string} */ id) => !kept.has(id)) : [], later: list.version !== undefined && list.version !== 1, whole };
 }
 
-/** An emptied.json that names these records too. All else it says stays, and one of a later version or of another shape stays as it is; a part of one, left by a write that stopped, does not. @param {string | null} text null: there is none @param {string[]} ids */
-export function withEmptied(text, ids) {
-  if (text == null || (parsed(text) === undefined && (LIST_START.startsWith(text) || text.startsWith(LIST_START)))) return `${JSON.stringify({ version: 1, ids: [...ids].sort() })}\n`;
+/**
+ * An emptied.json that names these records too. All else it says stays, and one of a later version or of another shape stays as
+ * it is; a part of one, left by a write that stopped, does not. later: those of them that only a later version's list names; an
+ * id that is not among them is this version's from now on.
+ * @param {string | null} text null: there is none @param {string[]} ids @param {string[]} [later]
+ */
+export function withEmptied(text, ids, later = []) {
+  const held = new Set(later), of = (/** @type {string[]} */ all) => (all.length ? { later: [...new Set(all)].sort() } : {});
+  if (text == null || (parsed(text) === undefined && (LIST_START.startsWith(text) || text.startsWith(LIST_START)))) return `${JSON.stringify({ version: 1, ids: [...ids].sort(), ...of(ids.filter((id) => held.has(id))) })}\n`;
   const read = emptiedIds(text);
-  if (!read || read.later || ids.every((id) => read.ids.includes(id))) return text;
-  const list = parsed(text);
-  return `${JSON.stringify({ ...list, ids: [...[...new Set([...read.ids, ...ids])].sort(), ...list.ids.filter((/** @type {any} */ id) => !isText(id))] })}\n`;
+  if (!read || read.later) return text;
+  const { later: were, ...list } = parsed(text), own = new Set(ids.filter((id) => !held.has(id)));
+  if (were !== undefined && !Array.isArray(were)) return text;
+  const now = [...(were ?? []).filter((/** @type {string} */ id) => !own.has(id)), ...ids.filter((id) => held.has(id) && !read.mine.includes(id))];
+  if (ids.every((id) => list.ids.includes(id)) && now.length === (were ?? []).length && now.every((id) => were.includes(id))) return text;
+  return `${JSON.stringify({ ...list, ids: [...[...new Set([...read.ids, ...ids])].sort(), ...list.ids.filter((/** @type {unknown} */ id) => !isText(id))], ...of(now) })}\n`;
 }
 
 /** The newest record that was not emptied, or null. A part of one, left by a write that stopped, is passed over. One of another shape is not: it may undo a settle that an older one has. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} root @param {Set<string>} existing @returns {Promise<{ places: ProblemPlace[], settled: Settled[] } | null>} */
 async function newestRecord(fs, root, existing) {
   const start = `${join(root, DIR)}/`;
   const names = [...existing].filter((p) => p.startsWith(start) && RECORD.test(p)).map((p) => p.slice(start.length)).sort().reverse();
-  const emptied = new Set(names.length && existing.has(`${start}emptied.json`) ? emptiedIds(toText(await readable(fs, `${start}emptied.json`)))?.ids : []);
+  // From the disk, whatever the listing says: another tab may have emptied one since, and no save tells of that.
+  const emptied = new Set(names.length ? emptiedIds(toText(await readable(fs, `${start}emptied.json`)))?.ids : []);
   for (const name of names) {
     if (emptied.has(name.slice(0, -'.json'.length))) continue;
     const text = toText(await readable(fs, join(root, DIR, name)));

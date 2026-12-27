@@ -148,8 +148,8 @@ const PAIRS = [
   ['a kept file that is a part on one side', [GIT, bytesOf('abcdef'), record(1, ['abcdef'])], [GIT, [bytesOf('abcdef')[0], 'abc'], record(1, ['abcdef'])], (o) => assert.equal(o.get(bytesOf('abcdef')[0]), 'abcdef')],
   ['a kept file that no side has whole stays where it is, and goes nowhere', [GIT, [bytesOf('abcdef')[0], 'abc']], [GIT], (o, other) => assert.deepEqual([o.get(bytesOf('abcdef')[0]), other.has(bytesOf('abcdef')[0])], ['abc', false])],
   ['a kept file no record names', [GIT, bytesOf('a')], [], (o) => assert.equal(o.get(bytesOf('a')[0]), 'a')],
-  ['what one side emptied is not brought back there, except a file that a record left still names', [GIT, bytesOf('a'), bytesOf('b'), record(1, ['a', 'b']), record(2, ['b'])], [GIT, list(1)],
-    (o, other) => { assert.ok(!other.has(`${ULID(1)}.json`) && !other.has(bytesOf('a')[0]) && other.has(bytesOf('b')[0]) && other.has(`${ULID(2)}.json`)); assert.ok(o.has('emptied.json') && o.has(bytesOf('a')[0])); }],
+  ['what one side emptied goes from the other and is not brought back, except a file that a record left still names', [GIT, bytesOf('a'), bytesOf('b'), record(1, ['a', 'b']), record(2, ['b'])], [GIT, list(1)],
+    (o, other) => { for (const c of [o, other]) assert.deepEqual([...c.keys()].sort(), [GIT[0], bytesOf('b')[0], `${ULID(2)}.json`, 'emptied.json'].sort()); }],
   ['a record with words after it that somebody wrote: both', [GIT, bytesOf('a'), record(1, ['a'])], [GIT, bytesOf('a'), [record(1, [])[0], `${record(1, ['a'])[1]}mine`]], (o) => {
     assert.deepEqual([o.get(`${ULID(1)}.json`), o.size, [...o.values()].includes(`${record(1, ['a'])[1]}mine`)], [record(1, ['a'])[1], 4, true]);
   }],
@@ -167,7 +167,8 @@ test('two copies joined, either way round: each has all that both had, once more
     if (x === one) check(oa, ob); else check(ob, oa);
     if (!differ(one) && !differ(two)) assert.deepEqual(oa, ob, what);
     // What was there and is not a part of what is there now is there still, under its name or another.
-    for (const [n, t] of [...x, ...y]) if (/^[0-9a-f]{64}/.test(n) && sha(t) === n.slice(0, 64)) assert.ok(oa.get(n) === t || ob.get(n) === t, `${what}: ${n}`);
+    const emptied = [...x, ...y].some(([n, t]) => n === 'emptied.json' && t === list(1)[1]) ? [`${ULID(1)}.json`, bytesOf('a')[0]] : [];
+    for (const [n, t] of [...x, ...y]) if (/^[0-9a-f]{64}/.test(n) && sha(t) === n.slice(0, 64) && !emptied.includes(n)) assert.ok(oa.get(n) === t || ob.get(n) === t, `${what}: ${n}`);
     const again = await joined(a, b);
     assert.deepEqual([...again.written, ...again.wrote], [], `${what}: a second time`);
 
@@ -178,7 +179,7 @@ test('two copies joined, either way round: each has all that both had, once more
       done = await joined(c, d).then(() => true, () => false);
       for (const [fs, was] of /** @type {const} */ ([[c, x], [d, y]])) {
         const now = originals(fs.files);
-        for (const [n] of was) assert.ok(now.has(n), `${what}: ${n} after ${stop} writes`);
+        for (const [n] of was) assert.ok(now.has(n) || (done && emptied.includes(n)), `${what}: ${n} after ${stop} writes`);
         for (const [n, t] of now) if (/^[0-9A-Z]{26}\.json$/.test(n) && t !== new Map(was).get(n) && !t.endsWith('mine')) for (const f of JSON.parse(t).files) assert.equal(sha(now.get(`${f.sha256}.glif`) ?? ''), f.sha256, `${what}: ${n} without its file after ${stop} writes`);
       }
       left = Infinity;
@@ -191,9 +192,10 @@ test('two copies joined, either way round: each has all that both had, once more
 test('a list of emptied records: the ids that can be read count, and what else it says stays', async () => {
   const A = [GIT, bytesOf('a'), record(1, ['a']), bytesOf('b'), record(2, ['b'])], other = [GIT, list(2)];
   const text = (/** @type {any} */ v) => (typeof v === 'string' ? v : JSON.stringify(v));
+  // From a list that is not all this version's, an id goes over marked, since it is no order to remove here.
   /** @type {[string, any, string[], string | null][]} what, the list, the records not brought back beside it, and the text after a join with a side that emptied record 2, or null for as it was */
   const LISTS = [
-    ['an id that is no text', { version: 1, ids: [ULID(1), 5] }, [ULID(1)], `{"version":1,"ids":["${ULID(1)}","${ULID(2)}",5]}\n`],
+    ['an id that is no text', { version: 1, ids: [ULID(1), 5] }, [ULID(1)], `{"version":1,"ids":["${ULID(1)}","${ULID(2)}",5],"later":["${ULID(1)}"]}\n`],
     ['words of somebody', { version: 1, why: 'mine', ids: [ULID(1)] }, [ULID(1)], `{"version":1,"why":"mine","ids":["${ULID(1)}","${ULID(2)}"]}\n`],
     ['a later version', { version: 2, ids: [ULID(1)], by: 'x' }, [ULID(1)], null],
     ['another shape', { ids: 'x' }, [], null],
@@ -203,12 +205,13 @@ test('a list of emptied records: the ids that can be read count, and what else i
   for (const [what, value, gone, after] of LISTS) {
     const L = /** @type {[string, string]} */ (['emptied.json', text(value)]);
     for (const swap of [false, true]) {
-      const a = side(A), b = side([GIT, L]);
+      const a = side(A), b = side([GIT, L]), whole = what === 'words of somebody';
       await (swap ? joined(b, a) : joined(a, b));
+      assert.equal(originals(a.files).has(`${ULID(1)}.json`), !whole, `${what}: removed only for a list of this version`);
       const o = originals(b.files);
       assert.deepEqual([1, 2].filter((n) => !o.has(`${ULID(n)}.json`)).map(ULID), gone, what);
-      assert.equal(o.get('emptied.json'), L[1], what);
-      if (gone.length) assert.equal(originals(a.files).get('emptied.json'), what === 'a later version' ? L[1] : list(1)[1], what);
+      assert.equal(o.get('emptied.json'), what === 'an id that is no text' ? `{"version":1,"ids":["${ULID(1)}",5],"later":["${ULID(1)}"]}\n` : L[1], what);
+      if (gone.length) assert.equal(originals(a.files).get('emptied.json'), what === 'a later version' ? L[1] : whole ? list(1)[1] : `{"version":1,"ids":["${ULID(1)}"],"later":["${ULID(1)}"]}\n`, what);
       const again = await joined(a, b);
       assert.deepEqual([...again.written, ...again.wrote], [], what);
       const c = side([GIT, L]), d = side(other);

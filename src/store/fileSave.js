@@ -4,6 +4,7 @@
 
 import { ensureGlyphIds } from './project.js';
 import { addKept, isOriginals } from './originals.js';
+import { stuckText } from './originalsJoin.js';
 import { ulid } from '../core/ids.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
 /** @import { Font } from '../core/types.js' */
@@ -181,6 +182,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     let wrote = touchesSources(r), keptThere = true, reloaded = false;
     /** @type {string[]} */
     let spoiled = [];
+    /** @type {import('./originalsJoin.js').Emptied | null} */
+    let waiting = null;
     if (folder) {
       // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
       // what was saved and what was not (#491).
@@ -190,6 +193,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       keptThere = s.written.some(isOriginals);
       reloaded = !!s.reloaded;
       if (found === opened || reloaded) putBack = backBefore + (s.restored?.length ?? 0); // not when another project opened meanwhile
+      if (s.emptied?.waiting) waiting = s.emptied;
       spoiled = (s.spoiled ?? []).filter((/** @type {string} */ p) => !saidSpoiled.has(p));
       out.linked = folder.name;
       out.synced = s.written.length;
@@ -216,6 +220,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       notices.push(`${spoiled.length === 1 ? '1 file in originals/ is' : `${spoiled.length} files in originals/ are`} not as kept there, and no whole copy is left to put back.`);
       for (const p of spoiled) saidSpoiled.add(p);
     }
+    if (waiting && !quiet) notices.push(`${stuckText(waiting)}. The next save tries again.`);
     if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     if (lost) tell(/** @type {string} */ (out.notice));

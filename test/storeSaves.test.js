@@ -589,7 +589,7 @@ const folderWithRecord = () => createMemoryFS([['stemma.json', new TextEncoder()
  * Every store method, by whether it runs under its project folder's lock. A method that reads or
  * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
  */
-const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked'];
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked', 'emptyOriginals'];
 const UNLOCKED = {
   removeCollection: 'holds the package digest lock outside projects/',
   readCollection: 'holds the package digest lock outside projects/',
@@ -641,6 +641,7 @@ test('every store method that reads or writes a project folder or what the store
     syncLinked: () => store.syncLinked({ projectId, linkedFS: createMemoryFS() }),
     sayOfPlaces: async () => { assert.ok((await store.sayOfPlaces({ projectId, words: [WORD], now: 1 })).said[0], 'it wrote one'); },
     joinLinked: () => store.joinLinked({ projectId, linkedFS: folderWithRecord() }),
+    emptyOriginals: () => store.emptyOriginals({ projectId }),
     importZip: async () => (await store.importZip({ bytes: zip })).projectId,
     importFiles: async () => {
       const r = await store.importFiles({ files, linked: true });
@@ -862,6 +863,7 @@ const FORGETS = {
 const ADDS = {
   recordImport: 'writes only an import\'s record in originals/, which the store that ran it adds to its listing (test/originalsImport.test.js); another tab that does not see it loses nothing',
   sayOfPlaces: 'writes only a word on a place into a record in originals/, and adds the file it wrote to its listing',
+  emptyOriginals: 'removes only files of originals/ and writes their list, and makes its listing say so; with a linked folder it forgets the project',
 };
 const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
@@ -923,6 +925,12 @@ test('every store method that writes a project folder changes its token, makes t
   const s = await holder();
   await s.a.sayOfPlaces({ projectId: s.projectId, words: [WORD], now: 1 });
   assert.equal((await s.next()).listed, false, 'sayOfPlaces: the next save still trusts its listing');
+  const e = await holder();
+  await e.a.sayOfPlaces({ projectId: e.projectId, words: [WORD], now: 1 });
+  const { facts } = await e.a.emptyOriginals({ projectId: e.projectId });
+  assert.equal((await e.a.emptyOriginals({ projectId: e.projectId, expect: facts })).emptied.records, 1);
+  assert.equal((await e.next()).listed, false, 'emptyOriginals: the same');
+  assert.deepEqual((await e.root.list(`projects/${e.projectId}`)).filter((p) => /originals\/[0-9a-zA-Z]/.test(p)).map((p) => p.split('/').at(-1)), ['emptied.json']);
   assert.equal((await s.root.list(`projects/${s.projectId}`)).filter((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)).length, 1);
 });
 

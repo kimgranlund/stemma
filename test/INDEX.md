@@ -241,6 +241,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `trapSize.test.js` | An ink trap with no size of its own is the same size in every weight: a share of the thinnest stem its corner has in any master (src/treatments/inkTrap.js; … |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `triage.test.js` | stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in one run, putting exactly those back opens the font, what … |
+| `triageEmpty.test.js` | triage empty: what it tells, when it does it, and that a stop, another program or an older list never costs a file that is needed (docs/design/triage.md, docs/design/originals.md, … |
 | `triageList.test.js` | triage: what opening a font found, how each place is now, and the step that mends one (docs/design/triage.md, step 3 of #872). |
 | `triageSettle.test.js` | triage settle, triage reopen, triage --strict, and what a save remembers as mended (docs/design/triage.md, 27 December 2026). |
 | `trimHolds.test.js` | The tests a trimmed stroke plan must pass (src/core/trimHolds.js). |
