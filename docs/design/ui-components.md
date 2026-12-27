@@ -28,7 +28,7 @@ Each kind of control paints with its component tokens, each falling back to the 
 
 A state rule is written `button:where(:hover:not(:disabled))`, specificity of `button` alone, so a family that paints its own face with a class (problem rows, rail items, menu rows, tabs) is never reached by the neutral hover or press. A button-shaped family that sets no face of its own (glyph cells, grid cells) is a neutral button and takes its hover and held faces.
 
-**The focus ring** is the focus colour outside the box (`--focus-w`, offset `--focus-o`, both from the geometry). On a solid face (a primary button, a toggle that is on, the chosen segment) the ring would merge with a face of the same blue, so a ring of the surface the control sits on is drawn inside the border: outer ring, gap, face, which reads as two tones on any fill and moves no box.
+**The focus ring** sits outside the control (`--focus-w` wide, offset by `--focus-o`). Primary buttons, pressed split toggles and selected segments also draw a gap inside the border. The gap uses the raised surface colour, or the recessed surface colour inside a segmented control. It separates the ring from both ink and accent fills without moving the control.
 
 **Forced colours** (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 15 December 2026): the browser repaints faces, edges and text in system colours and drops shadows, so a state told by a fill disappears. Solid and selected parts are `Highlight` with `HighlightText` (the surfaces pass's block); hover is a heavier `ButtonText` ring; disabled is `GrayText`; the focus ring is `Highlight`; the chosen tab is `Highlight` with its underline, the others `CanvasText` on `Canvas`; the header a table is sorted by is underlined.
 
@@ -83,7 +83,7 @@ Header and section actions are quiet icon buttons: they set the button's compone
 
 ## States as colours
 
-`STATES` in `src/ui/uiColors.js` holds every control's rest, hover and held faces at least ΔE 4 apart: the accent's three, the neutral button's three (`--panel`, `--panel-hover`, `--panel-active`) under fill, and under line the page against the held fill (hover is a ring there). The held face's ink is a pair at the text floor; in the contrast modes it reaches Lc 89.9 and 87.7 against 90, listed in `KNOWN`, because the next surface step that clears 90 is within ΔE 4 of the page.
+`STATES` in `src/ui/uiColors.js` checks that the faces for rest, hover and press stay at least ΔE 4 apart. The accent sequence (`--accent`, `--accent-hover`, `--accent-active`) applies in all four modes. In normal contrast the editor also uses ink fills (`--ink`, `--filled-hover`, `--subtle`) and neutral buttons use `--panel`, `--panel-hover` and `--panel-active`. In more contrast a neutral button rests on `--bg`, shows a ring on hover and uses `--panel-active` when pressed. The [colour pairs](ui-colors.md) check label contrast separately.
 
 ## Checks
 
