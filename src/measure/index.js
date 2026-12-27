@@ -126,11 +126,13 @@ export const measures = {
 };
 
 /** One end of a curve. angle: the handle's direction from its node, in degrees counterclockwise from the right; null for one on its node. @typedef {{ node: string, handle: string, length: number, tension: number | null, angle: number | null }} HandleEnd */
-/** A segment's two handles, or that it is a line, which has none. leans: the end with the higher tension. @typedef {{ type: 'cubic', start: HandleEnd, end: HandleEnd, leans: 'start' | 'end' | 'even' | null } | { type: string }} Handles */
+/** A segment's two handles, or that it is a line, which has none. leans: the end with the higher tension. @typedef {{ type: 'cubic' } & Balance} Curve */
+/** @typedef {{ start: HandleEnd, end: HandleEnd, leans: 'start' | 'end' | 'even' | null }} Balance */
+/** @typedef {Curve | { type: string }} Handles */
 
 const two = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 
-/** A segment's handles in one layer, or null where the layer has no such segment. @param {import('../core/types.js').Layer} layer @param {string} id @returns {Handles | null} */
+/** A segment's handles in one layer, or null where the layer has no such segment. @param {Parameters<typeof pathRoles>[0]} layer @param {string} id @returns {Handles | null} */
 function handlesOf(layer, id) {
   const m = measureLayer(layer), seg = m.segments.get(id);
   if (!seg) return null;
@@ -149,7 +151,7 @@ function handlesOf(layer, id) {
  * The same curves in several layers, side by side. Layers match at a segment when it is a curve in each, between the same
  * nodes with the same handles; where they do not, the answer says where and why and gives no number.
  * @param {Record<string, Record<string, Handles | null>>} perLayer the layer's name -> each segment's handles @param {string[]} ids
- * @returns {Record<string, { match: true, perMaster: Record<string, Omit<Extract<Handles, { type: 'cubic' }>, 'type'>> } | { match: false, why: string }>}
+ * @returns {Record<string, { match: true, perMaster: Record<string, Balance> } | { match: false, why: string }>}
  */
 export function compareHandles(perLayer, ids) {
   const layers = Object.entries(perLayer);
@@ -163,7 +165,7 @@ export function compareHandles(perLayer, ids) {
       return same ? [] : [`in ${name} it runs from ${h.start.node} to ${h.end.node} with ${h.start.handle} and ${h.end.handle}`];
     });
     if (why.length) return [id, { match: false, why: why.join('; ') }];
-    return [id, { match: true, perMaster: Object.fromEntries(layers.map(([name, of]) => { const { type: _type, ...rest } = /** @type {any} */ (of[id]); return [name, rest]; })) }];
+    return [id, { match: true, perMaster: Object.fromEntries(layers.map(([name, of]) => { const { start, end, leans } = /** @type {Curve} */ (of[id]); return [name, { start, end, leans }]; })) }];
   }));
 }
 

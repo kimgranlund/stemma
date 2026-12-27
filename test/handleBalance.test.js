@@ -36,14 +36,17 @@ test('masters that do not match at a segment: where and why, and no number', () 
   line.paths[0].points = line.paths[0].points.filter((/** @type {any} */ p) => p.kind === 'node');
   const other = structuredClone(quarter(60, 40));
   other.paths[0].points[1].id = 'h9';
+  const elsewhere = structuredClone(quarter(60, 40));
+  elsewhere.paths[0].points[0].id = 'n9';
   for (const [bold, why] of /** @type {[any, string][]} */ ([
     [line, 'in Bold it is a line'],
     [makeLayer('e', 'm1', 200, []), 'Bold has no segment s5'],
     [other, 'in Bold it runs from n2 to n5 with h9 and h4'],
+    [elsewhere, 'in Bold it runs from n9 to n5 with h3 and h4'],
   ])) {
     assert.deepEqual(compared({ Light: quarter(60, 40), Bold: bold }), { match: false, why });
     // The first master is no more right than the others, and a line in it is said of it.
-    if (bold !== other) assert.deepEqual(compared({ Bold: bold, Light: quarter(60, 40) }), { match: false, why });
+    if (bold !== other && bold !== elsewhere) assert.deepEqual(compared({ Bold: bold, Light: quarter(60, 40) }), { match: false, why });
   }
 });
 

@@ -198,7 +198,7 @@ export function readTools(shared) {
         return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
           const perGlyph = {};
           if (m === measures.handleBalance) {
-            /** @type {Record<string, any>} */
+            /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
             const by = {};
             for (const r of results) (by[r.glyph] ??= {})[masterName(r.master)] = r.values;
             return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ranIn: s.pool ? 'workers' : 'main thread' };
@@ -213,7 +213,7 @@ export function readTools(shared) {
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
       if (m === measures.handleBalance) {
         const layers = sourceTargets(g);
-        const compared = compareHandles(Object.fromEntries(layers.map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids);
+        const compared = compareHandles(Object.fromEntries(layers.map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids.filter((id) => id != null));
         return { measure: prop, units: HANDLE_UNITS, glyph: glyphName, compared, ...(layers.length < 2 ? { note: 'The glyph has one master, so there is nothing to compare it with.' } : {}) };
       }
       const per = {};
