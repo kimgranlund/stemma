@@ -892,6 +892,23 @@ test('a second button that comes and goes leaves a drag going, and a release the
   }
 });
 
+test('an empty Undo or Redo cancels a preview even when the release was lost (#754)', () => {
+  for (const action of ['undo', 'redo']) {
+    const { s, send, at, node, select, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      s.tools.history('list');
+      assert.ok(s.state.preview);
+      assert.equal(s.tools.history(action)[action], null);
+      assert.equal(select.dragging, false);
+      assert.equal(s.state.preview, null);
+      send('pointermove', x + 40, y, 1, { buttons: 0, off: true });
+      assert.deepEqual([...node('n16'), s.state.undoStack.length], [290, 505, 0]);
+    } finally { dispose(); }
+  }
+});
+
 test('an undo or a redo drops an open drag, and what it took can come back (issue #754)', () => {
   const step = (/** @type {any} */ s, /** @type {string} */ glyph) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 0, dy: 10 }, glyph }], { why: 'step' });
   for (const action of ['undo', 'redo']) for (const key of [false, true]) for (const glyph of ['n', 'v']) for (const lost of [false, true]) {

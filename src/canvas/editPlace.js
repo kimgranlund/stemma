@@ -7,16 +7,16 @@ import { editPlace, nameAt, samePlace } from '../core/editPlace.js';
 
 /**
  * Run fn after an undo or a redo, whoever made it. The state tells them from a new step: they move steps on and off the one
- * redo list, where every other step begins a new list.
+ * redo list, where every other step begins a new list. An empty command signals cancellation explicitly.
  * @param {any} session @param {() => void} fn @param {AbortSignal | undefined} signal
  */
 export function onStepBack(session, fn, signal) {
   let list = session.state.redoStack, length = list.length;
-  const deaf = session.subscribe(() => {
+  const deaf = session.subscribe((/** @type {string} */ why) => {
     const now = session.state.redoStack, moved = now === list && now.length !== length;
     list = now;
     length = now.length;
-    if (moved) fn();
+    if (moved || why === 'emptyHistory') fn();
   });
   signal?.addEventListener('abort', deaf, { once: true });
 }

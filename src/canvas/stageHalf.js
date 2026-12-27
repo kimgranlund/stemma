@@ -164,6 +164,13 @@ export function holdPresses(input, page, onRelease, signal) {
     for (const [id, kind] of down) if (kind === e.pointerType) down.delete(id);
     if (e.type === 'pointerdown' && down.size < before) press(e);
     if (drags) endDrag(last);
+    // Chromium can send a fresh pane press straight to the previous drag's capture, with
+    // no intervening button-up move. End the old drag once and keep the new press off the stage.
+    if (drags && e.type === 'pointerdown' && e.target === input && e.target.hasPointerCapture?.(e.pointerId)
+        && e.target.ownerDocument.elementFromPoint(e.clientX, e.clientY) !== input) {
+      e.target.releasePointerCapture(e.pointerId);
+      e.stopPropagation();
+    }
     if (!down.size) onRelease();
   };
   // Captured, so that a listener that stops the event hides nothing.

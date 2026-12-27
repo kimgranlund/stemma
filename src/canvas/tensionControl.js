@@ -106,7 +106,26 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
   const deaf = session.subscribe(follow);
   signal?.addEventListener('abort', deaf, { once: true });
   // An undo or a redo drops the drag, as it does the canvas's own: written later, it would leave nothing to redo.
-  onStepBack(session, () => cancel(true), signal);
+  // Native range controls can fire change and blur on the first keydown. A repeat can then
+  // reach the canvas. Track the physical hold through focus changes until its own keyup.
+  const heldKeys = new Set(), cancelledKeys = new Set();
+  window.addEventListener('keydown', (e) => {
+    if (!e.repeat) { heldKeys.delete(e.key); cancelledKeys.delete(e.key); }
+    if (cancelledKeys.has(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.target === input && /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key)) heldKeys.add(e.key);
+  }, { capture: true, signal });
+  window.addEventListener('keyup', (e) => {
+    heldKeys.delete(e.key);
+    cancelledKeys.delete(e.key);
+  }, { capture: true, signal });
+  onStepBack(session, () => {
+    for (const key of heldKeys) cancelledKeys.add(key);
+    cancel(true);
+  }, signal);
   input.addEventListener('pointerdown', (e) => begin(e.pointerId), { signal });
   input.addEventListener('input', preview, { signal });
   // A key or an assistive tool is done with its change, or as the key comes up: WebKit sends no change for the value of the

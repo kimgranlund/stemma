@@ -1020,7 +1020,11 @@ export function commitTools(shared) {
         const to = action === 'undo' ? s.redoStack : s.undoStack;
         // Every step first, then the events: no listener runs while an answer is half undone.
         const count = turn == null ? Math.min(1, from.length) : turnStepCount(s, action, turn);
-        if (!count) return { [action]: null };
+        if (!count) {
+          // An authorized Undo or Redo still ends a canvas gesture when there is no step to move.
+          if (turn == null) emit('emptyHistory');
+          return { [action]: null };
+        }
         const events = new Set(['history']);
         const moved = [];
         for (let n = count; n > 0; n--) moved.push(move());

@@ -23,8 +23,46 @@ const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 const ok = (msg) => console.log('ok', msg);
 const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
 
+// A fresh history, with no button-up or intervening hover before a new press outside the canvas.
+async function lostPressAndUndo(browser) {
+  for (const undo of [true, false]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => window.stemma?.session);
+      await page.evaluate(() => {
+        stemma.layout.openPane('glyphs');
+        stemma.session.canvas.setGlyph('n');
+        stemma.session.canvas.setSelection(['n16']);
+      });
+      const node = page.locator('circle.node.selected');
+      await node.waitFor({ timeout: 5000 });
+      const box = await node.boundingBox(), field = await page.locator('#glyph-filter').boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons,
+        button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+      await mouse('mouseMoved', x, y, 0);
+      await mouse('mousePressed', x, y, 1);
+      await mouse('mouseMoved', x + 25, y, 1);
+      check(await page.evaluate(() => !!stemma.session.state.preview), 'the first drag previews before a missed release');
+      if (undo) await page.evaluate(() => stemma.run('undo'));
+      await mouse('mousePressed', field.x + 20, field.y + 10, 1);
+      await mouse('mouseMoved', x + 80, y, 1);
+      await mouse('mouseReleased', x + 80, y, 0);
+      const state = await page.evaluate(() => {
+        const s = stemma.session.state;
+        return [s.undoStack.length, !!s.preview, [...s.selection].join(), document.activeElement.id];
+      });
+      check(JSON.stringify(state) === JSON.stringify([undo ? 0 : 1, false, 'n16', 'glyph-filter']),
+        `a fresh pane press leaves no canvas drag, empty Undo ${undo} (${state})`);
+    } finally { await page.close(); }
+  }
+}
+
 (async () => {
   const browser = await chromium.launch();
+  await lostPressAndUndo(browser);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -152,6 +190,16 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   const h = await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths[0].points.find((r) => r.kind === 'handle'); s.canvas.setSelection([q.id]); return q.id; });
   await page.waitForTimeout(100);
   check(await page.isVisible('#tension-control input'), `one handle (${h}) shows the tension slider`);
+  const beforeKey = await undoDepth();
+  await page.focus('#tension-control input');
+  await page.keyboard.down('ArrowRight');
+  check(await undoDepth() === beforeKey + 1, 'one slider key changes tension');
+  await page.evaluate(() => stemma.run('undo'));
+  await page.keyboard.down('ArrowRight'); // auto-repeat, no keyup yet
+  await page.keyboard.up('ArrowRight');
+  check(await undoDepth() === beforeKey && await page.evaluate(() => !stemma.session.state.preview && stemma.session.state.redoStack.length > 0),
+    'a held slider key does not change the curve again after Undo');
+  await page.evaluate(id => stemma.session.canvas.setSelection([id]), h);
   const d1 = await undoDepth();
   const snap = await page.evaluate(() => JSON.stringify(window.stemma.session.layer.paths[0]));
   await page.evaluate(() => { const i = document.querySelector('#tension-control input'); i.value = '0.8'; i.dispatchEvent(new Event('input')); });
