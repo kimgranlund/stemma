@@ -118,18 +118,12 @@ export async function checkReview(browser, base) {
   await page.setViewportSize({ width: 970, height: 900 });
   await press('[data-master=m-bold]');
   await press('[data-id=simple]');
-  // The drawing is laid out again after a press or a resize, so its height counts once two frames in a row agree.
-  const stageHeight = () => page.locator('.sheet').evaluate(async sheet => {
-    const frame = () => new Promise(done => requestAnimationFrame(() => done(sheet.clientHeight)));
-    let was = await frame(), now = await frame();
-    for (let i = 0; i < 60 && now !== was; i++) { was = now; now = await frame(); }
-    return now;
-  });
+  const stageHeight = () => page.locator('.sheet').evaluate(sheet => sheet.clientHeight);
   const height = await stageHeight();
   await press('[data-id=moved]');
   assert.equal(await stageHeight(), height);
   await page.goto(url + '?example=gone.bold.dark.chat.undone');
-  assert.ok(await page.innerText('#notice'));
+  await page.waitForFunction(() => document.querySelector('#notice')?.textContent.trim()); // written once the page has read its address
   await page.waitForSelector('#proposal [data-act=accept]');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   assert.deepEqual(errors, []);
