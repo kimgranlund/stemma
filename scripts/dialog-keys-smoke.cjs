@@ -138,10 +138,11 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       while (await page.evaluate(() => !!document.querySelector('dialog:modal'))) await close();
       await chat.click();
       let left = 'hello';
-      for (let n = 0; n < 40 && left === 'hello'; n++) { await page.keyboard.press(undo); left = await chat.inputValue(); }
+      // What was typed in the dialog is in the browser's history still, unseen, so it takes a press for each of those first.
+      for (let n = 0; n < 150 && left === 'hello'; n++) { await page.keyboard.press(undo); left = await chat.inputValue(); }
       if (left === 'hello' || !'hello'.startsWith(left)) check(false, `${what}: undo works in the chat box after it: "${left}"`);
       await chat.click(); // in WebKit the focus can be on the page now
-      for (let n = 0; n < 40 && await chat.inputValue() !== 'hello'; n++) await page.keyboard.press(redo);
+      for (let n = 0; n < 150 && await chat.inputValue() !== 'hello'; n++) await page.keyboard.press(redo);
       for (let n = 0; n < 3; n++) await page.keyboard.press(redo);
       check((await values()).join() === 'hello,n', `${what}: the chat box has its own undo and redo after it: "${(await values()).join()}"`);
     };
@@ -194,7 +195,7 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     await page.keyboard.type('T');
     await DETAILS.click();
     await page.keyboard.type('one two');
-    await show('#cmdk');
+    await page.keyboard.press(`${cmd}+k`);
     await CMDK.click();
     const list = page.locator('#cmdk-list'), empty = await list.innerText();
     await page.keyboard.type('nn');
