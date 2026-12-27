@@ -9,7 +9,7 @@
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 // An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, keptPath, parsed, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeRecord, recordFile, forRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, keptPath, parsed, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -25,7 +25,7 @@ import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 /** @typedef {import('./lostItems.js').LostItem} LostItem */
 /** How many files saves kept; checked is false when what one lost could not be told; renamed: files of the project that had the folder's name, each with its new one. @typedef {{ files: number, checked: boolean, renamed?: [string, string][] }} Kept */
 /** What a save would write of the font as read, with no edit. places: what changed something when the font was read again for this. deleted: whether a glyph file is of glyphs that an edit deleted. @typedef {{ files: Map<string, Uint8Array | string>, removed: Set<string>, places: ProblemPlace[] | null, deleted: (path: string) => boolean }} AsRead */
-/** When a problem was settled, or reopened. @typedef {{ id: string, t: string, settled: boolean }} Settled */
+/** When a problem was settled, reopened or seen mended. @typedef {import('./triageWords.js').Word} Settled */
 
 export const ORIGINALS = 'originals';
 const DIR = ORIGINALS;
@@ -241,7 +241,7 @@ async function entriesOf(lost, altered, kept, each = () => {}) {
 }
 
 /** A record's file in originals/. @param {{ now: number, from: { name: string | null, sha256: string | null } | null, files: object[], places: ProblemPlace[], morePlaces: number, settled: Settled[] }} says */
-function recordFile({ now, ...says }) {
+export function recordFile({ now, ...says }) {
   const id = ulid(now);
   return { name: `${id}.json`, text: `${JSON.stringify({ version: 1, id, t: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'), ...says }, null, 1)}\n` };
 }
@@ -279,14 +279,14 @@ export async function importRecord({ from, replaced, written, report, now }) {
 /** @param {ProblemPlace[]} altered @param {ProblemPlace[]} dropped */
 const inOrder = (altered, dropped) => [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped].map(forRecord);
 /** A place without what only the open that read it knows. @param {import('./openingReport.js').ReadPlace} place @returns {ProblemPlace} */
-const forRecord = ({ layer, ...place }) => place;
+export const forRecord = ({ layer, ...place }) => place;
 
 /**
- * Write an import's record beside the project it is of, .gitignore first: the paths written, or none when the project is gone.
+ * Write a record of an import, or one with a word on a place, beside the project it is of, .gitignore first: the paths written, or none when the project is gone.
  * No save has to know of it, so the save token stays as it is. The caller holds the project.
  * @param {any} fs @param {string} root @param {{ name: string, text: string }} record @returns {Promise<string[]>}
  */
-export async function writeImportRecord(fs, root, { name, text }) {
+export async function writeRecord(fs, root, { name, text }) {
   if ((await fs.read(join(root, 'stemma.json'))) == null) return [];
   const ignore = join(root, DIR, '.gitignore'), path = join(root, DIR, name), out = [];
   if (toText(await readable(fs, ignore))?.trim() !== '*') { await fs.write(ignore, '*\n'); out.push(ignore); }

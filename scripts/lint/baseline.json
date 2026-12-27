@@ -196,7 +196,7 @@
     "src/store/glyphsApp/writeGlyphs.js": 8,
     "src/store/olderCheckpoint.js": 18,
     "src/store/originals.js": 14,
-    "src/store/originalsJoin.js": 7,
+    "src/store/originalsJoin.js": 5,
     "src/store/places.js": 1,
     "src/store/plistTypes.js": 15,
     "src/store/project.js": 20,
