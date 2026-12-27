@@ -475,7 +475,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .proposal .warn { color: var(--warn); }
 
 /* The chat reads as one document, a step above the chrome (docs/design/ui-geometry.md, Decisions of 18 December 2026):
-   no bubbles, one size, half a line between blocks, weight for headings and hairlines for cards. */
+   one size, a bubble only for the person's own lines (26 December 2026), half a line between blocks, weight for headings and hairlines for cards. */
 .chat-start {
   flex: 1; min-block-size: 0; overflow: auto; padding: var(--inset);
   font: var(--text-read)/var(--line-body) system-ui, sans-serif;

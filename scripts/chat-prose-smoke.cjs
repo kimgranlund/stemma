@@ -104,12 +104,24 @@ const SIZES = { H1: '15px', H2: '14px', H3: '13px', H4: '12px', H5: '12px', H6: 
         log.append(probe);
         const accent = getComputedStyle(probe).color;
         const got = [short, long].map((el) => { const b = el.getBoundingClientRect(); return { right: Math.abs(b.right - end) < 1, share: b.width / log.clientWidth, whole: el.scrollWidth <= el.clientWidth }; });
-        const s = getComputedStyle(short);
-        const out = { got, blue: s.backgroundColor === accent, ink: s.color !== s.backgroundColor, who: getComputedStyle(short, '::before').content };
+        // A word longer than the line, what went with a message, and its picked words.
+        short.textContent = 'o'.repeat(200);
+        const word = short.scrollWidth <= short.clientWidth;
+        const notes = ['msg attached sent', 'msg attached sent images'].map((cls) => {
+          const el = document.createElement('div');
+          el.className = cls;
+          el.innerHTML = '<span style="inline-size: 150px"></span><span style="inline-size: 200px"></span>'; // two images that wrap
+          long.after(el);
+          const box = el.getBoundingClientRect(), inside = /** @type {Element} */ (el.firstElementChild).getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingRight);
+          el.remove();
+          return Math.abs(box.right - end) < 1 && Math.abs(inside.right + pad - end) < 1;
+        });
+        const s = getComputedStyle(short), you = getComputedStyle(short, '::before'), picked = getComputedStyle(short, '::selection');
+        const out = { got, blue: s.backgroundColor === accent, ink: s.color !== s.backgroundColor, word, notes, picked: picked.backgroundColor === s.color && picked.color === s.backgroundColor, edge: s.borderTopWidth, who: you.content, hidden: you.position === 'absolute' && you.width === '1px' && you.clipPath === 'inset(50%)' };
         probe.remove(); short.remove(); long.remove();
         return out;
       });
-      check(said.got.every((b) => b.right && b.whole) && said.got[0].share < 0.5 && said.got[1].share > 0.7 && said.got[1].share < 0.9 && said.blue && said.ink && said.who.includes('You'), `${at}: the person's message is a blue bubble at the right, as wide as its words need: ${JSON.stringify(said)}`);
+      check(said.got.every((b) => b.right && b.whole) && said.got[0].share < 0.5 && said.got[1].share > 0.7 && said.got[1].share < 0.9 && said.blue && said.ink && said.word && said.notes.every(Boolean) && said.picked && said.edge === '1px' && said.who.includes('You') && said.hidden, `${at}: the person's message is a blue bubble at the right, as wide as its words need: ${JSON.stringify(said)}`);
     }
     await page.close();
   }
