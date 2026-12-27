@@ -246,6 +246,20 @@ test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor,
   }
 });
 
+test('the filled editor faces are checked together, including a dark hover too close to held', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const faces = [...app.matchAll(/--solid(?:-hover|-pressed)?-face: var\((--[\w-]+)\);/g)].slice(0, 3).map(m => m[1]);
+  assert.deepEqual(faces, ['--ink', '--filled-hover', '--subtle']);
+  assert.ok(STATES.some(row => row.when === 'fill' && row.faces.join() === faces.join()));
+
+  // Recreate the original dark hover without changing the generated file.
+  const broken = css.replaceAll('--colors-fg-muted: var(--colors-ink-11)', '--colors-fg-muted: var(--colors-chrome-muted)');
+  const { problems } = pairProblems(broken);
+  for (const env of ['dark', 'dark p3']) {
+    assert.ok(problems.some(p => p.startsWith(env + ': --filled-hover and --subtle are ΔE') && p.includes('under 4')), env);
+  }
+});
+
 test('a neutral control’s held face is a state of its own', () => {
   assert.ok(STATES.some(({ faces, when }) => when === 'fill' && faces.join() === '--panel,--panel-hover,--panel-active'));
   assert.ok(STATES.some(({ faces, when }) => when === 'line' && faces.includes('--panel-active')));

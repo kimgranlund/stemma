@@ -55,7 +55,7 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
   .chat-card .composer,
   :where(body:has(> #layout)) :is(.cmdk, .shortcuts-sheet, .report-dialog) {
     --solid-face: var(--ink);
-    --solid-hover-face: var(--muted);
+    --solid-hover-face: var(--filled-hover);
     --solid-pressed-face: var(--subtle);
     --on-solid: var(--bg);
   }

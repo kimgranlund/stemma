@@ -100,7 +100,7 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
-- **2026-12-26. Filled editor controls.** The guide’s master switch and the editor’s selected segments share the same ink fill and page-coloured text. Hover and press use muted and subtle ink. Higher contrast and forced colours keep the line material. Bordered controls subtract one border from the icon or text inset through `--control-pad` and `--field-pad`.
+- **2026-12-26. Filled editor controls.** The guide’s master switch and the editor’s selected segments share the same ink fill and page-coloured text. Hover uses the filled-control hover role. Press uses subtle ink. Higher contrast and forced colours keep the line material. Bordered controls subtract one border from the icon or text inset through `--control-pad` and `--field-pad`.
 
 - **2026-12-26. Before the first save.** Kim chose a large amber dot after the family name. Keep “Not saved yet” in the tooltip and live region. Saved projects still show their save state and any linked folder.
 

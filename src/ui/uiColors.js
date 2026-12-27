@@ -50,6 +50,7 @@ export const COLORS = [
   // Text and lines.
   ['--ink', 'fg', 'body text'],
   ['--muted', { light: 'chrome-muted', 'light-contrast': 'fg-muted', 'dark-contrast': 'fg-muted' }, 'secondary text, labels, captions'],
+  ['--filled-hover', { light: 'chrome-muted', dark: 'fg-muted' }, 'filled editor controls under the pointer, distinct from the held face'],
   ['--subtle', 'fg-subtle', 'placeholders and hints'],
   ['--line', { light: 'chrome-line', 'light-contrast': 'border', 'dark-contrast': 'border' }, 'dividers and quiet edges'],
   ['--line-strong', 'control-border', 'the edge of a control a person operates'],
@@ -180,6 +181,7 @@ export const DISTINCT = [
  */
 export const STATES = [
   { faces: ['--accent', '--accent-hover', '--accent-active'], why: 'a primary button, a pressed toggle' },
+  { faces: ['--ink', '--filled-hover', '--subtle'], when: 'fill', why: 'a filled editor control' },
   { faces: ['--panel', '--panel-hover', '--panel-active'], when: 'fill', why: 'a neutral button' },
   { faces: ['--bg', '--panel-active'], when: 'line', why: 'a neutral button under line: held is a fill, hover a ring' },
 ];

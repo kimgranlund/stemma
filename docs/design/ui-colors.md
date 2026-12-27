@@ -111,7 +111,7 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 
 ## Decisions
 
-- **2026-12-26. Warm panels and quieter dividers.** Kim chose B in both themes with more separation in dark mode. The dark panel moves from the study’s #222220 to #282826 against #1e1e1e. The light panel is #ecebe6. Slightly darker pressed controls in light mode and brighter secondary text in dark mode keep the existing state distance and text contrast floors. The guide and editor share these roles. Design 0.16.0’s ui-colors generator reproduces the previous request byte for byte.
+- **2026-12-26. Warm panels and quieter dividers.** Kim chose B in both themes with more separation in dark mode. The dark panel moves from the study’s #222220 to #282826 against #1e1e1e. The light panel is #ecebe6. Filled controls use a separate hover role. Light keeps the warm muted colour. Dark uses the original muted ink because the warm secondary text is only ΔE 1.5 from the held face. The state check covers rest, hover and press in both gamuts. The guide and editor share these roles. Design 0.16.0’s ui-colors generator reproduces the previous request byte for byte.
 
 - **2026-12-21. A light, dark or system theme in the File menu (Kim's option A on card 4 of `docs/design/noise-ui-study.md`).**
   - **The choice.** System, Light and Dark are radio rows (menuitemradio) in the File menu. They follow the APG menu pattern (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read 21 December 2026):
