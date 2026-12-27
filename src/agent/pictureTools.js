@@ -194,6 +194,7 @@ export function pictureTools(shared) {
     async picture(input = {}, { longEdge = PICTURE_LONG_EDGE } = {}) {
       for (const k of /** @type {const} */ (['glyph', 'master', 'proposal'])) if (input[k] !== undefined && (typeof input[k] !== 'string' || !input[k])) throw new Error(`picture: ${k} is a name, as a string.`);
       const { glyph, proposal, text, pixels } = input;
+      if (text !== undefined && typeof text !== 'string') throw new Error('picture: text is the word to draw, as a string.');
       if (pixels !== undefined && input.size !== undefined) throw new Error('picture: size is the height of a large picture and pixels is the size of a small one; give one of them.');
       if (text !== undefined && glyph !== undefined) throw new Error(`picture: draw a glyph or a text, not both; drop ${glyph}, or spell it in the text (/${glyph}).`);
       if (text !== undefined && pixels === undefined) throw new Error('picture: a text is drawn at a small size; give its pixels per em, as pixels: 10, or --pixels 10 on the command line.');

@@ -727,6 +727,7 @@ export const COMMAND_TABLE = {
   picture({ session, t, rest }) {
     // picture [glyph] [--master Bold] [--size 256] [--proposal $p1]: a PNG of the glyph, or a proposal's before, after and difference.
     // picture sample.1 --pixels 9 | picture --text "nnoo" --pixels 10: the glyph or the word at that many pixels per em, enlarged.
+    refuseWhy('picture', rest);
     const all = wordsOf(rest);
     /** @type {Record<string, string>} */
     const given = {};

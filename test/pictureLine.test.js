@@ -107,6 +107,23 @@ test('the glyphs of a word are named in order, with kerning, each at its place i
   assert.ok(Math.abs(before[2].x - after[2].x - 1) < 0.02, 'one pixel of kerning moves the o by one');
 });
 
+test('a small picture is of the master asked for, its letters and their places', async () => {
+  const s = fresh(), [light, bold] = s.font.masters;
+  s.tools.edit([{ op: 'setWidth', args: { width: 900 } }], { glyph: 'n', master: bold.name, allMasters: false });
+  s.tools.edit([{ op: 'setWidth', args: { width: 600 } }], { glyph: 'n', master: light.name, allMasters: false });
+  const draw = (/** @type {any} */ input, /** @type {any} */ m) => s.tools.picture({ pixels: 10, master: m.name, ...input });
+  const places = async (/** @type {any} */ m) => (await draw({ text: 'nn' }, m)).toolContent.glyphs.map((/** @type {any} */ g) => g.x);
+  const [a, b] = [await places(light), await places(bold)];
+  assert.deepEqual([a[1] - a[0], b[1] - b[0]], [6, 9]);
+  assert.notEqual((await draw({ glyph: 'o' }, light)).toolImages[0].data, (await draw({ glyph: 'o' }, bold)).toolImages[0].data);
+});
+
+test('a sixteenth of a pixel each way is seen', async () => {
+  // One of 256 samples: a grid of 4 by 4 has a sample there or none.
+  const [row] = (await greys(await renderSmall({ paths: [box(0, 0, 1000 / 160, 1000 / 160)], width: 100, unitsPerEm: 1000, pixels: 10 }))).filter((r) => r.some((v) => v < 255));
+  assert.equal(Math.min(...row), 254);
+});
+
 test('a word is drawn with its contextual alternates', async () => {
   const s = createSession({ font: withRule(baseFont('Pictured'), ['B'], 'repeat') }), text = 'BBB';
   const want = applyCalt(s.font, textToGlyphs(s.font, text), { master: 'm1' }).runs.map((r) => r.glyph);
@@ -129,6 +146,7 @@ test('what the line cannot draw is refused, and says why', async () => {
     ['picture n --hinted', /unknown option --hinted/],
     ['picture n --size', /--size needs a value/],
     ['picture nosuch', /no glyph nosuch/],
+    ['picture n -- to see it', /takes no why/],
     ['picture n --master Nosuch', /no master Nosuch/],
   ])) assert.match(await refusal(line), says, line);
 });
@@ -173,6 +191,7 @@ test('a text of nothing or of two lines, a glyph with no layer there and a point
   const s = fresh(), m = s.font.masters[0], picture = (/** @type {any} */ input) => s.tools.picture({ pixels: 10, master: m.name, ...input });
   await assert.rejects(picture({ text: '' }), /the text is empty/);
   await assert.rejects(picture({ text: 'n\nn' }), /one line/);
+  await assert.rejects(picture({ text: {} }), /text is the word to draw, as a string/);
   const { n } = s.font.glyphs, layer = n.layers[m.id];
   const as = (/** @type {any} */ now) => { s.font.glyphs.n = { ...n, layers: { ...n.layers, [m.id]: now } }; };
   as(undefined);
