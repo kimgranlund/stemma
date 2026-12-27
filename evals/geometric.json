@@ -12659,6 +12659,73 @@
    ]
   },
   {
+   "id": "door-mcp-line-waits",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide, in a command line.",
+   "calls": [
+    {
+     "tool": "command",
+     "input": {
+      "line": "edit setWidth width=640 glyph=n -- Wider n"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-line-cannot-accept",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide, then accept it, in command lines.",
+   "calls": [
+    {
+     "tool": "command",
+     "input": {
+      "line": "edit setWidth width=640 glyph=n -- Wider n"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "command",
+     "input": {
+      "line": "accept $p1"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "the designer accepts"
+    }
+   ]
+  },
+  {
+   "id": "door-web-no-lines",
+   "category": "doors",
+   "request": "(A web page) Run a command line.",
+   "calls": [
+    {
+     "tool": "command",
+     "input": {
+      "line": "status"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "not offered to a web page"
+    }
+   ]
+  },
+  {
    "id": "door-mcp-cannot-accept",
    "category": "doors",
    "request": "(An MCP client) Make the n 640 units wide, then accept it.",

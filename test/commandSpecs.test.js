@@ -63,6 +63,28 @@ test('describe("commands") lists every command once, with what it does and whose
   assert.deepEqual(await runCommand(s, 'man commands'), page);
 });
 
+test('the pages of commands give each caller its own notes: the chat none that is a guest\'s, an MCP client its own as the designer\'s step', () => {
+  const s = fresh();
+  const as = (/** @type {string} */ by, /** @type {string} */ name) => s.asCaller(by, () => s.tools.describe(name));
+  for (const [by, other] of [['agent', /MCP|web page/], ['mcp', /MCP client|web page|the agent/]]) {
+    assert.doesNotMatch(JSON.stringify(as(/** @type {string} */ (by), 'commands').commands), /** @type {RegExp} */ (other), `${by}: only its own notes`);
+  }
+  // The chat's words outside the notes are those the paid run of 24 December 2026 measured.
+  const chat = as('agent', 'commands'), client = as('mcp', 'commands');
+  assert.equal(chat.whose, "A command with no note is anyone's. Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.");
+  assert.match(chat.more, /as in find … \| apply … \| check -- why, which is one undo step\. A line holds one edit/);
+  for (const text of [client.whose, client.more]) assert.doesNotMatch(text, /undo step|web page|the agent/);
+  assert.match(client.more, /check -- why, which waits as one proposal\./);
+  for (const by of ['person', 'shell', 'ci']) assert.deepEqual(as(by, 'commands'), s.tools.describe('commands'), by);
+  for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
+    const { whose, designers, guests } = commandSpec(cmd);
+    const note = (/** @type {string} */ by) => { const page = as(by, cmd); return String((page.command ? page : page.commandLine).whose); };
+    if (whose !== 'anyone' || spec.refusedNamed) continue;
+    assert.equal(note('agent'), designers ? `anyone's, but the designer's step: ${designers}` : "anyone's", cmd);
+    for (const by of ['mcp', 'web']) for (const part of [guests, guests === 'every form' ? undefined : designers].filter((x) => x !== undefined)) assert.ok(note(by).includes(`the designer's step: `) && note(by).includes(part), `${cmd}, ${by}`);
+  }
+});
+
 test('describe(<command>) always has the command\'s flags, beside a tool, an operation or a word of that name', () => {
   const s = fresh();
   for (const cmd of Object.keys(COMMAND_SPECS)) {

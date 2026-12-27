@@ -20,6 +20,7 @@ import { EXPORT_FORMATS } from '../export/formats.js';
 import { TICKET_KINDS } from '../diag/tickets.js';
 import { refusal } from '../surfaces/index.js';
 import { SurfaceRefusal } from '../core/registry.js';
+import { callerLabel } from '../core/policy.js';
 /** @import { Schema } from '../core/schema.js' */
 /** @import { Registry } from '../core/registry.js' */
 
@@ -685,8 +686,8 @@ function specs(registry) {
       effect: 'changes the font',
       // The line writes itself in the script (runToolLine in src/agent/cli.js), as a typed one does.
       writesItself: true,
-      // The chat's alone until stemma mcp gets it (docs/design/chat-commands.md, step 7); src/doors/ leaves it out.
-      chatOnly: true,
+      // Every caller but a web page runs lines (Kim, 22 December 2026, docs/design/chat-commands.md). A kind added later has to be named.
+      offeredTo: ['person', 'agent', 'shell', 'mcp', 'ci'],
       description: 'Run one line of Stemma\'s command line: a command, or a pipeline joined with |. Use it only when no other tool does the act. describe("commands") lists the commands, describe(<command>) its flags. Quote a name that holds spaces or symbols. End an edit, but no other command, with -- and why.',
       input_schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'], additionalProperties: false },
       run: (/** @type {any} */ s, /** @type {{ line: string }} */ i) => s.tools.command(i.line),
@@ -798,6 +799,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
    * turn: the chat request the call answers, which the steps it lands carry (docs/design/undo-authors.md).
    */
   async function dispatch(session, name, input, { by = 'agent', turn = null } = {}) {
+    if (byName.has(name) && !offered(name, by)) return { isError: true, content: `${name} is not offered to ${callerLabel(/** @type {import('../core/policy.js').CallerKind} */ (by))}. Use the tool that does the act; describe() lists them.`, cli: null };
     let problem;
     // checkInput throws only on a malformed need, which the lint check surface-needs refuses; a call still answers.
     try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
@@ -887,10 +889,10 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     return !!t && (t.writes === true || t.effect !== 'read-only');
   };
 
-  /** Whether a tool is the chat's alone, so that no door (src/doors/) offers it. @param {string} n */
-  const chatOnly = (n) => /** @type {{ chatOnly?: boolean } | undefined} */ (byName.get(n))?.chatOnly === true;
+  /** Whether a tool is offered to a caller: a door (src/doors/) lists no other, and dispatch runs no other. @param {string} n @param {string} by */
+  const offered = (n, by) => /** @type {{ offeredTo?: string[] } | undefined} */ (byName.get(n))?.offeredTo?.includes(by) ?? true;
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, writes, needs, chatOnly };
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, writes, needs, offered };
 }
 
 /**
