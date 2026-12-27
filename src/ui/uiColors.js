@@ -73,8 +73,8 @@ export const COLORS = [
   // floor: in light and dark the family's deeper solid, where its own step 9 leaves white at 3.3 to 4.0:1.
   ['--agent-solid', { light: 'secondary-solid-hover', dark: 'secondary-solid-active', 'light-contrast': 'secondary-solid', 'dark-contrast': 'secondary-solid' }, 'the agent as a fill: its note numbers'],
   ['--agent-ink', 'secondary-on-solid', 'text on the agent’s fill'],
-  ['--unsaved-dot', 'amber-9', 'the amber centre of the dot before the first save'],
-  ['--unsaved-edge', { light: 'fg', dark: 'amber-9' }, 'the visible edge of the dot on the header'],
+  ['--unsaved-dot', 'amber-9', 'the amber centre of both the first-save and unsaved changes dots'],
+  ['--unsaved-edge', { light: 'fg', dark: 'amber-9' }, 'the visible edge of both unsaved dots on the header'],
   ['--warn', 'warning-fg', 'warnings as text and as marks'],
   ['--alert', { light: 'critical-solid-hover', dark: 'critical-solid-active', 'light-contrast': 'critical-solid', 'dark-contrast': 'critical-solid' }, 'the count on the Problems bell'],
   ['--alert-ink', 'critical-on-solid', 'text on the alert'],

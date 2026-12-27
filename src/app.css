@@ -1030,7 +1030,7 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .scene-area.split > .canvas-wrap { flex: 55 1 0; }
 .split-half { position: relative; flex: 45 1 0; min-width: 0; overflow: hidden; border-left: var(--border) solid var(--line); }
 .split-half[hidden] { display: none; }
-.split-half > .scene-view { position: absolute; inset: 0; }
+
 /* A narrow split shares the foot of the scenes. Keep the scope and menu outside both scrollers. */
 .axis-bar {
   max-width: calc(100% - 2 * var(--inset));
@@ -1055,8 +1055,8 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 }
 .scene-area:has(> .axis-bar) > .canvas-wrap > .scene-view { bottom: var(--bar-clearance); }
 .scene-area:has(> .axis-bar) > .split-half > .split-label { bottom: var(--bar-clearance); }
-.scene-area:has(> .axis-bar) > .split-half > .scene-view {
-  bottom: calc(var(--bar-clearance) + var(--line-ui) + 2 * (var(--composite-edge) + var(--border)) + var(--inset));
+.split-half > .scene-view {
+  bottom: calc(var(--bar-clearance, var(--text-edge)) + var(--line-ui) + 2 * (var(--composite-edge) + var(--border)) + var(--inset));
 }
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
@@ -1246,6 +1246,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
+  .save-state[data-state="saved"]::before,
   .save-state[data-state="new"]::before,
   .save-state[data-state="unsaved"]::before { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
   .cell-label { forced-color-adjust: none; border-color: CanvasText; }

@@ -1743,14 +1743,15 @@ async function toolPresses(browser) {
     if (await page.evaluate(() => !!document.activeElement.closest('#axis-bar'))) fail('shared tools focusable under reference board');
     await page.keyboard.press('Escape');
     if (!await page.isVisible('#axis-bar')) fail('shared tools missing after comparison');
-    // Three example glyphs fit without scrolling, masking a last row under the shared bar.
+    // Three example glyphs fit without scrolling, masking a last row under the shared bar or split label.
     await page.evaluate(() => stemma.session.tools.edit(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abc',
       char => ({ op: 'createGlyph', args: { char } }))));
-    for (const width of [360, 1048, 1200]) {
+    for (const width of [360, 1048, 1200, 1800]) {
       await page.setViewportSize({ width, height: 420 });
       await page.evaluate(w => stemma.layout.openPane(w >= 1048 ? 'glyphs' : null), width);
       // At 1200 px only an editor in the narrower split half needs the shared bar.
-      for (const main of width === 1200 ? [true] : [true, false]) {
+      // At 1800 px the tools fit in the main half and only the split label needs clearance.
+      for (const main of width === 1800 ? [false] : width === 1200 ? [true] : [true, false]) {
         const id = main ? '#scene-view' : '#split-view';
         for (const scene of ['grid', 'proof', 'table']) {
           const where = width + ' ' + id + ' ' + scene;
@@ -1760,9 +1761,15 @@ async function toolPresses(browser) {
             await stemma.run('scene split ' + (main ? 'letter' : scene));
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           }, { main, scene });
-          const bar = await page.locator('#scene-area > .axis-bar').boundingBox({ timeout: 2000 });
+          const shared = page.locator('#scene-area > .axis-bar');
+          const bar = await shared.isVisible() ? await shared.boundingBox() : null;
+          if (Boolean(bar) !== (width !== 1800)) fail(where + ': unexpected toolbar placement');
           const view = await page.locator(id).boundingBox();
-          if (!view || !bar || view.y + view.height > bar.y) fail(where + ': scene extends under shared tools');
+          if (!view || (bar && view.y + view.height > bar.y)) fail(where + ': scene extends under shared tools');
+          if (!main) {
+            const label = await page.locator('#split-label').boundingBox();
+            if (!label || !view || view.y + view.height > label.y) fail(where + ': scene extends under split label');
+          }
           if (scene !== 'table') continue;
           const rows = page.locator(id + ' tbody tr');
           if (await rows.count() < 42 || !await page.locator(id).evaluate(el => el.scrollHeight > el.clientHeight)) {
