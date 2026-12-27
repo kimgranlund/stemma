@@ -295,7 +295,6 @@
     "setComponentTransform": 1,
     "setComponentBinding": 1,
     "deleteComponent": 1,
-    "setGlyphAxis": 1,
     "deleteGlyphAxis": 1,
     "setSmartLayerLocation": 1,
     "deleteSmartLayer": 1,

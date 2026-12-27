@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createSession } from '../src/agent/session.js';
-import { componentPaths, masterById } from '../src/core/model.js';
+import { componentPaths, everyLayer, masterById } from '../src/core/model.js';
 import { smartProblems } from '../src/core/smart.js';
 
 const FIX = fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url));
@@ -360,4 +360,176 @@ test('smart edits save and open again', async () => {
   const back = await store.load({ projectId: r.projectId });
   assert.deepEqual(back.font.glyphs.A.axes, [{ name: 'Tall', min: 0, max: 100 }]);
   assert.deepEqual(back.font.glyphs.A.smartLayers[masterById(back.font, 'Light').id].map((l) => [l.smartId, l.location]), [['s1', { Tall: 0 }]]);
+});
+
+test('an accept that would part an axis from the values set on it is refused, on either side, and the proposal stays open (#1162)', async () => {
+  const part = '_part.stem', step = (/** @type {string} */ op, /** @type {any} */ args) => ({ op, args: { glyph: part, ...args } });
+  const rename = step('setGlyphAxis', { name: 'height', rename: 'Tall' });
+  /** Depth is set in h and in no other glyph. */
+  const deep = async () => { const s = await session(), m = s.font.masters[0].id; s.tools.edit([step('addGlyphAxis', { name: 'Depth', min: 0, max: 100 }), { op: 'setComponentValues', args: { id: stemOf(s.font, m).id, values: { Depth: 40 } }, glyph: 'h' }]); return s; };
+  /** height is set in an intermediate layer of h alone, or in a smart layer of it alone. */
+  const only = (/** @type {'i1' | 's7'} */ keep) => async () => {
+    const { t, m } = await everywhere(), font = structuredClone(t.font), { h } = font.glyphs;
+    const layers = { i1: h.intermediates.i1, s7: h.smartLayers[m][0] };
+    for (const [id, l] of [...Object.entries(h.layers), ...Object.entries(layers)]) if (id !== keep) for (const c of l.components) if (c.base === part) delete c.values;
+    for (const g of Object.values(font.glyphs)) if (g.name !== 'h') for (const l of Object.values(g.layers)) for (const c of l.components ?? []) if (c.base === part) delete c.values;
+    t.state.font = font;
+    return t;
+  };
+  for (const [what, make, steps, axis] of /** @type {[string, () => Promise<any>, any[], string][]} */ ([
+    ['renamed', session, [rename], 'height'], ['deleted', deep, [step('deleteGlyphAxis', { name: 'Depth' })], 'Depth'],
+    ['set in an intermediate layer', only('i1'), [rename], 'height'], ['set in a smart layer', only('s7'), [rename], 'height'],
+  ])) {
+    const s = await make(), { proposal, glyphs } = s.tools.edit([...steps, { op: 'setWidth', args: { width: 700 }, glyph: 'A' }], { propose: true }), before = s.font;
+    const hosts = glyphs.filter((/** @type {string} */ n) => !n.startsWith('_part.') && n !== 'A'), stems = glyphs.filter((/** @type {string} */ n) => n.startsWith('_part.'));
+    assert.ok(hosts.includes('h') && stems.length === 1, what);
+    // Some glyphs shown place the part and set no value on the axis: they are not asked for.
+    const setters = hosts.filter((/** @type {string} */ n) => [...everyLayer(before.glyphs[n])].some(([, l]) => (l.components ?? []).some((/** @type {any} */ c) => c.base === part && Object.hasOwn(c.values ?? {}, axis))));
+    const refused = (/** @type {any} */ pick, /** @type {string[]} */ needs) => assert.throws(() => s.tools.commit(proposal, pick), (/** @type {any} */ err) => {
+      assert.match(err.message, new RegExp(`was not accepted, because the axis (${axis}|Tall) of .*and the values set on it in .*h.* change together, .*Include .*, or revise your selection\\. Nothing changed; .* is still open\\.$`), what);
+      assert.equal(err.code, 'component-broken');
+      assert.deepEqual([...err.required].sort(), [...needs].sort(), what);
+      return true;
+    });
+    refused({ glyphs: hosts }, stems); refused({ exceptGlyphs: hosts }, setters); refused({ glyphs: stems }, setters);
+    assert.ok(s.font === before && s.state.proposals.has(proposal), 'nothing changed');
+    // What has no part in the axis lands by itself, and so do the two together.
+    assert.deepEqual(s.tools.commit(proposal, { glyphs: ['A'], trial: true }).accepted, ['A']);
+    s.tools.commit(proposal, { exceptGlyphs: ['A'] });
+    assert.deepEqual(smartProblems(s.font), smartProblems(before), what);
+  }
+});
+
+test('an accept is refused where an axis name goes to another axis, or a value is left past a smaller range (#1162)', async () => {
+  const part = '_part.stem', step = (/** @type {string} */ op, /** @type {any} */ args) => ({ op, args: { glyph: part, ...args } });
+  const axis = (/** @type {string} */ name, /** @type {any} */ more) => step('setGlyphAxis', { name, ...more }), add = (/** @type {string} */ name, min = 0, max = 100) => step('addGlyphAxis', { name, min, max });
+  const away = step('deleteGlyphAxis', { name: 'Depth' }), swap = [axis('height', { rename: 'x' }), axis('Depth', { rename: 'height' }), axis('x', { rename: 'Depth' })];
+  const h = (/** @type {Record<string, number>} */ values, /** @type {any} */ s) => ({ op: 'setComponentValues', args: { id: stemOf(s.font, s.font.masters[0].id).id, values }, glyph: 'h' });
+  /** The part with an axis Depth, 0 to 100, on which h sets 20. */
+  const deep = async (/** @type {(s: any) => any[]} */ more = () => []) => { const s = await session(); s.tools.edit([add('Depth'), h({ Depth: 20 }, s)]); const own = more(s); if (own.length) s.tools.edit(own, { allMasters: true }); return s; };
+  const drawnAt = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => JSON.stringify(drawn(s.font, 'h', m.id)));
+  const refusal = /because the axis (height|Depth|Tall|Wide) of _part\.stem and the values set on it in .*h.* change together/;
+  for (const [what, steps, parts, hosts, more] of /** @type {[string, any[] | ((s: any) => any[]), boolean, boolean, ((s: any) => any[])?][]} which side alone is refused, and what the font has besides */ ([
+    // What the names and ranges alone cannot tell: h is set on the later of the two, on a new axis in the same place, or on neither.
+    ['two axes change names with each other, and h is set on the later one', swap, true, true, (s) => [h({ height: null }, s)]],
+    ['an axis goes and the one before it takes its name', [away, axis('height', { rename: 'Depth' })], true, true, (s) => [h({ height: null }, s)]],
+    ['an axis made again, the same in every way', [away, add('Depth')], true, true],
+    ['a value cleared and the other axis deleted', (s) => [h({ Depth: null }, s), step('deleteGlyphAxis', { name: 'Wide' })], false, false, () => [add('Wide')]],
+    ['a value cleared and its range made wider', (s) => [axis('Depth', { max: 200 }), h({ Depth: null }, s)], false, false],
+    ['a value cleared on an axis that is renamed', (s) => [h({ Depth: null }, s), axis('Depth', { rename: 'Wide' })], true, false],
+    ['a new axis under the old name', [axis('height', { rename: 'Tall' }), add('height')], true, true],
+    ['two axes change names with each other', swap, true, true],
+    ['another axis under the name of one that goes', [away, add('Depth', 200, 300)], true, true],
+    ['the same, with an axis after it', [away, add('Wide'), add('Depth')], true, true],
+    ['the same, that differs at one end only', [away, add('Depth', -100, 100)], true, true],
+    ['an axis that goes, where h places the part once more without a value', [away], true, true, () => [{ op: 'addComponent', args: { base: part, x: 300 }, glyph: 'h' }]],
+    ['a smaller range, past which a value is left', [axis('Depth', { min: 50 })], true, false],
+    ['a smaller range that holds every value', [axis('Depth', { min: 10 })], false, false],
+    ['a smaller range, with the value set back past its end', (s) => [axis('Depth', { min: 50 }), h({ Depth: 20 }, s)], false, false],
+    ['a smaller range, with a value past the old one already', [axis('Depth', { min: 10 })], false, false, (s) => [h({ Depth: -5 }, s)]],
+    ['a value set on one axis as the one before it goes', (s) => [away, h({ Wide: 60 }, s)], false, false, (s) => [h({ Depth: null }, s), add('Wide')]],
+    ['a value set past the end on purpose', (s) => [axis('Depth', { max: 200 }), h({ Depth: 150 }, s)], false, false],
+    ['a value set on one axis as another is made', (s) => [add('Wide'), h({ Depth: 60 }, s)], false, false],
+    ['a value set on one axis as the one after it goes', (s) => [add('Wide'), step('deleteGlyphAxis', { name: 'Wide' }), h({ Depth: 60 }, s)], false, false],
+  ])) for (const [side, no] of /** @type {[string, boolean][]} */ ([['part', parts], ['hosts', hosts]])) {
+    const s = await deep(more), { proposal, glyphs } = s.tools.edit([...(typeof steps === 'function' ? steps(s) : steps), { op: 'setWidth', args: { width: 700 }, glyph: 'A' }], { propose: true });
+    const pick = glyphs.filter((/** @type {string} */ n) => n !== 'A' && (n === part) === (side === 'part'));
+    const before = s.font;
+    if (!pick.length) continue; // the edit changes no part, or no host
+    if (no) assert.throws(() => s.tools.commit(proposal, { glyphs: pick }), refusal, `${what}: ${side}`); else s.tools.commit(proposal, { glyphs: pick });
+    if (no) assert.ok(s.font === before && s.state.proposals.has(proposal), what); else assert.deepEqual(smartProblems(s.font), smartProblems(before), `${what}: ${side}`);
+  }
+  // Together the two keep the shape of h.
+  for (const steps of [swap, [axis('height', { rename: 'Tall' }), add('height')]]) {
+    const s = await deep(), shape = drawnAt(s), { proposal } = s.tools.edit(steps, { propose: true });
+    s.tools.commit(proposal);
+    assert.deepEqual(drawnAt(s), shape);
+  }
+});
+
+test('a placement or a glyph that goes with the axis takes its values along: the glyph lands alone (#1162)', async () => {
+  const part = '_part.stem', rename = { op: 'setGlyphAxis', args: { glyph: part, name: 'height', rename: 'Tall' } };
+  for (const what of ['placement', 'glyph']) {
+    const s = await session(), of = s.font.masters.map((/** @type {any} */ m) => stemOf(s.font, m.id).id);
+    assert.equal(new Set(of).size, 1);
+    const go = what === 'glyph' ? { op: 'deleteGlyph', args: { glyph: 'h' } } : { op: 'deleteComponent', args: { id: of[0] }, glyph: 'h' };
+    const { proposal } = s.tools.edit([go, rename], { propose: true, allMasters: true }), before = s.font;
+    // The axis alone would leave h's value on no axis.
+    assert.throws(() => s.tools.commit(proposal, { glyphs: [part] }), /change together/, what);
+    s.tools.commit(proposal, { glyphs: ['h'] });
+    assert.equal(!!s.font.glyphs.h, what === 'placement');
+    assert.deepEqual(smartProblems(s.font), smartProblems(before), what);
+  }
+});
+
+test('two parts change names with each other and one has its axes swapped: the parts do not land without the glyph that places them (#1162)', async () => {
+  const s = await session(), m = s.font.masters[0].id, step = (/** @type {string} */ op, /** @type {any} */ args, /** @type {string} */ glyph) => ({ op, args, ...(glyph ? { glyph } : {}) });
+  const axis = (/** @type {string} */ name, /** @type {string} */ rename) => step('setGlyphAxis', { glyph: 'two', name, rename }, ''), name = (/** @type {string} */ glyph, /** @type {string} */ to) => step('renameGlyph', { glyph, to }, '');
+  const placed = () => s.font.glyphs.host.layers[m].components ?? [];
+  s.tools.edit([...['one', 'two', 'host'].map((glyph) => step('createGlyph', { glyph }, '')), ...['one', 'two'].flatMap((glyph) => ['A', 'B'].map((n) => step('addGlyphAxis', { glyph, name: n, min: 0, max: 100 }, ''))), step('addComponent', { base: 'two', x: 0 }, 'host')], { allMasters: true });
+  s.tools.edit(placed().map((c) => step('setComponentValues', { id: c.id, values: { B: 40 } }, 'host')), { allMasters: true });
+  const before = s.font, part = before.glyphs.two.id;
+  // The axes swapped are those of the glyph that was called one, which host would then place.
+  const { proposal } = s.tools.edit([name('one', 'x'), name('two', 'one'), name('x', 'two'), axis('A', 'x'), axis('B', 'A'), axis('x', 'B')], { propose: true });
+  assert.throws(() => s.tools.commit(proposal, { exceptGlyphs: ['host'] }), /the axis [AB] of .* and the values set on it in host.* change together/);
+  assert.ok(s.font === before && s.state.proposals.has(proposal));
+  s.tools.commit(proposal);
+  assert.deepEqual(placed().map((c) => [s.font.glyphs[c.base].id, c.values]), [[part, { B: 40 }]]);
+});
+
+test('a range that changes as h or its placement goes parts nothing; nor do a restored part\'s axes in another order (#1162)', async () => {
+  const part = '_part.stem', axis = (/** @type {string} */ name, /** @type {any} */ more) => ({ op: 'setGlyphAxis', args: { glyph: part, name, ...more } });
+  const deep = async () => {
+    const s = await session(), id = stemOf(s.font, s.font.masters[0].id).id;
+    s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: part, name: 'Depth', min: 0, max: 100 } }, { op: 'setComponentValues', args: { id, values: { Depth: 40 } }, glyph: 'h' }], { allMasters: true });
+    return { s, id };
+  };
+  const whole = { op: 'deleteGlyph', args: { glyph: 'h' } }, one = (/** @type {string} */ id) => ({ op: 'deleteComponent', args: { id }, glyph: 'h' });
+  for (const [change, go] of /** @type {[any, (id: string) => any][]} */ ([[axis('Depth', { max: 200 }), () => whole], [axis('Depth', { max: 200 }), one], [axis('Depth', { min: 10 }), () => whole], [axis('height', { max: 200 }), () => whole]])) {
+    const { s, id } = await deep(), { proposal } = s.tools.edit([change, go(id)], { propose: true, allMasters: true });
+    assert.deepEqual(s.tools.commit(proposal, { glyphs: [part] }).accepted, [part], JSON.stringify(change));
+  }
+  const { s, id } = await deep(), was = structuredClone(s.font.glyphs[part]);
+  was.axes.reverse();
+  const { proposal } = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { [part]: was } } }, { op: 'setComponentValues', args: { id, values: { height: 60 } }, glyph: 'h' }], { propose: true, allMasters: true });
+  for (const glyphs of [[part], ['h']]) assert.deepEqual(s.tools.commit(proposal, { glyphs, trial: true }).accepted, glyphs);
+});
+
+test('and so is one that would land a value without the axis it is for; a value that had no axis before stops nothing (#1162)', async () => {
+  const s = await session(), m = s.font.masters[0].id, part = '_part.stem';
+  const { proposal } = s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: part, name: 'Depth', min: 0, max: 100 } }, { op: 'setComponentValues', args: { id: stemOf(s.font, m).id, values: { Depth: 40 } }, glyph: 'h' }], { propose: true });
+  assert.throws(() => s.tools.commit(proposal, { glyphs: ['h'] }), /the axis Depth of _part\.stem and the values set on it in h change together/);
+  s.tools.commit(proposal, { glyphs: [part] }); // the axis alone parts nothing
+  assert.equal(stemOf(s.font, m).values.Depth, undefined);
+
+  const t = await session(), font = structuredClone(t.font);
+  stemOf(font, m).values.Gone = 5;
+  t.state.font = font;
+  const { proposal: wide } = t.tools.edit([{ op: 'setWidth', args: { width: 700 }, glyph: 'h' }, { op: 'setWidth', args: { width: 700 }, glyph: 'A' }], { propose: true });
+  assert.deepEqual(t.tools.commit(wide, { glyphs: ['h'] }).accepted, ['h']);
+  // Nor where the edit takes that placement away and h is left out, nor where it does so and only h is picked: the axis is not changed.
+  const cut = { op: 'deleteComponent', args: { id: stemOf(t.font, m).id }, glyph: 'h' }, { proposal: gone } = t.tools.edit([cut, { op: 'setWidth', args: { width: 710 }, glyph: 'A' }], { propose: true, allMasters: true });
+  assert.deepEqual(t.tools.commit(gone, { glyphs: ['A'], trial: true }).accepted, ['A']);
+  assert.deepEqual(t.tools.commit(gone, { glyphs: ['h'], trial: true }).accepted, ['h']);
+  // Nor one that the whole edit makes too, as a restore of a glyph that had it.
+  const u = await session(), had = structuredClone(u.font.glyphs.h);
+  had.layers[m].components.find((/** @type {any} */ c) => c.base === part).values.Gone = 5;
+  const { proposal: back } = u.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { h: had } } }, { op: 'setWidth', args: { width: 710 }, glyph: 'A' }], { propose: true });
+  assert.deepEqual(u.tools.commit(back, { glyphs: ['h'] }).accepted, ['h']);
+});
+
+test('a stale rename of an axis offers no accept that would part it from its values, and a placement made since is asked for with the whole (#1162)', async () => {
+  const part = '_part.stem', rename = { op: 'setGlyphAxis', args: { glyph: part, name: 'height', rename: 'Tall' } }, wide = (/** @type {number} */ width) => ({ op: 'setWidth', args: { width }, glyph: 'h' });
+  const s = await session(), { proposal } = s.tools.edit([rename, wide(700)], { propose: true });
+  s.tools.edit([wide(650)]);
+  assert.throws(() => s.tools.commit(proposal), (/** @type {any} */ err) => { assert.match(err.message, /the width of h changed since .*\. Undo the later change first/); assert.doesNotMatch(err.message, /Accept it without/); return true; });
+
+  const t = await session(), { proposal: waits, glyphs } = t.tools.edit([rename], { propose: true });
+  t.tools.edit([{ op: 'addComponent', args: { base: part } }], { glyph: 'A' });
+  const { id } = t.font.glyphs.A.layers[t.font.masters[0].id].components.find((/** @type {any} */ c) => c.base === part);
+  t.tools.edit([{ op: 'setComponentValues', args: { id, values: { height: 70 } } }], { glyph: 'A' });
+  assert.ok(!glyphs.includes('A'));
+  assert.throws(() => t.tools.commit(waits, { glyphs }), /in A change together, .*Accept the whole proposal, or revise your selection/);
+  t.tools.commit(waits);
+  assert.deepEqual(smartProblems(t.font), []);
 });

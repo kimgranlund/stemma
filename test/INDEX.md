@@ -15,6 +15,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `askBeforeLeaving.test.js` | The question before the page goes away with unsaved work (src/ui/askBeforeLeaving.js), over a real session and file service: a page is asked as the browser asks it, with a … |
+| `axisSplit.test.js` | The rule that keeps a part's axis and the values set on it together (src/agent/axisSplit.js, #1162), against a model that gives each axis an id: every run of up to three edits of … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `bindings.test.js` | Live placements follow what an edit changed, through every glyph that uses it (src/core/bindings.js). |

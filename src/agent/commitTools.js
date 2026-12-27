@@ -16,6 +16,7 @@ import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 import { fieldsBack } from './fieldsBack.js';
 import { takenBack, takenBackText, withUnshown } from './takenBack.js';
+import { splitAxes } from './axisSplit.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
@@ -961,6 +962,15 @@ export function commitTools(shared) {
         // One it did not show, whose rule the designer has set since, cannot be picked.
         const how = rest.every(toPick) ? `Include ${someNames(rest.map(say))}, or revise your selection` : 'Accept the whole proposal, or revise your selection';
         throw refuse(`was not accepted, because part of an alternates rule would be left: ${bad.join('; ')}. ${how}.`, { code: 'component-broken', required: rest.map(toPick).filter(Boolean) });
+      }
+      // Nor a smart part's axis without the values set on it, or those without the axis (#1162).
+      const apart = glyphs || exceptGlyphs ? splitAxes(s.font.glyphs, after, changes, p) : [];
+      if (apart.length) {
+        const nameOf = (/** @type {string} */ id) => Object.keys(after).find((n) => after[n]?.id === id) ?? glyphNameOf(s.font, id) ?? id;
+        const rest = [...new Set(apart.flatMap(({ host, part }) => [host, part]).map(nameOf))].filter((n) => !Object.hasOwn(changes, n));
+        const { part, axis } = apart[0], hosts = apart.filter((x) => x.part === part && x.axis === axis).map((x) => say(nameOf(x.host)));
+        const how = rest.length && rest.every(toPick) ? `Include ${someNames(rest.map(say))}, or revise your selection` : 'Accept the whole proposal, or revise your selection';
+        throw refuse(`was not accepted, because the axis ${axis} of ${say(nameOf(part))} and the values set on it in ${someNames(hosts)} change together, and this selection has only one of the two. ${how}.`, { code: 'component-broken', required: rest.map(toPick).filter(Boolean) });
       }
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
