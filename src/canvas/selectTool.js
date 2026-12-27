@@ -7,13 +7,14 @@
 
 import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
+import { selectedCurves } from '../measure/index.js';
 import { handleOwner } from '../ops/util.js';
 import { editPlace, samePlace } from '../core/editPlace.js';
 import { commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps, stepsInto } from '../core/runs.js';
 import { editingInView } from '../core/scenes.js';
-import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
+import { selectedClosedPaths, cornerAction, nextPoint, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey, yieldsToControl, inPageText, underModal, onKeyboardControl, ALT_NAME } from './keymap.js';
 
 /** How long a message over the canvas stays when it need not wait for the person, as the problem notice does. */
@@ -424,7 +425,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'invertSelection': e.preventDefault(); session.canvas.setSelection(invertSelection(layer(), sel())); return;
       case 'fitCurve': {
         e.preventDefault();
-        const segments = fitCurveSegments(layer(), sel());
+        const segments = selectedCurves(layer(), sel());
         const tension = fitCurveTension(k.index);
         if (!segments.length) { onStatus?.({ error: 'Fit Curve: select a handle of a curve, or both its nodes' }); return; }
         const r = session.canvas.commitSteps([{ op: 'setTension', args: { segments, tension } }], `Fit curve ${Math.round(tension * 100)}%`);

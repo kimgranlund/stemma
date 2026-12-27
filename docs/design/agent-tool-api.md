@@ -164,7 +164,7 @@ Namespaces keep the operations findable (`describe()` lists them by namespace). 
 
 ### L1 measures
 
-Measures return numbers with units and the master they came from: `handleBalance` (both handles of a curve, every master side by side), `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
+Measures return numbers with units and the master they came from: `handleBalance` (both handles of a curve, every master side by side), `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. A measure of one value can be a predicate in a selector, so anything the agent can measure as one value it can also select by; `handleBalance` holds several and cannot (see Decisions, 27 December 2026).
 
 ### L2 treatments
 
@@ -354,6 +354,9 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
+- **2026-12-27. One measure may answer with several numbers: `handleBalance` (#1138).** A measure gave one value for each id, and lists went to tools of their own (`anatomy`, 11 December 2026). The two handles of a curve are one thing to compare, and a tool of its own would change the list the model reads. So the answer has a unit for each kind of number (`units`), sets the masters side by side at each segment (`compared`, or `perGlyph` for several glyphs) and cannot be a selector's predicate, which says to use `tension`.
+  - A measure over several glyphs now reads their intermediate layers too, for every measure, as one over a single glyph always did. The two gave different answers for the same glyph.
+  - *Check:* `test/handleBalance.test.js`.
 - **2026-12-25. An edit says when it slid the top of a round off its node, or bent a smooth node (Kim's yes to the knowledge list, items 40 and 43).** Both results are valid outlines, so nothing was said: a tilted handle on the Bold o raised its top by 4 units, and raising the top with `preserveCurvature` put a corner of 3 degrees in each side. `curveWarnings` (`src/agent/curveWarnings.js`) compares each node before the edit with the node as it lands, rounded to the font's grid. `extremeMoved` names a node between two curves that was their outermost point, where a curve now passes it by a unit (or a step of a coarser grid) or more, and says by how much, one warning for each side of a round. `smoothNodeBent` names nodes that were smooth and now have a corner, of a degree or more and more than a unit (or a step of the grid) across the shorter handle.
   - *What is not judged:* a glyph whose steps in the edit hold any op but `moveNodes`, `nudgeNodes` and `moveHandle`, since a slant moves every extreme on purpose; an edit with an operation on the font; intermediate and smart layers; a corner; a node beside a quadratic; a node with a neighbour, or a neighbour's handle, now further out than it, where setting its own handles level would not bring the curve back; and what was so before the edit.
   - *Where it is said:* by `edit`, for the agent, the shell and MCP. A gesture on the canvas says nothing more, since the person sees the curve while dragging.

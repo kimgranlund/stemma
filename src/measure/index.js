@@ -1,6 +1,7 @@
 // L1 measures: derived properties as pure functions of a layer.
 // Every measure is a property concept in src/vocab/schemes/property.json,
-// with a fixed unit, and every measure can be a selector predicate.
+// with a fixed unit, and can be a selector predicate. handleBalance alone holds
+// several numbers, each with its own unit, and no selector filters by it.
 //
 //   cornerAngle(layer, 'n7') -> 100
 //   measureLayer(layer)      -> every derived value at once, cached per layer object
@@ -145,6 +146,24 @@ function handlesOf(layer, id) {
   });
   const leans = start.tension == null || end.tension == null ? null : start.tension === end.tension ? 'even' : start.tension > end.tension ? 'start' : 'end';
   return { type: 'cubic', start, end, leans };
+}
+
+/**
+ * The curves a selection of points means: each cubic segment with one of its handles selected, or both of its nodes, as Fit Curve
+ * in Glyphs works on both handles of a segment "even if only one is selected" (Handbook, https://handbook.glyphsapp.com/editing-paths/, checked 13 December 2026).
+ * @param {Parameters<typeof pathRoles>[0]} layer @param {Set<string>} selection
+ * @returns {string[]}
+ */
+export function selectedCurves(layer, selection) {
+  const out = [];
+  for (const path of layer.paths) {
+    const ids = path.points.map((q) => q.id);
+    for (const seg of segmentsOf(path)) {
+      if (seg.type !== 'cubic') continue;
+      if (seg.handles.some((i) => selection.has(ids[i])) || (selection.has(ids[seg.start]) && selection.has(ids[seg.end]))) out.push(seg.id);
+    }
+  }
+  return out;
 }
 
 /**

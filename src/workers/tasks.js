@@ -49,7 +49,7 @@ export function handleTask(task) {
       // Bounds of each layer's own paths; the main thread adds components, which need the font.
       return task.layers.map((/** @type {any} */ rec) => ({ glyph: rec.glyph, master: rec.master, bounds: layerBounds(decodeLayer(rec)) }));
     case 'measureIds':
-      // One measure at the ids each glyph names: numbers only, keyed by id.
+      // One measure at the ids each glyph names, keyed by id: a number or a word, or handleBalance's record of them.
       return task.layers.map((rec) => {
         const layer = decodeLayer(rec);
         const fn = measures[task.measure].fn;

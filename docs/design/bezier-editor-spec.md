@@ -364,7 +364,8 @@ Newest first. Kim Granlund decided the entries dated 11 December 2026; a later e
 
 - **2026-12-27. Uneven handles are compared when asked, and nothing warns about them (Kim, 26 December 2026, #1138).** Uneven handles are often meant, so a warning would mostly be wrong. `measure handleBalance s5` gives the length, tension and angle of both handles of a curve in every master, and the end with the higher tension.
   - **What matches.** The segment is a curve in every master and intermediate layer, between the same nodes with the same handles. Where it is not, the answer says where and why and gives no number, since numbers of two different curves would read as a difference in weight.
-  - **A measure, not a new command.** The tool list and the prompt stay as they are. A selector cannot filter by it, as it holds several numbers.
+  - **What a selection means.** The selection holds points, so it means each curve with one of its handles selected, or both of its nodes, as Fit Curve reads it.
+  - **A measure, not a new command.** The tool list and the prompt stay as they are. It is the one measure that is not one value (`docs/design/agent-tool-api.md`, same date).
   - The vocabulary had `check:tension-range`, a warning no check ever gave. It is gone, and "uneven tension" now names this measure.
   - *Check:* `test/handleBalance.test.js`.
 - **2026-12-26. The app does undo and redo itself in the text fields of a dialog (Kim, #1132).** A browser keeps one undo history for all the fields of a page and does not say what is in it, so undo in a dialog could empty the chat box behind it. In a text field of an open dialog the undo and redo keys are now always kept from the browser, and the app puts back what the field held. This replaces, for those fields only, Kim's earlier choice to keep the browser's undo (the entry below).

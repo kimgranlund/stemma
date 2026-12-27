@@ -8,7 +8,7 @@ import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, c
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
-import { measureLayer, measures, compareHandles } from '../measure/index.js';
+import { measureLayer, measures, compareHandles, selectedCurves } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
@@ -182,7 +182,15 @@ export function readTools(shared) {
         refuseComponents(set.parsed, 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
-      if (list === undefined || list === '@selection') list = [...s.selection];
+      if (list === undefined || list === '@selection') {
+        list = [...s.selection];
+        // A selection holds points, and the handles of a curve are asked for: the curves those points mean.
+        if (m === measures.handleBalance) {
+          const layer = layerInView(glyphNamed(s.font, s.glyph), s.master), curves = layer ? new Set([...list.filter((id) => measureLayer(layer).segments.has(id)), ...selectedCurves(layer, s.selection)]) : [];
+          list = [...curves];
+          if (!list.length) throw new Error(`measure ${prop}: no curve is selected. Select one of its handles or both its nodes, or name it, as in measure handleBalance s5.`);
+        }
+      }
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.

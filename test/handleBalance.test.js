@@ -58,13 +58,40 @@ test('the command: by the measure\'s name and by a designer\'s word, for a set a
   for (const word of ['"uneven handles"', '"uneven tension"', '"handle balance"']) assert.deepEqual((await runCommand(s, `measure ${word} s10`)).compared, one.compared, word);
   const set = await runCommand(s, 'find n / all >> segment[type=cubic]');
   assert.deepEqual((await runCommand(s, `measure handleBalance ${set.handle}`)).compared.s10, one.compared.s10);
-  const many = await runCommand(s, 'measure handleBalance @selection').catch((/** @type {any} */ e) => e);
-  assert.deepEqual(many.compared, {}, 'nothing selected');
   const both = await s.tools.measure('handleBalance', ['n/Light/p1/s10', 'o/Light/p1/s5']);
   assert.deepEqual(both.perGlyph.n.s10, one.compared.s10);
   assert.equal(both.perGlyph.o.s5.match, true);
   assert.deepEqual((await runCommand(s, 'measure handleBalance n4')).compared, { n4: { match: false, why: 'Light has no segment n4; Bold has no segment n4' } });
   assert.equal(s.font, font);
+});
+
+test('a selection of points means the curves they are of: one handle, or both nodes; anything else says what to select', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' }), one = (await runCommand(s, 'measure handleBalance s10')).compared.s10;
+  const { start, end } = one.perMaster.Light;
+  for (const ids of [[start.handle], [end.handle], [start.node, end.node], ['s10']]) {
+    s.state.selection = new Set(ids);
+    assert.deepEqual((await runCommand(s, 'measure handleBalance')).compared, { s10: one }, String(ids));
+  }
+  for (const ids of [[], [start.node]]) {
+    s.state.selection = new Set(ids);
+    await assert.rejects(async () => runCommand(s, 'measure handleBalance @selection'), /no curve is selected\. Select one of its handles or both its nodes/, String(ids));
+  }
+});
+
+test('an intermediate layer counts, in one glyph and in several, with workers\' snapshots and without', async () => {
+  const font = createSampleFont(), n = font.glyphs.n, [light] = font.masters;
+  const middle = structuredClone(n.layers[light.id]);
+  const path = middle.paths.find((/** @type {any} */ p) => p.points.some((/** @type {any} */ q) => q.id === 'n10')), at = path.points.findIndex((/** @type {any} */ q) => q.id === 'n10');
+  path.points.splice(at - 2, 2);
+  const withLayer = /** @type {any} */ ({ ...n, intermediates: { i1: middle } });
+  const s = createSession({ font: { ...font, glyphs: { ...font.glyphs, n: withLayer } }, glyph: 'n' });
+  const one = await runCommand(s, 'measure handleBalance s10');
+  assert.equal(one.compared.s10.match, false);
+  assert.match(one.compared.s10.why, /^in Light~i1 it is a line$/);
+  const several = await s.tools.measure('handleBalance', ['n/Light/p1/s10', 'o/Light/p1/s5']);
+  assert.deepEqual(several.perGlyph.n.s10, one.compared.s10);
+  const x = await s.tools.measure('x', ['n/Light/p1/n10', 'o/Light/p1/n2']);
+  assert.deepEqual(Object.keys(x.perGlyph.n), ['Light', 'Bold', 'Light~i1'], 'any measure');
 });
 
 test('one master: the numbers, and that there is nothing to compare', async () => {
@@ -77,6 +104,7 @@ test('one master: the numbers, and that there is nothing to compare', async () =
 test('no selector filters by a record, and nothing in the vocabulary promises a warning about uneven handles', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   for (const p of ['handleBalance>0.1', 'uneven handles=1']) await assert.rejects(runCommand(s, `find n / all >> segment[${p}]`), /holds several numbers.*\n.*segment\[tension<0\.55\]/, p);
-  assert.equal(vocab.resolve('uneven tension', { log: false }), 'handleBalance');
+  await assert.rejects(runCommand(s, 'find n / all >> segment[nonsense>1]'), (/** @type {Error} */ e) => /select by: .*tension/.test(e.message) && !/handleBalance/.test(e.message));
+  for (const w of ['uneven tension', 'uneven handle', 'uneven handles']) assert.equal(vocab.resolve(w, { log: false }), 'handleBalance');
   assert.equal(vocab.get('tensionRange') ?? null, null);
 });
