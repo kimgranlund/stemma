@@ -213,6 +213,11 @@ async function built() {
     const redAt = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; for (let x = 0; x < i.width; x++) for (let y = 0; y < i.height; y++) { const k = 4 * (y * i.width + x); if (d[k] > 180 && d[k + 1] < 60 && d[k + 2] < 60) return x; } return -1; }, png.toString('base64'));
     const face = await wrong(await lineOf('#face-built'), await page.locator('#face-built').screenshot());
     check(face < 0.2, `a font built here is drawn in its own letters (${(face * 100).toFixed(1)}% differs)`);
+    // The person's message: a filled bubble, whose "You: " is there for a screen reader only. Its mean colour too, which tells the fill and the ink.
+    const bubble = '#chat .msg.user >> nth=-1', [saidPicture, saidScreen] = [await lineOf(bubble), await page.locator(bubble).screenshot()], other = await wrong(saidPicture, saidScreen, 0, 2); // it starts at a part of a pixel
+    const mean = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data, sum = [0, 0, 0]; for (let k = 0; k < d.length; k++) if (k % 4 < 3) sum[k % 4] += d[k]; return sum.map((v) => Math.round((400 * v) / d.length) / 100); }, png.toString('base64'));
+    const [there, here] = [await mean(saidPicture), await mean(saidScreen)];
+    check(other < 0.2 && there.every((v, k) => Math.abs(v - here[k]) < 4), `a message is the bubble it is on screen (${(other * 100).toFixed(1)}% differs, mean colour ${there.join(' ')}, ${here.join(' ')} on screen)`);
     const [ownPicture, ownScreen] = [await lineOf('#face-own'), await page.locator('#face-own').screenshot()], [ends, ended] = [await redAt(ownPicture), await redAt(ownScreen)];
     check(await wrong(ownPicture, ownScreen, 0, 0) > 0.2, 'a font the picture cannot have is replaced');
     check(ended > 0 && Math.abs(ends - ended) <= 12, `and its line is as wide as on screen (${ends / 2} px, ${ended / 2} on screen)`);
