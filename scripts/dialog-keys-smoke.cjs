@@ -224,6 +224,13 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     if ((await toEnd(DETAILS, undo, wrong)).join('|') !== 'a draft!|a draft') wrong.push(`undo after a draft gave "${await DETAILS.inputValue()}"`);
     await DETAILS.evaluate((el) => { el.value = 'another'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     if (await press(DETAILS, [undo], wrong) !== 'another') wrong.push('undo wrote over a draft that a script told the page of');
+    // A key that changes nothing, a draft and then a character: the key and not the character is what saw the draft.
+    await DETAILS.fill('');
+    await page.keyboard.press('Backspace');
+    await DETAILS.evaluate((el) => { el.value = 'a third'; el.setSelectionRange(7, 7); });
+    await page.keyboard.type('!');
+    if (await press(DETAILS, [undo, undo], wrong) !== 'a third') wrong.push('undo wrote over a draft after a key that changed nothing');
+    await DETAILS.evaluate((el) => { el.value = 'another'; });
     await DETAILS.evaluate((el) => el.setSelectionRange(2, 5));
     await page.keyboard.type('X');
     await press(DETAILS, [undo], wrong);

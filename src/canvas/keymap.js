@@ -132,14 +132,18 @@ export const underModal = (doc) => Boolean(doc?.querySelector('dialog:modal'));
 /** The kinds of input that take no text. */
 const NO_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
 
+/** A key's name or character with nothing but ASCII in it. */
+const IN_ASCII = /^[ -~]*$/;
+
 /**
  * The undo or redo that a key asks for in a dialog, where none may reach the browser: Cmd-Z and Cmd-Shift-Z, off the Mac with
- * Ctrl, and there Ctrl-Y and Alt-Backspace too. The Z key counts by its place on a layout with no Latin letter there.
+ * Ctrl, and there Ctrl-Y and Alt-Backspace too. The Z key counts by its place where it
+ * types a letter that is not Latin, but not with Ctrl and Alt: Windows sends AltGr so, which types ż on a Polish keyboard.
  * @param {KeyLike} e @param {boolean} [mac] @returns {'undo' | 'redo' | null}
  */
 export function historyKey(e, mac = IS_MAC) {
   const k = e.key.toLowerCase(), way = e.shiftKey ? 'redo' : 'undo';
-  if (cmdKey(e, mac) && (k === 'z' || (e.code === 'KeyZ' && !/^[a-z]$/.test(k)))) return way;
+  if (cmdKey(e, mac) && (k === 'z' || (e.code === 'KeyZ' && !IN_ASCII.test(k) && (mac || !e.altKey)))) return way;
   if (mac) return null;
   if (e.ctrlKey && !e.altKey && k === 'y') return 'redo';
   return e.altKey && !e.ctrlKey && k === 'backspace' ? way : null;

@@ -35,16 +35,16 @@ export function createFieldHistory(notify) {
     return h;
   }
 
-  /** Keep the last state as a step, if the text is another now. @param {F} field @param {History} h @param {string} kind the event's inputType */
+  /** Keep the last state as a step, if the text is another now. @param {F} field @param {History} h @param {string | undefined} kind the event's inputType; the clear button of a search field sends an event without one */
   function commit(field, h, kind) {
     const was = h.last, now = stateOf(field), caret = was.start === was.end;
     h.last = now;
     if (now.text === was.text) return;
     const nextWord = kind === 'insertText' && /\S/.test(now.text[now.end - 1] ?? '') && /\s/.test(now.text[now.end - 2] ?? '');
-    if (!(h.run?.kind === kind && caret && was.end === h.run.caret && !nextWord)) h.done.push(was);
+    if (!(h.run && h.run.kind === kind && caret && was.end === h.run.caret && !nextWord)) h.done.push(was);
     if (h.done.length > MOST) h.done.shift();
     h.undone = [];
-    h.run = RUNS.includes(kind) && (caret || kind === 'insertText') ? { kind, caret: now.end } : null;
+    h.run = kind && RUNS.includes(kind) && (caret || kind === 'insertText') ? { kind, caret: now.end } : null;
   }
 
   return {
@@ -62,7 +62,7 @@ export function createFieldHistory(notify) {
       h.arm = false;
       h.waiting = true;
     },
-    /** A person's change is in the field. @param {F} field @param {string} kind its inputType @param {boolean} [composing] */
+    /** A person's change is in the field. @param {F} field @param {string | undefined} kind its inputType @param {boolean} [composing] */
     changed(field, kind, composing = false) {
       const h = historyOf(field, false);
       h.waiting = false;

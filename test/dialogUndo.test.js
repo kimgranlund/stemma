@@ -67,6 +67,23 @@ test('a deleted selection is a step of its own, and typing after an undo does no
   assert.deepEqual(all(u.undo, u.f.value), ['ac', 'abc']);
 });
 
+test('a change that names no kind is a step of its own, also when no typing goes on', () => {
+  const t = field();
+  t.type('ab');
+  t.undo();
+  t.redo();
+  for (const now of ['', 'filled']) t.change(/** @type {any} */ (undefined), now);
+  assert.deepEqual(all(t.undo, t.f.value), ['filled', '', 'ab', '']);
+});
+
+test('typing over a selection that ends where the typing was is a step', () => {
+  const t = field();
+  t.type('abc');
+  t.f.setSelectionRange(0, 3);
+  t.type('x');
+  assert.deepEqual(all(t.undo, t.f.value), ['x', 'abc', '']);
+});
+
 test('a key that changes nothing keeps the redo, and a change drops it', () => {
   const t = field();
   t.type('a');

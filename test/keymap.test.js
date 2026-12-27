@@ -312,6 +312,7 @@ test('undo and redo in a dialog are kept from the browser in every field and spe
   const keys = [
     [z, 'm', 'undo', null], [Z, 'ms', 'redo', null], [z, 'c', null, 'undo'], [Z, 'cs', null, 'redo'], [ya, 'm', 'undo', null], [ya, 'cs', null, 'redo'],
     [y, 'c', null, 'redo'], [y, 'ca', null, null], [y, 'm', null, null], [back, 'a', null, 'undo'], [back, 'as', null, 'redo'], [back, 'ca', null, null], [back, '', null, null], [z, '', null, null],
+    [z, 'ca', null, 'undo'], [['ż', 'KeyZ'], 'ca', null, null], [['æ', 'KeyZ'], 'cas', null, null], [['Ω', 'KeyZ'], 'ma', 'undo', null], [[';', 'KeyZ'], 'm', null, null],
     [['w', 'KeyZ'], 'm', null, null], [['z', 'KeyY'], 'm', 'undo', null],
   ];
   for (const [[name, code], held, mac, other] of keys) {
