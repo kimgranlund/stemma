@@ -17,7 +17,7 @@ const SKELETON = `'{"case":"lower","width":0.7,"sides":["straight","straight"],"
  * @type {Record<string, string | ((q: string, n: string, w: (end: string) => string) => (string | string[])[])>}
  */
 const LINES = {
-  status: 'takes nothing', masters: 'all or current', undo: 'no name', history: 'takes nothing', projects: 'takes nothing', storage: 'free or nothing',
+  status: 'takes nothing', masters: 'all or current', undo: 'no name', history: 'takes nothing', projects: 'takes nothing', storage: 'free or nothing', triage: 'the id of a place',
   checkpoints: 'takes nothing', words: 'all or nothing', gap: 'a number', report: 'takes nothing', diagnostics: 'export', reference: 'one JSON object', lookupreference: 'one JSON object',
   // A selector keeps the quotes in it, so both names stand in quotes here.
   find: (q, n) => [`find glyphs(name="${n}")`, `find glyphs(name="${n}") / all >> node --as $a`, `!find "${n}" --as $a`, `!find n / all >> node --as "$${n}"`],

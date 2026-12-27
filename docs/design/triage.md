@@ -31,7 +31,7 @@ Two faults are mended first, apart from this plan: the deleted file, and number 
 
 ## What triage lists
 
-Three sources, joined by problem id:
+Three sources, joined by problem id and by glyph, master and `at`:
 
 - **This open's report:** exact, but gone in the next session.
 - **The kept records:** what earlier opens found.
@@ -39,10 +39,11 @@ Three sources, joined by problem id:
 
 `triage` is a command of its own. `check` judges the drawing as it is now, and CI fails on its warnings under `--strict`; old reading problems there would fail builds for another reason. `help` and `man` print documentation, and `find` returns parts of glyphs. From `landmarks` it takes the way of offering a `repair` step.
 
-The list is grouped by kind, with what is lost first, and is cut at 20 lines with a count of the rest and the line that shows them. Each place has a state:
+The list has what is open first, then what is not known, kept, mended and settled, and is cut at 20 lines with a count of the rest and the line that shows them. Each place has a state:
 
 - **Open:** it has a value to mend, and still holds the one the open used.
-- **Mended:** it now holds another value, or what it was on is gone. Worked out on each run.
+- **Mended:** it now holds another value, and what it is on is otherwise as it was read. Worked out on each run.
+- **Not known:** what it was on was changed since, so it may be mended. It is listed, and has no step (decision of 26 December 2026).
 - **Settled:** the designer said that the value is right after all, with `triage settle <id>`; `triage reopen <id>` takes that back. Only the designer may settle, never the agent, an MCP client or CI, or a model could wave its own problems away. Where a settle is written, which problems can have one and when it goes stale are in `docs/design/originals.md`, "The folder".
 - **Listed only:** no save loses it, such as masters whose nodes differ or a refused proposal. One line for each kind, after the rest; it is never open.
 - **Kept:** nothing in Stemma can mend it, such as a dropped comment. It is listed with the path of the original and is never open.
@@ -108,35 +109,56 @@ The agent edits or proposes as settled decision SD3 says, and an MCP client alwa
 |---|---|---|---|
 | Shell and the app's command box | the `triage` command | `edit` | unchanged |
 | CI | `triage --strict` | refused, as now | unchanged |
-| MCP | a read-only extra tool, as `picture` is | `edit`, as a proposal | unchanged |
-| The chat's model | the `triage` command, through the way to run any command that #875 plans | `edit` | changes, so it needs a recorded paid run |
+| MCP | with step 6: through `command` once #875 brings it, or a read-only extra tool, as `picture` is | `edit`, as a proposal | unchanged |
+| The chat's model | the `triage` command, through its `command` tool | `edit` | unchanged (decision of 26 December 2026) |
 
 ## Example
 
-Proposed output, not run.
+Run on 26 December 2026 on the sample font, with the x of a point written as `8O`.
 
 ```
-$ stemma Brisa.stemma -e triage
-x3f9a2c1e  n in Light: the x of n/Light/p1/n2 was 1OO and is now 0   saved, original kept
-x81b04d77  o in Bold: listed, but the file is missing                 not saved yet
+$ stemma Test.stemma -e triage
+{ "problems": 1, "open": 1, "places": [{ "id": "x5d5be6aa", "state": "open", "what": "the x of n/Light/n2", "was": "8O", "used": 0, "saved": false }], … }
 
-$ stemma Brisa.stemma -e 'triage x3f9a2c1e'
-had       x="1OO"        now 0
-suggests  100, reading the letter O as zero
-repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n/Light/p1/n2"],"dx":100,"dy":0,"keepHandles":false}}] -- Set the x of n2 to 100
+$ stemma Test.stemma -e 'triage x5d5be6aa'
+{ …, "suggests": 80, "because": "reading the letter O as zero",
+  "run": "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80" }
 ```
 
 ## Build order
 
 1. **Problems get places and ids** (Deep: `src/core/` and every reader). Nothing changes for a person: the report's lines and the save's count stay. If the shared-path warning fires, the id's code in `src/core/` goes first in a PR of its own. Tests: every maker of a problem in the table gives its places, two components of one base differ, ids are equal across two opens, 131,070 places have as many ids, and an open is no slower.
 2. **Keep what a save would lose** (Deep: a format). Its plan, with its own PRs and tests, is `docs/design/originals.md`.
-3. **`triage`, `triage <id>`, `triage settle`, `triage reopen` and `triage empty`** (Standard). It first settles what happens to a point id that a later edit gave to another point, in an older record. `ask` takes two to six choices, so `triage <id>` gives the values to choose from. Tests: the list before and after a save, after a rename and after a mend; the agent and an MCP client may not settle; the model view's hashes are unchanged. Evals: open a broken font, run the offered step, then check the point's position, the other master and undo; `evals/run.mjs` needs a way to start from a broken font. The new words go in the glossary.
+3. **`triage`, `triage <id>`, `triage settle`, `triage reopen` and `triage empty`** (Standard), in three pull requests: the two that read, then `settle` and `reopen`, then `empty`. The decision of 26 December 2026 settles what happens to a point id that a later edit gave to another point, in an older record. `ask` takes two to six choices, so `triage <id>` gives the values to choose from. Tests: the list before and after a save, after a rename and after a mend; the agent and an MCP client may not settle; the model view's hashes are unchanged. Evals: open a broken font, run the offered step, then check the point's position, the other master and undo; `evals/run.mjs` needs a way to start from a broken font. The new words go in the glossary.
 4. **`stemma triage PATH`** for a font that will not open (Standard). Built (`bin/triage.mjs`); the decision of 23 December 2026 says what it does. Tests: every bad file is named, and the folder is unchanged byte for byte.
-5. **The chat** (#875, Deep). The chat's model runs `triage` like every other command. Built as soon as step 3 is, with the paid run before it merges. Evals: a clear value is mended, an unclear one is asked about and not guessed.
+5. **The chat** (#875). The chat's model runs `triage` like every other command, from the first pull request of step 3 on: a new command changes nothing of what the model is shown, so there is no paid run (decision of 26 December 2026). Evals: a clear value is mended, an unclear one is asked about and not guessed.
 6. **MCP** (Standard). It may need no tool of its own once #875's reaches it. Tests: list, propose, save, open again, and an eval case as the MCP caller; the model view's hashes are unchanged.
 
 ## Decisions
 
+- **2026-12-26. A place says it is mended, and offers a step, only while the contour it is on is otherwise as it was read (step 3, #872).** An id does not show that a point is the same one. A deleted point's id can go to a new one after the next open, `renamePoints` can swap two, a restore can bring back others, and another tool can write the glyph again without any. Each was tried in the plan's review, which also found that an id with the point's type and other coordinate is not enough.
+  - *One rule for every place on a drawing.* What was read is compared with what is there now: for a place this open found, the glyph as the open read it, which the file service holds; for a record's, the kept original, read again from `originals/`. The contour with that point must have the same points in the same order, by id, type and both coordinates. An anchor must have the same name and other coordinate, a component the same base and other values. A value that has a place of its own is left out of the comparison, so mending one does not hide the next.
+  - *It matches, and the value is the one the open used:* **open,** with a step where the old text or a checkpoint shows the value. *It matches, with another value:* **mended.** *It does not match,* or there is nothing to compare with: **not known.** It is listed after the open ones, as "may be mended, or another point now", with the old text, the value used and the path of the original, and has no step.
+  - *The cost of this is accepted:* once the contour was drawn on, its places are not known until the designer settles them. A loss that is listed too long is better than one that leaves the list unseen, or a step for a sound point.
+  - *Which glyph and master:* each by its id, so a renamed one is found.
+  - *Which layer:* named exactly, never found by likeness, since `addSmartLayer` copies the master's and two layers can be alike. The folder of the place's file says whether it is the master's own layer. If it is not: for a place this open found, the layer that was read from that folder, followed by its own id in the session; for a record's place in a smart layer, the `smartId` in the kept original, since those folders are renumbered at a save. A record's place in an intermediate layer, or in a smart one whose file held no `smartId`, has no such name, and a new layer can take an old one's folder. So it is open while the layer in that folder matches with the value the open used, and otherwise not known, never mended. A layer that is gone is not known. A step names the layer it is for, such as `Light~s1`.
+  - *A place on no drawing,* such as a width, a kerning pair or font info, goes by its glyph, master, layer and key, with the layer named as above. It is open while it holds the value the open used, and mended when it holds another, except where the line above says never.
+  - *A glyph or a master that is gone* is not known too, since another tool can drop the ids that name them.
+  - *One place in both lists* is this open's. The two are joined by glyph, master and `at` as well as by id, since a renamed glyph has another file and so another id.
+  - *A record with no kept file,* such as an import's, gives nothing to compare with after the session that brought the font in, so its places on drawings, and any in a layer that is not a master's own, are not known from then on: the person has the file. This is meant.
+  - *The other masters' values* are given only where their contour has the same ids and types in the same order.
+  - *With `settle`:* a place that is not known can be settled like an open one, and one that a run has seen mended could be recorded as such, so that it does not come back when its contour is drawn on. Both are decided there. So is whether one that is not known fails `--strict`.
+- **2026-12-26. `triage` is a call on the project's file service, beside `checkpoints`, and the chat gets it without a paid run.** The service holds what the open found and can read `originals/` in the store. Which places are open is worked out from the font when the command runs, and nothing is kept. Tried with the command's word and summary alone: the hashes of `evals/modelView.mjs` stay as they are, since the chat's `command` tool names no command. `describe("commands")` lists it for whoever asks. Without a project's files, as in a session made in a test, the command says so.
+  - *Not in the first pull request:* `settle`, `reopen`, `empty` and `--strict`, which would fail for a value that is right as long as nobody can settle it. The list already reads a record's settles, since a copy made by a later version can hold some.
+  - *What it does not read:* a record that `emptied.json` names or that has another shape is passed over, and it says how many could not be read. Places past a record's 5,000 are given as a count. A record that only the linked folder has is seen after the next sync.
+  - *Another project opened meanwhile:* an answer for the project before is refused, not given.
+  - *Cost.* The state of every place is worked out before the list is cut, since what is open comes first, so each original that a record's drawing needs is read, once. Measured in Node on 26 December 2026, on 3,000 glyphs with 120,000 bad numbers: 1.1 to 1.3 s in the session that opened them, most of it the ids, and 0.08 s from the record, which holds 5,000.
+  - *What the reader now says:* which layer of the font a smart or intermediate layer's place is on. Only the session that opened the font holds that, and a record leaves it out, so its format is as it was.
+  - *Two cases the rule leaves:* a layer deleted and another added in one session can have the same id, so a place can follow it to the new one and read mended; the old one was deleted on purpose. And a smart layer whose file was missing has no name, so it is open while the glyph has the smart layers it was read with, and otherwise not known.
+  - *Names that are not ids* (found by the review of the first pull request). The kerning file names its glyphs, so this open's kerning follows them by id to the names they have now. A name that no glyph had is not that of a glyph read under another one. A record does not say which glyphs those were: its pair is open while it holds nothing, has no step, and is never called mended. A treatment that was left out is open while the layer's treatments are as read, and otherwise not known, since the next one attached gets its id. A missing glyph that no master draws is mended only by a glyph that was not there at the open.
+  - *A step comes from the old text only,* when letters that look like digits, a dash for a minus or a decimal comma are all that keep it from being a number. A comma before three digits can mean two numbers, so it is asked. A value from a checkpoint comes with a later pull request; until then the question gives the other masters' values.
+  - *MCP* has no `command` tool yet, so it gets `triage` with step 6.
+  - *The free eval cases* show that a clear value gets its step and an unclear one gets a question. Whether the model then asks is not tested without a paid run.
 - **2026-12-23. `stemma triage PATH` names every file that keeps a font from opening, in one run, and writes nothing (step 4, #872, #966).** It takes whatever the binary's folder or `--from` can be.
   - **The open itself is asked first,** in memory. When it works, the font opens, and what it reports is listed. When it does not, the same readers go over the files again and past each fault (`src/store/fileFaults.js`). Only triage asks for that, so an open refuses what it refused: on 24 December 2026, 1,114 fonts, damaged and whole, were opened with the base and with this, with the same refusals and the same reports. One thing opens now that was refused: a UFO given by itself whose name holds `"` or text such as `&amp;`.
   - **A UFO that is there and not read is not called missing.** The open reads the UFOs in the designspace's folder only, and by the exact letters of a name. Triage says which of the two it is, and what to do. A UFO is there when its `metainfo.plist` is, whatever the folder is called. The same goes for a UFO behind a link or in a folder called `cache`. It looks at nothing outside the folder it was given.
