@@ -700,6 +700,22 @@ async function openBroken(session, fs, changes) {
 }
 
 /**
+ * Change a glyph's copy in a checkpoint, as a damaged disk would: { checkpoint, glyph, master, from, to }, from being text that is there once.
+ * @param {any} session @param {any} fs @param {{ checkpoint: string, glyph: string, master: string, from: string, to: string }} change
+ */
+async function spoilCopy(session, fs, { checkpoint, glyph, master, from, to }) {
+  const paths = /** @type {string[]} */ ((await fs.list()).filter((/** @type {string} */ p) => p.includes(session.files.projectId)));
+  const text = async (/** @type {string} */ p) => new TextDecoder().decode(await fs.read(p));
+  const all = await Promise.all(paths.filter((p) => p.includes('/history/checkpoints/')).map(async (p) => JSON.parse(await text(p))));
+  const rec = /** @type {any} */ (Object.values(all.find((c) => c.name === checkpoint)?.glyphs ?? {}).find((/** @type {any} */ g) => g.name === glyph));
+  const hash = rec?.masters[resolveTarget(session.font, master) ?? master], path = hash && paths.find((p) => p.endsWith(`objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`));
+  if (!path) throw new Error(`spoil: ${checkpoint} has no copy of ${glyph} in ${master}`);
+  const parts = (await text(path)).split(from);
+  if (parts.length !== 2) throw new Error(`spoil: ${JSON.stringify(from)} is in the copy of ${glyph} ${parts.length - 1} times, not once`);
+  await fs.write(path, parts.join(to));
+}
+
+/**
  * @param {any} c
  * @param {{ beforeCall?: (session: any) => void, afterCall?: (session: any) => void, afterCase?: (session: any) => void }} [hooks]
  *   beforeCall and afterCall run around each scored call (not the setup); afterCase once the calls are done
@@ -738,6 +754,8 @@ export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
   const startFont = session.font;
   let last = null, error = null;
   for (const line of c.calls) {
+    // { spoil }: something happens to a checkpoint's copy between two calls. No call of the model's, so it is no answer and runs outside the hooks.
+    if (line.spoil) { await spoilCopy(session, fs, line.spoil); continue; }
     beforeCall?.(session);
     try { last = await runCall(session, line); }
     catch (err) { error = err; break; }

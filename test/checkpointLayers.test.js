@@ -276,8 +276,8 @@ test('a checkpoint whose layers cannot be read, or are missing, is refused, and 
     [(g) => { g.intermediates.i1 = 'x'; }, /record of the layers of n cannot be read/],
     [(g) => { g.intermediates.i1.object = '../../x'; }, /record of the layers of n cannot be read/],
     [(g) => { g.smartLayers = { 'm-light': 3 }; }, /record of the layers of n cannot be read/],
-    [(g) => { g.intermediates.i1.object = 'f'.repeat(64); }, /copy of n \(i1\) is missing from objects/],
-    [(g) => { g.smartLayers = { 'm-light': ['f'.repeat(64)] }; }, /copy of n \(a smart layer in m-light\) is missing from objects/],
+    [(g) => { g.intermediates.i1.object = 'f'.repeat(64); }, /n in Light: the intermediate layer .*, the copy is missing from objects\//],
+    [(g) => { g.smartLayers = { 'm-light': ['f'.repeat(64)] }; }, /n in Light: a smart layer, the copy is missing from objects\//],
   ])) {
     const rootFS = createMemoryFS(), t = setup({ rootFS });
     edit(t.session, add('n'));
@@ -332,14 +332,14 @@ test('a layer the font\'s list lacks is not held, as a save does not write it, a
   assert.deepEqual(layersOf(s, 'n'), ['i1']);
 });
 
-test('a number that cannot be drawn in one of these layers refuses the restore, as in a master', async () => {
+test('a number that cannot be drawn in one of these layers counts as in a master: with nothing else to put back, the restore is refused', async () => {
   const { session: s, run } = setup();
   edit(s, add('n'));
   const { n } = s.font.glyphs, l = n.intermediates.i1;
   s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, n: { ...n, intermediates: { i1: { ...l, width: Infinity } } } } };
   await run('checkpoint broken');
   s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, n: { ...n, intermediates: { i1: { ...l, width: 500 } } } } };
-  await assert.rejects(run('restore broken'), /was saved with numbers that cannot be drawn.*n in Light/);
+  await assert.rejects(run('restore broken'), /has copies that cannot be read.*n in Light: the intermediate layer .*, the width \(Infinity\)/);
 });
 
 test('smart layers in a master the checkpoint does not have are left out', async () => {

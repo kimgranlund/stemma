@@ -52,6 +52,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `triageWrite.js` | The words on places (triageWords.js) written into the records of originals/ (docs/design/triage.md, "How it is stored"). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
 | `ufoLayers.js` | Which of a UFO's layers is the drawing, the order its list of them is written in, and what is said of a source whose layer is not read (#965, #989, … |
+| `unreadCopies.js` | What a restore does with a glyph whose copy in the checkpoint cannot be read (#872): the glyph stays as it is now and the others go back, where the font as the restore would leave … |
 | `unreadable.js` | What of a font's files cannot be read, in words, and what a CI run refuses to export. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 

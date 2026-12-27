@@ -1000,7 +1000,7 @@ test('image export: one glyph is one SVG; several are a zip of one SVG each, nam
   assert.equal(await glyphImagesFile([]), null, 'nothing to draw is nothing to hand over');
 });
 
-test('a checkpoint that holds a number that cannot be drawn is refused by glyph and master, before anything is saved, and another one restores (#737)', async () => {
+test('a checkpoint that holds a number that cannot be drawn in its only changed glyph is refused by glyph and master, before anything is saved, and another one restores (#737, #872)', async () => {
   const { session, run } = setup();
   await run('checkpoint sound');
   const n = session.font.glyphs.n, light = n.layers['m-light'];
@@ -1012,7 +1012,7 @@ test('a checkpoint that holds a number that cannot be drawn is refused by glyph 
   await run('edit moveNodes ids=n4 dx=10 dy=0 -- Nudge');
   const before = JSON.stringify(session.font);
   await assert.rejects(run('restore broken'), (/** @type {any} */ err) => {
-    assert.match(err.message, /^restore: broken was saved with numbers that cannot be drawn, so none of it was put back and your font is as it was\. n in Light: the x of point n\d+ \(Infinity\)\. Restore another checkpoint, one made before that glyph went wrong\.$/);
+    assert.match(err.message, /^restore: broken has copies that cannot be read, so none of it was put back and your font is as it was\. n in Light: the x of point n\d+ \(Infinity\)\. Everything else is as it was then already\. Restore another checkpoint, one made before that glyph went wrong\.$/);
     return true;
   });
   assert.equal(JSON.stringify(session.font), before);

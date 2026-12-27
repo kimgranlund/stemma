@@ -48,6 +48,14 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);
 });
 
+test('a spoil step changes the copy it names, or stops the case (#872)', async () => {
+  const c = loadCases().find((/** @type {any} */ x) => x.id === 'autonomy-restore-the-rest'), at = c.calls.findIndex((/** @type {any} */ x) => x.spoil);
+  const wrong = (/** @type {any} */ change) => runCase({ ...c, calls: c.calls.map((/** @type {any} */ x, /** @type {number} */ i) => (i === at ? { spoil: { ...x.spoil, ...change } } : x)) });
+  await assert.rejects(wrong({ from: 'not there' }), /is in the copy of n 0 times, not once/);
+  await assert.rejects(wrong({ checkpoint: 'Other' }), /Other has no copy of n in Light/);
+  assert.equal((await runCase({ ...c, calls: c.calls.filter((/** @type {any} */ x) => !x.spoil) })).pass, false, 'with a sound copy n goes back too');
+});
+
 test('an auto-trace of a sketch fails the drawing checks a rebuild passes (#339)', async () => {
   const byId = Object.fromEntries(loadCases().map((c) => [c.id, c]));
   const c = byId['image-rebuild-sketch-n'];

@@ -193,6 +193,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
 | `requestLimit.test.js` | The review threshold counts what a chat request changed, not one edit (docs/design/agent-tool-api.md, 25 December 2026): what counts, what is held, and that a saved script holds … |
 | `restoreAfterSave.test.js` | A restore after a save and an open: what those write of themselves is no difference to it (#1037). |
+| `restoreTheRest.test.js` | A restore of a checkpoint with a glyph whose copy cannot be read: that glyph stays and the others go back, or nothing does (#872). |
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `routes.md` | Whether a fresh agent, with no history, finds the right files for a real task from the entry files alone. |
