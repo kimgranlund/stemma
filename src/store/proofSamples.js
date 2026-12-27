@@ -2,7 +2,8 @@
 // (samples.js) of the open project, the bytes of the last build kept in memory, the sample tool and
 // compare. Split from files.js; the book is saved by each save and read back on open.
 
-import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+import { createSampleBook, occurrenceIndex, readProof, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+import { wrongTypeProblem } from './plistTypes.js';
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
 import { settingsOf } from '../core/model.js';
@@ -120,11 +121,19 @@ export function proofSamples({ session, store, projectId, dirty }) {
       knownSampleFiles = false;
       if (!id || !store.readFiles) return;
       const read = new Map(await store.readFiles({ projectId: id, paths: [SAMPLES_FILE, BUILDS_FILE] }));
-      // Every save writes the samples again, so ones that cannot be read are lost with it; the receipts wait for a build.
+      // Every save writes the samples again, so what cannot be read of them is lost with it; the receipts wait for a build, unless there are some.
+      /** @template {'samples' | 'builds'} K @param {string} path @param {K} key @returns {ReturnType<typeof readProof<K>>['list']} */
       const parse = (path, key) => {
         const text = read.get(path);
         if (text == null) return [];
-        try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', places: [{ kind: 'not-json', file: path, at: [] }], ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
+        let value;
+        try { value = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', places: [{ kind: 'not-json', file: path, at: [] }], ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
+        const { list, wrong } = readProof(value, key);
+        if (wrong.length) {
+          const said = wrongTypeProblem(path, wrong, { quoted: false }), { altered: _, ...unwritten } = said;
+          out.problems.push(path === SAMPLES_FILE || list.length ? said : { ...unwritten, fix: 'The next build writes the file again.' });
+        }
+        return list;
       };
       samples = createSampleBook({ samples: parse(SAMPLES_FILE, 'samples'), builds: parse(BUILDS_FILE, 'builds') });
       knownSampleFiles = read.has(SAMPLES_FILE);

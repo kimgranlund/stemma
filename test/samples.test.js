@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { setup } from './support/files.js';
+import { openBroken } from './support/problemKinds.js';
 import { createSampleBook, occurrenceIndex, normalizeSample } from '../src/store/samples.js';
 import { compareSample } from '../src/export/proof.js';
 import { digestOf } from '../src/core/digest.js';
@@ -145,6 +146,45 @@ test('samples: saved with the project and read back on open; cancel restores the
   assert.deepEqual(files.samples.builds.map((b) => b.digest), [built.builds[0].digest]);
   // The bytes themselves are not kept across a reopen: compare asks for the file.
   await assert.rejects(files.compare({ sample: 'EVE' }), /no build yet in this session/);
+});
+
+test('samples and build receipts of another shape: the project opens, says which file and which entry, keeps what it can read, and the file as it was', async () => {
+  const DEEP = '['.repeat(3000) + ']'.repeat(3000);
+  const S = 'proof/samples.json', B = 'proof/builds.json', WHOLE = /^holds .* so it was taken as empty/;
+  // What the file says, what the open says of it, the names or digests read, and whether a save with no edit takes something from it.
+  /** @type {[string, string, RegExp | null, string[], boolean][]} */
+  const rows = [
+    [S, '[1]', WHOLE, [], true], [S, '"x"', WHOLE, [], true], [S, 'null', WHOLE, [], true], [S, '7', WHOLE, [], true],
+    [S, '{"samples":"x"}', /samples is a text, not a list/, [], true], [S, '{"samples":{"a":1}}', /samples is a dictionary, not a list/, [], true],
+    [S, '{"samples":[{"name":"One"},null,{"text":"mine"},{"name":7},{"name":"Two","text":"b","mine":1}]}', /has 3 entries .*: sample 2 is nothing, not a sample with a name; sample 3 is a dictionary, .*; sample 4 is /, ['One', 'Two'], true],
+    [S, '{"samples":null}', null, [], true], [S, '{}', null, [], true],
+    [B, '[1]', WHOLE, [], false], [B, '{"builds":"x"}', /builds is a text, not a list/, [], false],
+    [B, '{"builds":[7]}', /receipt 1 is a number, not a build receipt/, [], false],
+    [B, '{"builds":[{"digest":"sha256:a"},null]}', /receipt 2 is nothing/, ['sha256:a'], true],
+    // What no plist can be written with: a number that is not finite, and lists nested very deep.
+    [S, '{"samples":[{"size":1e999}]}', /sample 1 is a dictionary, not a sample with a name/, [], true], [S, '{"samples":[{"name":"One","size":1e999},{"text":"lost","size":1e999}]}', /sample 2 is a dictionary/, ['One'], true],
+    [B, '{"builds":[[1e999]]}', /receipt 1 is a list/, [], false], [B, '{"builds":[{"digest":"sha256:a"},[1e999]]}', /receipt 2 is a list/, ['sha256:a'], true],
+    [S, `{"samples":[${DEEP}]}`, /sample 1 is a list/, [], true], [B, `{"builds":[${DEEP}]}`, /receipt 1 is a list/, [], false],
+  ];
+  for (const [file, text, says, read, takes] of rows) {
+    const s = await openBroken({ [file]: () => text }), what = `${file} ${text.slice(0, 200)}`;
+    const said = s.opened.problems.filter((/** @type {any} */ p) => p.file === file);
+    assert.equal(said.length, says ? 1 : 0, what);
+    if (says) { assert.match(said[0].problem, says, what); assert.equal(!!said[0].altered, takes, what); }
+    const { samples, builds } = s.files.samples.toJSON();
+    assert.deepEqual(file === S ? samples.map((/** @type {any} */ x) => x.name) : builds.map((/** @type {any} */ x) => x.digest), read, what);
+    const lines = (await s.run('triage')).places ?? [];
+    assert.deepEqual(lines.map((/** @type {any} */ p) => p.state), !says || !takes ? [] : /3 entries/.test(said[0].problem) ? ['kept', 'kept', 'kept'] : ['kept'], what);
+    await s.run('save');
+    const now = new TextDecoder().decode(await s.rootFS.read(s.base + file) ?? undefined);
+    const kept = [...s.rootFS.files].some(([p, d]) => p.includes('/originals/') && new TextDecoder().decode(d) === text);
+    if (takes && says) assert.ok(kept, `${what}: the file as it was is in originals/`);
+    if (/"Two"/.test(text)) {
+      const [, record] = [...s.rootFS.files].find(([p]) => /\/originals\/[0-9A-Z]{26}\.json$/.test(p)) ?? [], { lost } = JSON.parse(new TextDecoder().decode(record)).files[0];
+      assert.deepEqual(lost?.items.map((/** @type {any} */ i) => i.at.join(' ')), ['samples place 2', 'samples place 3 text', 'samples place 4 name'], 'the record names the entries left out, not the whole file');
+    }
+    if (!takes) assert.equal(now, text, `${what}: no save writes it before a build`);
+  }
 });
 
 test('samples: the agent sample tool and its CLI line reach the same result', async () => {

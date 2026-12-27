@@ -42,6 +42,8 @@ async function lost(opts) {
   await s.open();
   return s;
 }
+/** The one record and the one kept file there. By what they are: a file is named by a hash that differs in each run, so it can sort before a record. @param {MemoryFS} fs */
+const pair = (fs) => [/^[0-9A-Z]{26}\.json$/, /^[0-9a-f]{64}/].map((is) => names(fs).find((n) => is.test(n)) ?? '');
 const tell = (/** @type {Opened} */ s) => /** @type {Promise<Told>} */ (s.run('triage empty'));
 const DO = 'triage empty --permanently';
 /** Link a memory folder, which the store takes as the app's worker gives it a picked one. @param {Opened} s @param {MemoryFS} disk */
@@ -385,11 +387,11 @@ test('an emptying in another tab that left its record: a record this tab makes t
 test('what only the linked folder has left of an emptying is told before it goes, and said to go for good; a record nobody emptied stays there', async () => {
   const s = await lost(), disk = createMemoryFS();
   await link(s, disk);
-  const [record, file] = names(disk), other = `${ULID(9)}.json`;
+  const [record, file] = pair(disk), other = `${ULID(9)}.json`;
   for (const n of [file, record]) await s.rootFS.remove(`${s.base}originals/${n}`);
   // No list names it: nothing to empty, and the second line touches neither copy.
   for (const line of ['triage empty', DO, DO]) assert.equal((await s.run(line)).note, 'There is nothing to empty in originals/.');
-  assert.deepEqual([names(s.rootFS, s.base), names(disk)], [[], [record, file]]);
+  assert.deepEqual([names(s.rootFS, s.base), names(disk)], [[], [record, file].sort()]);
   await s.rootFS.write(`${s.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [record.slice(0, 26)] }));
   disk.files.set(`originals/${other}`, enc(kept(9, ['z'])[1][1]));
   disk.files.set(`originals/${sha('z')}.glif`, enc('z'));
@@ -415,7 +417,7 @@ test('a list that only the linked folder has counts too: what it names and still
 test('a file that a record only the folder has names is not told as going, and stays', async () => {
   const s = await lost(), disk = createMemoryFS();
   await link(s, disk);
-  const [, file] = names(disk);
+  const [, file] = pair(disk);
   disk.files.set(`originals/${ULID(9)}.json`, enc(kept(9, [], { files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }] })[0][1]));
   const told = await tell(s);
   assert.deepEqual([told.records, told.files], [1, 0]);
@@ -569,6 +571,22 @@ test('in the binary: a folder that another program emptied gives its records up 
     const now = await b.there();
     if (how === 'saved') assert.deepEqual(now, ['emptied.json']);
     else assert.ok(before.every((n) => how === 'refused' ? now.includes(n) : n !== file || now.includes(n)), `${how}: ${now}`);
+  }
+});
+
+test('in the binary: the telling counts what only the disk still has', async (t) => {
+  t.after(() => useSurface('node'));
+  for (const how of ['listed', 'needed']) {
+    const b = await onDisk(), before = await b.there(), id = before.find((n) => /^[0-9A-Z]{26}\.json$/.test(n))?.slice(0, 26), file = before.find((n) => /^[0-9a-f]{64}/.test(n)) ?? '';
+    if (how === 'listed') await writeFile(join(b.at, 'originals', 'emptied.json'), JSON.stringify({ version: 1, ids: [id] }));
+    const host = await openHost({ folder: b.at, caller: 'shell' });
+    // A record that came after the open, and names the same kept file.
+    if (how === 'needed') await writeFile(join(b.at, 'originals', `${ULID(9)}.json`), JSON.stringify({ version: 1, id: ULID(9), t: '2026-12-23T00:00:00Z', from: null, files: [{ file: N, sha256: file.slice(0, 64), kept: true, lost: null }], places: [], morePlaces: 0, settled: [] }));
+    const told = await host.run('triage empty');
+    assert.deepEqual([told.records, told.files, told.waiting ?? 0], how === 'listed' ? [0, 1, 1] : [1, 0, 0], `${how}: ${told.note}`);
+    const done = await host.run(DO);
+    assert.equal(done.files, told.files, how);
+    assert.deepEqual(await b.there(), how === 'listed' ? ['emptied.json'] : [`${ULID(9)}.json`, file, 'emptied.json'].sort(), how);
   }
 });
 

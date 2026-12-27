@@ -12,6 +12,7 @@ import { sameToEmpty } from './triageEmpty.js';
 import { ORIGINALS, RECORD, emptiedIds, isRecord, keptPath, parsed } from './originals.js';
 import { readGlif } from './glif.js';
 import { heardOf, asValue, isMemory, latest } from './triageWords.js';
+import { SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
 
 /** @import { Font, Glyph, Layer } from '../core/types.js' */
@@ -34,6 +35,8 @@ const SHOWN = 20;
 const ORDER = ['open', 'not known', 'kept', 'mended', 'settled'];
 /** The kinds with a value, or a file, that can be put back. */
 const MENDABLE = ['unread', 'missing'];
+/** Files beside the font, whose entries no edit sets: kept, whatever is wrong with them. */
+const PROOF = [SAMPLES_FILE, BUILDS_FILE];
 const NOT_KNOWN = 'Not known: the drawing it is on was changed since, or nothing is left to compare it with. It may be mended, or be another point now, so there is no step for it. triage settle ID takes it off the list, once you have looked.';
 
 /** Whether a record has the shape that the list reads: more than a save asks of it. @param {unknown} r @returns {r is OriginalsRecord} */
@@ -153,7 +156,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
       }
       const called = asNamedNow(place, was, font);
       if (!called.named) found = { ...found, sure: false };
-      const state = !MENDABLE.includes(place.kind) ? 'kept' : !called.place ? 'not known' : stateOfPlace(called.place, { font, glyph, found, read: was });
+      const state = !MENDABLE.includes(place.kind) || PROOF.includes(place.file) ? 'kept' : !called.place ? 'not known' : stateOfPlace(called.place, { font, glyph, found, read: was });
       out.set(e, { glyph, found, place: called.place ?? place, gone: !called.place, state, drawn: state });
     }
     return out;

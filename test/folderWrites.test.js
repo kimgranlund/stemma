@@ -90,6 +90,25 @@ test('a save stopped inside any file, before its name or at a removal, twice: no
   assert.deepEqual([bad.length, bad.slice(0, 6)], [0, []]);
 });
 
+test('a rename whose save stopped at any step is whole after the next save, and until then each drawing is in a file (#994)', async () => {
+  let stops = 0;
+  for (let at = 0; ; at++) {
+    const folder = await project(), host = await openHost({ folder });
+    const drawn = (/** @type {any} */ font) => Object.values(font.glyphs).filter((g) => /^n(\.alt)?$/.test(g.name)).flatMap((g) => Object.keys(g.layers).map((m) => `${m} ${g.layers[m].paths.length}`)).sort();
+    const was = drawn(host.session.font);
+    host.session.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }], { why: 'Rename' });
+    const { error } = await withStops(folder, { at }, () => host.run('save'));
+    if (!error) break;
+    stops++;
+    // What another program, or Stemma after a crash, finds: n in one master and n.alt in the other at worst.
+    assert.deepEqual(drawn((await openHost({ folder })).session.font), was, `stopped at ${at}`);
+    await host.run('save');
+    const again = await openHost({ folder });
+    assert.deepEqual([Object.keys(again.session.font.glyphs).filter((n) => /^n(\.alt)?$/.test(n)), drawn(again.session.font), again.opened.problems], [['n.alt'], was, []], `stopped at ${at}`);
+  }
+  assert.ok(stops > 10, `${stops} stops`);
+});
+
 test('a file that somebody else changed after a save stopped is not written over, and the refusal says the edits are partly there', async () => {
   const { folder, host } = await edited();
   const { steps } = await withStops(folder, { at: 0, once: true }, () => host.run('save'));

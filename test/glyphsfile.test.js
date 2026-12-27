@@ -22,6 +22,7 @@ import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
+import { LIGHT, PLIST, openBroken } from './support/problemKinds.js';
 import { problemLines } from '../bin/terminal.mjs';
 
 const FIX = (name) => fileURLToPath(new URL(`./fixtures/glyphs/${name}`, import.meta.url));
@@ -510,6 +511,21 @@ test('export glyphs before a save leaves out what the open left out (#872)', asy
   await run('export glyphs');
   const doc = parseOpenStep(new TextDecoder().decode(downloads[0].bytes));
   assert.deepEqual(Object.values(doc.kerningLTR), [{ n: { v: '-10' } }]);
+});
+
+test('export glyphs gives the groups as the font was read: the same before the first save as after it (#872)', async () => {
+  const text = async (/** @type {any} */ s) => new TextDecoder().decode((await s.store.exportFile({ projectId: s.id, format: 'glyphs' })).bytes).replace(/^date = .*$/m, '');
+  for (const [body, lines] of /** @type {[string, string[]][]} */ ([
+    ['<key>mine</key><array><string>n</string><string>o</string></array><key>public.kern1.x</key><array><string>n</string></array>', ['code = "n o";', 'kernRight = x;']],
+    ['<key>mine</key><array><real>1OO</real><string>o</string></array><key>yours</key><array><string>v</string></array>', ['code = v;']],
+    ['<key>public.kern1.x</key><array><string>n</string><real>NaN</real></array>', []],
+    ['<key>mine</key><real>1OO</real>', []], ['<key>mine</key><string>no</string>', []], ['<key>public.kern2.x</key><string>no</string>', []],
+  ])) {
+    const s = await openBroken({ [`${LIGHT}groups.plist`]: () => PLIST(body) }), before = await text(s);
+    assert.deepEqual(before.match(/^(code|kernLeft|kernRight) = .*;$/gm) ?? [], lines, body);
+    await s.run('save');
+    assert.equal(await text(s), before, body);
+  }
 });
 
 test('a Glyphs code point that is no number is left out and said with its text, in both formats (#872)', async () => {

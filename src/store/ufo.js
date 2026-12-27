@@ -753,7 +753,7 @@ function contentsAt(tree, folder, report, parsed, master, faults) {
   /** @type {import('./plistTypes.js').WrongType[]} */
   const wrong = [];
   const listed = value === undefined ? {} : filesListed(value, wrong);
-  if (wrong.length) report.problems.push(wrongTypeProblem(path, wrong, master));
+  if (wrong.length) report.problems.push(wrongTypeProblem(path, wrong, { master }));
   return listed;
 }
 
