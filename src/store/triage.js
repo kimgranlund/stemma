@@ -48,14 +48,14 @@ function isWhole(r) {
 }
 
 /**
- * The records of a project, the newest first. unread: how many could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read; waiting: how many are still there though they were emptied.
- * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: number, later: boolean, waiting: number }}
+ * The records of a project, the newest first. unread: the names of those that could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read; waiting: how many are still there though they were emptied.
+ * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: string[], later: boolean, waiting: number }}
  */
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
   const all = files.filter(([p]) => RECORD.test(p)), read = all.filter(([p]) => !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
   const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
-  return { records, unread: read.length - records.length, later: !!newest && !isRecord(newest.r), waiting: all.length - read.length };
+  return { records, unread: read.flatMap(({ name, r }) => (isWhole(r) ? [] : [name])), later: !!newest && !isRecord(newest.r), waiting: all.length - read.length };
 }
 
 /** The path of the original of a record's file, when the save kept one. @param {OriginalsRecord} record @param {string} file */
@@ -356,15 +356,18 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
     const counts = Object.fromEntries(ORDER.map((s) => [s, entries.filter((e) => at(e).state === s).length]).filter(([, n]) => n));
     if (!Number.isInteger(from) || from < 1 || (from > 1 && from > sorted.length)) throw new Error(`triage: --from is the number of a place in the list, 1 to ${Math.max(1, sorted.length)}, such as triage --from 21`);
     const page = sorted.slice(from - 1, from - 1 + SHOWN), after = sorted.length - (from - 1) - page.length, only = listedOnly(open.problems);
+    // Places there are and the list has not: --strict fails on them too.
+    const incomplete = [
+      ...(past ? [`The records count ${past} more that they do not list.`] : []),
+      ...(unread.length ? [`${unread.length} record${unread.length === 1 ? '' : 's'} in ${ORIGINALS}/ could not be read, damaged or of another version of Stemma: ${unread.slice(0, 3).map((n) => `${n}.json`).join(', ')}${unread.length > 3 ? ` and ${unread.length - 3} more` : ''}.`] : []),
+    ];
     return {
       problems: entries.length, ...counts, places: page.map((e) => listed(e, at(e), shown.get(e.id) ?? e.id, now)),
       ...(after ? { more: `${after} more: triage --from ${from + SHOWN}` } : {}),
-      ...(only.length ? { listedOnly: only } : {}),
+      ...(only.length ? { listedOnly: only } : {}), ...(incomplete.length ? { incomplete } : {}),
       notes: [
         ...(page.some((e) => at(e).state === 'open') ? ['triage ID gives the step that mends an open one, or what to ask.'] : []),
         ...(page.some((e) => at(e).state === 'not known') ? [NOT_KNOWN] : []),
-        ...(past ? [`The records count ${past} more that they do not list.`] : []),
-        ...(unread ? [`${unread} record${unread === 1 ? '' : 's'} in ${ORIGINALS}/ could not be read.`] : []),
         ...(waiting ? [`${waiting} emptied record${waiting === 1 ? ' is' : 's are'} still in ${ORIGINALS}/. triage empty tells what would go.`] : []),
         ...(entries.length ? [] : ['Opening found nothing that a save would lose, and no record does.']),
       ],
