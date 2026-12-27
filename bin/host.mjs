@@ -392,6 +392,8 @@ function linkingStore(store, mem, link) {
   };
   return {
     ...store,
+    /** A word on a place reaches the folder at once, as a line that says one may be all a run does. @param {Parameters<typeof syncOnce>[0]} args */
+    async joinLinked({ projectId, handle }) { await store.joinLinked({ projectId, linkedFS: handle }); link.wrote = true; },
     /**
      * A file somebody saved while the sync ran is compared again with the folder as it is now, so it is a change on disk like
      * any other, and the save is refused as for one made before it. When a file goes on changing, the error stands.

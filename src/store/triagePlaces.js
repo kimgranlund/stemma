@@ -3,7 +3,7 @@
 //
 // Everything here is worked out from what it is given; triage.js finds the places and what to compare them with.
 //
-// Exports: stateOfPlace, asNamedNow, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
+// Exports: stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
 
 import { glyphNameOf } from '../core/ids.js';
 import { basename, dirname } from '../formats/filePaths.js';
@@ -176,6 +176,9 @@ function heldInMaster({ file, at }, font, m) {
 /** Whether a place is the kerning of a pair. @param {ReadPlace} place */
 const isPair = ({ file, at }) => basename(file) === 'kerning.plist' && at.length === 2;
 
+/** Whether a place is all the kerning of one glyph or group. @param {ReadPlace} place */
+const isRow = ({ file, at }) => basename(file) === 'kerning.plist' && at.length === 1;
+
 /** Whether a place goes by names: the kerning of a pair, or all of one glyph's. @param {ReadPlace} place */
 const goesByName = ({ file, at }) => basename(file) === 'kerning.plist' && at.length > 0;
 
@@ -208,6 +211,8 @@ function stateInFont(place, read, font, sure) {
   if (place.master !== undefined && place.file.endsWith('.plist')) {
     const m = font.masters.find((x) => x.id === place.master);
     if (!m) return 'not known';
+    // A row that held something else than pairs left nothing to compare: pairs that are there now may be others'.
+    if (isRow(place)) return Object.keys(m.kerning?.[place.at[0]] ?? {}).length ? 'not known' : 'open';
     const held = heldInMaster(place, font, m);
     if (held) return openOr(held[0] === place.used, sure);
     return read?.font && same(read.font.masters.find((x) => x.id === m.id), m) ? 'open' : 'not known';
@@ -231,6 +236,51 @@ function stateInFont(place, read, font, sure) {
 export function stateOfPlace(place, { font, glyph, found, read }) {
   if (place.kind === 'missing') return stateOfMissing(place, read, font, glyph);
   return place.file.endsWith('.glif') ? stateInGlyph(place, read, font, glyph, found) : stateInFont(place, read, font, found.sure);
+}
+
+/** Whether a place is a number of a point, an anchor or a component, which drawing can leave not known. @param {ReadPlace} place */
+export const isOnDrawing = (place) => place.kind === 'unread' && (place.point !== undefined || place.anchor !== undefined || place.component !== undefined);
+
+/** @param {ReadPlace} place @param {Font} font @param {Master} m */
+function heldOfMaster(place, font, m) {
+  const [key] = place.at, info = m.ufo?.fontinfo;
+  if (!place.at.length) return [m];
+  if (basename(place.file) === 'fontinfo.plist' && NOT_IN_INFO.includes(key)) {
+    // What a save writes there: the blues from the zones, where it has them, and the names from the font's.
+    return key.startsWith('postscript') ? [m.zones, info?.postscriptBlueValues, info?.postscriptOtherBlues] : [font.familyName, m.name, info?.[key]];
+  }
+  return heldInMaster(place, font, m) ?? heldInMaster({ ...place, at: [key] }, font, m) ?? [m];
+}
+
+/**
+ * What a place holds now, for a word on it (triageWords.js): its number, null when what it was on is gone, or the smallest part
+ * of the font that it is about: a glyph's settings, one key of a master's file, the places in the designspace.
+ * @param {ReadPlace} place @param {{ font: Font, glyph?: Glyph, found: Found }} now @returns {number | null | { of: unknown[] }}
+ */
+export function heldAt(place, { font, glyph, found: { layer } }) {
+  const { at, file, master = '' } = place, [what, key = ''] = at;
+  if (place.kind === 'missing') {
+    if (place.glyph === undefined) return { of: [Object.hasOwn(font.glyphs, what ?? '')] };
+    if (!glyph) return null;
+    return { of: isOwn(place) ? [!!glyph.layers[master]] : [(glyph.smartLayers?.[master] ?? []).map((l) => l.smartId), Object.keys(glyph.intermediates ?? {}).length] };
+  }
+  if (file.endsWith('.glif')) {
+    if (!glyph || !layer) return null;
+    if (isOnDrawing(place) || what === 'advance') return numberOn(place, layer) ?? null;
+    if (what === 'unicode') return { of: [glyph.unicodes ?? []] };
+    if (what === 'lib' && key === 'com.stemma.treatments') return { of: [layer.treatments ?? []] };
+    if (what === 'lib' && !key.startsWith('com.stemma.')) return { of: [layer.lib?.[key]] };
+    return { of: [settingsOf(layer), fieldsOf(glyph)] };
+  }
+  if (place.master !== undefined && file.endsWith('.plist')) {
+    const m = font.masters.find((x) => x.id === master);
+    return m ? { of: heldOfMaster(place, font, m) } : null;
+  }
+  const layers = /** @type {{ master: string, location: unknown }[]} */ (font.designspace?.intermediates ?? []), m = font.masters.find((x) => x.id === master);
+  // A layer's place names its master too, and a record does not say which layer it is.
+  if (what === 'sources' && m) return { of: [m.location, layers.filter((im) => im.master === m.id).map((im) => im.location)] };
+  if (what === 'sources' && master) return null;
+  return { of: what === 'axes' ? [font.designspace?.axes] : [font.designspace, font.masters.map((x) => [x.id, x.location]), layers.map((im) => [im.master, im.location])] };
 }
 
 /** A place in words: what it is of, by the names the font has now. @param {ReadPlace} place @param {{ font: Font, glyph?: Glyph, id?: string }} now @returns {string} */

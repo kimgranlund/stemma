@@ -6,8 +6,9 @@ import { createSampleFont } from '../../src/data/sampleFont.js';
 import { createSession } from '../../src/agent/session.js';
 import { runCommand } from '../../src/agent/cli.js';
 
-export function setup({ rootFS = createMemoryFS(), clock = 1765465200000, font = createSampleFont() } = {}) {
-  const store = createProjectStore(rootFS);
+/** remember: whether the store trusts what it saw of a project's folder, as the app's and the binary's do. */
+export function setup({ rootFS = createMemoryFS(), clock = 1765465200000, font = createSampleFont(), remember = false } = {}) {
+  const store = createProjectStore(rootFS, { remember });
   const session = createSession({ font, glyph: 'n' });
   const downloads = [], told = [];
   let t = clock;

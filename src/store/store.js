@@ -28,8 +28,9 @@ import { join, dirname, basename, toText, safeName } from '../formats/filePaths.
 import { ulid } from '../core/ids.js';
 import { createImporter } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
-import { syncToLinked } from './storeLinked.js';
-import { importRecord, isOriginals, openedState, writeImportRecord } from './originals.js';
+import { joinOnly, syncToLinked } from './storeLinked.js';
+import { importRecord, isOriginals, openedState, writeRecord } from './originals.js';
+import { writeWords } from './triageWrite.js';
 
 /**
  * Requests the store worker runs while a failed import copy still fails to write (retryCopy): the
@@ -105,7 +106,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       // Made once: a write that fails is tried again with the same file, so it leaves no second one behind.
       if (waiting.record === undefined) waiting.record = await importRecord(waiting.brought);
       const record = waiting.record;
-      const paths = record ? await holding(id, () => (toRecord.has(id) ? writeImportRecord(projectFS(id), waiting.root, record) : [])) : [];
+      const paths = record ? await holding(id, () => (toRecord.has(id) ? writeRecord(projectFS(id), waiting.root, record) : [])) : [];
       if (held?.id === id) for (const p of paths) held.known.listing?.add(p); // no other save has made these, so the listing stays true
       toRecord.delete(id);
     })().finally(() => { waiting.writing = null; });
@@ -450,6 +451,26 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     /** Write the record of an import into its originals/ (originals.js), asked once its font is open; nothing for any other open. @param {{ projectId: string }} req */
     async recordImport({ projectId }) { await recordImport(projectId); },
+
+    /**
+     * Write what was said of places into the records of originals/ (triageWrite.js), and nothing else of the project.
+     * @param {{ projectId: string, words: import('./triageWrite.js').ToWrite[], now: number }} req
+     */
+    async sayOfPlaces({ projectId, words, now }) {
+      return holding(projectId, async () => {
+        const fs = projectFS(projectId), root = await shallowRoot(fs);
+        if (root === null) throw new Error(`No project ${projectId} in this browser.`);
+        const r = await writeWords(fs, root, { words, now });
+        if (held?.id === projectId) for (const p of r.paths) held.known.listing?.add(p);
+        return { said: r.said, refused: r.refused };
+      });
+    },
+
+    /** Give the linked folder and the project what each lacks of the other's originals/, and nothing else (storeLinked.js); as below, the next save then compares every file. @param {{ projectId: string, linkedFS: import('./storeLinked.js').FolderFS }} req */
+    async joinLinked({ projectId, linkedFS }) {
+      forget(projectId);
+      return holding(projectId, () => joinOnly(projectFS(projectId), linkedFS));
+    },
 
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {

@@ -223,6 +223,14 @@ test('what a place is on has changed: a point added to its contour, another base
   assert.deepEqual(Object.values(await states(s)), ['not known', 'not known', 'not known']);
 });
 
+test('a component whose smart values changed is another one, so it is not known', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/nn.glif`]: (t) => t.replace(/(<component [^>]*xOffset=")[^"]*/, '$155O') }, richFont()), [what] = Object.keys(await states(s));
+  const now = structuredClone(s.session.font);
+  for (const c of now.glyphs.nn.layers['m-light'].components) c.values = { Height: 40 };
+  s.session.state.font = now;
+  assert.deepEqual(await states(s), { [what]: 'not known' });
+});
+
 test('no step for a component that follows an anchor or for a width below zero, and no value of a master whose contour differs', async () => {
   const nn = `${LIGHT}glyphs/nn.glif`;
   const s = await openBroken({
@@ -231,6 +239,7 @@ test('no step for a component that follows an anchor or for a width below zero, 
   }, richFont());
   const bent = Object.keys(await states(s)).find((w) => w.includes('component')) ?? '';
   assert.deepEqual([(await place(s, 'the width of o in Light')).run, (await place(s, 'the width of o in Light')).suggests], [undefined, -50]);
+  assert.equal((await place(s, 'the width of o in Light')).note, undefined, 'a width can be set, though not to that');
   assert.ok((await place(s, bent)).run);
   assert.deepEqual(Object.keys((await place(s, 'the x of v/Light/n2')).otherMasters ?? {}), ['Medium', 'Bold']);
   const now = structuredClone(s.session.font);
@@ -238,6 +247,7 @@ test('no step for a component that follows an anchor or for a width below zero, 
   now.glyphs.v.layers['m-bold'].paths[0].points.pop();
   s.session.state.font = now;
   assert.equal((await place(s, bent)).run, undefined);
+  assert.match((await place(s, bent)).note ?? '', /No step is offered for this one/);
   assert.deepEqual(Object.keys((await place(s, 'the x of v/Light/n2')).otherMasters ?? {}), ['Medium']);
 });
 
@@ -517,7 +527,7 @@ test('a record: no copy, a damaged copy, a settle, one that was emptied and one 
   assert.equal((await gone.run('triage')).problems, 0);
 
   /** @type {((record: any) => any)[]} */
-  const shapes = [() => ({ version: 9, places: 'later' }), (r) => { r.files = [null]; }, (r) => { r.files.push(null); }, (r) => { delete r.files; }, (r) => { r.places[0].at = ['lib', 5]; }, (r) => { r.places[0].glyph = {}; }];
+  const shapes = [() => ({ version: 9, places: 'later' }), (r) => { r.files = [null]; }, (r) => { r.files.push(null); }, (r) => { delete r.files; }, (r) => { r.places[0].at = ['lib', 5]; }, (r) => { r.places[0].glyph = {}; }, (r) => { r.places[0].layer = {}; }, (r) => { r.places[0].used = {}; }];
   for (const change of shapes) {
     const odd = await broken();
     await changeRecord(odd, change);

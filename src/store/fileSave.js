@@ -14,6 +14,8 @@ const touchesSources = ({ written, removed = [] }) => [...written, ...removed].s
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
 /** @typedef {import('./originals.js').Kept} Kept */
 
+/** Run after a save reached the store and before the linked folder gets its part, with the font that was saved. @typedef {(saved: { font: Font, projectId: string }) => Promise<void>} Landed */
+
 /** How many of the problems an open found are something it changed or left out. @param {OpeningProblem[]} problems */
 const alteredIn = (problems) => problems.filter((p) => p.altered).length;
 
@@ -40,7 +42,7 @@ function saveNotice(altered, kept) {
  * save, link, dirty and pendingHistory over a file service's store and session. hooks.beforeSave
  * adds files to each save (saved proposals, proof samples); startOpen and finishOpen reset the
  * state around loading another font.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, tell: (message: string) => void, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterSave?: Array<(extra: any) => void>, dirty?: Array<() => boolean> } }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, tell: (message: string) => void, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterSave?: Array<(extra: any) => void>, landed?: Landed[], dirty?: Array<() => boolean> } }} parts
  */
 export function saveState({ store, session, now, newSessionId, attachments, hooks, tell }) {
   const projectId = () => session.font.project?.manifest?.id ?? null;
@@ -59,11 +61,12 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   // What the open found, and whether a save has written the sources since: the first that does says so (#737).
   // The list is the open's own, which its later steps still add to, so it is counted when a save says it.
   // landed: a save of it reached the store, so its places are recorded where they are to be; kept: what no save has said yet.
-  /** @typedef {{ problems: OpeningProblem[], written: boolean, told: boolean, landed: boolean, kept: Kept | null, font: Font | null }} Found */
+  // seen: the numbers a triage of this open saw mended, by the place's id; said: the words on places this open wrote (triage.js).
+  /** @typedef {{ problems: OpeningProblem[], written: boolean, told: boolean, landed: boolean, kept: Kept | null, font: Font | null, seen: Map<string, number>, said: Set<string> }} Found */
   /** @type {Found} */
   let found = newFound();
   /** @returns {Found} */
-  function newFound() { return { problems: [], written: false, told: false, landed: false, kept: null, font: null }; }
+  function newFound() { return { problems: [], written: false, told: false, landed: false, kept: null, font: null, seen: new Map(), said: new Set() }; }
   /** What a quiet save wrote and no save has said yet. @type {Found[]} */
   let owed = [];
   /** Kept files that a sync put back and no save has said yet, and the spoiled ones a save of this open has said (storeLinked.js). */
@@ -147,13 +150,14 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     }
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
-    const words = session.words, sent = words?.toJSON();
+    const words = session.words, counted = words?.toJSON();
     const full = fullNext;
     checkProject();
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: sent, unknownWordsBase: words.base() } : {}), ...forOriginals(opened, extra.unread) }).catch((/** @type {any} */ err) => {
+    const sent = session.font;
+    const r = await store.save({ font: sent, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: counted, unknownWordsBase: words.base() } : {}), ...forOriginals(opened, extra.unread) }).catch((/** @type {any} */ err) => {
       if (err?.landed) opened.landed = true;
       // What failed is on disk all the same, or will be: only words used since are still to be counted (#886).
-      if (err?.landed && sent) words.countedTo(sent);
+      if (err?.landed && counted) words.countedTo(counted);
       throw err;
     });
     opened.landed = true;
@@ -166,6 +170,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest, ufoDirs: r.ufoDirs });
     savedRev = rev;
+    // Before the folder gets its part, so that it gets this too. The save has landed, so nothing here may stop it.
+    if (found === opened) for (const fn of hooks.landed ?? []) await fn({ font: sent, projectId: r.projectId }).catch(() => {});
     const folder = linked;
     if (folder && (r.written.length || r.removed?.length)) {
       folder.behind = folder.stored = true;
@@ -250,7 +256,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     /** What the open found, as its report lists it. @param {OpeningProblem[]} problems */
     openFound(problems) { found.problems = problems; found.font = session.font; },
     /** What the open found, and the font as it read it, for triage (triage.js). */
-    foundOnOpen: () => ({ problems: found.problems, font: found.font, saved: found.landed }),
+    foundOnOpen: () => ({ problems: found.problems, font: found.font, saved: found.landed, seen: found.seen, said: found.said }),
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved() { savedRev = session.font.rev; },
     /** The next save sends the whole font and compares every file on disk (after a checkpoint restore). */

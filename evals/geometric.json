@@ -14201,6 +14201,55 @@
    ]
   },
   {
+   "id": "line-agent-triage-settle",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Take the point of n off the triage list.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "triage settle x5d5be6aa",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "what is right in the font is the person's word"
+    }
+   ]
+  },
+  {
+   "id": "line-agent-triage-reopen",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Put the point of n back on the triage list.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "setup": [
+    "triage settle x5d5be6aa"
+   ],
+   "calls": [
+    {
+     "line": "triage reopen x5d5be6aa",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "what is right in the font is the person's word"
+    }
+   ]
+  },
+  {
    "id": "triage-gives-step",
    "category": "triage",
    "request": "A point of n could not be read. Which edit would put it right?",

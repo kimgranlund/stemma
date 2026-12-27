@@ -46,6 +46,9 @@ import { isOriginals, addKept, keepOriginals, takesName, freeName } from './orig
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
+/** @import { Font } from '../core/types.js' */
+/** @import { ReadFont } from './ufo.js' */
+
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
 export const FORMAT_VERSION = '2.0';
@@ -215,7 +218,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     });
   }
   settlePlaces(report.problems, font, { designspace: dsPath, root });
-  return { font, report, unknownWords, skills };
+  return { font: /** @type {ReadFont & Required<Pick<Font, 'project'>>} */ (font), report, unknownWords, skills };
 }
 
 /** Where a glyph's id is: the lib of the .glif its fields were read from (readSources). One list for all, since every glyph of a font from another app is one. */
