@@ -12,6 +12,7 @@ import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { setup } from './support/files.js';
+import { N, openBroken } from './support/problemKinds.js';
 
 const tools = createModelTools(registry);
 const GUESTS = /** @type {const} */ (['agent', 'mcp', 'web']);
@@ -30,8 +31,8 @@ const drain = async (until) => { for (let i = 0; i < 500 && !until(); i++) await
 /**
  * The designer's own steps: the lines before it, the line, and what CI gets, as before this change (null: it runs).
  * part: the step is part of a command that is anyone's; act: no step, but an act every line of the agent needs or lacks;
- * eval: the case in evals/geometric.json (line-agent-…) that runs it as the agent.
- * @type {Record<string, { before: string[], line: string, eval: string, ci: RegExp | null, part?: boolean, act?: boolean }>}
+ * broken: the font opens with a number it cannot read, whose place is @place; eval: the case in evals/geometric.json (line-agent-…) that runs it as the agent.
+ * @type {Record<string, { before: string[], line: string, eval: string, ci: RegExp | null, part?: boolean, act?: boolean, broken?: boolean }>}
  */
 const STEPS = {
   'delete a project': { before: ['save', 'save --as Spare', 'open @first'], line: 'delete Spare --permanently', eval: 'delete', ci: /CI may not delete a project/ },
@@ -45,21 +46,25 @@ const STEPS = {
   'accept a skill': { before: [`writeSkill ${SKILL}`], line: 'accept $p1', eval: 'accept-skill', part: true, ci: /CI may not accept an export/ },
   'confirm tags': { before: ['anatomy n --tag -- Endings'], line: 'accept $p1', eval: 'confirm-tags', part: true, ci: /CI may not accept a proposal/ },
   'delete a sample': { before: ['sample save EVE EVE'], line: 'sample delete EVE', eval: 'sample-delete', part: true, ci: null },
+  'settle a place': { before: [], line: 'triage settle @place', eval: 'triage-settle', part: true, broken: true, ci: /CI may not settle a place/ },
+  'reopen a place': { before: ['triage settle @place'], line: 'triage reopen @place', eval: 'triage-reopen', part: true, broken: true, ci: /CI may not reopen a place/ },
   'a canvas drag': { before: [], line: `gesture ${DRAG} -- Drag`, eval: 'gesture', ci: /CI may not run a canvas gesture/ },
   'an edit without a why': { before: [], line: 'edit setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
   'a proposal without a why': { before: [], line: 'propose setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
 };
 
-/** A project with a step's lines run by the designer, its line, and what it could change. @param {{ before: string[], line: string }} step */
-async function ready({ before, line }) {
-  const { session, rootFS, downloads, run } = setup();
+/** A project with a step's lines run by the designer, its line, and what it could change. @param {{ before: string[], line: string, broken?: boolean }} step */
+async function ready({ before, line, broken }) {
+  const { session, rootFS, downloads, run } = broken ? await openBroken({ [N]: (t) => t.replace('x="80"', 'x="8O"') }) : setup();
   let first = '';
-  const spell = (/** @type {string} */ l) => l.replace('@first', JSON.stringify(first));
+  const place = broken ? (await run('triage')).places[0].id : '';
+  const spell = (/** @type {string} */ l) => l.replace('@first', JSON.stringify(first)).replace('@place', place);
   for (const l of before) { await run(spell(l)); if (l === 'save') first = (await run('projects'))[0].name; }
   const { state } = session;
   const seen = () => JSON.stringify({
     font: session.font, undo: state.undoStack.map((/** @type {any} */ e) => e.label), open: [...state.proposals.keys(), ...state.exports.keys()],
     questions: [...state.questions.values()].map((q) => q.status), samples: session.files.sample({ action: 'list' }).samples, downloads: downloads.length,
+    said: [...rootFS.files].filter(([p]) => /originals\/.*\.json$/.test(p)).map(([, data]) => new TextDecoder().decode(data)),
     files: [...rootFS.files.keys()].sort().filter((/** @type {string} */ f) => !/lock/i.test(f)),
   });
   return { session, line: spell(line), seen };
@@ -162,7 +167,7 @@ test('the command table says whose step each command is, as the session refuses 
     } else if (part[cmd]) assert.ok(spec.whose === 'anyone' && spec.designers, `${cmd}: say which part is the designer's (designers)`);
     else assert.ok(spec.whose === 'designer' || refused, `${cmd}: it is the designer's step`);
   }
-  assert.deepEqual(Object.keys(part).sort(), ['accept', 'answer', 'delete', 'gesture', 'new', 'open', 'project', 'sample', 'storage']);
+  assert.deepEqual(Object.keys(part).sort(), ['accept', 'answer', 'delete', 'gesture', 'new', 'open', 'project', 'sample', 'storage', 'triage']);
 });
 
 test('each designer\'s step has an eval case that runs it as the agent and expects a refusal', () => {

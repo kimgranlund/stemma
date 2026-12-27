@@ -1,5 +1,6 @@
 // triage: what opening the font found, in this open and in the records that saves left in originals/, each place with how
-// it is now, and for one place the step that mends it (docs/design/triage.md). It reads, and changes nothing.
+// it is now, and for one place the step that mends it (docs/design/triage.md). It changes nothing of the font: settle and
+// reopen, and a save that remembers what is mended, write a word on a place into its record (triageWords.js).
 //
 // Exports: triageTools.
 
@@ -7,18 +8,20 @@ import { basename } from '../formats/filePaths.js';
 import { problemIds, shownProblemIds, findProblemIds } from '../core/problemIds.js';
 import { ORIGINALS, RECORD, emptiedIds, isRecord, keptPath, parsed } from './originals.js';
 import { readGlif } from './glif.js';
-import { stateOfPlace, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
+import { heardOf, asValue, isMemory, latest } from './triageWords.js';
+import { stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
 
 /** @import { Font, Glyph, Layer } from '../core/types.js' */
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
 /** @typedef {import('./openingReport.js').ReadPlace} ReadPlace */
 /** @typedef {import('./triagePlaces.js').AsRead} AsRead */
 /** @typedef {import('./triagePlaces.js').Found} Found */
-/** What an open found, as the save state holds it: font: as it was read; saved: whether a save has landed since. @typedef {{ problems: OpeningProblem[], font: Font | null, saved: boolean }} Opened */
-/** @typedef {{ id: string, places: ReadPlace[], files: { file: string, sha256: string, kept: boolean }[], settled: { id: string, t: string, settled: boolean }[], morePlaces?: number }} OriginalsRecord */
+/** @typedef {import('./triageWords.js').Word} Word */
+/** What an open found, as the save state holds it: font: as it was read; saved: whether a save has landed since; seen: the numbers a triage saw mended, by the place's id; said: the words this open wrote, by wordKey. @typedef {{ problems: OpeningProblem[], font: Font | null, saved: boolean, seen: Map<string, number>, said: Set<string> }} Opened */
+/** name: of its file, without the ending; said: its words by the place's id. @typedef {{ name: string, said: Map<string, Word[]>, id: string, places: ReadPlace[], files: { file: string, sha256: string, kept: boolean }[], settled: Word[], morePlaces?: number }} OriginalsRecord */
 /** 'kept': nothing in Stemma mends it. @typedef {import('./triagePlaces.js').PlaceState | 'kept' | 'settled'} State */
-/** One place to list. original: its file as it was, in the project's folder. @typedef {{ id: string, place: ReadPlace, here: boolean, record?: OriginalsRecord, original?: string }} Entry */
-/** place: the entry's, by the names the font has now. @typedef {{ state: State, place: ReadPlace, glyph?: Glyph, found: Found }} Judged */
+/** One place to list. original: its file as it was, in the project's folder; lists: the records that list it, the newest first, each with the place as it has it. @typedef {{ id: string, place: ReadPlace, here: boolean, lists: { record: OriginalsRecord, place: ReadPlace }[], original?: string }} Entry */
+/** place: the entry's, by the names the font has now, gone when a name is; drawn: its state by the font alone, before any word; value: as a word would hold it; heard: what the words on it come to. @typedef {{ state: State, drawn: State, place: ReadPlace, gone: boolean, glyph?: Glyph, found: Found, value?: import('./triageWords.js').WordValue, heard?: ReturnType<typeof heardOf> }} Judged */
 
 /** How many places a list shows. */
 const SHOWN = 20;
@@ -26,25 +29,25 @@ const SHOWN = 20;
 const ORDER = ['open', 'not known', 'kept', 'mended', 'settled'];
 /** The kinds with a value, or a file, that can be put back. */
 const MENDABLE = ['unread', 'missing'];
-const NOT_KNOWN = 'Not known: the drawing it is on was changed since, or nothing is left to compare it with. It may be mended, or be another point now, so there is no step for it.';
+const NOT_KNOWN = 'Not known: the drawing it is on was changed since, or nothing is left to compare it with. It may be mended, or be another point now, so there is no step for it. triage settle ID takes it off the list, once you have looked.';
 
 /** Whether a record has the shape that the list reads: more than a save asks of it. @param {unknown} r @returns {r is OriginalsRecord} */
 function isWhole(r) {
   if (!isRecord(r)) return false;
   const { files, places } = /** @type {{ files?: unknown, places: ReadPlace[] }} */ (r);
   return Array.isArray(files) && files.every((f) => typeof f?.file === 'string' && typeof f.sha256 === 'string')
-    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.layer, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string'));
+    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.layer, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string') && ['undefined', 'number', 'string'].includes(typeof p.used));
 }
 
 /**
- * The records of a project, the newest first. unread: how many could not be read.
- * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: number }}
+ * The records of a project, the newest first. unread: how many could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read.
+ * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: number, later: boolean }}
  */
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
-  const read = files.filter(([p]) => RECORD.test(p) && !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([, text]) => parsed(text));
-  const records = read.filter(isWhole);
-  return { records, unread: read.length - records.length };
+  const read = files.filter(([p]) => RECORD.test(p) && !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
+  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
+  return { records, unread: read.length - records.length, later: !!newest && !isRecord(newest.r) };
 }
 
 /** The path of the original of a record's file, when the save kept one. @param {OriginalsRecord} record @param {string} file */
@@ -63,11 +66,14 @@ function spotOf({ kind, file, at, glyph, master }) {
   return JSON.stringify([kind, glyph === undefined ? file : [glyph, master, file.split('/').at(-2)], at]);
 }
 
+/** One word of this open, so that another tab's is told from it. @param {Word} w */
+const wordKey = (w) => `${w.id} ${w.t}`;
+
 /**
- * triage over a file service's store and session.
- * @param {{ session: { font: Font }, store: { readFiles?: (ask: { projectId: string, prefix?: string, ending?: string, paths?: string[] }) => Promise<[string, string][]> }, projectId: () => string | null, opened: () => Opened }} parts
+ * triage, settle and reopen over a file service's store and session, and the memories of a save (remember).
+ * @param {{ session: { font: Font }, store: { readFiles?: (ask: { projectId: string, prefix?: string, ending?: string, paths?: string[] }) => Promise<[string, string][]>, sayOfPlaces?: (ask: { projectId: string, words: import('./triageWrite.js').ToWrite[], now: number }) => Promise<{ said: (Word | null)[], refused?: 'later' }>, joinLinked?: (ask: { projectId: string, handle: unknown }) => Promise<void> }, projectId: () => string | null, opened: () => Opened, linked?: () => { handle: unknown, name: string } | null, now?: () => number }} parts
  */
-export function triageTools({ session, store, projectId, opened }) {
+export function triageTools({ session, store, projectId, opened, linked = () => null, now: clock = () => Date.now() }) {
   /** Text files of the project. @param {{ prefix?: string, ending?: string, paths?: string[] }} ask */
   async function read(ask) {
     const id = projectId();
@@ -76,21 +82,21 @@ export function triageTools({ session, store, projectId, opened }) {
 
   /** Every place of this open and of the records, once. */
   async function gather() {
-    const open = opened(), { records, unread } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }));
+    const open = opened(), { records, unread, later } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }));
     const altered = open.problems.flatMap((p) => (p.altered ? /** @type {ReadPlace[]} */ (p.places ?? []) : []));
     /** @type {Map<string, Entry>} */
     const entries = new Map();
     const ids = await problemIds(altered), spots = new Set(altered.map(spotOf));
-    ids.forEach((id, i) => { if (!entries.has(id)) entries.set(id, { id, place: altered[i], here: true }); });
+    ids.forEach((id, i) => { if (!entries.has(id)) entries.set(id, { id, place: altered[i], here: true, lists: [] }); });
     for (const record of records) {
       const theirs = await problemIds(record.places);
       theirs.forEach((id, i) => {
         const place = record.places[i], held = entries.get(id), spot = spotOf(place);
-        if (held) { held.record ??= record; held.original ??= originalOf(record, held.place.file); }
-        else if (spot === null || !spots.has(spot)) entries.set(id, { id, place, here: false, record, original: originalOf(record, place.file) });
+        if (held) { held.lists.push({ record, place }); held.original ??= originalOf(record, held.place.file); }
+        else if (spot === null || !spots.has(spot)) entries.set(id, { id, place, here: false, lists: [{ record, place }], original: originalOf(record, place.file) });
       });
     }
-    return { open, entries: [...entries.values()], unread, past: records.reduce((n, r) => n + (Number(r.morePlaces) || 0), 0) };
+    return { open, entries: [...entries.values()], unread, later, past: records.reduce((n, r) => n + (Number(r.morePlaces) || 0), 0) };
   }
 
   /**
@@ -139,18 +145,114 @@ export function triageTools({ session, store, projectId, opened }) {
       }
       const called = asNamedNow(place, was, font);
       if (!called.named) found = { ...found, sure: false };
-      const state = !called.place ? 'not known' : stateOfPlace(called.place, { font, glyph, found, read: was });
-      out.set(e, { glyph, found, place: called.place ?? place, state: settled(e) ? 'settled' : MENDABLE.includes(place.kind) ? state : 'kept' });
+      const state = !MENDABLE.includes(place.kind) ? 'kept' : !called.place ? 'not known' : stateOfPlace(called.place, { font, glyph, found, read: was });
+      out.set(e, { glyph, found, place: called.place ?? place, gone: !called.place, state, drawn: state });
     }
     return out;
   }
 
-  /** Whether the designer said that a value is right after all: the last word of the newest record that lists the place. @param {Entry} e */
-  function settled({ id, place, here, record }) {
-    const said = record?.settled.filter((s) => s.id === id).sort((a, b) => (a.t < b.t ? -1 : 1)).at(-1);
-    if (!said?.settled) return false;
-    // A fault with no old text keeps its id when it is another one, so while an open finds it, it is open.
-    return !here || (place.was !== undefined && record?.places.some((p) => p.used === place.used && spotOf(p) === spotOf(place)));
+  /**
+   * The words that may count for a place. One with an old text: those of every record that has it with the same value used, as
+   * one copy can save while another settles. One without keeps its id when the fault is another one, so only the newest
+   * record's, and while an open finds it, none.
+   * @param {Entry} e
+   */
+  function recordsFor({ place, here, lists }) {
+    if (place.was === undefined) return here ? [] : lists.slice(0, 1);
+    return lists.filter((l) => l.place.used === place.used && (!here || spotOf(l.place) === spotOf(place)));
+  }
+  /** @param {Entry} e */
+  const wordsOn = (e) => recordsFor(e).flatMap(({ record }) => record.said.get(e.id) ?? []);
+
+  /** Put what was said of each place into how it is. @param {Map<Entry, Judged>} judged @param {Opened} open @param {Font} font */
+  async function hear(judged, open, font) {
+    for (const [e, j] of judged) {
+      const words = wordsOn(e);
+      if (!words.length) continue;
+      if (words.some((w) => w.as)) j.value = await valueOf(j, font);
+      j.heard = heardOf(words, { open: j.drawn === 'open', value: j.value, saidHere: (w) => !e.here || open.said.has(wordKey(w)) });
+      if (j.heard === 'settled') j.state = 'settled';
+      else if (j.heard === 'mended' && j.drawn === 'not known') j.state = 'mended';
+    }
+    return judged;
+  }
+  /** @param {Judged} j @param {Font} font */
+  const valueOf = ({ gone, place, glyph, found }, font) => asValue(gone ? null : heldAt(place, { font, glyph, found }));
+
+  /** Every place and how it is, by one font. @param {Font} [sent] the font to judge; without it the one there once all is read */
+  async function look(sent) {
+    const project = projectId(), found = await gather(), { open, entries } = found, kept = await drawings(entries);
+    const same = () => { if (projectId() !== project || opened().problems !== open.problems) throw new Error('triage: another project was opened meanwhile. Run triage again.'); };
+    same();
+    const font = sent ?? session.font, judged = await hear(judge(entries, open, kept, font), open, font);
+    same();
+    return { ...found, project, font, judged };
+  }
+
+  /** The one place an id names. @param {string} id @param {Entry[]} entries @param {Map<string, string>} shown */
+  function named(id, entries, shown) {
+    const ids = entries.map((e) => e.id), hits = findProblemIds(id, ids), entry = entries.find((e) => e.id === hits[0]);
+    if (!entry) throw new Error(`triage: no problem ${id}. ${ids.length ? 'triage lists them with their ids, such as ' + shown.get(ids[0]) : 'This project has none'}.`);
+    if (hits.length > 1) throw new Error(`triage: ${id} is the beginning of ${hits.length} ids. Give more of it: ${hits.slice(0, 5).map((h) => shown.get(h)).join(', ')}${hits.length > 5 ? ', …' : ''}`);
+    return entry;
+  }
+  /** @param {Entry[]} entries */
+  const shownIds = (entries) => { const ids = entries.map((e) => e.id); return new Map(shownProblemIds(ids).map((s, i) => [ids[i], s])); };
+
+  /** Write words, and note them as this open's. @param {string} project @param {Opened} open @param {import('./triageWrite.js').ToWrite[]} words */
+  async function write(project, open, words) {
+    if (!store.sayOfPlaces) throw new Error('triage: there is no project store here to keep it in.');
+    const r = await store.sayOfPlaces({ projectId: project, words, now: clock() });
+    for (const w of r.said) if (w) open.said.add(wordKey(w));
+    return r;
+  }
+
+  /** The person's word on one place. @param {string | undefined} id @param {boolean} settle */
+  async function say(id, settle) {
+    const verb = settle ? 'settle' : 'reopen';
+    if (!id) throw new Error(`triage ${verb}: give the id of one place, as triage lists it, such as triage ${verb} x3f9a2c1e`);
+    const { project, open, entries, later, font, judged } = await look(), shown = shownIds(entries), e = named(id, entries, shown);
+    const j = /** @type {Judged} */ (judged.get(e)), called = shown.get(e.id) ?? e.id, what = placeWords(j.place, { font, glyph: j.glyph, id: j.found.id });
+    const no = (/** @type {string} */ why) => new Error(`triage ${verb}: ${called}, ${what}, ${why}`);
+    if (!project) throw no('is in a font that was never saved. Save it first.');
+    if (later) throw no(`was not ${verb === 'settle' ? 'settled' : 'reopened'}: the newest record in ${ORIGINALS}/ is from another version of Stemma, and may say otherwise. Use that version, or empty the folder.`);
+    if (!settle && j.heard !== 'settled' && j.heard !== 'mended') throw no(`is not settled. It is ${j.state}.`);
+    if (settle) {
+      if (j.state === 'settled') throw no('is settled already.');
+      if (j.state === 'kept') throw no('is on record only: nothing in Stemma holds a value for it, so there is nothing to settle.');
+      if (j.state === 'mended') throw no('is mended, so there is nothing to settle.');
+      if (e.here && e.place.was === undefined) throw no('is still as this open found it, and the file has no text to know it by. Save, open the project again, and settle it then.');
+    }
+    const word = !settle ? { id: e.id, settled: false } : j.drawn === 'open' ? { id: e.id, settled: true } : { id: e.id, settled: false, as: 'settled', value: await valueOf(j, font) };
+    const { refused } = await write(project, open, [{ word, place: e.place, record: recordsFor(e)[0]?.record.name ?? null, seen: latest(wordsOn(e)) ?? null }]);
+    if (refused) throw no(`was not ${settle ? 'settled' : 'reopened'}: another version of Stemma has written a record meanwhile.`);
+    const folder = linked();
+    /** @type {string | undefined} */
+    let note;
+    if (folder && projectId() === project) await store.joinLinked?.({ projectId: project, handle: folder.handle }).catch((err) => { note = `The folder ${folder.name} does not have this yet (${/** @type {Error} */ (err).message}). The next save gives it.`; });
+    return { [settle ? 'settled' : 'reopened']: called, what, ...(settle && 'as' in word ? { until: 'its value is another' } : {}), ...(note ? { note } : {}) };
+  }
+
+  /**
+   * After a save: remember each number on a drawing that is mended in the font it wrote, so that drawing on does not make it
+   * not known, and one that a triage of this open saw mended and that has that value still.
+   * @param {{ font: Font, projectId: string }} saved
+   */
+  async function remember({ font, projectId: project }) {
+    const now = opened();
+    if (!now.seen.size && !now.problems.some((p) => p.altered && p.places?.some(isOnDrawing))) return;
+    const { open, entries, later, judged } = await look(font);
+    if (later || projectId() !== project) return;
+    /** @type {import('./triageWrite.js').ToWrite[]} */
+    const words = [];
+    for (const e of entries) {
+      const j = /** @type {Judged} */ (judged.get(e)), to = recordsFor(e)[0];
+      if (!to || !isOnDrawing(e.place) || j.heard || (j.drawn !== 'mended' && !(j.drawn === 'not known' && open.seen.has(e.id)))) continue;
+      const value = await valueOf(j, font), had = wordsOn(e);
+      if (typeof value !== 'number' || (j.drawn === 'not known' && open.seen.get(e.id) !== value)) continue;
+      words.push({ word: { id: e.id, settled: false, as: 'mended', value }, place: e.place, record: to.record.name, seen: latest(had.filter((w) => !isMemory(w))) ?? latest(had) ?? null });
+    }
+    if (words.length) await write(project, open, words);
   }
 
   /** An entry as it is listed. @param {Entry} e @param {Judged} judged @param {string} id as shown @param {{ font: Font, open: Opened }} now */
@@ -173,18 +275,14 @@ export function triageTools({ session, store, projectId, opened }) {
    * @param {{ id?: string, from?: number }} [ask] id: as the list shows it, or any beginning of it that is unique
    */
   async function triage({ id, from = 1 } = {}) {
-    const project = projectId(), { open, entries, unread, past } = await gather();
-    const kept = await drawings(entries);
-    if (projectId() !== project || opened().problems !== open.problems) throw new Error('triage: another project was opened meanwhile. Run triage again.');
-    const { font } = session, now = { font, open }, judged = judge(entries, open, kept, font);
+    const { open, entries, unread, past, font, judged } = await look(), now = { font, open }, shown = shownIds(entries);
     const at = (/** @type {Entry} */ e) => /** @type {Judged} */ (judged.get(e));
-    const ids = entries.map((e) => e.id), shown = new Map(shownProblemIds(ids).map((s, i) => [ids[i], s]));
-    if (id !== undefined) {
-      const hits = findProblemIds(id, ids), entry = entries.find((e) => e.id === hits[0]);
-      if (!entry) throw new Error(`triage: no problem ${id}. ${ids.length ? 'triage lists them with their ids, such as ' + shown.get(ids[0]) : 'This project has none'}.`);
-      if (hits.length > 1) throw new Error(`triage: ${id} is the beginning of ${hits.length} ids. Give more of it: ${hits.slice(0, 5).map((h) => shown.get(h)).join(', ')}${hits.length > 5 ? ', …' : ''}`);
-      return one(entry, at(entry), shown.get(entry.id) ?? entry.id, now);
+    for (const e of entries) {
+      const { drawn, place, found } = at(e), value = isOnDrawing(e.place) && drawn === 'mended' ? heldAt(place, { font, glyph: at(e).glyph, found }) : null;
+      if (typeof value === 'number') open.seen.set(e.id, value);
+      else if (drawn === 'open') open.seen.delete(e.id);
     }
+    if (id !== undefined) { const entry = named(id, entries, shown); return one(entry, at(entry), shown.get(entry.id) ?? entry.id, now); }
     const rank = (/** @type {Entry} */ e) => ORDER.indexOf(at(e).state) * 2 + (e.place.was === undefined ? 1 : 0);
     const sorted = entries.map((e, i) => ({ e, i, r: rank(e) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ e }) => e);
     const counts = Object.fromEntries(ORDER.map((s) => [s, entries.filter((e) => at(e).state === s).length]).filter(([, n]) => n));
@@ -219,7 +317,7 @@ export function triageTools({ session, store, projectId, opened }) {
       return { ...out, suggests: meant.value, because: `${meant.how}`, repair: [step], run: `edit ${JSON.stringify([step])} -- ${why}` };
     }
     // Nothing shows the value, so the designer is asked, with what the other masters have to choose from.
-    const others = valuesElsewhere(place, here), can = repairOf(place, 0, here);
+    const others = valuesElsewhere(place, here), can = (found.sure || place.file.endsWith('.glif')) && repairOf(place, 0, here);
     const notes = [
       ...(!found.sure && !place.file.endsWith('.glif') ? ['The record has the glyphs by the names they had then. Check that they are still called so.'] : []),
       ...(can ? [] : ['No step is offered for this one: set it by hand, or in the file and open the project again.']),
@@ -233,5 +331,5 @@ export function triageTools({ session, store, projectId, opened }) {
     };
   }
 
-  return { triage };
+  return { triage, settle: (/** @type {{ id?: string }} */ { id } = {}) => say(id, true), reopen: (/** @type {{ id?: string }} */ { id } = {}) => say(id, false), remember };
 }

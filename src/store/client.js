@@ -188,6 +188,8 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     importFont,
     importFiles: async (args) => holds(await call('importFiles', args)),
     recordImport: (args) => call('recordImport', args),
+    sayOfPlaces: (/** @type {object} */ args) => call('sayOfPlaces', args),
+    joinLinked: (/** @type {object} */ args) => call('joinLinked', args),
     syncLinked: (args) => call('syncLinked', args),
     /** true once the browser agreed to keep the data; false means it may be evicted. */
     persisted: () => askPersist(),

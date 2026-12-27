@@ -4,6 +4,7 @@
 
 import { join, basename, sha256Hex, toText } from '../formats/filePaths.js';
 import { eachFile } from './fs.js';
+import { goesBefore } from './triageWords.js';
 import { ORIGINALS, isOriginals, isRecord, keptDigest, nameTakenText, takesName, emptiedIds, withEmptied } from './originals.js';
 
 const UNFINISHED = '.stemma-tmp';
@@ -11,6 +12,8 @@ const IGNORE = '.gitignore', LIST = 'emptied.json';
 
 /** Whether a path, from the project's folder, is one that a join sees to: a file of originals/, or a file that stands where that folder goes. @param {string} path */
 export const isJoined = (path) => takesName(path) || (path.startsWith(`${ORIGINALS}/`) && path.split('/').length === 2 && isOriginals(path));
+
+/** @typedef {import('./triageWords.js').Word} Word */
 
 /**
  * One copy. taken: the file that stands where the folder goes. notes: kept file -> the stamp (fs.js) it had when its bytes were last found whole, so a join looks at the stamp
@@ -39,15 +42,15 @@ export async function originalsIn(fs, root, { paths = null, into = true, trusted
 
 const parsed = (/** @type {string} */ text) => { try { return JSON.parse(text); } catch { return null; } };
 const isPart = (/** @type {string} */ text, /** @type {string} */ of) => text !== of && of.startsWith(text) && parsed(text) === null;
-const canonical = (/** @type {any[]} */ settled) => JSON.stringify([...settled].sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => [s.id, s.t, s.settled]));
-const time = (/** @type {string} */ t) => Date.parse(t) || 0;
+const canonical = (/** @type {Word[]} */ settled) => JSON.stringify([...settled].sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => [s.id, s.t, s.settled, s.as ?? null, s.value ?? null]));
 
-/** The settles of one record in several copies: for one id the later one. @param {any[]} records */
+/** The words of one record in several copies: for one id the one that goes before the others (triageWords.js). @param {{ settled: Word[] }[]} records */
 function settledIn(records) {
+  /** @type {Map<string, Word>} */
   const by = new Map();
   for (const s of records.flatMap((r) => r.settled)) {
-    const was = by.get(s.id), later = was && (time(s.t) - time(was.t) || (s.t === was.t ? Number(s.settled) - Number(was.settled) : s.t < was.t ? -1 : 1));
-    if (!was || later > 0) by.set(s.id, s);
+    const was = by.get(s.id);
+    if (!was || goesBefore(s, was)) by.set(s.id, s);
   }
   return [...by.values()];
 }

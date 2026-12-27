@@ -579,11 +579,17 @@ test('a save that fails does not stop or fail the saves queued behind it', async
   assert.equal(width(await onDisk(root, first.projectId)), width(f4), 'later saves keep going');
 });
 
+/** A word on a place that no record lists. @type {import('../src/store/triageWrite.js').ToWrite} */
+const WORD = { word: { id: 'x1', settled: true }, place: { kind: 'unread', file: 'sources/A.ufo/lib.plist', at: ['x'], was: '1O', used: 0 }, record: null, seen: null };
+const RECORD_PATH = 'originals/01KC6YT7AGQ7FDMNS9NPY36HPT.json';
+/** A linked folder with a record that the project lacks. */
+const folderWithRecord = () => createMemoryFS([['stemma.json', new TextEncoder().encode('{}')], [RECORD_PATH, new TextEncoder().encode('{"version":1,"id":"01KC6YT7AGQ7FDMNS9NPY36HPT","t":"2025-12-11T15:00:02Z","from":null,"files":[],"places":[],"morePlaces":0,"settled":[]}')]]);
+
 /**
  * Every store method, by whether it runs under its project folder's lock. A method that reads or
  * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
  */
-const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport'];
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked'];
 const UNLOCKED = {
   removeCollection: 'holds the package digest lock outside projects/',
   readCollection: 'holds the package digest lock outside projects/',
@@ -633,6 +639,8 @@ test('every store method that reads or writes a project folder or what the store
     copy: async () => { await store.copy({ projectId, familyName: 'Copy' }); },
     exportZip: () => store.exportZip({ projectId }),
     syncLinked: () => store.syncLinked({ projectId, linkedFS: createMemoryFS() }),
+    sayOfPlaces: async () => { assert.ok((await store.sayOfPlaces({ projectId, words: [WORD], now: 1 })).said[0], 'it wrote one'); },
+    joinLinked: () => store.joinLinked({ projectId, linkedFS: folderWithRecord() }),
     importZip: async () => (await store.importZip({ bytes: zip })).projectId,
     importFiles: async () => {
       const r = await store.importFiles({ files, linked: true });
@@ -846,12 +854,14 @@ const TOKEN = {
 };
 const FORGETS = {
   syncLinked: 'writes cache/linked.json, which no save reads or lists for, and what only the folder had in originals/: a tab that does not see those keeps the same bytes under the same name',
+  joinLinked: 'writes what only the folder had in originals/, as syncLinked does',
   retryCopy: 'writes a failed import copy again; request forgets that project',
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
 };
 /** It writes to the folder, leaves the token alone and forgets nothing. */
 const ADDS = {
   recordImport: 'writes only an import\'s record in originals/, which the store that ran it adds to its listing (test/originalsImport.test.js); another tab that does not see it loses nothing',
+  sayOfPlaces: 'writes only a word on a place into a record in originals/, and adds the file it wrote to its listing',
 };
 const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
@@ -905,6 +915,15 @@ test('every store method that writes a project folder changes its token, makes t
   const h = await holder();
   await h.a.syncLinked({ projectId: h.projectId, linkedFS: createMemoryFS() });
   assert.equal((await h.next()).listed, true, 'syncLinked: the store that ran it lists the folder');
+  const j = await holder();
+  await j.a.joinLinked({ projectId: j.projectId, linkedFS: folderWithRecord() });
+  assert.ok((await j.root.list(`projects/${j.projectId}`)).some((p) => p.endsWith(RECORD_PATH)), 'the folder\'s record came');
+  assert.equal((await j.next()).listed, true, 'joinLinked: the same');
+  // ADDS, run by the store that holds the folder: the listing it keeps is what is there.
+  const s = await holder();
+  await s.a.sayOfPlaces({ projectId: s.projectId, words: [WORD], now: 1 });
+  assert.equal((await s.next()).listed, false, 'sayOfPlaces: the next save still trusts its listing');
+  assert.equal((await s.root.list(`projects/${s.projectId}`)).filter((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)).length, 1);
 });
 
 test('a load that finished a batch left part way, or saw the token move while it read, remembers nothing (store.js load)', async () => {

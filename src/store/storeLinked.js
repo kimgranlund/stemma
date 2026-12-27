@@ -3,12 +3,26 @@
 // overwritten. Split from store.js.
 
 import { exportTree, findProjectRoot } from './project.js';
-import { ORIGINALS, takesName } from './originals.js';
+import { ORIGINALS, nameTakenText, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
 
+/** As much of a folder (fs.js) as a join of originals/ asks for by itself. @typedef {{ read: (path: string) => Promise<Uint8Array | null>, list: (prefix?: string) => Promise<string[]> }} FolderFS */
+
 /** The note of a file that the folder had under another name, before its hash: it is not written there, also when that one is gone. */
 const ELSEWHERE = 'elsewhere:';
+
+/**
+ * Join originals/ with the linked folder's and touch nothing else there: for a word on a place, which no save has to bring.
+ * @param {FolderFS} fs the project's folder in the store @param {FolderFS} linkedFS the linked folder
+ */
+export async function joinOnly(fs, linkedFS) {
+  if ((await linkedFS.read('stemma.json')) == null) throw new Error('The folder holds no stemma.json');
+  const paths = await fs.list(), root = findProjectRoot(paths) ?? '', top = root ? `${root}/` : '';
+  const folder = await originalsIn(linkedFS, '');
+  if (folder.taken) throw new Error(nameTakenText(folder.taken, 'what was said of a place', 'the folder'));
+  await joinOriginals([await originalsIn(fs, root, { paths: paths.filter((p) => p.startsWith(top) && isJoined(p.slice(top.length))), trusted: true, whole: true }), folder]);
+}
 
 /**
  * Sync the project to a linked folder: the .stemma folder on disk, as an fs

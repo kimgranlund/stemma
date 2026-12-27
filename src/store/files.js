@@ -15,6 +15,7 @@
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs', caller: 'person' });
 //   await files.triage();  await files.triage({ id: 'x3f9a2c1e' });   what opening found and how it is now; one place and its step
+//   await files.settle({ id });  await files.reopen({ id });   the person's word on one place
 //   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
 //   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
@@ -52,7 +53,7 @@ export { plannedExportFiles } from './fileExport.js';
  * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any, collectionContext?: (pin: { id: string, version: string, digest: string }) => any, tell?: (message: string) => void }} services
  */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null, collectionContext, tell = () => {} }) {
-  const hooks = { beforeSave: [], afterSave: [], beforeOpen: [], afterOpen: [], openEnded: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
+  const hooks = { beforeSave: [], landed: /** @type {import('./fileSave.js').Landed[]} */ ([]), afterSave: [], beforeOpen: [], afterOpen: [], openEnded: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const saved = saveState({ store, session, now, newSessionId, attachments, hooks, tell });
   const { save, dirty, unstored } = saved;
@@ -69,10 +70,11 @@ export function createFileService({ store, session, download = () => {}, now = (
   const derive = createDerive(session);
   const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId, forceFull: saved.forceFull });
 
-  const { triage } = triageTools({ session, store, projectId, opened: saved.foundOnOpen });
+  const { triage, settle, reopen, remember } = triageTools({ session, store, projectId, opened: saved.foundOnOpen, linked: () => saved.linked, now });
+  hooks.landed.push(remember);
 
   const api = {
-    ...opening, save, link: saved.link, checkpoint, checkpoints, restore, triage,
+    ...opening, save, link: saved.link, checkpoint, checkpoints, restore, triage, settle, reopen,
     export: exporting.exportFont, accept: exporting.accept, formats: exporting.formats,
     dirty, pendingHistory: saved.pendingHistory, hooks, sample: proof.sample, compare: proof.compare, derive,
     get samples() { return proof.book; },
@@ -107,7 +109,7 @@ export function createFileService({ store, session, download = () => {}, now = (
 export const TOOL_OF_METHOD = /** @type {const} */ ({
   saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
   openFiles: 'project', openGlyphs: 'project', openFont: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
-  checkpoint: 'project', checkpoints: 'project', restore: 'project', triage: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
+  checkpoint: 'project', checkpoints: 'project', restore: 'project', triage: 'project', settle: 'project', reopen: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
   sample: 'sample', compare: 'sample', derive: 'derive',
 });
 
