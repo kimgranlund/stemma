@@ -41,7 +41,7 @@
   outline: var(--border) solid var(--ground-edge);
 }
 .geo-window i { background: var(--ground-face); }
-.geo-window i:first-child { background: var(--line-strong); }
+.geo-window[data-fit="float"] i:last-child, .geo-window i:first-child { background: var(--line-strong); }
 .geo-window i:nth-child(3) { grid-column: 3; background: var(--recessed-face); border-inline: var(--border) solid var(--ground-edge); }
 .geo-window[data-fit="float"] i:nth-child(2) {
   position: absolute;

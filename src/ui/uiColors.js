@@ -58,14 +58,14 @@ export const COLORS = [
   ['--inverse-ink', 'fg-inverse', 'text on the inverse'],
   ['--image-backdrop', 'white', 'behind an image thumbnail, so a transparent picture reads as it will on paper'],
   // The accent and its states.
-  ['--accent', 'primary-solid', 'primary buttons, pressed toggles, badges'],
+  ['--accent', 'primary-solid', 'primary buttons, pressed toggles, badges, the person’s own chat lines'],
   // Dark's own hover step is lighter, which takes the white label under 4.5:1 (WCAG 2, the browser smokes' floor): there
   // the hover is the darkest solid and the press a quieter step 6 (STATES holds rest, hover and pressed apart).
   ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-solid-active', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1'],
   ['--accent-active', { light: 'primary-solid-active', dark: 'primary-6', 'dark-contrast': 'primary-solid-active' }, 'a primary button held down: in dark a quieter step past the hover, which already took the darkest solid'],
   ['--accent-ink', 'primary-on-solid', 'text on the accent'],
   ['--accent-text', 'primary-fg', 'the accent as text and as a thin mark'],
-  ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'a tint of the accent: the person’s own chat lines'],
+  ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'a tint of the accent'],
   ['--focus', 'focus-ring', 'the focus ring'],
   // The agent, warnings and states.
   ['--agent', { light: 'secondary-10', 'dark-contrast': 'secondary-9' }, 'what the agent drew or proposes, as a mark: ghosts, its selection'],
@@ -117,11 +117,11 @@ export const PAIRS = [
   { fg: '--muted', bg: '--panel', min: 60, why: 'labels and secondary text in a pane' },
   { fg: '--muted', bg: '--bg', min: 60, why: 'the canvas status line' },
   { fg: '--subtle', bg: '--panel', min: 45, why: 'placeholders' },
-  { fg: '--accent-ink', bg: '--accent', min: 60, why: 'a primary button’s label' },
+  { fg: '--accent-ink', bg: '--accent', min: 60, why: 'a primary button’s label, and the person’s own chat lines (content text)' },
   { fg: '--accent-ink', bg: '--accent-hover', min: 60, why: 'a primary button’s label under the pointer' },
   { fg: '--accent-ink', bg: '--accent-active', min: 60, why: 'a primary button’s label held down' },
   { fg: '--agent-ink', bg: '--agent-solid', min: 60, why: 'a note number on the agent’s fill' },
-  { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'the person’s own chat lines' },
+  { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'text on a tint of the accent' },
   { fg: '--ink', bg: '--panel-hover', min: 75, why: 'text on a row under the pointer' },
   { fg: '--ink', bg: '--panel-active', min: 75, why: 'text on a button or row held down' },
   { fg: '--muted', bg: '--panel-hover', min: 60, why: 'secondary text on a row under the pointer' },

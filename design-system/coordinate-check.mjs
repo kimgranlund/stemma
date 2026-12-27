@@ -101,10 +101,10 @@ async function checkControlEdges(editor) {
 async function checkCoveredField(editor) {
   await editor.setViewportSize({ width: 420, height: 850 });
   await openPane(editor, 'selection');
-  const y = editor.locator('#inspector [data-axis=y]'), agent = editor.locator('#agent-toggle');
+  const y = editor.locator('#inspector [data-axis=y]'), chat = editor.locator('#tab-chat');
   const before = await y.inputValue();
   await y.fill('666');
-  if (await agent.getAttribute('aria-expanded') !== 'true') await agent.evaluate(button => button.click());
+  if (await chat.getAttribute('aria-selected') !== 'true') await chat.evaluate(button => button.click());
   await y.focus();
   assert.ok(await y.evaluate(el => {
     const r = el.getBoundingClientRect();
@@ -112,9 +112,9 @@ async function checkCoveredField(editor) {
   }), 'The Agent pane must cover the focused coordinate');
   await editor.keyboard.press('Escape');
   assert.equal(await y.inputValue(), before);
-  assert.equal(await agent.getAttribute('aria-expanded'), 'true', 'First Escape cancels the draft');
+  assert.equal(await chat.getAttribute('aria-selected'), 'true', 'First Escape cancels the draft');
   await editor.keyboard.press('Escape');
-  assert.equal(await agent.getAttribute('aria-expanded'), 'false', 'Next Escape uncovers the field');
+  assert.equal(await chat.getAttribute('aria-selected'), 'false', 'Next Escape uncovers the field');
   assert.ok(await y.evaluate(el => el === document.activeElement));
 }
 

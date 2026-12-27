@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { paneFit, shownWidth, widestBeside, coveringPane, readLayout, writeLayout, PANES, NARROW_MAX, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
+import { paneFit, shownWidth, widestBeside, coveringPane, readLayout, writeLayout, PANES, NARROW_MAX, COMPACT_RAILS_BELOW, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
+import { lengthsAt } from '../src/ui/uiGeometry.js';
 import { PANELS } from '../src/ui/panels/index.js';
 
 const start = { left: PANES.left.start, right: PANES.right.start };
@@ -12,6 +13,17 @@ const memory = (value) => {
   const mem = new Map(value === undefined ? [] : [['stemma.layout.v1', JSON.stringify(value)]]);
   return { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 };
+
+test('two rails leave the single tool row at least 250 px from 320 px through the rail change', () => {
+  const px = lengthsAt();
+  for (const width of [320, COMPACT_RAILS_BELOW - 1, COMPACT_RAILS_BELOW]) {
+    assert.equal(paneFit(width, start), 'float');
+    const rail = px[width < COMPACT_RAILS_BELOW ? '--rail-compact' : '--rail-w'];
+    assert.ok(width - 2 * rail >= 250);
+  }
+  assert.equal(COMPACT_RAILS_BELOW - 2 * px['--rail-w'], 250);
+  assert.ok(px['--control-h'] >= px['--target']);
+});
 
 test('the panes stand beside the canvas at their start widths down to 1048 px, and slim down to 976', () => {
   assert.equal(paneFit(NARROW_MAX + 1, start), 'full');
