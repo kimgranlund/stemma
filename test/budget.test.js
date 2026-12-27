@@ -25,6 +25,8 @@ const BUDGET_MS = 4;
 // run near 4.3 ms. That frame, and flow strands in a later master whose path starts elsewhere (#727), which read the
 // skeleton twice, are held to 6 ms until CI's slowest run of each is under 3.5 ms. So is an inline on the ring that crosses
 // itself: 2.42 to 4.05 ms on nine CI runs of 22 December 2026.
+// 2026-12-27 (#737): flow strands on 36 parts in a later master too, which took 4.04, 4.07 and 4.47 ms on three CI runs of
+// that day and stopped each of them. Kim raised it from 4 to 6 ms; it goes back by the same rule.
 // Every other frame keeps 4, the later master that follows the first (#683, 4.37 and 4.65 ms on two runs) included.
 const HELD_MS = 6;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -174,7 +176,7 @@ test('a drag frame under live flow strands on many parts in a later master (#727
   assert.equal(s.live(layer, master).applied.length, 1, 'the dashes carry live strands');
   const node = layer.paths[0].points[0].id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  inside(t, 'live strands on 36 parts', ms);
+  inside(t, 'live strands on 36 parts', ms, HELD_MS);
 });
 
 test('a drag frame under live concentric lines in a later master (#727), whose order is compared with the first\'s, redraws them inside the budget', async (t) => {
