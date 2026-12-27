@@ -123,7 +123,7 @@ export async function checkReview(browser, base) {
   await press('[data-id=moved]');
   assert.equal(await stageHeight(), height);
   await page.goto(url + '?example=gone.bold.dark.chat.undone');
-  assert.ok(await page.innerText('#notice'));
+  await page.waitForFunction(() => document.querySelector('#notice')?.textContent.trim()); // written once the page has read its address
   await page.waitForSelector('#proposal [data-act=accept]');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   assert.deepEqual(errors, []);
