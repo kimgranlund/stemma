@@ -326,7 +326,9 @@ export function mountReferenceComparison(options) {
       e.stopImmediatePropagation();
       return;
     }
-    if (el.closest('ui-segmented') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    // Let the vertical Agent tabs handle their own keys while the canvas is covered.
+    if ((el.closest('.right-pane [role="tab"]') && ['ArrowUp','ArrowDown','Home','End'].includes(e.key)) ||
+        (el.closest('ui-segmented') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key))) {
       // The canvas cannot nudge here, even after a pointer selected a segment.
       if (el instanceof HTMLElement) el.dataset.focusBy = 'keyboard';
       return;
