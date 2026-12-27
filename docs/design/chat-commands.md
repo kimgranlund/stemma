@@ -313,6 +313,64 @@ The third run of a new case is one such `live` command. The run files are copied
 6. **`picture`** (Standard). The page's surface offers SVG and no PNG today. It gets a small run of its own, since a tool result with an image is new for the chat's model, unlike a new command that answers with text.
 7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Built on 27 December 2026 (Decisions).
 
+## An MCP client proposes the system
+
+Lane: deep. Plan, 27 December 2026, not built yet. Kim's answer that day: an MCP client may propose the font's system (`setSystem`, `setSkeleton`, `system set`, `system name` and `system redraw`), always held until the designer accepts. It is built in two parts. This is the plan of the first, which is all of it but `system redraw`. A redraw needs a plan of its own, for the reasons at the end.
+
+**What changes, by line.**
+
+| Line, by an MCP client | Today | Then |
+|---|---|---|
+| `system set`, `system name` | refused | a proposal |
+| `edit` or `propose` with `setSystem` or `setSkeleton` | refused | a proposal; the `edit` tool by itself still refuses them and points to `command`, as it does for the agent |
+| `system redraw` | refused, since it would be held | the same, until the second part |
+| `system redraw --plan`, `system show`, `score`, `fit` | runs | the same |
+
+**Who may.** Asked only of a caller whose small edits are held: its `listed` column in `src/core/policy.js`, for operations that always ask for review, must say propose. That is so for `mcp` and not for `web`, so a web page is refused as today. CI keeps its own message, that it may not edit the font. The table does not change, nor does what the agent, the shell or the designer may do. The column stands in for the decision, so the test names the web page as well: a later change of its cell must not hand it the system unseen.
+
+**Only the designer accepts.** On main the chat's agent can accept a proposal that an MCP client made. Kim's words are "until the designer accepts", so for the system it may not. The rule: a proposal made by a caller that may not land changes, with a `setSystem` step, or with a `setSkeleton` step whose `drawn` is not true (left out, or false), takes the designer's own accept, as one with anatomy tags does (`personOnly`, `src/agent/editTools.js`). Only `draw` and a redraw may say `drawn`, so a client's `draw` stays as it is, and the agent can accept that. The rule reads the maker and the steps and nothing else, so a project that is opened again gives the same answer. The refusal says that the proposal changes the font's system, or the skeleton of a letter; today's words are of stroke endings, and the card's button, which reads "Confirm" for those, reads "Accept" here. The agent may still set the system by itself, as today, also to what a client's proposal says.
+
+**What the designer sees.** Today the card of a held `system set` is one line with the whole system before and after, as JSON, and that of a `setSkeleton` shows an unchanged letter and nothing else. That is not enough to accept by. The card will have:
+
+- for the system, a line for each value, named value, part and recipe that changes, with the master and the case, what it was and what it will be;
+- for a skeleton, one line: "n gets another skeleton", "n gets a skeleton" or "n forgets its skeleton", and with `values`, each one it is given;
+- under a skeleton of a letter that follows the system now: "Its drawing stays. The system does not change this letter from now on; `system redraw n --fresh` draws it from this skeleton."
+
+The lines are made in one function, which the card, the chat's decision card and the list of proposals in `context` (`src/agent/readTools.js`) share. `fieldLines` in `src/core/projectFields.js` gives the lines for project fields today. It has to be given the proposal's glyphs too, since a skeleton is no project field, and the labels for one value of the system, which `src/agent/fieldsBack.js` makes today, move to `src/core/` with it. A change there is a shared contract, so it goes first, in a small pull request of its own.
+
+**What was tried,** on 27 December 2026, on a copy with the refusals taken out, in the sample font.
+
+- Each of the four lines, as an MCP client: a proposal, and the font as it was. As a web page: refused.
+- The same value of the system changed before the accept: refused as stale, with the value it has now. Another value changed: it lands.
+- A skeleton given to a letter drawn by hand, and accepted: the drawing stays. The designer's next plain `system redraw` skips that letter and says so, or is refused when it names it, since the letter was never drawn from its skeleton. Only `--fresh` draws over it. A letter that did follow the system leaves it the same way.
+- Each line by the agent after `# by mcp`: held, which is stricter than what the agent gets without the mark. So the mark loosens nothing.
+
+**Where.** First `src/core/projectFields.js`, for the card's lines. Then `edit` in `src/agent/editTools.js`, `system` in `src/agent/systemTools.js`, `commit` and one helper beside `landsChanges` in `src/agent/commitTools.js`, the notes for guests in `src/agent/commandSpecs.js`, which have to tell a web page and an MCP client apart, and the two cards, `src/ui/proposalsPanel.js` and `src/ui/decisions.js`. The table "What only the person does" in `docs/design/agent-tool-api.md` gets a row, and "The system through a line" above is put right.
+
+**A saved script.** Its format does not rise. An older Stemma refuses such a line of a client, so it stops there and applies nothing.
+
+**How it is checked.**
+
+- `test/lineCaller.test.js`: each line as an MCP client gives one proposal and leaves the font as it was; as a web page and as CI each is refused, with today's words.
+- The agent's accept of such a proposal is refused and the designer's lands, also after the project was saved and opened again. The agent's accept of a client's `draw` lands, before and after the same.
+- The text of the card, for a value, a named value, a part, a recipe, and a skeleton given, replaced, forgotten and given with values, and a letter that follows the system.
+- A client's `setSkeleton` with `drawn: false` takes the designer's accept too, also after the project was opened again.
+- A held system proposal offered as a variant of a question: the designer's answer lands it, and the agent's does not. Nobody has tried this yet.
+- The accepts and the mark tried above.
+- Two geometric evals. As an MCP client: `system set` is held, and after the designer's accept a letter that the designer draws has the stem that was asked for. As the agent: the accept of that proposal is refused.
+- `evals/modelView.mjs` gives the same hashes, so no paid run is needed.
+
+**Why a redraw waits for its own plan.** A held redraw keeps the outlines it worked out. The review of this plan tried what can happen before the accept. A node that was moved is caught, as for every proposal. These are not, and each lands with nothing said:
+
+- the letter is drawn with the old values after a change of the system, its named values, parts or recipes, or of a master's cap height or x-height;
+- a component added by hand counts as drawn from then on, and the next redraw deletes it (on main too, with a held `draw --replace`: #1184);
+- a live treatment added meanwhile stays on the letter where the new drawing cannot carry it, and is not drawn any more;
+- a `--fresh` over corrections made by hand tells the client and not the designer.
+
+A project that is opened again keeps nothing of what a held redraw recorded beside its steps. After `# by mcp` the agent would also get a proposal where it is refused today. The idea to try first: when a held redraw is accepted, work it out again on the font as it is then, and refuse it unless the drawing and all that it says of hand work are what the designer was shown.
+
+**Not in it:** whether an outside model sets the system well. Nothing has measured that; the designer sees each proposal first.
+
 ## A line runs as its caller
 
 Step 2 of the build order. **Lane:** Deep.
@@ -335,7 +393,7 @@ Step 2 of the build order. **Lane:** Deep.
 
 ## Open for Kim
 
-The five questions asked on 22 December 2026 are answered; see Decisions. One is new: whether an MCP client may propose the font's system (27 December 2026).
+The five questions asked on 22 December 2026 are answered; see Decisions. A sixth, whether an MCP client may propose the font's system, was answered on 27 December 2026: yes, always held (see "An MCP client proposes the system").
 
 ## Decisions
 
@@ -344,6 +402,7 @@ The five questions asked on 22 December 2026 are answered; see Decisions. One is
   - *It is of the screen at the click,* so an edit in between does not make it stale, and the card says so. The card itself is in a picture of the chat, since it is open then. What no picture can be made of (an unknown section, SVG of the chat) is refused when it is asked for. A section that is closed at the click is refused then, with how to open it, and the card stays.
   - *It is not saved with the project.* A held font export is asked for again when the project opens; a picture is of a screen that is gone.
   - *What the model is sent is unchanged* (`evals/modelView.mjs`). It meets the line where it looks for one, in `describe("commands")`. It finds it: asked to "Export an image of the whole chat", Sonnet 5.6 held that picture for the person in three runs of three and left the font as it was (`export-chat-image`, `evals/runs/2026-12-27-curve-guide-export-medium.json`). The app's own default, Opus 5.6, was not run.
+- **2026-12-27. An MCP client may propose the font's system, always held (Kim, #875).** This takes the place of the refusal in step 7 below, once it is built. `system redraw` comes in a second part, since a held one can lose work done by hand meanwhile. Such a proposal takes the designer's own accept, not the chat's agent's. The plan is in "An MCP client proposes the system". A web page stays refused.
 - **2026-12-27. Step 7 is built: `stemma mcp` offers `command`, and a web page does not (#875).** Points the plan left open:
   - *The rules are the ones that were there.* A line from an MCP client runs under the `mcp` row: every edit and export waits as a proposal, and a designer's step is refused by the session's own methods. The policy table is unchanged.
   - *A tool can say whom it is offered to* (`offeredTo`), so a kind of caller added later gets none until it is named. The doors list only what is offered to their caller, and `dispatch` refuses the rest, so the list is not the only guard.
