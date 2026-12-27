@@ -517,7 +517,7 @@ test('a record: no copy, a damaged copy, a settle, one that was emptied and one 
   assert.equal((await gone.run('triage')).problems, 0);
 
   /** @type {((record: any) => any)[]} */
-  const shapes = [() => ({ version: 9, places: 'later' }), (r) => { r.files = [null]; }, (r) => { delete r.files; }, (r) => { r.places[0].at = ['lib', 5]; }, (r) => { r.places[0].glyph = {}; }];
+  const shapes = [() => ({ version: 9, places: 'later' }), (r) => { r.files = [null]; }, (r) => { r.files.push(null); }, (r) => { delete r.files; }, (r) => { r.places[0].at = ['lib', 5]; }, (r) => { r.places[0].glyph = {}; }];
   for (const change of shapes) {
     const odd = await broken();
     await changeRecord(odd, change);
