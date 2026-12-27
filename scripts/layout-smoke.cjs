@@ -1715,6 +1715,44 @@ async function toolPresses(browser) {
     if (await page.evaluate(() => !!document.activeElement.closest('#axis-bar'))) fail('shared tools focusable under reference board');
     await page.keyboard.press('Escape');
     if (!await page.isVisible('#axis-bar')) fail('shared tools missing after comparison');
+    // Three example glyphs fit without scrolling, masking a last row under the shared bar.
+    await page.evaluate(() => stemma.session.tools.edit(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abc',
+      char => ({ op: 'createGlyph', args: { char } }))));
+    for (const width of [360, 1048, 1200]) {
+      await page.setViewportSize({ width, height: 420 });
+      await page.evaluate(w => stemma.layout.openPane(w >= 1048 ? 'glyphs' : null), width);
+      // At 1200 px only an editor in the narrower split half needs the shared bar.
+      for (const main of width === 1200 ? [true] : [true, false]) {
+        const id = main ? '#scene-view' : '#split-view';
+        for (const scene of ['grid', 'proof', 'table']) {
+          const where = width + ' ' + id + ' ' + scene;
+          await page.evaluate(async ({ main, scene }) => {
+            stemma.session.canvas.setFocus('main');
+            await stemma.run('scene ' + (main ? scene : 'letter'));
+            await stemma.run('scene split ' + (main ? 'letter' : scene));
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          }, { main, scene });
+          const bar = await page.locator('#scene-area > .axis-bar').boundingBox({ timeout: 2000 });
+          const view = await page.locator(id).boundingBox();
+          if (!view || !bar || view.y + view.height > bar.y) fail(where + ': scene extends under shared tools');
+          if (scene !== 'table') continue;
+          const rows = page.locator(id + ' tbody tr');
+          if (await rows.count() < 42 || !await page.locator(id).evaluate(el => el.scrollHeight > el.clientHeight)) {
+            fail(where + ': expected a scrolling table with at least 42 glyphs');
+            continue;
+          }
+          await page.keyboard.press('Shift'); // Enter the table as a keyboard user after the reference starter click.
+          await rows.nth(-2).focus();
+          await page.keyboard.press('Tab');
+          const reachable = await rows.last().evaluate(row => {
+            const view = row.closest('.scene-view').getBoundingClientRect(), r = row.getBoundingClientRect();
+            const hit = document.elementFromPoint(view.left + view.width / 2, r.top + r.height / 2);
+            return row === document.activeElement && r.bottom <= view.bottom + 1 && row.contains(hit);
+          });
+          if (!reachable) fail(where + ': last row hidden or unreachable after Tab');
+        }
+      }
+    }
   } finally { await page.close(); }
 }
 

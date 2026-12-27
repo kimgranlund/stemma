@@ -1054,12 +1054,13 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
 .axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
 /* Keep the top controls free. The non-editing scenes scroll above the label and shared tools. */
-.scene-area:has(> .axis-bar) > .split-half {
-  --label-bottom: calc(var(--text-edge) + var(--control-h) + 2 * var(--frame-pad) + var(--inset));
+.scene-area:has(> .axis-bar) {
+  --bar-clearance: calc(var(--text-edge) + var(--control-h) + 2 * var(--frame-pad) + var(--inset));
 }
-.scene-area:has(> .axis-bar) > .split-half > .split-label { bottom: var(--label-bottom); }
+.scene-area:has(> .axis-bar) > .canvas-wrap > .scene-view { bottom: var(--bar-clearance); }
+.scene-area:has(> .axis-bar) > .split-half > .split-label { bottom: var(--bar-clearance); }
 .scene-area:has(> .axis-bar) > .split-half > .scene-view {
-  bottom: calc(var(--label-bottom) + var(--line-ui) + 2 * (var(--composite-edge) + var(--border)) + var(--inset));
+  bottom: calc(var(--bar-clearance) + var(--line-ui) + 2 * (var(--composite-edge) + var(--border)) + var(--inset));
 }
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
