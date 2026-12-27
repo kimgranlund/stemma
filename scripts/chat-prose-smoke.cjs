@@ -5,7 +5,8 @@
 // Shows test/fixtures/reply.md, which has every kind, in both themes and two pane widths, piece by piece as a reply
 // streams in. Checks: the size of each heading; no word or figure of a table is broken over two lines; a wide table and
 // a long line of code scroll in their own box and nothing else is wider than the pane; the first and last block have no
-// space outside them; and a decision card and a question show their marks as formatting.
+// space outside them; a decision card and a question show their marks as formatting; and the person's own message is a
+// solid bubble at the right, as wide as its words need.
 
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -90,6 +91,25 @@ const SIZES = { H1: '15px', H2: '14px', H3: '13px', H4: '12px', H5: '12px', H6: 
       await page.press('#chat textarea', 'Enter');
       const link = await page.locator('#chat .decision.link.open:not(.question) .decision-line').first().textContent();
       check(/Wider n, see docs/.test(link ?? ''), `${at}: a card shrunk to a line has no marks: ${link}`);
+      const said = await page.evaluate(() => {
+        const log = document.querySelector('[data-chat-log]'), sent = log.querySelector('.msg.user');
+        // The message sent above answers the open question, so its words are long: the same box, with few words and many.
+        const [short, long] = [1, 2].map(() => /** @type {HTMLElement} */ (sent.cloneNode()));
+        short.textContent = 'Rounder, please';
+        long.textContent = 'Make the bowl of the b a little rounder and keep the stem as it is, please. '.repeat(4);
+        sent.after(short, long);
+        const all = log.getBoundingClientRect(), end = all.left + log.clientLeft + log.clientWidth - parseFloat(getComputedStyle(log).paddingRight);
+        const probe = document.createElement('i');
+        probe.style.color = 'var(--accent)';
+        log.append(probe);
+        const accent = getComputedStyle(probe).color;
+        const got = [short, long].map((el) => { const b = el.getBoundingClientRect(); return { right: Math.abs(b.right - end) < 1, share: b.width / log.clientWidth, whole: el.scrollWidth <= el.clientWidth }; });
+        const s = getComputedStyle(short);
+        const out = { got, blue: s.backgroundColor === accent, ink: s.color !== s.backgroundColor, who: getComputedStyle(short, '::before').content };
+        probe.remove(); short.remove(); long.remove();
+        return out;
+      });
+      check(said.got.every((b) => b.right && b.whole) && said.got[0].share < 0.5 && said.got[1].share > 0.7 && said.got[1].share < 0.9 && said.blue && said.ink && said.who.includes('You'), `${at}: the person's message is a blue bubble at the right, as wide as its words need: ${JSON.stringify(said)}`);
     }
     await page.close();
   }

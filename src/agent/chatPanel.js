@@ -224,7 +224,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** The images sent with a message, as thumbnails under it in the log, each with a Trace button. */
   function imageLine(list) {
     const el = document.createElement('div');
-    el.className = 'msg attached images';
+    el.className = 'msg attached sent images';
     for (const att of list) {
       const fig = document.createElement('span');
       fig.className = 'image-sent';
@@ -407,8 +407,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     showBusy(true);
     const attached = session.selectionContext?.() ?? null;
     // The log says what went with the message, under it.
-    if (attached) line('attached', `with ${attached.label}`);
-    if (thread) line('attached', `about ${thread.label}`);
+    if (attached) line('attached sent', `with ${attached.label}`);
+    if (thread) line('attached sent', `about ${thread.label}`);
     const context = [thread?.note, attached?.note, ...told?.texts ?? []].filter(Boolean).join('\n') || null;
     // The images are the agent's to use while the turn runs (reference calibrate, addImage);
     // they are written to the project only if the turn is kept, below (issue #276).
