@@ -7,12 +7,18 @@
 //   const slot = createBinaryFaceSlot();                    // FontFace and document.fonts by default
 //   const { family } = await slot.load(bytes, 'sha256:…');  // use family in CSS or SVG font-family
 //   slot.release();
+//   faceBytes(family)                                       // the bytes of a face that is loaded now, for a picture of the page
+
+/** @type {Map<string, Uint8Array>} the faces on the page, whose bytes a FontFace does not give back */
+const loaded = new Map();
+/** @param {string} family @returns {Uint8Array | undefined} */
+export const faceBytes = (family) => loaded.get(family);
 
 export function createBinaryFaceSlot({ FontFaceClass = globalThis.FontFace, fontSet = globalThis.document?.fonts } = {}) {
   let current = null; // { face, family, digest }
 
   function release() {
-    if (current) fontSet?.delete(current.face);
+    if (current) { fontSet?.delete(current.face); loaded.delete(current.family); }
     current = null;
   }
 
@@ -30,6 +36,7 @@ export function createBinaryFaceSlot({ FontFaceClass = globalThis.FontFace, font
       }
       fontSet.add(face);
       current = { face, family, digest };
+      loaded.set(family, bytes);
       return { family, digest };
     },
     release,

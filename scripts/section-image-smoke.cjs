@@ -3,14 +3,27 @@
 // of it where it scrolls, and `export image canvas --format svg` its shapes. Needs a server in replay mode: npm start -- --replay gateway/replay
 //   node scripts/section-image-smoke.cjs [url] [--webkit]
 // Every section of the list exports or says what to open, and each picture is held against the section on screen; the chat's is as
-// high as the whole feed; an image sent and one traced over are in it; the page is as it was afterwards, and nothing is asked
-// from another address.
+// high as the whole feed; a scrolled list keeps its heading; a font built here, an image sent and one traced over are in it; the page is as it
+// was afterwards, and nothing is asked from another address. The page is set in Menlo, so that all but the last part compares one font with itself.
 
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
+const { join, relative } = require('node:path');
+const { pathToFileURL } = require('node:url');
 const playwright = require('playwright');
 
 const args = process.argv.slice(2);
 const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
+
+/** A font of the test fixtures, built as an export builds it, in base64. */
+async function built() {
+  const root = join(__dirname, '..'), dir = join(root, 'test/fixtures/export');
+  const load = (/** @type {string} */ path) => import(pathToFileURL(join(root, path)).href);
+  const [{ readSources }, { exportTargets }, { compileTarget }] = await Promise.all(['src/store/ufo.js', 'src/export/sources.js', 'src/export/compile.js'].map(load));
+  const tree = new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).map((p) => [`src/${relative(dir, p)}`, new Uint8Array(readFileSync(p))]));
+  const { font } = readSources(tree, 'src/Exp.designspace');
+  const { bytes } = await compileTarget(font, exportTargets(font).targets[0], { format: 'otf', tree, srcDir: 'src' });
+  return Buffer.from(bytes).toString('base64');
+}
 
 (async () => {
   const browser = await playwright[args.includes('--webkit') ? 'webkit' : 'chromium'].launch();
@@ -24,7 +37,7 @@ const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
     await page.goto(url);
     await page.waitForFunction(() => window.stemma?.session);
     // A font of the system: WebKit draws none the person installed in an SVG image, so there the letters would differ (sectionImage.js, closer).
-    await page.addStyleTag({ content: '*, *::before, *::after { font-family: Menlo, monospace !important; }' });
+    await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
     for (const text of ['/check', '/metrics', '/status', '/check', '/metrics']) {
       await page.getByLabel('Message the agent').fill(text);
       await page.keyboard.press('Enter');
@@ -52,8 +65,10 @@ const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
       for (let i = 0; i < q.length; i += 4) { const k = (q[i] << 16) | (q[i + 1] << 8) | q[i + 2]; count.set(k, (count.get(k) ?? 0) + 1); }
       const g = [...count].sort((m, n) => n[1] - m[1])[0][0], ground = [g >> 16, (g >> 8) & 255, g & 255];
       const lost = (m, n, i) => { // whether the pixel of m has no match in n
+        // near: a line half a pixel over is two paler ones, so a share of the darker of the two is allowed.
+        const enough = (k) => (near ? Math.max(90, 0.6 * Math.max(far(m, i, ground, 0), far(n, k, ground, 0))) : 90);
         const cx = (i >> 2) % w, cy = Math.floor((i >> 2) / w);
-        for (let r = Math.max(0, cy - near); r <= Math.min(h - 1, cy + near); r++) for (let c = Math.max(0, cx - near); c <= Math.min(w - 1, cx + near); c++) if (far(m, i, n, 4 * (r * w + c)) <= 90) return false;
+        for (let r = Math.max(0, cy - near); r <= Math.min(h - 1, cy + near); r++) for (let c = Math.max(0, cx - near); c <= Math.min(w - 1, cx + near); c++) { const k = 4 * (r * w + c); if (far(m, i, n, k) <= enough(k)) return false; }
         return true;
       };
       let ink = 0, off = 0;
@@ -65,6 +80,14 @@ const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
     const like = async (id, find, picture, from) => {
       const share = picture ? await wrong(picture, await page.locator(find).screenshot(), from) : 1;
       check(share < LIMIT, `${id} looks as on screen (${(share * 100).toFixed(1)}% of what is drawn differs)`);
+    };
+
+    /** A heading that stays in place, by itself: it is too small a part of the section to count there. */
+    const headed = async (what, find, head, picture) => {
+      const [box, part] = [await page.locator(find).boundingBox(), await page.locator(head).first().boundingBox()];
+      const cut = await page.evaluate(async ([s, x, y, w, h]) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').drawImage(i, -x, -y); return c.toDataURL().split(',')[1]; }, [picture.toString('base64'), ...[part.x - box.x, part.y - box.y, part.width, part.height].map((v) => Math.round(v * 2))]);
+      const share = await wrong(Buffer.from(cut, 'base64'), await page.screenshot({ clip: part }), 0, 2);
+      check(share < 0.2, `${what}: its heading is where it is on screen (${(share * 100).toFixed(1)}% differs)`);
     };
 
     const sections = await page.evaluate(() => import('/src/ui/imageSections.js').then((m) => m.IMAGE_SECTIONS));
@@ -124,6 +147,34 @@ const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
       check(share < LIMIT, `piece ${i + 1} of the zip is that part of the section (${(share * 100).toFixed(1)}%)`); // at the size of the screen, so softer
       down += height;
     }
+    // A scrolled box: its fixed heading stays, and its rows are the ones in view.
+    const scrolledTo = (find, y) => page.locator(find).first().evaluate((e, y) => { let b = e; while (b.scrollHeight <= b.clientHeight + 1 || getComputedStyle(b).overflowY === 'visible') b = b.parentElement; b.scrollTop = y; return b.scrollTop; }, y);
+    const glyphs = sections.find((s) => s.id === 'glyphs');
+    await page.evaluate(async () => { for (const g of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmpqrstuwxyz') for (const name of [g, `${g}.alt`]) await window.stemma.run(`edit createGlyph name=${name} -- More glyphs, so that the lists scroll`); });
+    await page.setViewportSize({ width: 1400, height: 480 });
+    await page.waitForTimeout(500);
+    const y = await page.locator(glyphs.find).evaluate((e) => { e.scrollTop = 300; return e.scrollTop; });
+    check(y > 100, `the glyph list is scrolled (${y})`);
+    await page.waitForTimeout(300);
+    const list = await run('export image glyphs');
+    await like('glyphs', glyphs.find, list.bytes);
+    await headed('the glyph list, scrolled', glyphs.find, '[data-pane="glyphs"] > .pane-head', list.bytes);
+    await page.locator('#split-toggle').click();
+    for (const [scene, head] of [['table', '#canvas-wrap .scene-table thead th'], ['proof', '#canvas-wrap .proof-bar']]) {
+      await run(`scene ${scene}`);
+      if (scene === 'proof') await page.locator('#canvas-wrap .proof-bar input').first().fill('Hamburgefonstiv nnoo '.repeat(12));
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.waitForTimeout(500);
+      const at = await scrolledTo(head, 60);
+      check(at > 20, `the ${scene} scene is scrolled (${at})`);
+      const r = await run('export image window');
+      if (!r.bytes) { check(false, `window with the ${scene} scene: ${r.error ?? JSON.stringify(r.r)}`); continue; }
+      await like(`window with the ${scene} scene`, 'body', r.bytes);
+      await headed(`the ${scene} scene, scrolled`, 'body', head, r.bytes);
+    }
+    await run('scene letter');
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.waitForTimeout(300);
     const svg = await run('export image canvas --format svg');
     const text = svg.bytes?.toString() ?? '';
     check(svg.name === 'stemma-canvas.svg' && /<path/.test(text) && !/<image|class=/.test(text), `the canvas as SVG: ${svg.name ?? svg.error}, ${text.length} characters`);
@@ -139,7 +190,39 @@ const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
     await page.locator('.image-sent .image-trace').click({ timeout: 15000 });
     await page.waitForTimeout(1500);
     await feed.evaluate((e) => { const p = document.createElement('p'); p.textContent = 'a bell \u0007, a page \u000c, half a character \ud800'; e.append(p); });
+    // A font built here is on the page as bytes, and goes along; one the picture cannot have is replaced, at the same width. Each line ends in a red block.
+    await page.evaluate(async ([b64]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { createBinaryFaceSlot } = await import('/src/ui/binaryFace.js');
+      const { family } = await createBinaryFaceSlot().load(bytes, 'sha256:0123456789abcdef0123');
+      document.fonts.add(await new FontFace("Kim's own", bytes).load());
+      const box = Object.assign(document.createElement('div'), { id: 'faces' });
+      for (const [id, face] of [['built', family], ['own', "Kim's own"]]) {
+        const p = Object.assign(document.createElement('p'), { id: `face-${id}` });
+        p.setAttribute('style', `font: 20px "${face}", serif !important; margin: 0; white-space: nowrap; width: max-content; padding: 4px; background: #fff; color: #000`);
+        p.append('HOVH OVHO HVOH OHOV', Object.assign(document.createElement('i'), { style: 'display:inline-block;width:8px;height:8px;background:#e00000' }));
+        box.append(p);
+      }
+      document.querySelector('#chat [data-chat-log]').append(box);
+    }, [await built()]);
+    await feed.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    const lines = (await run('export image chat')).bytes;
+    const lineOf = async (id) => {
+      const [f, p] = [await feed.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y - e.scrollTop }; }), await page.locator(id).boundingBox()];
+      return page.evaluate(async ([s, x, y, w, h]) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').drawImage(i, -x, -y); return c.toDataURL().split(',')[1]; }, [lines.toString('base64'), ...[p.x - f.x, p.y - f.y, p.width, p.height].map((v) => Math.round(v * 2))]).then((s) => Buffer.from(s, 'base64'));
+    };
+    const redAt = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; for (let x = 0; x < i.width; x++) for (let y = 0; y < i.height; y++) { const k = 4 * (y * i.width + x); if (d[k] > 180 && d[k + 1] < 60 && d[k + 2] < 60) return x; } return -1; }, png.toString('base64'));
+    const face = await wrong(await lineOf('#face-built'), await page.locator('#face-built').screenshot());
+    check(face < 0.2, `a font built here is drawn in its own letters (${(face * 100).toFixed(1)}% differs)`);
+    const [ownPicture, ownScreen] = [await lineOf('#face-own'), await page.locator('#face-own').screenshot()], [ends, ended] = [await redAt(ownPicture), await redAt(ownScreen)];
+    check(await wrong(ownPicture, ownScreen, 0, 0) > 0.2, 'a font the picture cannot have is replaced');
+    check(ended > 0 && Math.abs(ends - ended) <= 12, `and its line is as wide as on screen (${ends / 2} px, ${ended / 2} on screen)`);
+    await feed.evaluate((e) => { e.querySelector('#faces').remove(); const p = document.createElement('p'); p.id = 'emoji'; p.style.fontSize = '40px'; p.textContent = '\u{1F534}'; e.append(p); });
     const reds = (picture) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 40 && d[k] > 1.2 * d[k + 1] && d[k] > 1.2 * d[k + 2]) n++; return n; }, picture.toString('base64'));
+    const dot = await reds(await page.locator('#emoji').screenshot());
+    const noDot = async () => reds((await run('export image chat')).bytes);
+    const withDot = await noDot();
+    await page.locator('#emoji').evaluate((e) => e.remove());
+    check(dot > 500 && withDot - await noDot() > 0.8 * dot, 'an emoji is drawn');
     for (const [id, find] of [['chat', '.image-thumb'], ['canvas', '#canvas-wrap image'], ['window', 'body']]) {
       const r = await run(`export image ${id}`), shown = await reds(await page.locator(find).screenshot());
       const drawn = r.bytes ? await reds(r.bytes) : 0;

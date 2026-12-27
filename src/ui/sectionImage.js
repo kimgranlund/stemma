@@ -9,6 +9,7 @@
 
 import { IMAGE_SECTIONS, pieces } from './imageSections.js';
 import { zipTree } from '../store/glyphImages.js';
+import { faceBytes } from './binaryFace.js';
 
 const MAX_HEIGHT = 65_000, SCALE = 2;
 const HTML = 'http://www.w3.org/1999/xhtml', SVG = 'http://www.w3.org/2000/svg';
@@ -55,30 +56,43 @@ function pixelsOf(img) {
 }
 
 /** What a font is written as in CSS, less its letter spacing. @param {CSSStyleDeclaration} cs */
-const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p).replaceAll('"', "'")}`).join(';');
+const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
+
+/** A text as an attribute of an XML file holds it. @param {string} s */
+const attr = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+
+/** The faces loaded from bytes that these fonts name, as rules: an image has none of the page's own (a built font's, in Samples). @param {string[]} fonts */
+async function facesIn(fonts) {
+  const names = new Set(fonts.flatMap((f) => [...f.matchAll(/stemma-build-\w+/g)].map((m) => m[0])));
+  const rules = await Promise.all([...names].map(async (name) => {
+    const bytes = faceBytes(name);
+    return bytes ? `@font-face{font-family:"${name}";src:url("${await readAsData(new Blob([/** @type {BlobPart} */ (bytes)], { type: 'font/otf' }))}")}` : '';
+  }));
+  return rules.join('');
+}
 
 /**
  * How much closer to set the letters of a font in the picture, in px. WebKit draws no font the person installed inside an SVG image, so
  * the next of the list stands in; set to the same width, no line wraps or is cut that was not (measured with Playwright's WebKit, 26 December 2026).
- * @param {string} font
+ * @param {string} font @param {string} said some of what the section says in it, to measure by @param {string} faces the rules of the faces the picture brings along
  */
-async function closer(font) {
-  const text = 'Align width 0123456789 Hamburgefonstiv '.repeat(4) + 'H', style = `${font};position:absolute;white-space:pre;margin:0;padding:0;letter-spacing:0;color:#000`;
+async function closer(font, said, faces) {
+  const text = said.replace(/\s+/g, ' ').slice(0, 160).repeat(Math.ceil(80 / said.length)).trim(), style = `${font};position:absolute;white-space:pre;margin:0;padding:0;letter-spacing:0;color:#000`;
   const line = Object.assign(document.createElement('span'), { textContent: text });
   line.style.cssText = `${style};visibility:hidden;inset:0 auto auto 0`;
   document.body.append(line);
   const wide = line.getBoundingClientRect().width, high = Math.ceil(line.getBoundingClientRect().height), size = Math.ceil(wide * 1.5) + 8;
   line.remove();
-  const mark = `<i style="display:inline-block;width:4px;height:${high}px;background:#f00"></i>`; // stands where the line ends; raw px: raw colour: it is measured, never seen
+  const mark = `<i style="display:inline-block;vertical-align:top;width:4px;height:${high}px;background:#f00"></i>`; // stands where the line ends, from its top, also where the font standing in is taller; raw px: raw colour: it is measured, never seen
   const img = new Image();
-  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${style.replaceAll('&', '&amp;')}">${text}${mark}</div></foreignObject></svg>`)}`;
+  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${attr(style)}">${xmlSafe(attr(text))}${mark}</div></foreignObject></svg>`)}`;
   await img.decode();
   const ctx = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: size, height: 1 }).getContext('2d'));
   ctx.drawImage(img, 0, 0);
   const row = ctx.getImageData(0, 0, size, 1).data;
   let end = 0;
-  for (let x = 0; x < size && !end; x++) if (row[4 * x] > 200 && row[4 * x + 3] > 200) end = x;
-  const by = end ? (wide - end) / text.length : 0;
+  for (let x = size - 1; x >= 0 && !end; x--) if (row[4 * x] > 200 && row[4 * x + 1] < 60 && row[4 * x + 3] > 200) end = x - 3;
+  const by = end > 0 ? (wide - end) / [...text].length : 0;
   return Math.abs(by) < 0.02 ? 0 : by;
 }
 
@@ -89,6 +103,23 @@ const styled = (e, css) => e.setAttribute('style', `${e.getAttribute('style') ??
 const xmlSafe = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|&#(x[0-8bcef]|x1[0-9a-f]|[0-8]|1[124-9]|2\d|3[01]);/gi, '').replace(/\p{Surrogate}/gu, '\ufffd');
 
 /**
+ * Move what is in the copy of a scrolled box to where it is scrolled to, since the picture of a box cannot scroll. With a sticky part
+ * in it the content is moved by its margins, which the engine takes for a scroll and so keeps that part in place; a translation would take it along.
+ * @param {HTMLElement} k @param {Element} box @param {boolean} sticky
+ */
+function scrolled(k, { scrollLeft, scrollTop }, sticky) {
+  const flows = (/** @type {Element} */ kid) => sticky && !/(?:^|;)position:(absolute|fixed)/.test(kid.getAttribute('style') ?? '');
+  for (const kid of k.children) {
+    if (!flows(kid)) styled(kid, `translate:${-scrollLeft}px ${-scrollTop}px`);
+    else if (scrollLeft) styled(kid, `margin-left:${(parseFloat(/(?:^|;)margin-left:([^;]*)/.exec(kid.getAttribute('style') ?? '')?.[1] ?? '') || 0) - scrollLeft}px`);
+  }
+  if (!sticky) return;
+  const up = k.ownerDocument.createElement('div');
+  up.setAttribute('style', `display:flow-root;height:0;margin-top:${-scrollTop}px`); // flow-root: its margin does not merge with the next one
+  k.prepend(up);
+}
+
+/**
  * A copy of the section that looks as it does without the app's rules.
  * @param {Element} el @param {{ whole: boolean }} opts whole: at its full height, not only the part scrolled into view
  */
@@ -97,12 +128,13 @@ function copyOf(el, { whole }) {
   const bare = bareStyles(), apart = document.implementation.createHTMLDocument('');
   /** @type {string[]} */
   const rules = [];
-  /** @type {Map<string, any[]>} the copies that hold text, by their font */
+  /** @type {Map<string, { copies: any[], said: string }>} the copies that hold text, and the start of what they say, by their font */
   const fonts = new Map();
-  let n = 0;
+  let n = 0, sticky = false; // sticky: whether a part that stays in place was met since the box around it began
   const written = (/** @type {CSSStyleDeclaration} */ cs, /** @type {CSSStyleDeclaration | null} */ base, /** @type {CSSStyleDeclaration | null} */ parent) => {
     let s = '';
     for (const p of cs) {
+      if (p.startsWith('--')) continue; // WebKit lists the app's tokens too, on every element: 80 MB for a long proof, which it then does not load
       const v = cs.getPropertyValue(p);
       // Left out only where the copy has it anyway: a value of its own kind of element that its parent does not pass on another of.
       if (base && v === base.getPropertyValue(p) && (!parent || v === parent.getPropertyValue(p))) continue;
@@ -115,7 +147,7 @@ function copyOf(el, { whole }) {
     if (node.nodeType === Node.TEXT_NODE) return apart.importNode(node);
     if (!(node instanceof Element)) return null;
     const cs = getComputedStyle(node);
-    if (cs.display === 'none' || (node !== el && node.matches('script, style, iframe, #cmdk'))) return null; // ⌘K is where the picture is asked for
+    if (cs.display === 'none' || (node !== el && node.matches('script, style, iframe, title, #cmdk'))) return null; // ⌘K is where the picture is asked for
     let k = /** @type {any} */ (apart.importNode(node, false));
     if (node instanceof HTMLCanvasElement) k = Object.assign(apart.createElement('img'), { src: node.toDataURL() });
     if (node instanceof HTMLImageElement) { k.src = pixelsOf(node); k.removeAttribute('srcset'); }
@@ -124,7 +156,8 @@ function copyOf(el, { whole }) {
     for (const a of ['autofocus', 'id', 'name']) if (node.namespaceURI !== SVG) k.removeAttribute(a);
     // A control gets every value written: WebKit gives a button paddings of its own that a bare one does not report.
     k.setAttribute('style', written(cs, node.matches('button, input, select, textarea') ? null : bare.of(node), parent) + STILL + (node === document.activeElement ? 'outline:none;' : ''));
-    if ('placeholder' in node || [...node.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.nodeValue?.trim())) { const f = fontOf(cs); fonts.set(f, [...(fonts.get(f) ?? []), k]); }
+    const says = `${'placeholder' in node ? node.placeholder : ''}${[...node.childNodes].map((c) => (c.nodeType === Node.TEXT_NODE ? c.nodeValue : '')).join('')}`.trim();
+    if (says) { const f = fontOf(cs), of = fonts.get(f) ?? { copies: [], said: '' }; of.copies.push(k); if (of.said.length < 400) of.said += `${says.slice(0, 100)} `; fonts.set(f, of); }
     for (const part of ['::before', '::after', '::placeholder']) {
       const ps = getComputedStyle(node, part);
       if (part === '::placeholder' ? !('placeholder' in node) : ['none', 'normal', ''].includes(ps.content)) continue;
@@ -133,9 +166,12 @@ function copyOf(el, { whole }) {
       rules.push(`.${name}${part}{${part === '::placeholder' ? `color:${ps.color};-webkit-text-fill-color:${ps.color};opacity:${ps.opacity};` : written(ps, null, null) + STILL}}`);
     }
     if (node instanceof HTMLTextAreaElement) k.textContent = node.value;
-    else for (const c of node.childNodes) { const kid = copy(c, cs); if (kid) k.append(kid); }
-    // A scrolled box shows its content where it is scrolled to; the picture of a box cannot scroll, so the content is moved.
-    if ((node !== el || !whole) && (node.scrollTop || node.scrollLeft)) for (const kid of k.children) styled(kid, `translate:${-node.scrollLeft}px ${-node.scrollTop}px`);
+    const around = sticky;
+    sticky = false;
+    if (!(node instanceof HTMLTextAreaElement)) for (const c of node.childNodes) { const kid = copy(c, cs); if (kid) k.append(kid); }
+    if ((node !== el || !whole) && (node.scrollTop || node.scrollLeft)) scrolled(k, node, sticky);
+    // A box that scrolls keeps its sticky parts to itself; any other passes them on to the box around it.
+    sticky = around || cs.position === 'sticky' || (sticky && cs.overflowY === 'visible' && cs.overflowX === 'visible');
     return k;
   };
   try { return { root: /** @type {any} */ (copy(el, null)), rules, fonts }; } finally { bare.done(); }
@@ -152,10 +188,11 @@ async function dataOf(address) {
   if (url.protocol === 'data:') return address;
   if (url.origin !== location.origin) return 'data:,';
   try {
-    const blob = await (await fetch(url)).blob();
-    return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(blob); });
+    return await readAsData(await (await fetch(url)).blob());
   } catch { return 'data:,'; }
 }
+/** @param {Blob} blob @returns {Promise<string>} */
+const readAsData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(blob); });
 
 /** The images of a drawing, such as the one a glyph is traced over, as data. @param {Element} root */
 const imagesInside = (root) => Promise.all([...root.querySelectorAll('image')].map(async (e) => e.setAttribute('href', await dataOf(e.getAttribute('href') ?? 'data:,'))));
@@ -163,9 +200,9 @@ const imagesInside = (root) => Promise.all([...root.querySelectorAll('image')].m
 /** The copy with everything it names inside it, and the size it is drawn at. @param {Element} el @param {boolean} whole */
 async function prepared(el, whole) {
   const box = el.getBoundingClientRect(), width = Math.ceil(box.width), height = Math.ceil(whole ? Math.max(el.scrollHeight, box.height) : box.height);
-  const { root, rules, fonts } = copyOf(el, { whole });
-  await Promise.all([...fonts].map(async ([font, copies]) => {
-    const by = await closer(font);
+  const { root, rules, fonts } = copyOf(el, { whole }), faces = await facesIn([...fonts.keys()]);
+  await Promise.all([...fonts].map(async ([font, { copies, said }]) => {
+    const by = await closer(font, said, faces);
     if (by) for (const k of copies) styled(k, `letter-spacing:${(parseFloat(/(?:^|;)letter-spacing:([^;]*)/.exec(k.getAttribute('style') ?? '')?.[1] ?? '') || 0) + by}px`);
   }));
   const all = [root, ...root.querySelectorAll('*')], styles = all.map((e) => e.getAttribute('style') ?? '');
@@ -173,7 +210,7 @@ async function prepared(el, whole) {
   const inside = (/** @type {string} */ css) => css.replace(URLS, (_, u) => `url("${data.get(u)}")`);
   for (const [i, e] of all.entries()) if (styles[i].includes('url(')) e.setAttribute('style', inside(styles[i]));
   await imagesInside(root);
-  return { root, rules: rules.map(inside), width, height, ground: groundOf(el) };
+  return { root, rules: [faces, ...rules.map(inside)], width, height, ground: groundOf(el) };
 }
 
 /** The colour a section stands on. @param {Element} el */
