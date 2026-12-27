@@ -5659,6 +5659,30 @@
    ]
   },
   {
+   "id": "measure-handles-two-weights",
+   "category": "measure",
+   "glyph": "n",
+   "master": "Light",
+   "request": "How do the handles of the n's shoulder differ between Light and Bold?",
+   "calls": [
+    "measure handleBalance s10"
+   ],
+   "expect": [
+    {
+     "result": "compared.s10.perMaster.Light.leans",
+     "equals": "start"
+    },
+    {
+     "result": "compared.s10.perMaster.Bold.leans",
+     "equals": "end"
+    },
+    {
+     "result": "compared.s10.perMaster.Bold.start.length",
+     "equals": 70
+    }
+   ]
+  },
+  {
    "id": "metrics-other-glyph",
    "category": "metrics",
    "glyph": "n",

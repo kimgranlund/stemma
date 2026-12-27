@@ -8,7 +8,7 @@ import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, c
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
-import { measureLayer, measures } from '../measure/index.js';
+import { measureLayer, measures, compareHandles, selectedCurves } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
@@ -26,6 +26,23 @@ const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
 
 /** What no target holds, but a second command or a flag after one does: a lone ; or |, a line break, a --. */
 const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
+
+/** What each number of measure handleBalance is in. */
+const HANDLE_UNITS = Object.freeze({ length: 'fontUnit', tension: 'ratio', angle: 'degree' });
+
+/** What a comparison of handles leaves unsaid: a glyph with one layer, and masters that a glyph has no layer in. @param {{ masters: { id: string, name: string }[], glyphs: Record<string, { layers: Record<string, object> }> }} font @param {string[]} names @returns {{ note?: string }} */
+function alone(font, names) {
+  const said = names.flatMap((name) => {
+    const g = glyphNamed(font, name);
+    if (!g) return [`${name} is gone.`]; // deleted while a job over many glyphs ran
+    const lacks = font.masters.filter((m) => !g.layers[m.id]).map((m) => m.name);
+    return [
+      ...(lacks.length ? [`${name} has no layer in ${lacks.join(', ')}, which is not compared.`] : []),
+      ...(sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
+    ];
+  });
+  return said.length ? { note: said.join(' ') } : {};
+}
 
 const docTools = createModelTools(registry);
 
@@ -164,6 +181,7 @@ export function readTools(shared) {
     /**
      * Measures with units, per master. Read-only. Full addresses (o/Bold/p1/s5) or a $set
      * from find can name another glyph than the one in view; ids alone mean the glyph in view.
+     * handleBalance answers with the masters side by side at each segment (compareHandles).
      * @param {string} prop
      * @param {string | string[]} [ref]
      */
@@ -177,7 +195,15 @@ export function readTools(shared) {
         refuseComponents(set.parsed, 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
-      if (list === undefined || list === '@selection') list = [...s.selection];
+      if (list === undefined || list === '@selection') {
+        list = [...s.selection];
+        // A selection holds points, and the handles of a curve are asked for: the curves those points mean.
+        if (m === measures.handleBalance) {
+          const layer = layerInView(glyphNamed(s.font, s.glyph), s.master), curves = layer ? new Set([...list.filter((id) => measureLayer(layer).segments.has(id)), ...selectedCurves(layer, s.selection)]) : [];
+          list = [...curves];
+          if (!list.length) throw new Error(`measure ${prop}: no curve is selected. Select one of its handles or both its nodes, or name it, as in measure handleBalance s5.`);
+        }
+      }
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
@@ -192,6 +218,12 @@ export function readTools(shared) {
         const key = Object.keys(measures).find((k) => measures[k] === m);
         return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
           const perGlyph = {};
+          if (m === measures.handleBalance) {
+            /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
+            const by = {};
+            for (const r of results) (by[r.glyph] ??= {})[masterName(r.master)] = r.values;
+            return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
+          }
           for (const r of results) (perGlyph[r.glyph] ??= {})[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
           return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
         });
@@ -200,6 +232,10 @@ export function readTools(shared) {
       const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
+      if (m === measures.handleBalance) {
+        const compared = compareHandles(Object.fromEntries(sourceTargets(g).map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids.filter((id) => id != null));
+        return { measure: prop, units: HANDLE_UNITS, glyph: glyphName, compared, ...alone(s.font, [glyphName]) };
+      }
       const per = {};
       // Every source of the glyph: its masters, then its intermediate layers (Light~i1).
       for (const t of sourceTargets(g)) {

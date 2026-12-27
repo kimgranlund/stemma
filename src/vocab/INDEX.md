@@ -27,7 +27,7 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `model.json` | model classes: The ontology: classes of the font model, their stored properties with units, and the relations between them. |
 | `nodeType.json` | node type: The continuity constraint on the handles either side of an on-curve node. |
 | `operation.json` | operation: L0 operations: the only code that changes geometry. |
-| `property.json` | property: Stored and derived properties the agent can read and select by. |
+| `property.json` | property: Stored and derived properties the agent can read, and select by where they are one value. |
 | `segmentType.json` | segment type: The kind of curve between two consecutive nodes, derived from how many handles lie between them. |
 | `specimen.json` | specimen: Words for ingesting a type specimen: its panels and their kinds, the traits that set a design apart, and the rubric it is scored on (docs/design/specimen-ingestion.md). |
 | `treatment.json` | treatment: Geometry an operation adds: named, parametric design moves. |

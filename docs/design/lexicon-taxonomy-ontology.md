@@ -426,6 +426,7 @@ These are visual judgements on Regular samples from [Google Fonts](https://githu
   - *Seen elsewhere.* In the numeral lookup a known word that is no trait of a figure is refused where an unknown one was asked about, so "a 2 with an elegant ball terminal" is now refused, as "sharp ball terminal" was.
   - *Why the `vague` scheme.* `find` refuses a word of it and does not queue it as unknown; in a scheme of its own it would be queued (tried in review). The ids `vague:italic` and `vague:caption-size` stay for good.
   - *Check:* `test/vocab.test.js` holds each approved text word for word.
+- **2026-12-27. A property for a curve's two handles, and no check for uneven tension (#1138).** `property:handle-balance` holds several numbers, each with its unit; `check:tension-range`, which no code ran, is gone. The reasons are in `docs/design/bezier-editor-spec.md` and `docs/design/agent-tool-api.md`.
 
 ## Sources
 
