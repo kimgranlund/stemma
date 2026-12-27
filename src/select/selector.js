@@ -128,6 +128,7 @@ function resolvePredicate({ name, op, value, element }) {
   if (!id || !M[id]) {
     throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(measures).join(', ')}.`);
   }
+  if (M[id].unit === 'record') throw new SelectorError(`[${name}${op}${value}]: ${id} holds several numbers, so nothing can be compared with it.`, 'Select by one of them, as in segment[tension<0.55], and run measure handleBalance on what it finds.');
   // Enumerated values resolve through the vocabulary too: [side=inside] -> concave.
   if (typeof value === 'string') value = normalizeEnumValue(id, value);
   // A node's type and a segment's type are different lists; a corner or an extremum is a node.

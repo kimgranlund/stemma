@@ -111,6 +111,8 @@ export const measures = {
     of: ['handle', 'segment'], unit: 'ratio',
     fn: (layer, id) => { const m = measureLayer(layer); return id[0] === 's' ? m.segments.get(id)?.tension ?? null : m.handles.get(id)?.tension ?? null; },
   },
+  // Two handles read together: a record, so no selector filters by it (resolvePredicate), and compareHandles sets masters side by side.
+  handleBalance: { of: ['segment'], unit: 'record', fn: handlesOf },
   length: {
     of: ['segment', 'handle'], unit: 'fontUnit',
     fn: (layer, id) => { const m = measureLayer(layer); return (id[0] === 's' ? m.segments.get(id)?.length : m.handles.get(id)?.length) ?? null; },
@@ -122,6 +124,48 @@ export const measures = {
   faces: { of: ['segment'], unit: 'enum', values: ['counter', 'outside'], aliases: { outer: 'outside' }, fn: (layer, id) => facesOf(layer, id) },
   nodeCount: { of: ['path'], unit: 'count', fn: (layer, id) => measureLayer(layer).paths.get(id)?.nodeCount ?? null },
 };
+
+/** One end of a curve. angle: the handle's direction from its node, in degrees counterclockwise from the right; null for one on its node. @typedef {{ node: string, handle: string, length: number, tension: number | null, angle: number | null }} HandleEnd */
+/** A segment's two handles, or that it is a line, which has none. leans: the end with the higher tension. @typedef {{ type: 'cubic', start: HandleEnd, end: HandleEnd, leans: 'start' | 'end' | 'even' | null } | { type: string }} Handles */
+
+const two = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+
+/** A segment's handles in one layer, or null where the layer has no such segment. @param {import('../core/types.js').Layer} layer @param {string} id @returns {Handles | null} */
+function handlesOf(layer, id) {
+  const m = measureLayer(layer), seg = m.segments.get(id);
+  if (!seg) return null;
+  if (seg.type !== 'cubic') return { type: seg.type };
+  const points = layer.paths.find((p) => p.id === seg.path)?.points ?? [], at = points.findIndex((p) => p.id === seg.start);
+  const [start, end] = [seg.start, seg.end].map((node, i) => {
+    const h = m.handles.get(points[(at + 1 + i) % points.length].id), n = m.nodes.get(node);
+    const angle = h.length < 1e-9 ? null : two((Math.atan2(h.y - n.y, h.x - n.x) * 180 / Math.PI + 360) % 360) % 360;
+    return { node, handle: h.id, length: two(h.length), tension: h.tension == null ? null : two(h.tension), angle };
+  });
+  const leans = start.tension == null || end.tension == null ? null : start.tension === end.tension ? 'even' : start.tension > end.tension ? 'start' : 'end';
+  return { type: 'cubic', start, end, leans };
+}
+
+/**
+ * The same curves in several layers, side by side. Layers match at a segment when it is a curve in each, between the same
+ * nodes with the same handles; where they do not, the answer says where and why and gives no number.
+ * @param {Record<string, Record<string, Handles | null>>} perLayer the layer's name -> each segment's handles @param {string[]} ids
+ * @returns {Record<string, { match: true, perMaster: Record<string, Omit<Extract<Handles, { type: 'cubic' }>, 'type'>> } | { match: false, why: string }>}
+ */
+export function compareHandles(perLayer, ids) {
+  const layers = Object.entries(perLayer);
+  return Object.fromEntries(ids.map((id) => {
+    const first = layers.map(([, of]) => of[id]).find((h) => h && 'start' in h);
+    const why = layers.flatMap(([name, of]) => {
+      const h = of[id];
+      if (!h) return [`${name} has no segment ${id}`];
+      if (!('start' in h)) return [`in ${name} it is a ${h.type}`];
+      const same = first && 'start' in first && [h.start, h.end].every((e, i) => e.node === [first.start, first.end][i].node && e.handle === [first.start, first.end][i].handle);
+      return same ? [] : [`in ${name} it runs from ${h.start.node} to ${h.end.node} with ${h.start.handle} and ${h.end.handle}`];
+    });
+    if (why.length) return [id, { match: false, why: why.join('; ') }];
+    return [id, { match: true, perMaster: Object.fromEntries(layers.map(([name, of]) => { const { type: _type, ...rest } = /** @type {any} */ (of[id]); return [name, rest]; })) }];
+  }));
+}
 
 function lookupPoint(layer, id) {
   for (const path of layer.paths) for (const p of path.points) if (p.id === id) return p;

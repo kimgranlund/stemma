@@ -129,7 +129,7 @@ The model sees every tool in `src/tools/modelTools.js` (`test/modelTools.test.js
 | `render` | PNG or SVG of a glyph, a proposal's before and after, or a grid of glyphs, for the model to look at | read-only | `stemma render $p1 --grid` |
 | `cuts` | Treatment targets of a glyph in one master: inside corners and junctions of the ink outline, and each placed treatment with whether it is drawn; `at` picks one at a point as a canvas click does, and refuses to guess between two. Added 12 December 2026 | read-only | `stemma cuts T --at 290,640` |
 | `tune` | Changes some params of placed treatments (`set` merges into overrides, `clear` restores inheritance), after checking every master and intermediate layer; refuses if any placement would not be drawn. Added 12 December 2026 | edits, or proposes with `preview` | `stemma tune t1 --depth 40 --clear aperture` |
-| `check` | Compatibility, direction, extremes, handle triangle, tension, open paths, nodes just outside an overshoot zone (`outsideZone`), on ids or a proposal | read-only | `stemma check $p1` |
+| `check` | Compatibility, direction, extremes, handle triangle, open paths, nodes just outside an overshoot zone (`outsideZone`), on ids or a proposal | read-only | `stemma check $p1` |
 | `commit` | Accept a proposal whole or by glyph or master, or reject it | changes the font | `stemma accept $p1 --glyphs n,m` |
 | `history` | Undo, redo, list, named checkpoints, restore | changes the font | `stemma undo`, `stemma checkpoint before-traps` |
 | `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
@@ -164,7 +164,7 @@ Namespaces keep the operations findable (`describe()` lists them by namespace). 
 
 ### L1 measures
 
-Measures return numbers with units and the master they came from: `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
+Measures return numbers with units and the master they came from: `handleBalance` (both handles of a curve, every master side by side), `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
 
 ### L2 treatments
 
