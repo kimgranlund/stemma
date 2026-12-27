@@ -27,7 +27,7 @@ import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatN
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { EPOCH_KEY, isSavedEpoch, savedEpoch } from '../core/idEpoch.js';
-import { fromElement, toPlistLines } from '../formats/plist.js';
+import { fromElement, plainNumbers, toPlistLines } from '../formats/plist.js';
 import { soundEntries, hexCodePoint } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
@@ -82,6 +82,11 @@ function glyphElement(text) {
   }
 }
 
+/** A dictionary with each value put through f; anything else as it is. @param {unknown} v @param {(x: unknown) => unknown} f */
+const eachOf = (v, f) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, f(x)])) : v);
+/** Numbers by axis name. An axis may be named $real, and the dictionary then looks like the mark of a real, so only its values are read as one. @param {unknown} v */
+const byAxis = (v) => eachOf(v, plainNumbers);
+
 /**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
  * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
@@ -121,7 +126,9 @@ export function readGlif(text, masterId) {
   /** @type {string[]} */
   let bakedHatch = [];
   const layerFields = {};
-  for (const [k, v] of Object.entries(lib)) {
+  for (const [k, read] of Object.entries(lib)) {
+    // Another program may write a whole number as a real, which the reader marks: Stemma's own settings are used as numbers.
+    const v = !k.startsWith('com.stemma.') ? read : k === LIB.glyphLocation ? byAxis(read) : k === LIB.componentValues ? eachOf(read, byAxis) : plainNumbers(read);
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
     // One of Glyphs' twelve colour labels; any other mark colour stays in the lib as it was.
     else if (k === 'public.markColor' && labelOfColor(v) != null) { glyphFields.label = labelOfColor(v); extraLib[k] = v; }
