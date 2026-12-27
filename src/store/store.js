@@ -31,7 +31,7 @@ import { zipProject, buildExportFile, compareSavedSample } from './storeExport.j
 import { joinOnly, syncToLinked, LINKED_STATE } from './storeLinked.js';
 import { finishEmptied, waitingIn } from './originalsJoin.js';
 import { listEmptied, sameToEmpty, toEmpty } from './triageEmpty.js';
-import { ORIGINALS, importRecord, isOriginals, openedState, writeRecord } from './originals.js';
+import { importRecord, isOriginals, openedState, writeRecord } from './originals.js';
 import { writeWords } from './triageWrite.js';
 
 /**
@@ -513,21 +513,13 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         if (root === null) throw new Error(`No project ${projectId} in this browser.`);
         const facts = await toEmpty(fs, root), wasLinked = (await fs.read(join(root, LINKED_STATE))) != null;
         if (!expect || !sameToEmpty(facts, expect)) return { facts, wasLinked };
-        const { listing, disk } = held?.id === projectId ? held.known : { listing: null, disk: null };
-        forget(projectId); // until all below is done
+        forget(projectId);
         await listEmptied(fs, root, facts.ids);
         const remove = toTrash(projectId);
         if (linkedFS) {
           try { return { facts, wasLinked, emptied: (await joinOnly(fs, linkedFS, { remove })).emptied }; } catch (err) { return { facts, wasLinked, unjoined: /** @type {Error} */ (err).message }; }
         }
-        const emptied = await finishEmptied(fs, root, { remove });
-        if (listing && held?.id === projectId) {
-          const at = `${join(root, ORIGINALS)}/`;
-          for (const p of listing) if (p.startsWith(at)) listing.delete(p);
-          for (const n of await fs.children(at.slice(0, -1))) listing.add(at + n);
-          held.known.listing = listing; held.known.disk = disk;
-        }
-        return { facts, wasLinked, emptied };
+        return { facts, wasLinked, emptied: await finishEmptied(fs, root, { remove }) };
       });
     },
 

@@ -856,6 +856,7 @@ const TOKEN = {
 const FORGETS = {
   syncLinked: 'writes cache/linked.json, which no save reads or lists for, and what only the folder had in originals/: a tab that does not see those keeps the same bytes under the same name',
   joinLinked: 'writes what only the folder had in originals/, as syncLinked does',
+  emptyOriginals: 'removes only files of originals/ and writes their list, which another tab may think are there: a save reads a kept file before it counts on it',
   retryCopy: 'writes a failed import copy again; request forgets that project',
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
 };
@@ -863,7 +864,6 @@ const FORGETS = {
 const ADDS = {
   recordImport: 'writes only an import\'s record in originals/, which the store that ran it adds to its listing (test/originalsImport.test.js); another tab that does not see it loses nothing',
   sayOfPlaces: 'writes only a word on a place into a record in originals/, and adds the file it wrote to its listing',
-  emptyOriginals: 'removes only files of originals/ and writes their list, and makes its listing say so; with a linked folder it forgets the project',
 };
 const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
@@ -929,7 +929,7 @@ test('every store method that writes a project folder changes its token, makes t
   await e.a.sayOfPlaces({ projectId: e.projectId, words: [WORD], now: 1 });
   const { facts } = await e.a.emptyOriginals({ projectId: e.projectId });
   assert.equal((await e.a.emptyOriginals({ projectId: e.projectId, expect: facts })).emptied.records, 1);
-  assert.equal((await e.next()).listed, false, 'emptyOriginals: the same');
+  assert.equal((await e.next()).listed, true, 'emptyOriginals: the store that ran it lists the folder');
   assert.deepEqual((await e.root.list(`projects/${e.projectId}`)).filter((p) => /originals\/[0-9a-zA-Z]/.test(p)).map((p) => p.split('/').at(-1)), ['emptied.json']);
   assert.equal((await s.root.list(`projects/${s.projectId}`)).filter((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)).length, 1);
 });
