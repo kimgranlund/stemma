@@ -46,6 +46,8 @@ export const COVERED = {
   project: { tool: 'project', flags: ['as', 'only', 'keep-overlaps', 'omit-skipped', 'propose', 'why'] },
   save: { tool: 'project', flags: ['as'] }, projects: { tool: 'project' }, open: { tool: 'project' },
   new: { tool: 'project', flags: ['master', 'upm', 'chars'] },
+  // Its list comes from no field of a tool.
+  triage: null,
   // Freeing space is the designer's, and no field asks for it.
   storage: { tool: 'project', unless: /^free\b/ },
   checkpoint: { tool: 'project', flags: ['why'] }, checkpoints: { tool: 'project' }, restore: { tool: 'project' },

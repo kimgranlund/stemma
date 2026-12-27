@@ -9,7 +9,13 @@
  * line is said of every file of its kind, whatever that file has (a compiled font's hints).
  * places: each place in a file it is about (src/core/problemIds.js), at least one; every maker gives them.
  * more: what the problem only counts, in words: a CI run says it, since it has no record to look in.
- * @typedef {{ glyph?: string, file?: string, problem: string, more?: string, fix?: string, altered?: true, places?: import('../core/problemIds.js').ProblemPlace[] }} OpeningProblem
+ * @typedef {{ glyph?: string, file?: string, problem: string, more?: string, fix?: string, altered?: true, places?: ReadPlace[] }} OpeningProblem
+ */
+
+/**
+ * A place as an open's reader gives it. layer: the id in the font of the smart or intermediate layer it is on, which its
+ * file's folder does not tell once a save has numbered the folders again. Only the open that read it holds this; a record does not.
+ * @typedef {import('../core/problemIds.js').ProblemPlace & { layer?: string }} ReadPlace
  */
 
 /**

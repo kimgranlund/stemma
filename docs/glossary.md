@@ -19,6 +19,7 @@ Each row has one meaning. **Aliases** are other spellings that mean the same thi
 | tool table | The tools every caller shares: the model's tool list and the CLI command table, one spelling per tool. | `src/tools/` | | |
 | door | An outside entry to the one session (the MCP server, WebMCP, the `stemma` binary): a thin adapter that runs every call through `dispatch` under its caller kind. | `src/doors/`, `bin/` | | |
 | caller | Who asks for an act (the canvas, the chat agent, the CLI, an MCP client, CI). The caller policy says, per caller and per act, whether it applies directly, proposes or is refused. | `src/core/policy.js` | caller kind | |
+| triage | Listing what opening a font could not read or left out, with how each place is now, and the step that mends one. Nothing is changed by it. | `src/store/triage.js`, `bin/triage.mjs` | problem report | |
 | proposal | A held edit waiting for a person to accept or reject it. The designer's word. | `src/vocab/schemes/model.json` | | |
 | pane group | A rail pane made of several subpanes, stacked under headers or one tab at a time (`groupPanel`). | `src/ui/panels/group.js` | | |
 | subpane | A panel shown inside a pane group; its id stays a pane id that opens the group there. | `src/ui/panels/group.js` | | |
