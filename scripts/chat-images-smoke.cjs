@@ -113,11 +113,13 @@ async function run(browser, scheme, schemaCheck) {
   if (left !== 1) fail(`${scheme}: ${left} chips after remove`); else ok(`${scheme}: × leaves an image out`);
 
   // A send that fails (the gateway unreachable) keeps nothing, and the image waits again.
+  await page.evaluate(() => { const s = stemma.session; s.canvas.setSelection(s.layer.paths[0].points.map((q) => q.id)); });
   await page.route('**/api/messages', (r) => r.abort());
   await page.fill('#chat textarea', 'draw a g like this one');
   await page.press('#chat textarea', 'Enter');
   await page.waitForFunction(() => !stemma.chat.busy);
   await page.unroute('**/api/messages');
+  await page.evaluate(() => stemma.session.canvas.setSelection([]));
   const back = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
   if (back !== 1 || (await page.evaluate(() => stemma.chat.script()))) fail(`${scheme}: after a failed send ${back} chips`); else ok(`${scheme}: a failed send puts the image back and leaves the script empty`);
 
@@ -137,6 +139,12 @@ async function run(browser, scheme, schemaCheck) {
   const logThumb = await page.$$eval('#chat .msg.images .image-thumb', (els) => els.length);
   // Two: the failed send's message stays in the log as it was typed, then the one that went.
   if (logThumb !== 2) fail(`${scheme}: ${logThumb} thumbnails in the log`); else ok(`${scheme}: the log shows the image under each message`);
+  // The first send had points selected: its image and its note end where the message does, and are no wider than they need.
+  const under = await page.$$eval('#chat .msg.user, #chat .msg.images, #chat .msg.attached', (els) => {
+    const feed = document.querySelector('[data-chat-log]').clientWidth;
+    return els.filter((e) => !/hears this/.test(e.textContent)).map((e) => { const b = e.getBoundingClientRect(); return { is: e.classList.contains('user') ? 'message' : e.classList.contains('images') ? 'image' : 'note', right: Math.round(b.right), narrow: b.width < 0.9 * feed }; }).slice(0, 5); // after them may come a line of the app's own
+  });
+  if (under.map((u) => u.is).join() !== 'message,image,note,message,image' || under.some((u) => u.right !== under[0].right || !u.narrow)) fail(`${scheme}: a message and what went with it: ${JSON.stringify(under)}`); else ok(`${scheme}: the image and the note end where the message does`);
   const script = await page.evaluate(() => stemma.chat.script());
   const ref = script.match(/^# image (sha256:[0-9a-f]{64}) attachments\/[0-9a-f]{64}\.(png|jpg) 1568x1176$/m);
   if (!ref) fail(`${scheme}: script ${script.slice(0, 200)}`); else ok(`${scheme}: the script names the image ${ref[1].slice(0, 19)}…`);

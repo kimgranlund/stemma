@@ -103,12 +103,12 @@
   --inverse:           var(--colors-bg-inverse); /* a notice that floats over the canvas */
   --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
   --image-backdrop:    var(--colors-white); /* behind an image thumbnail, so a transparent picture reads as it will on paper */
-  --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges */
+  --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges, the person’s own chat lines */
   --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1 */
   --accent-active:     var(--colors-primary-solid-active); /* a primary button held down: in dark a quieter step past the hover, which already took the darkest solid */
   --accent-ink:        var(--colors-primary-on-solid); /* text on the accent */
   --accent-text:       var(--colors-primary-fg); /* the accent as text and as a thin mark */
-  --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent: the person’s own chat lines */
+  --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent */
   --focus:             var(--colors-focus-ring); /* the focus ring */
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
