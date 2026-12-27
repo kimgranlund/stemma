@@ -1,16 +1,21 @@
 # design-system/
 
-Start with [how the guide uses the editor](CONTEXT.md). The [README](README.md) explains how to open the guide and the [handoff](HANDOFF.md) walks through a reproducible comparison. [index.html](index.html) loads [guide.js](guide.js).
+The live design guide shows how Stemma looks and behaves using the editor’s own components on disposable sample fonts.
+
+Read [README.md](README.md) first to open the guide and find the example, then [CONTEXT.md](CONTEXT.md) for how it uses the editor. Before changing an example, find its entry in the [Decisions section of ui-components.md](../docs/design/ui-components.md#decisions). It explains how the example is seeded, drawn and compared with the editor.
+
+The [handoff](HANDOFF.md) walks through a reproducible handle comparison. [index.html](index.html) loads [guide.js](guide.js).
 
 | Task | Guide | Editor or design record |
 | --- | --- | --- |
 | Brand | [Two peaks and wordmark](README.md#two-peaks-handoff) | [Mark artwork](identity.js) and [rendering checks](identity-check.mjs) |
 | Colours | [Colour roles](index.html#colour) | [Pairs and contrast](../src/ui/uiColors.js) and [colour decisions](../docs/design/ui-colors.md) |
-| Geometry | [Field measurements](index.html#geometry) | [Sizes and spacing](../src/ui/uiGeometry.js) and [geometry decisions](../docs/design/ui-geometry.md) |
+| Geometry | [Type and space](index.html#type) and [field measurements](index.html#geometry) | [Sizes and spacing](../src/ui/uiGeometry.js) and [geometry decisions](../docs/design/ui-geometry.md) |
 | Components | [Component library](README.md#component-library) | [Shared controls](../src/ui/INDEX.md) and [component decisions](../docs/design/ui-components.md) |
-| Editor layout | [Compare prototypes](README.md#compare-the-editor-prototypes) | [Pane behaviour](../src/ui/layout.js) and [screen layout](../docs/design/screen-layout.md) |
+| Editor layout | [Prototype study](README.md#compare-the-editor-prototypes) | [Pane behaviour](../src/ui/layout.js) and [screen layout](../docs/design/screen-layout.md) |
 | Interactions | [Keys and canvas](README.md#keys-and-canvas) and [handle drag](README.md#handle-drag) | [Select](../src/canvas/selectTool.js) and [handle operation](../src/ops/handle.js) |
-| Verification | [Checks](README.md#checks) and [review build](README.md#reopen-a-checked-build) | [Guide runner](check.mjs) and [editor comparison](host-check.mjs) |
+| Kerning | [Pair example](README.md#kerning) | [Sample](kerning.js), [guide check](kerning-check.mjs) and [editor comparison](kerning-host-check.mjs) |
+| Verification | [Checks](README.md#checks) and [review build](README.md#reopen-a-checked-build) | [Guide runner](check.mjs) and [control comparisons at three pane widths](host-check.mjs) |
 
 Most parts are a set of files with about the same name: `<part>.js` builds the part, `<part>.css` styles it and `<part>-check.mjs` tries it in a browser. Some have a `-host-check.mjs` that compares the part with the running editor, and `-sample` or `-proof` files with its glyphs and drawings. The `-entries.js` files are the entries of the tool directory. [check.mjs](check.mjs) runs the part checks. [build.mjs](build.mjs), [verify.mjs](verify.mjs) and [serve.mjs](serve.mjs) make, check and serve a review build of one commit.
 

@@ -231,7 +231,7 @@ The [inventory check](inventory-check.mjs) compares exact foundation IDs and sco
 
 ## Checks
 
-Run `node design-system/check.mjs` with the repo's Playwright and Chromium installed. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks [replay and recovery](review-check.mjs), compares [matching controls](host-check.mjs) in 280, 360 and 480 px panes and verifies local links. Run `npm run check` for the repository checks.
+Run `node design-system/check.mjs` with the repo's Playwright installed. Install both browser engines with `npx playwright install chromium webkit`. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks [replay and recovery](review-check.mjs), compares [matching controls](host-check.mjs) in 280, 360 and 480 px panes and verifies local links. Run `npm run check` for the repository checks.
 
 ## Two peaks handoff
 
