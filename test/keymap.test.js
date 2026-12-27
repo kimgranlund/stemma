@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal, historyKey } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -300,16 +300,27 @@ test('under a modal dialog, what would leave the page or undo behind it harms, b
   const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
   const harms = (/** @type {any} */ e, /** @type {string} */ tagName, type = 'text') => harmsUnderModal({ ...e, target: { tagName, type } });
   for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })]) {
-    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'SELECT'), harms(e, 'INPUT', 'checkbox'), harms(e, 'INPUT'), harms(e, 'TEXTAREA')], [true, true, true, true, false, false], e.code);
+    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'SELECT'), harms(e, 'INPUT', 'checkbox'), harms(e, 'INPUT'), harms(e, 'TEXTAREA')], [true, true, true, true, e.key === 'z', e.key === 'z'], e.code);
   }
   for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('ArrowDown', 'ArrowDown', cmd), key('ArrowLeft', 'ArrowLeft'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
 });
 
-test('in a dialog a field nobody typed in keeps undo and redo from the browser, and no other key (#1132)', () => {
-  const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
-  const [typed, untouched] = [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }], typedIn = (/** @type {any} */ f) => f === typed;
-  for (const e of [key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true })]) assert.deepEqual([typed, untouched].map((target) => harmsUnderModal({ ...e, target }, typedIn)), [false, true]);
-  for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('a', 'KeyA', cmd), key('z', 'KeyZ')]) assert.equal(harmsUnderModal({ ...e, target: untouched }, typedIn), false, e.code);
+test('undo and redo in a dialog are kept from the browser in every field and spelling, and no other key of a field is (#1132)', () => {
+  const k = (/** @type {string} */ name, /** @type {string} */ code, held = '') => ({ key: name, code, metaKey: held.includes('m'), ctrlKey: held.includes('c'), altKey: held.includes('a'), shiftKey: held.includes('s') });
+  const [z, Z, y, back, ya] = [['z', 'KeyZ'], ['Z', 'KeyZ'], ['y', 'KeyY'], ['Backspace', 'Backspace'], ['я', 'KeyZ']];
+  /** @type {[string[], string, string | null, string | null][]} each key, what is held, and what it asks on a Mac and elsewhere */
+  const keys = [
+    [z, 'm', 'undo', null], [Z, 'ms', 'redo', null], [z, 'c', null, 'undo'], [Z, 'cs', null, 'redo'], [ya, 'm', 'undo', null], [ya, 'cs', null, 'redo'],
+    [y, 'c', null, 'redo'], [y, 'ca', null, null], [y, 'm', null, null], [back, 'a', null, 'undo'], [back, 'as', null, 'redo'], [back, 'ca', null, null], [back, '', null, null], [z, '', null, null],
+    [['w', 'KeyZ'], 'm', null, null], [['z', 'KeyY'], 'm', 'undo', null],
+  ];
+  for (const [[name, code], held, mac, other] of keys) {
+    const e = k(name, code, held);
+    assert.deepEqual([historyKey(e, true), historyKey(e, false)], [mac, other], `${name} ${code} ${held}`);
+    for (const target of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }]) assert.deepEqual([harmsUnderModal({ ...e, target }, true), harmsUnderModal({ ...e, target }, false)], [mac !== null, other !== null], `${name} ${code} ${held} in a field`);
+    if (mac) assert.equal(harmsUnderModal({ ...e, target: { tagName: 'BODY' } }, true), true);
+    if (other) assert.equal(harmsUnderModal({ ...e, target: { tagName: 'BUTTON' } }, false), true);
+  }
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

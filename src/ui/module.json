@@ -22,6 +22,7 @@
     "chatImages.js",
     "cmdk.js",
     "decisionCards.js",
+    "dialogUndo.js",
     "fileMenu.js",
     "findMatches.js",
     "glyphCells.js",

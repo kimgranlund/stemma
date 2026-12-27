@@ -9,7 +9,8 @@
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
-//   harmsUnderModal(e, typedIn)  whether the browser's own answer to a key there would lose work
+//   historyKey(e, mac)     the undo or redo that a key asks for in a dialog, in every spelling a browser may take
+//   harmsUnderModal(e, mac)  whether the browser's own answer to a key there would lose work
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -132,17 +133,31 @@ export const underModal = (doc) => Boolean(doc?.querySelector('dialog:modal'));
 const NO_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
 
 /**
- * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace and
- * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's, but undo and redo only once
- * something was typed there: with nothing of its own to undo, the browser goes on to the field that was typed in last (issue #1132).
- * @param {any} e the key event @param {(field: any) => boolean} [typedIn] whether a field of the dialog was typed in since it opened
+ * The undo or redo that a key asks for in a dialog, where none may reach the browser: Cmd-Z and Cmd-Shift-Z, off the Mac with
+ * Ctrl, and there Ctrl-Y and Alt-Backspace too. The Z key counts by its place on a layout with no Latin letter there.
+ * @param {KeyLike} e @param {boolean} [mac] @returns {'undo' | 'redo' | null}
  */
-export function harmsUnderModal(e, typedIn = () => true) {
+export function historyKey(e, mac = IS_MAC) {
+  const k = e.key.toLowerCase(), way = e.shiftKey ? 'redo' : 'undo';
+  if (cmdKey(e, mac) && (k === 'z' || (e.code === 'KeyZ' && !/^[a-z]$/.test(k)))) return way;
+  if (mac) return null;
+  if (e.ctrlKey && !e.altKey && k === 'y') return 'redo';
+  return e.altKey && !e.ctrlKey && k === 'backspace' ? way : null;
+}
+
+/**
+ * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace and
+ * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the
+ * field's, but undo and redo are the app's there (src/ui/dialogUndo.js, issue #1132).
+ * @param {KeyLike & { target?: any }} e the key event @param {boolean} [mac]
+ */
+export function harmsUnderModal(e, mac = IS_MAC) {
   const t = e.target ?? {};
-  const k = canvasKey(e);
-  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return ['undo', 'redo'].includes(k?.cmd) && !typedIn(t);
+  if (historyKey(e, mac)) return true;
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return false;
+  const k = canvasKey(e, { mac });
   if (k?.cmd === 'nudge') return k.dx !== 0 && Boolean(e.metaKey || e.ctrlKey || e.altKey);
-  return e.key === 'Backspace' || ['undo', 'redo', 'correctDirection'].includes(k?.cmd);
+  return e.key === 'Backspace' || k?.cmd === 'correctDirection';
 }
 
 /**
