@@ -15,6 +15,7 @@ import { compileRecipe, recipesOf } from '../src/core/letterRecipes.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { setup } from './support/files.js';
+import { replayScript } from '../src/agent/scriptFile.js';
 
 /** @param {{ enabled: boolean, grid: number }} [rounding] @returns {any} */
 const fresh = (rounding = { enabled: true, grid: 1 }) => {
@@ -369,4 +370,87 @@ test('setDrawnOutline is system redraw\'s alone, asks for the review a fresh dra
   await runCommand(s, 'system set stem=60 --case upper');
   const listed = createSession({ font: { ...s.font, settings: { ...s.font.settings, agent: { ...s.font.settings.agent, alwaysPropose: ['addStroke'] } } }, glyph: 'I' });
   await assert.rejects(listed.asAgent(() => runCommand(listed, 'system redraw I')), /addStroke always asks for review, so it would be held as a proposal/);
+});
+
+test('a drawing that waits is not accepted over a part its letter was given meanwhile, which the next redraw would delete (#1184)', async () => {
+  const square = [[0, 0], [50, 0], [50, 50], [0, 50]];
+  const edit = (/** @type {any} */ s, /** @type {string} */ glyph, /** @type {any[]} */ steps, allMasters = true) => s.tools.edit(steps, { glyph, allMasters, why: 'By hand' });
+  /** @type {Record<string, (s: any, glyph: string) => any>} */
+  const give = {
+    'a component': (s, glyph) => edit(s, glyph, [{ op: 'addComponent', args: { base: 'o', x: 300 } }]),
+    // The second of two, since the first gets the id of a path of the new drawing, which is stale without this.
+    'a path': (s, glyph) => {
+      edit(s, glyph, [{ op: 'addPath', args: { points: square } }]);
+      const first = s.font.glyphs[glyph].layers['m-light'].paths.at(-1).id;
+      edit(s, glyph, [{ op: 'addPath', args: { points: square } }]);
+      return edit(s, glyph, [{ op: 'deletePath', args: { path: first } }]);
+    },
+  };
+  const lines = ['draw H -- H', 'draw I -- I', 'system set stem=100 --case upper -- Stem'];
+  const waiting = async (line = 'draw H --replace --propose -- Again', first = lines) => {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    for (const l of first) await runCommand(s, l);
+    return { s, id: (await runCommand(s, line)).proposal };
+  };
+  const refused = (/** @type {any} */ s, /** @type {string} */ id, /** @type {RegExp} */ why) => {
+    const font = s.font;
+    assert.throws(() => s.tools.commit(id), (/** @type {any} */ e) => e.code === 'stale-drawing' && why.test(e.message), String(why));
+    assert.equal(s.font, font);
+  };
+  for (const part of ['a component', 'a path']) {
+    const { s, id } = await waiting();
+    give[part](s, 'H');
+    refused(s, id, new RegExp(`H was given ${part} since the drawing was proposed.*Undo that change first or reject`));
+    for (const _ of part === 'a path' ? [1, 2, 3] : [1]) s.tools.history('undo');
+    assert.deepEqual(s.tools.commit(id).accepted, ['H'], `${part}, taken back first`);
+  }
+  // By the name it has now, and with both.
+  const { s, id } = await waiting();
+  give['a path'](s, 'H'); give['a component'](s, 'H');
+  await runCommand(s, 'edit renameGlyph glyph=H to=Hh -- Another name');
+  refused(s, id, /Hh was given a path and a component since/);
+  // In one master alone, and that not the first.
+  const bold = await waiting();
+  bold.s.tools.edit([{ op: 'addComponent', args: { base: 'o', x: 300 } }], { glyph: 'H', master: 'm-bold', allMasters: false, why: 'By hand' });
+  assert.deepEqual(bold.s.font.masters.map((/** @type {any} */ m) => bold.s.font.glyphs.H.layers[m.id].components?.length ?? 0), [0, 1]);
+  refused(bold.s, bold.id, /H was given a component/);
+  // Drawn again meanwhile: nothing was given to it, and it is stale as before.
+  const again = await waiting();
+  await runCommand(again.s, 'draw H --replace -- Newer');
+  const late = again.s.tools.commit(again.id);
+  assert.deepEqual([late.accepted, late.stale], [[], ['H']]);
+  // One in place of another is as many as there were.
+  const swapped = await waiting('draw H --replace --propose -- Again', [...lines, 'edit addComponent base=o x=300 --glyph H --all-masters -- By hand']);
+  const [held] = swapped.s.font.glyphs.H.layers['m-light'].components;
+  edit(swapped.s, 'H', [{ op: 'deleteComponent', args: { id: held.id } }, { op: 'addComponent', args: { base: 'n', x: 300 } }]);
+  const swap = swapped.s.tools.commit(swapped.id);
+  assert.deepEqual([swap.accepted, swap.stale], [[], ['H']], 'its own component gone, the drawing is stale without this');
+  // Two letters: the other can land without it.
+  const two = await waiting(), font = two.s.font;
+  const both = two.s.tools.edit(['H', 'I'].flatMap((name) => drawSteps(font, name, font.glyphs[name].skeleton.skeleton).steps.map((st) => ({ glyph: name, ...st }))), { toolSteps: true, propose: true, why: 'Both' }).proposal;
+  give['a component'](two.s, 'H');
+  refused(two.s, both, /accept the rest without H, or reject/);
+  assert.deepEqual(two.s.tools.commit(both, { exceptGlyphs: ['H'] }).accepted, ['I']);
+  // A letter that the proposal changes and does not draw, or whose skeleton comes with no drawing, keeps what it is given.
+  const { skeleton } = font.glyphs.H.skeleton;
+  for (const step of [{ op: 'setWidth', glyph: 'H', args: { width: 400 } }, { op: 'setSkeleton', args: { glyph: 'H', skeleton } }]) {
+    const other = await waiting();
+    const { proposal } = other.s.tools.edit([...drawSteps(font, 'I', font.glyphs.I.skeleton.skeleton).steps.map((st) => ({ glyph: 'I', ...st })), step], { toolSteps: true, propose: true, why: 'Waits' });
+    give['a component'](other.s, 'H');
+    assert.ok(other.s.tools.commit(proposal).accepted.includes('H'), step.op);
+  }
+});
+
+test('a script with an accept that was refused over a new part ends as the session did (#1184)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const line of ['draw H -- H', 'system set stem=100 --case upper -- Stem', 'draw H --replace --propose -- Again', 'edit addComponent base=o x=300 --glyph H --all-masters -- By hand']) await runCommand(s, line);
+  const id = [...s.state.proposals.keys()].at(-1);
+  await assert.rejects(async () => runCommand(s, `accept ${id}`), /H was given a component/);
+  for (const line of ['undo', `accept ${id}`, 'system redraw -- Again']) await runCommand(s, line);
+  const { text } = await s.scriptFile({});
+  assert.match(text, /^# failed \(person\): (accept|commit) /m);
+  const t = createSession({ font: createSampleFont(), glyph: 'n' });
+  const { failures } = await replayScript(text, { registry, run: (line, opts) => runCommand(t, line, { record: false, ...opts }) });
+  assert.deepEqual(failures, []);
+  assert.deepEqual(t.font.glyphs.H.layers, s.font.glyphs.H.layers);
 });

@@ -21,6 +21,7 @@ import { takenBases } from './takenBases.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
+/** @import { Glyph } from '../core/types.js' */
 
 
 /**
@@ -387,6 +388,23 @@ function namedPathsChanged(p, name, now) {
   if (!ids.size) return false;
   const pick = (layer) => JSON.stringify((layer?.paths ?? []).filter((q) => ids.has(q.id)));
   return Object.keys({ ...was.layers, ...now.layers }).some((mid) => pick(was.layers[mid]) !== pick(now.layers[mid]));
+}
+
+/**
+ * What a letter that a proposal draws from a skeleton was given since, in the masters, as "a component". The steps
+ * leave it on the new drawing, where it would count as drawn, so the next redraw would take it away (#1184).
+ * @param {{ before: Record<string, Glyph | undefined>, steps: { op: string, args?: { glyph?: string, drawn?: boolean } }[] }} p
+ * @param {string} name the glyph's name when proposed @param {Glyph | undefined} now
+ * @returns {string[]}
+ */
+function addedToDrawing(p, name, now) {
+  const was = p.before[name];
+  if (!was || !now || !p.steps.some((st) => st.op === 'setSkeleton' && st.args?.drawn && st.args.glyph === name)) return [];
+  const given = (/** @type {'paths' | 'components'} */ list) => Object.entries(now.layers).some(([mid, layer]) => {
+    const had = new Set((was.layers[mid]?.[list] ?? []).map((x) => x.id));
+    return (layer[list] ?? []).some((x) => !had.has(x.id));
+  });
+  return [...(given('paths') ? ['a path'] : []), ...(given('components') ? ['a component'] : [])];
 }
 
 /**
@@ -935,6 +953,12 @@ export function commitTools(shared) {
         if (next) next = asLands(now?.id === next.id ? now : glyphNamed(s.font, had.get(next.id)) ?? now, next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
+      }
+      // Only a letter that lands: one drawn again meanwhile is stale by now.
+      for (const name of Object.keys(p.after).filter((n) => landsOn(n).some((/** @type {string} */ at) => Object.hasOwn(changes, at)))) {
+        const now = follow(name), added = addedToDrawing(p, name, s.font.glyphs[now]);
+        const without = Object.keys(changes).length > 1 ? `, accept the rest without ${now},` : '';
+        if (added.length) throw refuse(`is stale: ${now} was given ${added.join(' and ')} since the drawing was proposed, and the next redraw would take that for drawn and delete it. Undo that change first${without} or reject the proposal and draw the letter again.`, { code: 'stale-drawing', glyphs: [now] });
       }
       const back = takenBack(withUnshown(p, s.font, unrounded), s.font, unrounded, asLands);
       if (back.length) throw refuseBack(back);
