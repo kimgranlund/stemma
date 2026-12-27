@@ -19,6 +19,8 @@
   --text-edge:        8px; /* T = 2I: 2n − 18. where text starts inside a field, menu row, list row or table edge */
   --button-end:       13px; /* button end: 2n − 13. a text button's empty end */
   --slot:             18px; /* S: 2n − 8. the icon box inside a control */
+  --control-pad:      3px; /* I − b: n − 10. padding inside a bordered control at an icon edge */
+  --field-pad:        7px; /* T − b: 2n − 19. padding inside a bordered field at a text edge */
   --control-h:        26px; /* h = S + 2I: 4n − 26. button, field, select and segmented-control height */
   --control-h-inline: 18px; /* h_o = S + 2g_c: 2n − 8. a control inside a line of text or a dense row */
   --title-bar:        28px; /* B = h + 2: 4n − 24. a bar holding one row of controls */
@@ -92,14 +94,16 @@
 /* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
 :root {
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
-  --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
-  --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
-  --panel-active:      var(--colors-bg-muted-active); /* a neutral button or row held down: a step past its hover */
+  --panel:             var(--colors-chrome-panel); /* warm panels, bars and menus */
+  --panel-hover:       var(--colors-chrome-hover); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
+  --panel-active:      var(--colors-chrome-active); /* a neutral button or row held down: a step past its hover */
+  --field:             var(--colors-chrome-field); /* input surface inside a panel */
   --scrim:             var(--colors-scrim); /* behind a modal dialog */
   --ink:               var(--colors-fg); /* body text */
-  --muted:             var(--colors-fg-muted); /* secondary text, labels, captions */
+  --muted:             var(--colors-chrome-muted); /* secondary text, labels, captions */
+  --filled-hover:      var(--colors-chrome-muted); /* filled editor controls under the pointer, distinct from the held face */
   --subtle:            var(--colors-fg-subtle); /* placeholders and hints */
-  --line:              var(--colors-border); /* dividers and quiet edges */
+  --line:              var(--colors-chrome-line); /* dividers and quiet edges */
   --line-strong:       var(--colors-control-border); /* the edge of a control a person operates */
   --inverse:           var(--colors-bg-inverse); /* a notice that floats over the canvas */
   --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
@@ -114,6 +118,8 @@
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
   --agent-ink:         var(--colors-secondary-on-solid); /* text on the agent’s fill */
+  --unsaved-dot:       var(--colors-amber-9); /* the amber centre of the dot before the first save */
+  --unsaved-edge:      var(--colors-fg); /* the visible edge of the dot on the header */
   --warn:              var(--colors-warning-fg); /* warnings as text and as marks */
   --alert:             var(--colors-critical-solid-hover); /* the count on the Problems bell */
   --alert-ink:         var(--colors-critical-on-solid); /* text on the alert */
@@ -137,24 +143,32 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not(.dark) {
+    --filled-hover:      var(--colors-fg-muted);
     --accent-hover:      var(--colors-primary-solid-active);
     --accent-active:     var(--colors-primary-6);
     --agent-solid:       var(--colors-secondary-solid-active);
+    --unsaved-edge:      var(--colors-amber-9);
     --alert:             var(--colors-critical-solid-active);
     --selection:         var(--colors-primary-11);
   }
 }
 :root.dark {
+  --filled-hover:      var(--colors-fg-muted);
   --accent-hover:      var(--colors-primary-solid-active);
   --accent-active:     var(--colors-primary-6);
   --agent-solid:       var(--colors-secondary-solid-active);
+  --unsaved-edge:      var(--colors-amber-9);
   --alert:             var(--colors-critical-solid-active);
   --selection:         var(--colors-primary-11);
 }
 @media (prefers-color-scheme: light) and (prefers-contrast: more) {
   :root:not(.light):not(.dark) {
+    --panel:             var(--colors-surface);
     --panel-hover:       var(--colors-surface-2);
     --panel-active:      var(--colors-surface-3);
+    --field:             var(--colors-bg);
+    --muted:             var(--colors-fg-muted);
+    --line:              var(--colors-border);
     --accent-subtle:     var(--colors-primary-2);
     --agent-solid:       var(--colors-secondary-solid);
     --alert:             var(--colors-critical-solid);
@@ -162,8 +176,12 @@
   }
 }
 :root.light.contrast-more {
+  --panel:             var(--colors-surface);
   --panel-hover:       var(--colors-surface-2);
   --panel-active:      var(--colors-surface-3);
+  --field:             var(--colors-bg);
+  --muted:             var(--colors-fg-muted);
+  --line:              var(--colors-border);
   --accent-subtle:     var(--colors-primary-2);
   --agent-solid:       var(--colors-secondary-solid);
   --alert:             var(--colors-critical-solid);
@@ -171,8 +189,12 @@
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
   :root:not(.light):not(.dark) {
+    --panel:             var(--colors-surface);
     --panel-hover:       var(--colors-surface-2);
     --panel-active:      var(--colors-surface-3);
+    --field:             var(--colors-bg);
+    --muted:             var(--colors-fg-muted);
+    --line:              var(--colors-border);
     --accent-hover:      var(--colors-primary-solid-hover);
     --accent-active:     var(--colors-primary-solid-active);
     --agent:             var(--colors-secondary-9);
@@ -187,8 +209,12 @@
   }
 }
 :root.dark.contrast-more {
+  --panel:             var(--colors-surface);
   --panel-hover:       var(--colors-surface-2);
   --panel-active:      var(--colors-surface-3);
+  --field:             var(--colors-bg);
+  --muted:             var(--colors-fg-muted);
+  --line:              var(--colors-border);
   --accent-hover:      var(--colors-primary-solid-hover);
   --accent-active:     var(--colors-primary-solid-active);
   --agent:             var(--colors-secondary-9);
@@ -207,7 +233,7 @@
   --ground-edge:             var(--line); /* where one region of the chrome meets another */
   --recessed-face:           var(--bg); /* cut into the chrome: the canvas, the scene views, wells of code and output */
   --recessed-edge:           var(--line); /* a well’s ring */
-  --field-face:              var(--bg); /* a field a person types into: a recess that holds */
+  --field-face:              var(--field); /* a field a person types into: a recess that holds */
   --field-edge:              var(--line-strong); /* a field’s ring: an operable boundary */
   --raised-face:             var(--panel); /* a control: a button, a select, a menu’s trigger */
   --raised-edge:             var(--line-strong); /* a control’s ring: an operable boundary */
@@ -238,6 +264,7 @@
     --ground-face:             var(--bg);
     --ground-edge:             var(--line-strong);
     --recessed-edge:           var(--line-strong);
+    --field-face:              var(--bg);
     --raised-face:             var(--bg);
     --raised-hover-face:       var(--bg);
     --raised-hover-edge:       var(--ink);

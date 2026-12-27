@@ -64,6 +64,7 @@ const $ = (id) => document.getElementById(id);
 const $field = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
 /** The page's window, with the agent tools it exposes for the console and tests. */
 const page = /** @type {Window & { stemma?: any }} */ (window);
+let previewLabel = '';
 const preview = previewConfig(document); // null unless this is a static preview
 
 // The problems buffer comes first, so the worker pool and anything that fails while booting reports into it.
@@ -408,6 +409,11 @@ function placeChrome() {
 
 // ---------------------------------------------------------------- panels
 
+function updateTitle() {
+  const title = [previewLabel, session.font.familyName?.trim(), 'Stemma'].filter(Boolean).join(' · ');
+  if (document.title !== title) document.title = title;
+}
+
 function fillPickers() {
   // The master axis: one button per master, Light to Bold.
   // With an intermediate layer in view, its master's button stays pressed and says which layer (#251);
@@ -418,6 +424,7 @@ function fillPickers() {
     return `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === parent}"${sub ? ` title="${escapeHtml(`${m.name} ${sub} in view; click for ${m.name}`)}"` : ''}>${escapeHtml(m.name)}${sub ? ` <small data-intermediate>${escapeHtml(sub)}</small>` : ''}</button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('master-axis').querySelectorAll('[data-master]'))) b.onclick = () => session.canvas.setMaster(b.dataset.master);
+  updateTitle();
   $('project-name').textContent = $('project-name').title = session.font.familyName ?? ''; // a long name is cut, and whole in its tooltip
   renderGlyphList();
 }
@@ -842,7 +849,8 @@ async function previewChat() {
   if (!preview) return {};
   try {
     const m = await loadPreview(preview);
-    if (m.label) document.title = `${m.label} · ${document.title}`;
+    previewLabel = m.label ?? '';
+    updateTitle();
     return { transport: replayTransport(m.turns), status: { mode: 'replay', model: m.model ?? 'recorded', label: m.label } };
   } catch (err) {
     console.warn(err);

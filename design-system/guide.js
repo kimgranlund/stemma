@@ -44,6 +44,8 @@ function refresh() {
 }
 
 const featured = [
+  ['--panel', 'Panel'], ['--line', 'Divider'], ['--field', 'Input'],
+  ['--panel-hover', 'Hover'], ['--panel-active', 'Pressed'], ['--muted', 'Secondary text'],
   ['--ink', 'Text'], ['--bg', 'Canvas'], ['--outline-stroke', 'Outline'],
   ['--selection', 'Selection'], ['--agent', 'Proposal'], ['--accent', 'Action'],
 ];

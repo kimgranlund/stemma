@@ -48,7 +48,7 @@ export const TOKENS = [
   ['--ground-edge', 'var(--line)', 'var(--line-strong)', 'where one region of the chrome meets another'],
   ['--recessed-face', 'var(--bg)', 'var(--bg)', 'cut into the chrome: the canvas, the scene views, wells of code and output'],
   ['--recessed-edge', 'var(--line)', 'var(--line-strong)', 'a well’s ring'],
-  ['--field-face', 'var(--bg)', 'var(--bg)', 'a field a person types into: a recess that holds'],
+  ['--field-face', 'var(--field)', 'var(--bg)', 'a field a person types into: a recess that holds'],
   ['--field-edge', 'var(--line-strong)', 'var(--line-strong)', 'a field’s ring: an operable boundary'],
   ['--raised-face', 'var(--panel)', 'var(--bg)', 'a control: a button, a select, a menu’s trigger'],
   ['--raised-edge', 'var(--line-strong)', 'var(--line-strong)', 'a control’s ring: an operable boundary'],

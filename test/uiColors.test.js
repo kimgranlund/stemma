@@ -10,6 +10,16 @@ import { TOKENS } from '../src/ui/uiMaterial.js';
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
+test('warm panels stay distinct from the neutral canvas without tinting nodes', () => {
+  for (const { mode, vars, gamut } of environmentsOf(css)) {
+    if (mode !== 'light' && mode !== 'dark') continue;
+    const rgb = (/** @type {string} */ token) => resolve(vars, token, mode, gamut).rgb;
+    assert.ok(deltaE(rgb('--panel'), rgb('--bg'), gamut) >= 3, mode + ' panel against canvas');
+    assert.deepEqual(rgb('--node'), rgb('--colors-surface'));
+    assert.ok(deltaE(rgb('--line'), rgb('--panel'), gamut) < deltaE(rgb('--line-strong'), rgb('--panel'), gamut));
+  }
+});
+
 test('APCA matches APCA-W3 0.0.98G-4g on its published values', () => {
   // The reference values of the apca-w3 README (checked 2026-12-15): #888 on #fff, black on white, white on black.
   assert.equal(apcaLc(hex('#888888'), hex('#ffffff')).toFixed(1), '63.1');
@@ -222,10 +232,25 @@ test('src/app.css paints only with tokens that exist', () => {
   assert.deepEqual([...new Set(used.filter((u) => !declared.has(u)))], []);
 });
 
+// WCAG 2 relative luminance (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, checked 2026-12-15).
+const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test('the first-save dot keeps its amber centre and a visible edge against the header', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const dot = app.match(/\.save-state\[data-state="new"\]::before\s*\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(dot, /background: var\(--unsaved-dot\)/);
+  assert.match(dot, /border: var\(--border\) solid var\(--unsaved-edge\)/);
+  for (const { mode, vars, gamut } of environmentsOf(css)) {
+    const rgb = (/** @type {string} */ token) => resolve(vars, token, mode, gamut).rgb;
+    const bar = mode.endsWith('-contrast') ? '--bg' : '--panel';
+    assert.deepEqual(rgb('--unsaved-dot'), rgb('--colors-amber-9'));
+    assert.ok(PAIRS.some(p => p.fg === '--unsaved-edge' && p.bg === bar && p.min >= 45));
+    if (gamut === 'srgb') assert.ok(ratio(rgb('--unsaved-edge'), rgb(bar)) >= 3, mode);
+  }
+});
+
 test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor, in every mode', () => {
-  // WCAG 2 relative luminance (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, checked 2026-12-15).
-  const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const modes = modesOf(css);
   const labels = [['--accent-ink', '--accent'], ['--alert-ink', '--alert'], ['--agent-ink', '--agent-solid']];
   for (const mode of /** @type {(keyof typeof modes)[]} */ (Object.keys(modes))) {
@@ -233,6 +258,20 @@ test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor,
       const r = ratio(resolve(modes[mode], fg, mode).rgb, resolve(modes[mode], bg, mode).rgb);
       assert.ok(r >= 4.5, `${mode}: ${fg} on ${bg} is ${r.toFixed(2)}:1`);
     }
+  }
+});
+
+test('the filled editor faces are checked together, including a dark hover too close to held', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const faces = [...app.matchAll(/--solid(?:-hover|-pressed)?-face: var\((--[\w-]+)\);/g)].slice(0, 3).map(m => m[1]);
+  assert.deepEqual(faces, ['--ink', '--filled-hover', '--subtle']);
+  assert.ok(STATES.some(row => row.when === 'fill' && row.faces.join() === faces.join()));
+
+  // Recreate the original dark hover without changing the generated file.
+  const broken = css.replaceAll('--colors-fg-muted: var(--colors-ink-11)', '--colors-fg-muted: var(--colors-chrome-muted)');
+  const { problems } = pairProblems(broken);
+  for (const env of ['dark', 'dark p3']) {
+    assert.ok(problems.some(p => p.startsWith(env + ': --filled-hover and --subtle are ΔE') && p.includes('under 4')), env);
   }
 });
 

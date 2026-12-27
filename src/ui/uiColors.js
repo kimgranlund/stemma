@@ -42,15 +42,17 @@ const MODES = [
 export const COLORS = [
   // The page and its material.
   ['--bg', 'bg', 'the page and the canvas: ground 1'],
-  ['--panel', 'surface', 'panes, bars, menus, fields: the surface on the page'],
-  ['--panel-hover', { light: 'bg-muted', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
-  ['--panel-active', { light: 'bg-muted-active', 'light-contrast': 'surface-3', 'dark-contrast': 'surface-3' }, 'a neutral button or row held down: a step past its hover'],
+  ['--panel', { light: 'chrome-panel', 'light-contrast': 'surface', 'dark-contrast': 'surface' }, 'warm panels, bars and menus'],
+  ['--panel-hover', { light: 'chrome-hover', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
+  ['--panel-active', { light: 'chrome-active', 'light-contrast': 'surface-3', 'dark-contrast': 'surface-3' }, 'a neutral button or row held down: a step past its hover'],
+  ['--field', { light: 'chrome-field', 'light-contrast': 'bg', 'dark-contrast': 'bg' }, 'input surface inside a panel'],
   ['--scrim', 'scrim', 'behind a modal dialog'],
   // Text and lines.
   ['--ink', 'fg', 'body text'],
-  ['--muted', 'fg-muted', 'secondary text, labels, captions'],
+  ['--muted', { light: 'chrome-muted', 'light-contrast': 'fg-muted', 'dark-contrast': 'fg-muted' }, 'secondary text, labels, captions'],
+  ['--filled-hover', { light: 'chrome-muted', dark: 'fg-muted' }, 'filled editor controls under the pointer, distinct from the held face'],
   ['--subtle', 'fg-subtle', 'placeholders and hints'],
-  ['--line', 'border', 'dividers and quiet edges'],
+  ['--line', { light: 'chrome-line', 'light-contrast': 'border', 'dark-contrast': 'border' }, 'dividers and quiet edges'],
   ['--line-strong', 'control-border', 'the edge of a control a person operates'],
   ['--inverse', 'bg-inverse', 'a notice that floats over the canvas'],
   ['--inverse-ink', 'fg-inverse', 'text on the inverse'],
@@ -71,6 +73,8 @@ export const COLORS = [
   // floor: in light and dark the family's deeper solid, where its own step 9 leaves white at 3.3 to 4.0:1.
   ['--agent-solid', { light: 'secondary-solid-hover', dark: 'secondary-solid-active', 'light-contrast': 'secondary-solid', 'dark-contrast': 'secondary-solid' }, 'the agent as a fill: its note numbers'],
   ['--agent-ink', 'secondary-on-solid', 'text on the agent’s fill'],
+  ['--unsaved-dot', 'amber-9', 'the amber centre of the dot before the first save'],
+  ['--unsaved-edge', { light: 'fg', dark: 'amber-9' }, 'the visible edge of the dot on the header'],
   ['--warn', 'warning-fg', 'warnings as text and as marks'],
   ['--alert', { light: 'critical-solid-hover', dark: 'critical-solid-active', 'light-contrast': 'critical-solid', 'dark-contrast': 'critical-solid' }, 'the count on the Problems bell'],
   ['--alert-ink', 'critical-on-solid', 'text on the alert'],
@@ -107,6 +111,8 @@ export const COLORS = [
  */
 export const PAIRS = [
   { fg: '--ink', bg: '--bg', min: 75, why: 'body text on the page' },
+  { fg: '--ink', bg: '--field', min: 75, why: 'text in an input' },
+  { fg: '--muted', bg: '--field', min: 60, why: 'secondary text in an input' },
   { fg: '--ink', bg: '--panel', min: 75, why: 'body text in a pane' },
   { fg: '--muted', bg: '--panel', min: 60, why: 'labels and secondary text in a pane' },
   { fg: '--muted', bg: '--bg', min: 60, why: 'the canvas status line' },
@@ -122,6 +128,8 @@ export const PAIRS = [
   { fg: '--accent-text', bg: '--panel', min: 60, why: 'links and the accent as text' },
   { fg: '--alert-ink', bg: '--alert', min: 60, why: 'the problem count' },
   { fg: '--alert-text', bg: '--panel', min: 60, why: 'an error line' },
+  { fg: '--unsaved-edge', bg: '--panel', min: 45, why: 'the unsaved dot on the header' },
+  { fg: '--unsaved-edge', bg: '--bg', min: 45, why: 'the unsaved dot when the header uses the canvas ground' },
   { fg: '--warn', bg: '--panel', min: 60, why: 'a warning line' },
   { fg: '--warn', bg: '--bg', min: 60, why: 'the probe’s readout on the canvas' },
   { fg: '--focus', bg: '--panel', min: 45, why: 'the focus ring around a control' },
@@ -177,6 +185,7 @@ export const DISTINCT = [
  */
 export const STATES = [
   { faces: ['--accent', '--accent-hover', '--accent-active'], why: 'a primary button, a pressed toggle' },
+  { faces: ['--ink', '--filled-hover', '--subtle'], when: 'fill', why: 'a filled editor control' },
   { faces: ['--panel', '--panel-hover', '--panel-active'], when: 'fill', why: 'a neutral button' },
   { faces: ['--bg', '--panel-active'], when: 'line', why: 'a neutral button under line: held is a fill, hover a ring' },
 ];

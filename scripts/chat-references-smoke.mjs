@@ -40,6 +40,14 @@ try {
       await page.click('[data-references]');
       await board.waitFor();
       assert.equal(await input.inputValue(),'Keep my draft.');
+      // The comparison stays open while the rail takes its own navigation keys.
+      await page.focus('#tab-chat');
+      for (const [key,tab] of [['ArrowDown','decisions'],['End','problems'],['ArrowUp','changes'],['Home','chat']]) {
+        await page.keyboard.press(key);
+        assert.equal(await page.evaluate(()=>document.activeElement.id),'tab-'+tab,key);
+        assert.equal(await page.getAttribute('#tab-'+tab,'aria-selected'),'true');
+        assert.ok(await board.isVisible());
+      }
       const paths = ()=>board.locator('path').evaluateAll(rows=>rows.map(r=>r.getAttribute('d')));
       const full = await paths();
       assert.equal(new Set(full).size,3);

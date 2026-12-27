@@ -45,6 +45,8 @@ export const LENGTHS = [
   ['--text-edge', 2, -18, 'T = 2I', 'where text starts inside a field, menu row, list row or table edge'],
   ['--button-end', 2, -13, 'button end', 'a text button\'s empty end'],
   ['--slot', 2, -8, 'S', 'the icon box inside a control'],
+  ['--control-pad', 1, -10, 'I − b', 'padding inside a bordered control at an icon edge'],
+  ['--field-pad', 2, -19, 'T − b', 'padding inside a bordered field at a text edge'],
   ['--control-h', 4, -26, 'h = S + 2I', 'button, field, select and segmented-control height'],
   ['--control-h-inline', 2, -8, 'h_o = S + 2g_c', 'a control inside a line of text or a dense row'],
   ['--title-bar', 4, -24, 'B = h + 2', 'a bar holding one row of controls'],
@@ -179,6 +181,8 @@ export function identityProblems(px) {
   const out = [];
   const eq = (/** @type {string} */ what, /** @type {number} */ x, /** @type {number} */ y) => { if (x !== y) out.push(`${what}: ${x} ≠ ${y}`); };
   eq('h = S + 2I', px['--control-h'], px['--slot'] + 2 * px['--inset']);
+  eq('control padding plus border is I', px['--control-pad'] + px['--border'], px['--inset']);
+  eq('field padding plus border is T', px['--field-pad'] + px['--border'], px['--text-edge']);
   eq('T = 2I', px['--text-edge'], 2 * px['--inset']);
   eq('a segment and its padding make one control height', px['--segment-row'] + 2 * px['--frame-pad'], px['--control-h']);
   eq('a card corner is half a control', px['--radius-card'], px['--control-h'] / 2);

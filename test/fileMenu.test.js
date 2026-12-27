@@ -14,8 +14,13 @@ import { mountFileControls } from '../src/ui/fileMenu.js';
 /** Just enough of an element for the menu: a selector finds the same bare element each time, and nothing is parsed or drawn. */
 function fakeElement() {
   /** @type {Map<string, any>} */
-  const found = new Map();
+  const found = new Map(), classes = new Set();
   return /** @type {any} */ ({
+    classList: {
+      toggle(/** @type {string} */ name, /** @type {boolean} */ on) { if (on) classes.add(name); else classes.delete(name); },
+      contains: (/** @type {string} */ name) => classes.has(name),
+    },
+    removeAttribute(/** @type {string} */ name) { delete (/** @type {any} */ (this))[name]; },
     dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, close() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
     querySelector(/** @type {string} */ selector) { if (!found.has(selector)) found.set(selector, fakeElement()); return found.get(selector); },
   });
@@ -38,6 +43,23 @@ const workerOf = (store) => class {
     /** @type {any} */ (this).onmessage({ data: structuredClone(data) });
   }
 };
+
+test('the unsaved dot keeps its label until the first save restores visible text', async (t) => {
+  const store = createProjectStore(createMemoryFS()), el = fakeElement();
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el });
+  t.after(() => menu.dispose());
+  await session.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Example Sans' } }], { why: 'Edit before saving.' });
+  const state = el.querySelector('[data-act="save-state"]'), label = state.querySelector('[data-save-label]');
+  assert.equal(state.title, 'Not saved yet');
+  assert.equal(label.textContent, state.title);
+  assert.ok(label.classList.contains('visually-hidden'));
+  await el.querySelector('[data-act="save"]').onclick();
+  assert.equal(state.title, undefined);
+  assert.equal(label.textContent, 'Saved');
+  assert.ok(!label.classList.contains('visually-hidden'));
+});
 
 test('a zip opened from the File menu puts what the open found in the status line (#731)', async (t) => {
   const store = createProjectStore(createMemoryFS());

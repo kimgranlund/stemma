@@ -29,6 +29,14 @@ export async function checkHosts(browser, base) {
     for (const p of pages) p.setDefaultTimeout(4000);
     await Promise.all([guide.goto(base + '/design-system/'), editor.goto(base)]);
     await editor.waitForFunction(() => window.stemma?.chat);
+    const family = await editor.locator('#project-name').textContent();
+    assert.equal(await editor.title(), [family.trim(), 'Stemma'].filter(Boolean).join(' · '));
+    for (const [size, selector, attr] of [[16, 'link[rel=icon]', 'href'], [24, 'summary.brand img[alt="Stemma"]', 'src']]) {
+      const asset = await editor.locator(selector).getAttribute(attr);
+      const source = await guide.locator('[aria-label="Download ' + size + ' px icon SVG"] img').getAttribute('src');
+      const response = await editor.request.get(new URL(asset, editor.url()).href);
+      assert.equal((await response.text()).trim(), await (await fetch(source)).text(), 'Two peaks at ' + size);
+    }
     await editor.evaluate(() => {
       stemma.layout.selectTab('chat');
       stemma.session.canvas.setMaster('m-bold');
@@ -97,6 +105,12 @@ export async function checkHosts(browser, base) {
       await host.locator('[data-act=undo]').press('Space');
       await host.locator('.decision.undone').waitFor();
     }
+    await editor.evaluate(() => stemma.session.tools.edit([
+      { op: 'setFamilyName', args: { familyName: 'Example Sans' } },
+    ], { why: 'Check the project name in the browser tab.' }));
+    await editor.waitForFunction(() => document.title === 'Example Sans · Stemma');
+    await editor.locator('summary.brand').press('Enter');
+    await editor.locator('details[open] > summary.brand').waitFor();
   } finally {
     await Promise.all(pages.map(p => p.close()));
   }

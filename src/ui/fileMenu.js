@@ -99,7 +99,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
       </form>
     </dialog>
-    <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
+    <span class="save-state muted small" data-act="save-state" aria-live="polite"><span data-save-label></span></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
     <input type="file" data-act="font-input" accept=".otf,font/otf" hidden>
@@ -280,11 +280,16 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const where = files.linked ? ` · linked to ${files.linked.name}` : '';
     const dirty = files.dirty();
     const text = files.projectId ? (dirty ? `Unsaved changes${where}` : `Saved${where}`) : (dirty ? 'Not saved yet' : '');
-    // The dot beside the word: saved, unsaved or never saved (styled in app.css).
     const state = files.projectId ? (dirty ? 'unsaved' : 'saved') : (dirty ? 'new' : 'none');
     const node = q('save-state');
-    if (node.textContent !== text) node.textContent = text;
-    if (node.dataset.state !== state) node.dataset.state = state;
+    const label = node.querySelector('[data-save-label]');
+    if (label.textContent !== text) label.textContent = text;
+    if (node.dataset.state !== state) {
+      node.dataset.state = state;
+      label.classList.toggle('visually-hidden', state === 'new');
+      if (state === 'new') node.title = text;
+      else node.removeAttribute('title');
+    }
   };
   const unsubscribe = session.subscribe(() => showState());
   signal.addEventListener('abort', unsubscribe);
