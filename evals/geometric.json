@@ -12666,7 +12666,7 @@
     {
      "tool": "command",
      "input": {
-      "line": "edit setWidth width=640 glyph=n -- Wider n"
+      "line": "edit setWidth width=640 --glyph n -- Wider n"
      },
      "by": "mcp"
     }
@@ -12688,7 +12688,7 @@
     {
      "tool": "command",
      "input": {
-      "line": "edit setWidth width=640 glyph=n -- Wider n"
+      "line": "edit setWidth width=640 --glyph n -- Wider n"
      },
      "by": "mcp"
     },

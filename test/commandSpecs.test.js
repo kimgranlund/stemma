@@ -12,6 +12,8 @@ import * as nodeModule from 'node:module';
 import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
 import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
+import { CALLER_KINDS } from '../src/core/policy.js';
+import { asksDesigner, landsChanges } from '../src/agent/commitTools.js';
 import { parseSelector, SelectorError, scopeGlyphs } from '../src/select/selector.js';
 import { measures } from '../src/measure/index.js';
 import { teeFont } from './helpers.js';
@@ -66,13 +68,15 @@ test('describe("commands") lists every command once, with what it does and whose
 test('the pages of commands give each caller its own notes: the chat none that is a guest\'s, an MCP client its own as the designer\'s step', () => {
   const s = fresh();
   const as = (/** @type {string} */ by, /** @type {string} */ name) => s.asCaller(by, () => s.tools.describe(name));
-  for (const [by, other] of [['agent', /MCP|web page/], ['mcp', /MCP client|web page|the agent/]]) {
+  for (const [by, other] of [['agent', /MCP|web page/], ['mcp', /MCP client|web page|a line the agent runs/]]) {
     assert.doesNotMatch(JSON.stringify(as(/** @type {string} */ (by), 'commands').commands), /** @type {RegExp} */ (other), `${by}: only its own notes`);
   }
   // The chat's words outside the notes are those the paid run of 24 December 2026 measured.
   const chat = as('agent', 'commands'), client = as('mcp', 'commands');
   assert.equal(chat.whose, "A command with no note is anyone's. Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.");
-  assert.match(chat.more, /as in find … \| apply … \| check -- why, which is one undo step\. A line holds one edit/);
+  assert.equal(chat.more, 'describe(<command>) gives its flags. | passes what one command found on to the next, as in find … | apply … | check -- why, which is one undo step. A line holds one edit: run each further edit in a line of its own. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.');
+  // Who reads as a guest is what the policy table says of a caller that only proposes.
+  assert.deepEqual(CALLER_KINDS.filter((by) => /undo step/.test(as(by, 'commands').more)), CALLER_KINDS.filter((by) => !asksDesigner(by) || landsChanges(by)));
   for (const text of [client.whose, client.more]) assert.doesNotMatch(text, /undo step|web page|the agent/);
   assert.match(client.more, /check -- why, which waits as one proposal\./);
   for (const by of ['person', 'shell', 'ci']) assert.deepEqual(as(by, 'commands'), s.tools.describe('commands'), by);

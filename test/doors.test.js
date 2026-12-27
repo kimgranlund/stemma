@@ -918,10 +918,10 @@ test('a web page is not offered the command tool, is refused it, and is not told
 test('stemma mcp runs a command line over stdio: a read answers, an edit waits, and a save keeps it for the designer', async () => {
   const folder = await sampleProject();
   const call = (/** @type {number} */ id, /** @type {string} */ line) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { ...META, name: 'command', arguments: { line } } });
-  const { answers } = await mcpTalk(folder, [call(1, 'metrics n'), call(2, 'edit setWidth width=640 glyph=n -- Wider n'), call(3, 'accept $p1'), call(4, 'save')]);
+  const { answers } = await mcpTalk(folder, [call(1, 'metrics n'), call(2, 'edit setWidth width=640 --glyph n -- Wider n'), call(3, 'accept $p1'), call(4, 'save')]);
   assert.deepEqual(answers.map((a) => a.result.isError), [false, false, true, false], JSON.stringify(answers));
   assert.equal(JSON.parse(texts(answers[1])[0]).proposal, '$p1');
-  assert.match(texts(answers[2])[0], /an MCP client may not accept/);
+  assert.match(texts(answers[2])[0], /an MCP client proposes; the designer accepts/);
   assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/, 'the font is as it was');
   assert.equal((await readdir(join(folder, 'proposals'))).length, 1, 'the proposal is kept');
 });

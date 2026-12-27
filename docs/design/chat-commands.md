@@ -334,7 +334,7 @@ Step 2 of the build order. **Lane:** Deep.
 
 ## Open for Kim
 
-Nothing. The five questions asked on 22 December 2026 are answered; see Decisions.
+The five questions asked on 22 December 2026 are answered; see Decisions. One is new: whether an MCP client may propose the font's system (27 December 2026).
 
 ## Decisions
 
