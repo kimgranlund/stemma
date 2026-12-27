@@ -39,7 +39,7 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
       }
       return tpl`<div class="proposal" data-proposal=${p.id}>
         <div class="why" ref=${(el) => renderInline(el, p.why)}></div>
-        <div class="muted small">${`${p.id} · ${p.summary.contents} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)`}</div>
+        <div class="muted small">${p.format === 'image' ? `${p.id} · ${p.summary.contents}` : `${p.id} · ${p.summary.contents} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)`}</div>
         ${p.summary.notes.map((n) => tpl`<div class="warn small">${n}</div>`)}
         <div class="actions"><button class="primary" data-accept-export=${p.id} onClick=${(e) => acceptExport(p.id)}>Accept and download</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
       </div>`;

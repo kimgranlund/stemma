@@ -16,7 +16,7 @@
 //   glyph o           master Bold       master Light~i1     (the glyph and master in view, or an intermediate layer of it)
 //   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
 //   view --offer open-folder --why "To bring in your UFOs"   (a button in the chat the person clicks; a file picker needs their click)
-//   export image chat   (a picture of a section of the app; the person's, and only in the page)
+//   export image chat   (a picture of a section of the app, only in the page; the agent's waits for the person's click)
 //   report            diagnostics export   (the Report a problem form and the diagnostics bundle; browser steps, never replayed)
 //   ticket {"kind":"feature","title":"…","fields":{"problem":"…","proposal":"…"},"labels":["area:treatments"]}   (a drafted ticket: a card in the chat opens the Report form filled in; nothing is sent)
 //   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
@@ -1204,7 +1204,7 @@ async function runOne(session, text, cmd, rest, record, who) {
 
 /**
  * export image SECTION [--format png|svg]: a picture of a section of the app as it is on screen (issue #1091). The page makes it
- * (src/ui/fileMenu.js), so without one it is refused, and it is the person's step.
+ * (src/ui/fileMenu.js), so without one it is refused. The person's is taken at once; the agent's waits for their click.
  * @param {any} t @param {ReturnType<typeof wordsOf>} read the words after "image"
  */
 function exportImage(t, read) {

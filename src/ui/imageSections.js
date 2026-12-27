@@ -1,7 +1,7 @@
 // The sections of the app a picture can be made of (issue #1091): `export image chat`. Data and pure functions, so Node tests read them.
 //
 //   IMAGE_SECTIONS               each: id, label, other words for it, the element, how to show it, and whether SVG is offered
-//   sectionNamed(words)          the section an id, a label or another word means, or an error that lists them
+//   sectionNamed(words, { svg })  the section an id, a label or another word means, or an error that lists them, or that says which can be SVG
 //   pieces(height, scale, max)   the scale and the heights of the files a picture of this height needs
 
 /** @typedef {{ id: string, label: string, words: string[], find: string, open: string, svg?: boolean, asSeen?: boolean, note?: string }} ImageSection */
@@ -24,10 +24,11 @@ export const IMAGE_SECTIONS = [
 /** @param {string} name @returns {string} */
 const plain = (name) => name.trim().toLowerCase().replace(/^the\s+/, '').replace(/\s+/g, ' ');
 
-/** @param {string | undefined} words @returns {ImageSection} */
-export function sectionNamed(words) {
+/** @param {string | undefined} words @param {{ svg?: boolean }} [as] @returns {ImageSection} */
+export function sectionNamed(words, { svg = false } = {}) {
   const want = plain(words ?? '');
   const s = IMAGE_SECTIONS.find((x) => [x.id, x.label, ...x.words].some((w) => plain(w) === want));
+  if (s && svg && !s.svg) throw new Error(`export image: ${s.label} has no drawing to give as SVG; only ${IMAGE_SECTIONS.filter((x) => x.svg).map((x) => x.id).join(' and ')} can be SVG. Leave out --format svg for a PNG`);
   if (s) return s;
   throw new Error(`export image: ${want ? `there is no section "${words}"` : 'name a section'}. Sections: ${IMAGE_SECTIONS.map((x) => x.id).join(', ')}. Example: export image chat`);
 }

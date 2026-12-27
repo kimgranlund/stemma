@@ -242,7 +242,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
     [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', true], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
-    [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [[], 'triage'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
+    [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [[], 'triage'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'export image chat', true], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
     [[], 'ticket {"kind":"feature","title":"Tx","fields":{"problem":"p","proposal":"q"}}'], [[], 'view --glyph o'], [[], 'scene proof'],
   ];
@@ -253,9 +253,10 @@ test('the command table says what is the designer\'s step for an MCP client and 
     for (const by of GUESTS) {
       const own = before[0] === '# by guest';
       const { session, line: spelt } = await ready({ before: own ? [] : before, line });
+      Object.assign(session, { sectionPicture: async () => assert.fail('no picture without the person'), pictureAsked: () => ({ section: 'chat', label: 'Chat' }) });
       if (own) for (const l of before.slice(1)) await runCommand(session, l, { by });
       const said = await errorOf(() => runCommand(session, spelt, { by }));
-      if (by === 'web' && line.startsWith('export')) assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
+      if (by === 'web' && line === 'export otf') assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
       else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own|offer only your own as variants|as a step of its own/, `${by}: ${line}`);
       else assert.equal(said, null, `${by}: ${line}`);
     }

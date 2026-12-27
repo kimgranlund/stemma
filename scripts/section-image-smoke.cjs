@@ -6,7 +6,7 @@
 // high as the whole feed; a scrolled list keeps its heading; a font built here, an image sent and one traced over are in it; the page is as it
 // was afterwards, and nothing is asked from another address. The page is set in Menlo, so that all but the last part compares one font with itself.
 
-const { readFileSync, readdirSync } = require('node:fs');
+const { statSync, readFileSync, readdirSync } = require('node:fs');
 const { join, relative } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const playwright = require('playwright');
@@ -196,6 +196,44 @@ async function built() {
     await run('scene letter');
     check(/only canvas and split/.test((await run('export image chat --format svg')).error ?? ''), 'the chat as SVG is refused, and says which can');
     check(/Sections: chat/.test((await run('export image toolbar')).error ?? ''), 'an unknown section is refused with the list');
+    // The agent asks for one in words: nothing leaves the app until the person's click on its card, and the file is then that of the person's own line.
+    let left = 0;
+    const count = () => left++;
+    page.on('download', count);
+    await page.locator('#tab-chat').click();
+    const asked = await page.evaluate(() => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, 'export image canvas', { by: 'agent' })));
+    const card = page.locator('#chat .decision.full', { hasText: 'Export a picture: Canvas' });
+    await card.waitFor();
+    check(left === 0 && /^\$p/.test(asked.proposal), `asked for by the agent, it waits: ${asked.proposal}, ${left} files`);
+    // Every message from here on is answered here. The server's recorded answers are shared by the smokes of a CI run, which can use them up, and a
+    // message that fails leaves a red line in the chat, which would pass for the red image below, and puts its image back in the box.
+    const { turnEvents, toSSE } = await import('../test/support/sse.js');
+    await page.route('**/api/messages', (route) => route.fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: 'Done.' }])) }));
+    const [given] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), card.getByRole('button', { name: 'Accept and download' }).click()]);
+    check(given.suggestedFilename() === 'stemma-canvas.png', `the click hands it over: ${given.suggestedFilename()}`);
+    await like('the canvas the agent asked for', '#canvas-wrap', readFileSync(await given.path()));
+    await page.waitForFunction(() => window.stemma.session.state.exports.size === 0);
+    // The button is in the right pane, which shows one tab: a picture of another tab there shows it for the moment it takes, and goes back.
+    const ask = (id) => page.evaluate((line) => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, line, { by: 'agent' })), `export image ${id}`);
+    const tab = () => page.evaluate(() => document.querySelector('.tabs [aria-selected="true"]')?.dataset.tab);
+    for (const [id, from, button] of [['changes', 'chat', '#chat .decision.full'], ['problems', 'decisions', '#panel-decisions'], ['chat', 'decisions', '#panel-decisions']]) {
+      await page.locator(`#tab-${from}`).click();
+      await ask(id);
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator(button).getByRole('button', { name: 'Accept and download' }).last().click()]);
+      check(file.suggestedFilename() === `stemma-${id}.png` && statSync(await file.path()).size > 1000, `${id}, asked for by the agent and accepted in ${from}: ${file.suggestedFilename()}`);
+      await page.waitForFunction(() => window.stemma.session.state.exports.size === 0);
+      check(await tab() === from, `then ${from} is in view again: ${await tab()}`);
+    }
+    // One that is not on screen at the click: the card stays, and Problems keeps what was not made.
+    await page.locator('#tab-decisions').click();
+    await ask('split');
+    await page.locator('#panel-decisions').getByRole('button', { name: 'Accept and download' }).click();
+    await page.locator('#tab-problems').click();
+    await page.locator('#panel-problems', { hasText: 'A picture: Split view was not exported' }).waitFor({ timeout: 5000 }).then(() => check(true, 'a picture that cannot be made is in Problems'), () => check(false, 'a picture that cannot be made is not in Problems'));
+    check(await page.evaluate(() => window.stemma.session.state.exports.size) === 1, 'and its card stays');
+    await page.evaluate(() => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, `reject ${[...window.stemma.session.state.exports.keys()][0]}`, { by: 'agent' })));
+    await page.waitForTimeout(300);
+    page.off('download', count);
     // What the chat and the canvas hold beyond text: an image sent, the same one traced over, and characters no XML file may hold.
     const red = await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 300, height: 300 }), x = c.getContext('2d'); x.fillStyle = '#e00000'; x.fillRect(0, 0, 300, 300); return c.toDataURL().split(',')[1]; });
     await page.locator('#chat input[type="file"]').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: Buffer.from(red, 'base64') });
