@@ -12,6 +12,7 @@ import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { setup } from './support/files.js';
+import { createMcpServer, MODERN_VERSIONS } from '../src/doors/mcp.js';
 import { N, openBroken } from './support/problemKinds.js';
 
 const tools = createModelTools(registry);
@@ -85,6 +86,58 @@ test('the designer\'s steps are refused to the agent, an MCP client and a web pa
     assert.ok(said, `${name}, ${by}: refused in a replay`);
     assert.equal(seen(), was, `${name}, ${by}: nothing changed in a replay`);
   }
+});
+
+/** What a client of stemma mcp gets for a line, through the server's own entry. @param {any} session @param {string} line */
+async function overMcp(session, line) {
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0], 'io.modelcontextprotocol/clientCapabilities': {} };
+  const { result } = /** @type {any} */ (await createMcpServer({ session, tools }).handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { _meta, name: 'command', arguments: { line } } }));
+  return { isError: result.isError, text: String(result.content[0].text) };
+}
+
+test('over MCP each designer\'s step is refused in a command line, and so is the font\'s system; nothing changes', async () => {
+  // The designer runs each of these; where a line is no line of a tool at all, the text says so.
+  const DRAWN = ['draw H -- H', 'system set stem=100 --case upper -- Stem 100'];
+  const others = /** @type {[string, RegExp, string[]?][]} */ ([
+    ['system set stem=90 --case upper -- Stem', /an MCP client may not/], ['system name wide=2*stem --case upper -- Wide', /an MCP client may not/],
+    ['system redraw H -- Again', /would be held as a proposal.*The designer can run it/, DRAWN], ['edit setSystem case=upper values={"stem":90} -- Stem', /as a step of its own/], ['propose [{"op":"setSkeleton","args":{"glyph":"n","skeleton":null}}] -- Forget', /as a step of its own/],
+    ['accept $p1', /an MCP client proposes; the designer accepts/], ['undo', /may list the history but not undo/], ['new Zed', /designer's step/], ['save --as Copy', /designer's step/],
+    ['metrics n ; undo', /Give one command/], ['edit setWidth width=640 -- a\nundo', /Give one command/], ['# a note', /Give a command/],
+    ['find lookupReference', /lookupReference does not run in this tool/], ['render n', /render does not run in this tool/], ['explain inkTrap', /explain does not run in this tool/], ['command status', /command does not run in this tool/],
+  ]);
+  const steps = [...Object.values(STEPS).map((step) => ({ ...step, says: /designer|person|may not|does not run in this tool|why/ })), ...others.map(([line, says, before = ['propose setWidth width=650 -- b']]) => ({ before, line, says }))];
+  for (const { says, ...step } of steps) {
+    const { session, line, seen } = await ready(step);
+    const was = seen(), { isError, text } = await overMcp(session, line);
+    assert.equal(isError, true, line);
+    assert.match(text, says, line);
+    assert.equal(seen(), was, `${line}: nothing changed`);
+  }
+  // What the client is refused as a guest, the designer may do, so it is the caller that is refused and not the line.
+  for (const [line, , drawn = []] of others.filter(([l]) => /^(system |edit setSystem .*Stem$|propose|accept|undo$|new|save)/.test(l))) {
+    const { session, line: spelt } = await ready({ before: ['propose setWidth width=650 -- b', ...drawn, ...(line === 'undo' ? ['edit setWidth width=655 -- c'] : [])], line });
+    assert.equal(await errorOf(() => heldAs(session, 'person', line === 'new Zed' ? 'new Zed --discard' : spelt)), null, line);
+  }
+});
+
+test('over MCP a line reads at once, and an edit, a pipeline and an export wait as the client\'s, marked so in the script', async () => {
+  const { session, downloads } = setup();
+  const font = JSON.stringify(session.font);
+  assert.equal((await overMcp(session, 'metrics n')).text, JSON.stringify(await runCommand(session, 'metrics n')));
+  for (const [line, open] of /** @type {const} */ ([['edit setWidth width=640 -- Wider', 1], [`${TRAPS} -- Traps`, 2]])) {
+    assert.equal((await overMcp(session, line)).isError, false, line);
+    assert.equal(session.state.proposals.size, open, line);
+    assert.ok(`${session.scriptText()}\n`.includes(`# by mcp\n${line}\n`), line);
+  }
+  assert.ok([...session.state.proposals.values()].every((/** @type {any} */ p) => p.by === 'mcp'));
+  // A stage after a wait is still the client's: the edit it makes waits too.
+  assert.equal(session.state.undoStack.length, 0);
+  assert.equal((await overMcp(session, 'edit setWidth width=640 --plan')).isError, false);
+  assert.equal(session.state.proposals.size, 2, 'a plan leaves nothing');
+  assert.equal((await overMcp(session, 'system show')).isError, false);
+  assert.equal((await overMcp(session, 'export otf')).isError, false);
+  assert.deepEqual([session.state.exports.size, downloads.length, JSON.stringify(session.font) === font], [1, 0, true]);
+  assert.match(session.scriptText(), /^# by mcp\nexport otf$/m);
 });
 
 test('the same lines run for the designer and the shell, and CI gets what it got', async () => {
@@ -186,7 +239,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
     [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
     [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', true], [[], 'edit setSkeleton glyph=n skeleton=null -- f', true], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
-    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [[], 'system show'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', true], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [[], 'triage'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
