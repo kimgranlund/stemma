@@ -5776,6 +5776,42 @@
    ]
   },
   {
+   "id": "swapped-names-keep-the-letter-placed",
+   "category": "component",
+   "request": "host places the o. Propose that n and o change names and accept only those two: it is refused, and host still draws the round letter.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"host\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":0}}] -- Place the o",
+    "propose [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"n\",\"to\":\"t\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"n\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"t\",\"to\":\"o\"}}]",
+    "accept --glyphs n,o"
+   ],
+   "expect": [
+    {
+     "error": "host, which this selection leaves out, places o .*to another glyph.*Include host.*still open"
+    },
+    {
+     "metrics": "host/Light",
+     "yMin": -10,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "swapped-names-with-the-glyph-that-places-one",
+   "category": "component",
+   "request": "host places the o. Propose that n and o change names and accept all three glyphs: host still draws the round letter.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"host\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":0}}] -- Place the o",
+    "propose [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"n\",\"to\":\"t\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"n\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"t\",\"to\":\"o\"}}]",
+    "accept --glyphs n,o,host"
+   ],
+   "expect": [
+    {
+     "metrics": "host/Light",
+     "yMin": -10
+    }
+   ]
+  },
+  {
    "id": "smart-accept-axis-with-its-values",
    "category": "smart",
    "request": "In bar, _part.bar is set to a Height of 50. Propose calling that axis Tall and accept only _part.bar: it is refused. The shape of bar stays.",

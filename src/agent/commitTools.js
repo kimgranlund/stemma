@@ -17,6 +17,7 @@ import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 import { fieldsBack } from './fieldsBack.js';
 import { takenBack, takenBackText, withUnshown } from './takenBack.js';
 import { splitAxes } from './axisSplit.js';
+import { takenBases } from './takenBases.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
@@ -972,6 +973,9 @@ export function commitTools(shared) {
         const how = rest.length && rest.every(toPick) ? `Include ${someNames(rest.map(say))}, or revise your selection` : 'Accept the whole proposal, or revise your selection';
         throw refuse(`was not accepted, because the axis ${axis} of ${say(nameOf(part))} and the values set on it in ${someNames(hosts)} change together, and this selection has only one of the two. ${how}.`, { code: 'component-broken', required: rest.map(toPick).filter(Boolean) });
       }
+      // Nor another glyph under the name that a glyph left out places (#1177).
+      const others = takenBases(s.font.glyphs, after, changes);
+      if (others.length) throw componentRefusal(p, others, new Set(Object.keys(after)), changes, { toPick, say, missing, whole: false });
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
