@@ -5776,6 +5776,57 @@
    ]
   },
   {
+   "id": "smart-accept-axis-with-its-values",
+   "category": "smart",
+   "request": "In bar, _part.bar is set to a Height of 50. Propose calling that axis Tall and accept only _part.bar: it is refused. The shape of bar stays.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":50}},\"allMasters\":true}] -- Height 50",
+    "propose [{\"op\":\"setGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"rename\":\"Tall\"}}]",
+    "accept --glyphs _part.bar"
+   ],
+   "expect": [
+    {
+     "error": "the axis Height of _part\\.bar and the values set on it in bar change together.*Include bar.*still open"
+    },
+    {
+     "metrics": "bar/Light",
+     "yMax": 450,
+     "afterError": true
+    },
+    {
+     "metrics": "bar/Bold",
+     "yMax": 450,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "smart-accept-axis-and-values-together",
+   "category": "smart",
+   "request": "In bar, _part.bar is set to a Height of 50. Propose calling that axis Tall and accept both glyphs: the shape of bar stays.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":50}},\"allMasters\":true}] -- Height 50",
+    "propose [{\"op\":\"setGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"rename\":\"Tall\"}}]",
+    "accept --glyphs _part.bar,bar"
+   ],
+   "expect": [
+    {
+     "metrics": "bar/Light",
+     "yMax": 450
+    },
+    {
+     "metrics": "bar/Bold",
+     "yMax": 450
+    }
+   ]
+  },
+  {
    "id": "smart-set-values",
    "category": "smart",
    "request": "Place _part.bar in a new glyph bar at x 100, and set its Height to 50 in every master.",
