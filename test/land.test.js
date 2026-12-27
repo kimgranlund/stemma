@@ -6,7 +6,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXPECTED, PARTS, REQUIRED, changedFiles, checksLine, passed, plan, refusals, verdictOf } from '../scripts/land.mjs';
+import { EXPECTED, NEAR, PARTS, REQUIRED, changedFiles, checksLine, graphRisks, guardRisks, passed, plan, refusals, verdictOf } from '../scripts/land.mjs';
+import { SCANS, near } from '../scripts/near-tests.mjs';
 
 const HEAD = 'a'.repeat(40), OTHER = 'b'.repeat(40);
 /** @type {Record<string, { ok: boolean, passed: number | null }>} */
@@ -56,6 +57,41 @@ test('a head opens only when it is clean, checked, merges and has the approval i
   }
   assert.deepEqual(refusals({ ...good, body: 'Lane: quick', verdict: null }), [], 'a Quick one needs no review');
   assert.deepEqual(refusals({ ...good, files: [file('docs/INDEX.md', { settledUnchanged: true })] }), [], 'the generated part of the docs index');
+});
+
+test('a light record opens a change that is not risky, and no other', () => {
+  const light = { ...record, light: true, parts: { validate: { ok: true, passed: null }, [NEAR]: { ok: true, passed: 12 } } }, at = { ...good, record: light };
+  assert.deepEqual(refusals(at), []);
+  const fable = verdictOf(answer('approve', HEAD), 'fable');
+  for (const change of [{ body: 'Lane: deep' }, { files: [file('src/store/project.js')] }, { files: [file('src/core/model.js')] }, { files: [file('package.json')] }]) {
+    assert.deepEqual(refusals({ ...good, ...change, verdict: fable }), [], 'the whole check does for it');
+    const no = refusals({ ...at, ...change, verdict: fable });
+    assert.equal(no.length, 1, JSON.stringify([change, no]));
+    assert.match(no[0], /only the tests near it were run.*check --full/);
+  }
+  assert.match(refusals({ ...at, record: { ...light, parts: { ...light.parts, [NEAR]: { ok: false, passed: 11 } } } })[0], /failed or left out: unit tests near the change$/);
+  assert.match(refusals({ ...at, record: { ...light, light: undefined } })[0], /failed or left out: geometric evals/, 'a light record has to say that it is one');
+  assert.match(checksLine(light), /^- `npm run validate` and the 12 unit tests near the change pass on the head `aaaaaaaa` with Node 24\.1\.0\. .*left to CI/);
+  assert.deepEqual(guardRisks([file('src/canvas/draw.js')]), []);
+  assert.match(refusals({ ...at, comments: [{ body: `Opus review: raise ${OTHER}`, association: 'OWNER' }], verdict: fable })[0], /only the tests near it were run/, 'a reviewer who was not sure asked for Fable');
+});
+
+test('the tests near a change are those that import it or name it, and what no import shows is said', () => {
+  const texts = new Map(Object.entries({
+    'src/a.js': '', 'src/b.js': "import { a } from './a.js';", 'src/lazy.js': "const m = await import('./b.js');", 'src/loose.js': '',
+    'src/ui/w.js': "new Worker(new URL('../a.js', import.meta.url), { type: 'module' });", 'evals/run.mjs': "import '../src/lazy.js';",
+    'test/one.test.js': "import '../src/lazy.js';", 'test/two.test.js': "import '../src/ui/w.js';", 'test/three.test.js': "read('guide.md');", 'test/four.test.js': "require('./helpers.js');", 'test/five.test.js': "import '../src/left.js';", 'test/helpers.js': '', [SCANS[0]]: '',
+  })), isDoc = (/** @type {string} */ p) => p.endsWith('.md'), of = (/** @type {string[]} */ ...changed) => { const found = near(texts, changed, isDoc); assert.equal(found.tests.shift(), SCANS[0], 'near every change'); return found; };
+  for (const path of SCANS) assert.ok(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), path);
+  assert.deepEqual(of('src/a.js').tests, ['test/one.test.js', 'test/two.test.js'], 'through an import, one made later and a worker');
+  assert.deepEqual(of('src/ui/w.js').tests, ['test/two.test.js']);
+  assert.deepEqual(of('test/helpers.js').tests, ['test/four.test.js']);
+  assert.deepEqual(of('test/four.test.js').tests, ['test/four.test.js'], 'a test is near itself');
+  assert.deepEqual([of('docs/guide.md').tests, of('docs/guide.md').unseen], [['test/three.test.js'], []], 'documentation needs no import');
+  assert.deepEqual(graphRisks(of('src/ui/w.js')), []);
+  assert.deepEqual(graphRisks(of('src/a.js')), ['evals/run.mjs rests on it']);
+  for (const path of ['evals/run.mjs', 'evals/agent-run.mjs', 'scripts/land.mjs']) assert.deepEqual(graphRisks(near(new Map([['src/a.js', ''], [path, "import '../src/a.js';"], ['test/a.test.js', "import '../src/a.js';"]]), ['src/a.js'], isDoc)), [`${path} rests on it`]);
+  for (const path of ['src/loose.js', 'src/gone.js', 'src/left.js', 'src/app.css', 'test/fixtures/x.json']) assert.deepEqual(graphRisks(of('src/ui/w.js', path)), [`no import shows which tests need ${path}`], path);
 });
 
 test('only a last block that approves this commit in the exact form approves', () => {
@@ -147,8 +183,8 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   put('evals/run.mjs', "console.log('Evals: 2/2 pass');");
   put('evals/agent-run.mjs', "console.log(process.argv.includes('--replay-runs') ? 'x: 3/3 recorded' : 'x: 1/1 cases');");
   put('evals/geometric.json', '{ "cases": [{ "id": "a" }] }');
-  for (const name of ['a', 'budget', 'fontImport']) put(`test/${name}.test.js`, "require('node:test').test('t', () => {});");
-  put('notes/old.png', '\0\0');
+  for (const name of ['a', 'budget', 'fontImport']) put(`test/${name}.test.js`, `require('node:test').test('t', () => {});${name === 'a' ? '' : ' // of v.js'}`);
+  put('notes/old.png', '\0\0'); put('src/canvas/was.js', 'exports.was = 1;\n');
   git('init', '-q'); commit('start');
   run('git', ['init', '-q', '--bare', join(dir, 'origin.git')]);
   git('remote', 'add', 'origin', join(dir, 'origin.git')); git('push', '-q', 'origin', 'main');
@@ -212,6 +248,31 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(pr));
   put('package.json', pack('1.1.0').replace('"x"', '"y"')); writeFileSync(verdict, answer('approve', commit('renamed')));
   assert.equal(land('check').code, 0);
   assert.match(open('Renamed', 'fable').text, /it needs Kim's label: package\.json\n/);
+  // Little rests on a drawing that one test imports and two name, so those are run, the two that time something each by itself, and the evals are not.
+  git('switch', '-q', '-c', 'claude/four', 'main'); writeFileSync(state, JSON.stringify({ url: '', comments: [] })); writeFileSync(body, 'Lane: standard\n\n- CHECKS\n');
+  const near = (says = '') => put('test/a.test.js', `require('../src/canvas/v.js'); require('node:test').test('t', () => {${says}});`);
+  put('src/canvas/v.js', ''); near(); writeFileSync(verdict, answer('approve', commit('light')));
+  const light = land('check');
+  assert.equal(light.code, 0, light.text);
+  assert.match(light.text, /validate and 3 test files near the change; the rest is left to CI\npassed {2}validate(\npassed {2}unit tests near the change 1){3}$/);
+  assert.equal(open('Light').code, 0);
+  assert.match(calls().findLast((c) => c.verb === 'create').file, /the 3 unit tests near the change pass on the head/);
+  writeFileSync(body, 'Lane: deep\n');
+  assert.match(open('Light', 'fable').text, /not opened:\n- only the tests near it were run/);
+  assert.match(land('check', '--full').text, /all of it: --full\n[^]*geometric evals 2/);
+  assert.equal(open('Light', 'fable').code, 0);
+  near(" throw new Error('x'); "); commit('one near test fails and the last one passes');
+  const broke = land('check'), logs = /kept in (\S+)/.exec(broke.text)?.[1] ?? '';
+  assert.equal(broke.code, 1);
+  assert.match(readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('\n'), /not ok 1 - t[^]*error: 'x'/, 'the runs that pass after it leave its output');
+  // A file that moved may be named by its old path where no import shows it.
+  git('reset', '-q', '--hard', 'HEAD~1'); git('mv', 'src/canvas/was.js', 'src/canvas/is.js'); put('test/a.test.js', "require('../src/canvas/v.js'); require('../src/canvas/is.js'); require('node:test').test('t', () => {});"); commit('moved');
+  assert.match(land('check').text, /all of it: no import shows which tests need src\/canvas\/was\.js\n/);
+  git('reset', '-q', '--hard', 'HEAD~1');
+  writeFileSync(body, 'Lane: standard\n');
+  // The same tests are near a change to what holds the work, which needs Fable.
+  put('test/a.test.js', "require('../src/canvas/v.js'); require('../src/store/w.js'); require('node:test').test('t', () => {});"); put('src/store/w.js', ''); commit('store');
+  assert.match(land('check').text, /all of it: it needs Fable's review\n/);
   // A failing part is kept, and stops the opening.
   put('evals/run.mjs', "console.log('Evals: 1/2 pass');"); commit('broken');
   assert.equal(land('check').code, 1);

@@ -24,7 +24,7 @@ Written 17 December 2026 at the end of the first Claude project ("STEMMA", three
 
 For the 6 and G review, start with the [companion drawing handoff](#companion-drawing-review-for-22-december-2026) below. Keep this shared file when retiring the historical setup notes.
 
-Each repo's entry file governs it: read `AGENTS.md` (stemma-project, stemma-prototype) or `CLAUDE.md` (affine-ui). Check before pushing: `npm run check` here, `python3 tools/check_all.py` in stemma-prototype, `npm run build && npm run check` in affine-ui (run `bash scripts/cloud-setup.sh` there first). What is open lives on GitHub: [PRs](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues).
+Each repo's entry file governs it: read `AGENTS.md` (stemma-project, stemma-prototype) or `CLAUDE.md` (affine-ui). Check before pushing: `node scripts/land.mjs check` here, `python3 tools/check_all.py` in stemma-prototype, `npm run build && npm run check` in affine-ui (run `bash scripts/cloud-setup.sh` there first). What is open lives on GitHub: [PRs](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues).
 
 ## 3. Where work stands (17 December 2026)
 

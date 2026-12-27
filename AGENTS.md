@@ -8,7 +8,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 2. When you record Kim's answer about a settled decision, start with [the context map](CONTEXT.md) and find its row in [the table](docs/INDEX.md#settled-decisions). Before proposing any edit, open the relevant design doc under **Recorded in**, then open the implementation files under **Held by** and verify the current behavior.
 3. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
 4. Read the Facts list at the end of [CONTEXT.md](CONTEXT.md) before you open a PR or touch the environment; add a fact you learn there, dated and sourced.
-5. Run `npm run check` before you push. `npm run validate` alone takes about two seconds.
+5. Commit and run `node scripts/land.mjs check` before you push: it runs all of `npm run check` for a risky change, and validate and the tests near it for any other. `npm run validate` alone takes about two seconds.
 
 ## Routes
 
