@@ -48,7 +48,7 @@ async function built() {
       const [file, said] = await Promise.all([
         page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
         page.evaluate(([l, o]) => import('/src/agent/cli.js').then((m) => { if (o) document.querySelector(o).click(); return m.runCommand(window.stemma.session, l); }).then((r) => ({ r }), (e) => ({ error: e.message })), [line, open]),
-      ].map((p, i, all) => (i ? p : Promise.race([p, all[1].then((x) => (x.error ? null : p))]))));
+      ].map((p, i, all) => (i ? p : Promise.race([p, all[1].then((x) => (x.error || !line.startsWith('export ') ? null : p))]))));
       return { ...said, name: file?.suggestedFilename(), bytes: file && readFileSync(await file.path()) };
     };
     /**
@@ -179,14 +179,18 @@ async function built() {
     const text = svg.bytes?.toString() ?? '';
     check(svg.name === 'stemma-canvas.svg' && /<path/.test(text) && !/<image|class=/.test(text), `the canvas as SVG: ${svg.name ?? svg.error}, ${text.length} characters`);
     // Where the stage is on the page and not to be seen, no empty file and no error of the browser's.
-    const unseen = async (where, id = 'canvas') => { const { error = '' } = await run(`export image ${id} --format svg`); check(/no shapes to give as SVG/.test(error), `with ${where}, the ${id} as SVG is refused: ${error}`); return [...error.matchAll(/`([^`]+)`/g)].map((m) => m[1]); };
+    const unseen = async (where, id = 'canvas') => { const { error = '' } = await run(`export image ${id} --format svg`); check(/no shapes to give as SVG/.test(error), `with ${where}, the ${id} as SVG is refused: ${error}`); return error; };
     // The steps it names are taken as they are written, and must lead to a drawing: with one half, and with the letter in the half clicked last.
     for (const [where, id, ...lines] of [['the proof scene', 'canvas', 'scene proof'], ['the grid scene', 'canvas', 'scene grid'], ['the table scene', 'canvas', 'scene table'], ['the table beside a letter', 'canvas', 'scene split letter', 'scene focus main', 'scene table', 'scene focus split'], ['a proof in it', 'split', 'scene split proof']]) {
       for (const line of lines) await run(line);
-      const steps = await unseen(where, id);
+      const steps = [...(await unseen(where, id)).matchAll(/`([^`]+)`/g)].map((m) => m[1]);
       for (const line of steps) await run(line);
       check(steps.length > 0 && /<path/.test((await run(`export image ${id} --format svg`)).bytes?.toString() ?? ''), `and ${steps.join(', ')} leads to the drawing`);
     }
+    await run('scene split off');
+    const hint = /\((scene [^)]+)\)/.exec((await run('export image split')).error ?? '')?.[1];
+    if (hint) await run(hint);
+    check(/<path/.test((await run('export image split --format svg')).bytes?.toString() ?? ''), `with no split open, the step it names opens one: ${hint}`);
     await run('scene split off');
     await run('scene focus main');
     await run('scene letter');
@@ -253,7 +257,7 @@ async function built() {
     // Last, since what it says in the chat moves the feed.
     await page.evaluate(() => { window.stemma.chat.deliver('/references 5', { typed: true }); });
     await page.locator('.ref-compare-board [data-return]').waitFor();
-    await unseen('a reference comparison');
+    check(/close the reference comparison with Back to editor/.test(await unseen('a reference comparison')), 'and says how to close it');
     await page.locator('.ref-compare-board [data-return]').click();
     check((await run('export image canvas --format svg')).bytes?.toString() === traced, 'and the same drawing as before once it is closed');
 
