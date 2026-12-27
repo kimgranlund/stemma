@@ -8,7 +8,7 @@
 // model. Axis and smart-layer edits change the part in every master at once,
 // like structural edits. A glyph object is replaced, never changed in place.
 
-import { clone } from '../core/model.js';
+import { clone, componentUsers, mapLayers } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
 import { mustGlyph } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -47,23 +47,17 @@ function rekey(obj, from, to) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Replace, in every glyph that places `part`, each placement's values with fn(values). */
+/** Replace, in every layer of every glyph that places `part`, each placement's values with fn(values). */
 function mapPlacements(font, part, fn) {
-  for (const [name, g] of Object.entries(font.glyphs)) {
-    let changed = false;
-    const layers = /** @type {Record<string, any>} */ ({});
-    for (const [mid, l] of Object.entries(g.layers)) {
-      if (!(l.components ?? []).some((c) => c.base === part)) { layers[mid] = l; continue; }
-      layers[mid] = { ...l, components: l.components.map((c) => {
+  for (const user of componentUsers(font, part)) {
+    font.glyphs[user] = mapLayers(font.glyphs[user], (l) => (l.components?.some((c) => c.base === part)
+      ? { ...l, components: l.components.map((c) => {
         if (c.base !== part) return c;
-        const values = fn(c.values);
-        changed = true;
-        const out = { ...c };
+        const values = fn(c.values), out = { ...c };
         if (values && Object.keys(values).length) out.values = values; else delete out.values;
         return out;
-      }) };
-    }
-    if (changed) font.glyphs[name] = { ...g, layers };
+      }) }
+      : l));
   }
 }
 
