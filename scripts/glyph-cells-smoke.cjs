@@ -25,6 +25,53 @@ const { readProblems, readsVerdict } = require('./smoke-frames.cjs');
 const GLYPHS = 5000;
 const CAP = 200;
 
+// A component with mismatched masters makes the editor draw a real stand-in warning.
+async function checkCellWarning(page, fail, ok) {
+  const { apcaLc } = await import('../src/ui/uiColors.js');
+  await page.evaluate(() => {
+    const s = window.stemma.session;
+    s.canvas.setGlyph('o');
+    s.tools.edit([{ op: 'addPath', args: { points: [[0, 0], [50, 0], [50, 50]] } }], { allMasters: false, why: 'Mismatch the base outlines' });
+    s.canvas.setGlyph('n');
+    s.tools.edit([{ op: 'addComponent', args: { base: 'o' } }], { allMasters: true, why: 'Place the mismatched base' });
+    const master = s.font.masters[0].id;
+    s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master, location: { wght: 500 } } }], { why: 'View the stand-in' });
+    s.canvas.setMaster(master + '~' + s.font.designspace.intermediates.at(-1).id);
+  });
+  for (const layout of ['list', 'tiles', 'grid']) {
+    if (layout === 'grid') await page.click('[data-scene="grid"]');
+    if (layout === 'tiles') {
+      await page.click('#glyph-as-list');
+      await page.waitForSelector('#glyph-list:not(.glyph-cells-list) .cell-note');
+    }
+    const host = layout === 'grid' ? '#scene-view .grid-cell' : '#glyph-list .glyph-cell';
+    const note = page.locator(host + '[aria-selected="true"] .cell-note');
+    await note.waitFor({ state: 'visible', timeout: 5000 });
+    for (const colorScheme of ['light', 'dark']) for (const mode of ['normal', 'more', 'forced']) {
+      await page.emulateMedia({ colorScheme, contrast: mode === 'more' ? 'more' : 'no-preference', forcedColors: mode === 'forced' ? 'active' : 'none' });
+      const solid = layout !== 'grid' || mode === 'forced';
+      const { mark, face, expected, named, masked } = await note.evaluate((icon, solid) => {
+        const cell = getComputedStyle(icon.closest('[role="gridcell"]')), style = getComputedStyle(icon);
+        // Resolve the mask paint and the actual cell fill to sRGB, including system colours.
+        const ctx = document.createElement('canvas').getContext('2d');
+        const rgb = colour => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = colour;
+          ctx.fillRect(0, 0, 1, 1);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data, v => v / 255);
+        };
+        return { mark: rgb(style.backgroundColor), face: rgb(cell.backgroundColor), expected: rgb(solid ? cell.color : cell.getPropertyValue('--warn')),
+          named: icon.getAttribute('aria-label'), masked: style.maskImage !== 'none' };
+      }, solid);
+      const lc = Math.abs(apcaLc(mark, face));
+      const result = `${colorScheme} ${mode} ${layout} selected glyph warning Lc ${lc.toFixed(1)}`;
+      if (!named || !masked || mark[3] !== 1 || face[3] !== 1 || mark.some((v, i) => v !== expected[i]) || lc < (mode === 'more' ? 75 : 60))
+        fail(result + ' ' + JSON.stringify({ mark, face, expected, named, masked }));
+      else ok(result);
+    }
+  }
+}
+
 (async () => {
   const url = process.argv[2] ?? 'http://localhost:5173/';
   const { craftedFont } = await import('../test/fixtures/craftedFont.js');
@@ -485,6 +532,7 @@ const CAP = 200;
     if (uneven.length || cut.length || Object.values(rows).some((r) => r[long].whole || !r[long].dots || r[long].room < 30))
       fail(`names and code points in a narrow list, code points wrong at ${uneven}, names cut at ${cut}: ${JSON.stringify(rows)}`);
     else ok('under 200 px every row drops its code point and keeps its name, from 200 px every row shows both');
+    await checkCellWarning(other, fail, ok);
     await other.close();
   }
 

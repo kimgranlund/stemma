@@ -84,8 +84,8 @@ button { min-block-size: var(--control-h); border: var(--border) solid var(--but
 button:where(:hover:not(:disabled)) { background: var(--button-face-hover, var(--raised-hover-face)); border-color: var(--button-edge-hover, var(--raised-hover-edge)); }
 button:where(:active:not(:disabled)) { background: var(--button-face-active, var(--pressed-face)); border-color: var(--button-edge-active, var(--button-edge-hover, var(--raised-hover-edge))); }
 button:where(:disabled) { background: var(--button-face-disabled, var(--raised-face)); border-color: var(--button-edge-disabled, var(--raised-edge)); color: var(--subtle); cursor: default; }
-/* The focus ring is the accent outside the box. On a solid face it would merge with the face, so a ring of the
-   surface it sits on is drawn inside the border: ring, gap, face, read as two tones on any fill. */
+/* The inset gap separates the outer --focus ring from ink and accent fills.
+   Segments use their recessed surface for the gap. Other solid buttons use the raised surface. */
 :focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 button:where(.primary, .segmented [aria-pressed="true"], .split-toggle[aria-pressed="true"]):focus-visible { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-gap, var(--raised-face)); }
 /* Solid: a primary button, and a toggle that is on. Disabled drops the solid to the neutral face (ui-materials rule 5). */
@@ -346,7 +346,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cell[aria-selected="true"] {
   background: var(--solid-face); border-color: var(--solid-face); color: var(--on-solid); box-shadow: none;
 }
-.glyph-cell[aria-selected="true"] :is(svg, span, .grid-name) { color: var(--on-solid); }
+.glyph-cell[aria-selected="true"] :is(svg, span, .grid-name, .cell-note) { color: var(--on-solid); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
@@ -1250,7 +1250,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   /* The selected cell is a Highlight fill, so it differs from the focus ring (a Highlight outline), which the arrows now
      move without selecting; on the selected cell the ring is HighlightText. */
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
-  :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span, .cell-note) { color: HighlightText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
   .save-state[data-state="saved"]::before,
   .save-state[data-state="new"]::before,
