@@ -703,7 +703,7 @@ test('a second loss of a file adds its bytes and a record; a settle goes over wi
   // A record that was emptied, or that cannot be read, is not the one before.
   const tree = next((r) => { r.settled = [settle]; }, '1OO');
   tree.set(`${ROOT}/originals/emptied.json`, enc(JSON.stringify({ version: 1, ids: [r1.id] })));
-  assert.deepEqual(originals(await open(tree)).records[1].settled, []);
+  assert.deepEqual(originals(await open(tree)).records.map((/** @type {any} */ r) => [r.id === r1.id, r.settled]), [[false, []]], 'and the open took the emptied one out');
   const torn = next((r) => { r.settled = [settle]; }, '1OO');
   torn.set(`${ROOT}/originals/${'7'.repeat(26)}.json`, enc('{"pla'));
   const third = JSON.parse(/** @type {string} */ (dec([...(await open(torn))].filter(([p]) => /originals\/0[0-9A-Z]{25}\.json$/.test(p)).sort().at(-1)?.[1])));

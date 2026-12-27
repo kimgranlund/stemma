@@ -49,6 +49,7 @@ const STEPS = {
   'delete a sample': { before: ['sample save EVE EVE'], line: 'sample delete EVE', eval: 'sample-delete', part: true, ci: null },
   'settle a place': { before: [], line: 'triage settle @place', eval: 'triage-settle', part: true, broken: true, ci: /CI may not settle a place/ },
   'reopen a place': { before: ['triage settle @place'], line: 'triage reopen @place', eval: 'triage-reopen', part: true, broken: true, ci: /CI may not reopen a place/ },
+  'empty originals/': { before: ['save', 'triage empty'], line: 'triage empty --permanently', eval: 'triage-empty', part: true, broken: true, ci: /CI may not empty originals/ },
   'a canvas drag': { before: [], line: `gesture ${DRAG} -- Drag`, eval: 'gesture', ci: /CI may not run a canvas gesture/ },
   'an edit without a why': { before: [], line: 'edit setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
   'a proposal without a why': { before: [], line: 'propose setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },

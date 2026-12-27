@@ -7,7 +7,7 @@ import { placesInProject, settlePlaces } from './places.js';
 import { loadProject, saveProject, findProjectRoot, findSources, savedState } from './project.js';
 import { unzipTree } from './zip.js';
 import { takesName, freeName, countOriginals } from './originals.js';
-import { joinOriginals, originalsIn } from './originalsJoin.js';
+import { finishEmptied, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, dirname, basename, hashBytes, toBytes, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { readGlyphsData } from './glyphsApp/readGlyphs.js';
@@ -95,7 +95,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   /**
    * A tree with what copies of the project in the trash have in originals/ and it does not. cameBack: how many kept files came only
    * from copies that were there before this import; cameOver: how many the copy this browser had until now gave, and the name of the
-   * folder or zip that one was opened from, when it is known. The caller holds the trash.
+   * folder or zip that one was opened from, when it is known; emptied: the emptied records that were in the tree and are left out of it. The caller holds the trash.
    * @param {Map<string, any>} tree @param {string} root @param {string} id @param {Set<string>} before the trash's entries then
    */
   async function withOriginals(tree, root, id, before) {
@@ -112,11 +112,11 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         try { from = JSON.parse(toText(await rootFS.read(`${dir}/${OPENED_FROM}`))).name ?? null; } catch { /* opened before this was noted, or begun here */ }
       }
     }
-    if (!copies.length) return { tree, cameBack: 0, cameOver: null };
     const mem = createMemoryFS(tree, { copies: false });
-    const { written } = await joinOriginals([...copies, await originalsIn(mem, root)]);
+    if (!copies.length) { const emptied = await finishEmptied(mem, root); return { tree: emptied ? mem.files : tree, cameBack: 0, cameOver: null, emptied }; }
+    const { written, emptied } = await joinOriginals([...copies, await originalsIn(mem, root)]);
     const cameBack = countOriginals(written.filter((p) => !here.has(basename(p)))), files = countOriginals(written) - cameBack;
-    return { tree: mem.files, cameBack, cameOver: files ? { files, from } : null };
+    return { tree: mem.files, cameBack, cameOver: files ? { files, from } : null, emptied };
   }
 
   /** What a record is made of for a font from one file. @param {any} report @returns {import('./originals.js').Brought} */
@@ -155,7 +155,9 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       let cameBack = 0;
       /** @type {{ files: number, from: string | null } | null} */
       let cameOver = null;
-      const takeOver = async () => { ({ tree, cameBack, cameOver } = await withOriginals(tree, root, id, before)); };
+      /** @type {import('./originalsJoin.js').Emptied | null} */
+      let emptied = null;
+      const takeOver = async () => { ({ tree, cameBack, cameOver, emptied } = await withOriginals(tree, root, id, before)); };
       await (await exists(id) ? holding(id, () => trash(id, takeOver)) : holding('trash', takeOver));
       // Two folders with one project id share what they kept, and the next open says whose it was (#993).
       if (place) tree.set(join(root, OPENED_FROM), toBytes(JSON.stringify({ name: place })));
@@ -169,6 +171,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       const { font, report, unknownWords, skills } = read;
       if (nameTaken) report.problems.push(nameTaken.note);
       if (cameBack) report.cameBack = cameBack;
+      const left = /** @type {import('./originalsJoin.js').Emptied | null} */ (emptied);
+      if (left?.records || left?.waiting) report.emptied = { ...left, goesThere: linked && !nameTaken && !report.readOnly };
       if (cameOver) report.cameOver = { ...cameOver, goesThere: linked && !nameTaken && !report.readOnly };
       return { projectId: id, font, report, unknownWords, skills };
     }
@@ -290,7 +294,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         }
         const write = () => projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
         // Deferred, the copy holds the lock until it is written and keeps it while it fails, so waiting
-        // for it here could wait for ever; cache/linked.json is read only by syncLinked, under the lock.
+        // for it here could wait for ever; cache/linked.json is read under the lock alone.
         await (deferCopy ? write() : holding(r.projectId, write));
       }
       return r;

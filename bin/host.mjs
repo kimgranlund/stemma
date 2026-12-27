@@ -28,7 +28,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { useSurface } from '../src/surfaces/index.js';
 import { hashBytes } from '../src/formats/filePaths.js';
 import { isJoined } from '../src/store/originalsJoin.js';
-import { keptDigest } from '../src/store/originals.js';
+import { RECORD, keptDigest } from '../src/store/originals.js';
 import { findProjectRoot } from '../src/store/project.js';
 import { oneLine } from './terminal.mjs';
 
@@ -222,11 +222,18 @@ function bufferedFS(disk) {
   const seen = new Map();
   /** @type {Array<[string, string | null]>} */
   const done = [];
+  /** A source the sync is to replace -> the kept file that has its bytes. @type {Map<string, [string, Uint8Array]>} */
+  const guards = new Map();
   const bytesOf = (/** @type {string | Uint8Array} */ d) => (typeof d === 'string' ? new TextEncoder().encode(d) : d);
+  /** A file of originals/ that goes, since it was emptied. @param {[string, string | Uint8Array | null]} held */
+  const goes = ([p, d]) => d == null && isJoined(p);
+  const recordsIn = (/** @type {Iterable<string>} */ paths) => [...paths].filter((p) => RECORD.test(p));
   return {
     list: disk.list, children: disk.children, rename: disk.rename, removeTree: disk.removeTree,
     /** Each file the sync read from disk, with its hash as read then (null: not there). */
     seen,
+    /** Why emptied records stayed on the disk at the last flush, or null. @type {{ stuck: { why: 'new record', file: string } | null, failed: string | null, waiting?: number } | null} */
+    left: null,
     /** Each path flush has written or removed, also when it then failed, with the hash of what was written (null: removed). */
     done,
     /** @param {string} p */
@@ -236,6 +243,10 @@ function bufferedFS(disk) {
       seen.set(p, d ? hashBytes(d) : null);
       return d;
     },
+    /** @param {string} p @param {string} kept @param {Uint8Array} bytes */
+    guard(p, kept, bytes) { guards.set(p, [kept, bytes]); },
+    /** Whether p was emptied, so it is to go. @param {string} p */
+    leaves: (p) => pending.has(p) && goes([p, pending.get(p) ?? null]),
     /** Null for a file that is still held, so the next sync reads it once. @param {string} p */
     async stamp(p) { return pending.has(p) ? null : disk.stamp(p); },
     /** @param {string} p @param {string | Uint8Array} d */
@@ -246,12 +257,13 @@ function bufferedFS(disk) {
      * Write what was held, except the paths skip names; returns done. Each file that was read is looked at again before the
      * first is written, and once more right before it is replaced. One that somebody saved meanwhile stays: what was written
      * before it is put back, and the error says moved, so the caller can compare again (#994). A kept file is what its name
-     * says, so it is written whatever is there, and stays.
+     * says, so it is written whatever is there, and stays. What was emptied goes last, once all else is written, and only when
+     * no record is there that the sync did not know; left says why it stayed. That never fails a save.
      * @param {(p: string) => boolean} [skip]
      * @returns {Promise<Array<[string, string | null]>>}
      */
     async flush(skip = () => false) {
-      const held = [...pending].filter(([p]) => !skip(p));
+      const all = [...pending].filter(([p]) => !skip(p)), held = all.filter((x) => !goes(x));
       /** The bytes there now, or an error when they are not the ones the sync read; a kept file is not read. @param {string} p */
       const asRead = async (p) => {
         if (isJoined(p) && keptDigest(p)) return null;
@@ -265,6 +277,8 @@ function bufferedFS(disk) {
         for (const [p] of held) await asRead(p);
         for (const [p, d] of held) {
           old.set(p, await asRead(p));
+          const [kept, bytes] = guards.get(p) ?? [];
+          if (kept && bytes && await disk.stamp(kept) == null) await disk.write(kept, bytes);
           await (d == null ? disk.remove(p) : disk.write(p, d));
           done.push([p, d == null ? null : hashBytes(bytesOf(d))]);
         }
@@ -289,6 +303,15 @@ function bufferedFS(disk) {
         const left = done.filter(([p]) => !isJoined(p)).length;
         throw Object.assign(new Error(`Not saved to ${disk.root}: ${moved} changed on disk while this save ran, so it was left as it is${left ? `, and ${left} other file${left === 1 ? ' was' : 's were'} written before it` : ' and none of its changes were written'}. Save again.`), { moved });
       }
+      const out = all.filter(goes).map(([p]) => p);
+      if (out.length) {
+        const known = new Set(recordsIn([...seen.keys(), ...pending.keys()])), fresh = await disk.list('originals').then((now) => recordsIn(now).find((p) => !known.has(p)), () => '');
+        if (fresh === undefined) for (const p of out) {
+          if (this.left && RECORD.test(p)) continue; // it may name the file that would not go
+          await disk.remove(p).then(() => { done.push([p, null]); }, (/** @type {Error} */ err) => { this.left ??= { stuck: null, failed: err.message }; });
+        } else this.left = { stuck: { why: 'new record', file: basename(fresh) }, failed: null };
+        if (this.left) this.left.waiting = recordsIn(out).filter((p) => !done.some(([d]) => d === p)).length;
+      }
       pending.clear();
       return done;
     },
@@ -312,7 +335,7 @@ function bufferedFS(disk) {
  * A save that is refused, that stops part way in the folder, or whose reload fails, leaves the baseline saying what is in the folder: as it
  * was, plus the files this save did write. The store's sync alone would record every file it meant to write.
  * @param {any} store
- * @param {{ list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} mem the file system the store keeps its projects in
+ * @param {ReturnType<typeof createMemoryFS>} mem the file system the store keeps its projects in
  * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void, stopped: boolean, partly: boolean, wrote: boolean, onStopped: (text: string) => void }} link set by openHost once the session exists; stopped: the last sync
  *   did not finish, so the folder may lack changes the session counts as saved; partly: some of its files
  *   were written; wrote: a sync has written to the folder; onStopped: as openHost's
@@ -332,6 +355,8 @@ function linkingStore(store, mem, link) {
     const onDisk = new Map((await readFolder(handle, '', { sweep: true, joined: false, onStopped: link.onStopped })).map(([p, d]) => [p, hashBytes(d)]));
     const buffer = bufferedFS(handle);
     const r = await store.syncLinked({ projectId, linkedFS: buffer });
+    /** What the sync answers of an emptying, with what the disk said of it later. */
+    const emptied = () => (buffer.left ? { ...r.emptied, ...buffer.left } : r.emptied);
     const wasThere = (/** @type {string} */ p) => buffer.seen.get(p) != null;
     /** The baseline with what this save has written to the folder. */
     const written = () => {
@@ -348,7 +373,7 @@ function linkingStore(store, mem, link) {
     for (const [p, h] of buffer.seen) { if (h == null) onDisk.delete(p); else onDisk.set(p, h); }
     // originals/ is nobody's change: the sync joined it, and what is gone there is written again.
     const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => !isJoined(p) && (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
-    if (!link.reload) { await flush(); link.synced(); link.stopped = link.partly = false; return r; } // the folder as openHost just made it
+    if (!link.reload) { await flush(); link.synced(); link.stopped = link.partly = false; return { ...r, emptied: emptied() }; } // the folder as openHost just made it
     // A folder without its manifest is not a project: reading it again would open it as a font to copy,
     // unlinked, so it is refused before anything is written, and the baseline stays as it was.
     if (!onDisk.has('stemma.json')) { await setBaseline(projectId, baseline); throw new Error(noProjectText(handle.root)); }
@@ -358,7 +383,7 @@ function linkingStore(store, mem, link) {
       await flush();
       link.synced();
       link.stopped = link.partly = false;
-      return r;
+      return { ...r, emptied: emptied() };
     }
     // The store's copy of each changed file, as this save left it: the same as the baseline when Stemma did not touch it.
     const ours = new Map((await store.readFiles({ projectId, paths: changed, bytes: true })).map((/** @type {[string, Uint8Array]} */ [p, d]) => [p, hashBytes(d)]));
@@ -368,8 +393,8 @@ function linkingStore(store, mem, link) {
     // With no conflict, Stemma's own changes are written; a file changed on disk alone is left as it is there
     // (the sync would write the store's older copy back where the designer deleted a file).
     // A save that is refused still gives the folder back what it had in originals/ and lost: no other copy outlives this process.
-    // Of what is there still, only a kept file goes back to what its name says; a record that somebody changed stays.
-    const flushed = await flush(conflicts.length ? (p) => !(isJoined(p) && p in baseline && (keptDigest(p) || !wasThere(p))) : (p) => changed.includes(p));
+    // Of what is there still, only a kept file goes back to what its name says; a record that somebody changed stays. Nothing that was emptied goes.
+    const flushed = await flush(conflicts.length ? (p) => !(isJoined(p) && p in baseline && !buffer.leaves(p) && (keptDigest(p) || !wasThere(p))) : (p) => changed.includes(p));
     const back = backText([...earlier, ...flushed.map(([p]) => wasThere(p))]);
     const state = written();
     await setBaseline(projectId, state);
@@ -388,12 +413,26 @@ function linkingStore(store, mem, link) {
     // empty it, so a server that runs for days does not keep one copy per reload.
     await store.freeStorage().catch(() => {});
     if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded, partly, back));
-    return { ...r, written: flushed.map(([p]) => p), conflicts: [], reloaded };
+    return { ...r, written: flushed.filter(([p, h]) => h != null || !isJoined(p)).map(([p]) => p), conflicts: [], reloaded, emptied: emptied() };
   };
   return {
     ...store,
+    /** What is emptied goes from the disk: this process keeps no trash that outlives it. */
+    noTrash: true,
     /** A word on a place reaches the folder at once, as a line that says one may be all a run does. @param {Parameters<typeof syncOnce>[0]} args */
-    async joinLinked({ projectId, handle }) { await store.joinLinked({ projectId, linkedFS: handle }); link.wrote = true; },
+    async joinLinked({ projectId, handle }) { const r = await store.joinLinked({ projectId, linkedFS: handle }); link.wrote = true; return r; },
+    /**
+     * An emptying reaches the folder at once too. When it cannot, nothing was emptied: the list of what goes is only in this
+     * process, and a later save here would say of it what nobody was told.
+     * @param {{ projectId: string, handle?: ReturnType<typeof createNodeFS>, expect?: object | null }} args
+     */
+    async emptyOriginals({ projectId, handle, expect = null }) {
+      const root = findProjectRoot(await mem.list(`projects/${projectId}/`)), list = `${root}/originals/emptied.json`, was = await mem.read(list);
+      const r = await store.emptyOriginals({ projectId, linkedFS: handle ?? null, expect });
+      if (r.unjoined) { await (was ? mem.write(list, was) : mem.remove(list)); throw new Error(`triage empty: nothing was emptied, since ${handle?.root} could not be written: ${r.unjoined}. Run it again.`); }
+      if (r.emptied !== undefined) link.wrote = true;
+      return r;
+    },
     /**
      * A file somebody saved while the sync ran is compared again with the folder as it is now, so it is a change on disk like
      * any other, and the save is refused as for one made before it. When a file goes on changing, the error stands.

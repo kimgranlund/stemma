@@ -24,8 +24,8 @@ const after = (now, before) => new Date(Math.max(now, ...before.map((w) => (Date
  * Write words, each into its record as that is now, changing nothing else in it. A memory goes over no word of the person's
  * that it was not made up from, and is dropped when its record is gone; a person's word gets a record of its own then.
  * @param {RecordFS} fs @param {string} root the project's folder @param {{ words: ToWrite[], now: number }} ask
- * @returns {Promise<{ paths: string[], said: (Word | null)[], refused?: 'later' }>} paths: the files written; said: each word as it was written, or null;
- *   refused: the newest record is of another shape, which may say otherwise, so nothing was written
+ * @returns {Promise<{ paths: string[], said: (Word | null)[], refused?: 'later' | 'emptied' }>} paths: the files written; said: each word as it was written, or null;
+ *   refused: why nothing was written: 'later', the newest record is of another shape, which may say otherwise; 'emptied', the record of a person's word was emptied meanwhile
  */
 export async function writeWords(fs, root, { words, now }) {
   const taken = (await fs.children(root)).find(takesName);
@@ -34,6 +34,7 @@ export async function writeWords(fs, root, { words, now }) {
   const names = (await fs.list(join(root, ORIGINALS))).filter((p) => RECORD.test(p)).map((p) => basename(p)).sort().reverse();
   const emptied = new Set(emptiedIds(toText(await fs.read(join(root, ORIGINALS, 'emptied.json')).catch(() => null)))?.ids ?? []);
   const there = names.filter((n) => !emptied.has(n.slice(0, -'.json'.length)));
+  if (words.some(({ word, record }) => record !== null && emptied.has(record) && !isMemory({ ...word, t: '' }))) return { paths: [], said: words.map(() => null), refused: 'emptied' };
   for (const n of there) {
     const r = await read(n);
     if (r === undefined) continue; // a part of one, left by a write that stopped

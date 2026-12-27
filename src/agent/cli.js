@@ -50,6 +50,7 @@
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; --strict fails on an open one)
 //   triage settle x3f9a2c1e      triage reopen x3f9a2c1e      (the person's word on one place)
+//   triage empty [--permanently]     (what emptying originals/ would take away; then do it)
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
@@ -632,14 +633,19 @@ export const COMMAND_TABLE = {
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
   async triage({ t, rest }) {
-    // triage [--from 21] [--strict] | triage x3f9a2c1e: what opening found, and what mends one of them; triage settle ID, triage reopen ID: the person's word on one
-    const { found, rest: own } = takeFlags(rest, ['strict']), { value: from, rest: ids } = takeOption(own, 'from'), strict = found.has('strict');
+    // triage [--from 21] [--strict] | triage x3f9a2c1e: what opening found, and what mends one of them; triage settle ID, triage reopen ID: the person's word on one; triage empty [--permanently]: take what saves kept out of originals/
+    const { found, rest: own } = takeFlags(rest, ['strict', 'permanently']), { value: from, rest: ids } = takeOption(own, 'from'), strict = found.has('strict'), permanently = found.has('permanently');
     const [id, ...more] = tokenize(ids);
+    if (id === 'empty') {
+      if (more.length || from !== undefined || strict) throw new Error('triage empty: give nothing to hear what would go, or --permanently to empty what it told.');
+      return t.project({ action: 'empty', permanently }, PERSON);
+    }
+    if (permanently) throw new Error('triage: --permanently goes with triage empty.');
     if (id === 'settle' || id === 'reopen') {
       if (more.length !== 1 || more[0].startsWith('--') || from !== undefined || strict) throw new Error(`triage ${id}: give one id, as triage lists it, such as triage ${id} x3f9a2c1e`);
       return t.project({ action: id, id: more[0] }, PERSON);
     }
-    if (more.length || from === '' || id?.startsWith('--') || (id && (from !== undefined || strict))) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, --strict to fail when one is open, settle or reopen with an id, or one id, such as triage x3f9a2c1e');
+    if (more.length || from === '' || id?.startsWith('--') || (id && (from !== undefined || strict))) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, --strict to fail when one is open, settle or reopen with an id, empty, or one id, such as triage x3f9a2c1e');
     const r = await t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
     if (!strict || !r.open) return r;
     const open = r.places.filter((/** @type {{ state: string }} */ p) => p.state === 'open').slice(0, STRICT_SHOWN).map((/** @type {{ id: string, what: string }} */ p) => `  ${p.id} ${p.what}`), left = r.open - open.length, unsure = r['not known'];

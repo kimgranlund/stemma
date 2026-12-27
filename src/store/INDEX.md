@@ -46,6 +46,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `triage.js` | triage: what opening the font found, in this open and in the records that saves left in originals/, each place with how it is now, and for one place the step that mends it … |
+| `triageEmpty.js` | What `triage empty` would take out of a project's originals/, and the list that says it was (docs/design/triage.md, the decision of 27 December 2026). |
 | `triagePlaces.js` | Where a problem's place is in the font as it is now, and what its value has become (docs/design/triage.md, the decision of 26 December 2026): open, mended, or not known when what … |
 | `triageWords.js` | What was said of a place that opening the font found: settled or reopened by the person, or remembered as mended by a save (docs/design/triage.md, the decision of 27 December … |
 | `triageWrite.js` | The words on places (triageWords.js) written into the records of originals/ (docs/design/triage.md, "How it is stored"). |

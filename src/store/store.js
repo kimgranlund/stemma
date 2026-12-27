@@ -28,7 +28,9 @@ import { join, dirname, basename, toText, safeName } from '../formats/filePaths.
 import { ulid } from '../core/ids.js';
 import { createImporter } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
-import { joinOnly, syncToLinked } from './storeLinked.js';
+import { joinOnly, syncToLinked, LINKED_STATE } from './storeLinked.js';
+import { finishEmptied, waitingIn } from './originalsJoin.js';
+import { listEmptied, sameToEmpty, toEmpty } from './triageEmpty.js';
 import { importRecord, isOriginals, openedState, writeRecord } from './originals.js';
 import { writeWords } from './triageWrite.js';
 
@@ -147,6 +149,25 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       await move(dest, false); await move(dest, true); await then();
     });
     await rootFS.removeTree(`projects/${id}`);
+  }
+
+  /**
+   * How a file of a project's originals/ that was emptied goes: to an entry of its own in trash/, whose name no open of the
+   * project asks for (storeImport.js, withOriginals). One entry for all that go together.
+   * @param {string} id @returns {(path: string) => Promise<void>}
+   */
+  function toTrash(id) {
+    /** @type {string | null} */
+    let entry = null;
+    return (path) => holding('trash', async () => {
+      if (!entry) {
+        const there = new Set(await rootFS.children('trash'));
+        let at = Date.now();
+        while (there.has(`emptied-${id}-${at}/`)) at++;
+        entry = `trash/emptied-${id}-${at}`;
+      }
+      await rootFS.rename(`projects/${id}/${path}`, `${entry}/${path}`);
+    });
   }
 
   /** Whether a project folder has no stemma.json, not even one that a save cut short was putting in place. @param {string} id @param {string[]} paths its files */
@@ -312,11 +333,16 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       const fs = projectFS(projectId);
       const known = savedState();
+      /** @type {import('./originalsJoin.js').Emptied | null} */
+      let emptied = null;
       const r = await holding(projectId, async () => {
         // The token is read before the files and again after: where there are no Web Locks, a save
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
-        const before = await tokenAt(await shallowRoot(fs));
+        const dir = await shallowRoot(fs), before = await tokenAt(dir);
+        // What is left of an emptying goes now, before the files are listed. A folder that was linked once may have a record
+        // that needs one of them, so then it waits for the next sync, or for the person's own triage empty.
+        if (dir != null && (await waitingIn(fs, dir).catch(() => null))?.waiting.length && await fs.read(join(dir, LINKED_STATE)).then((/** @type {unknown} */ d) => d == null, () => false)) emptied = await finishEmptied(fs, dir, { remove: toTrash(projectId) }).catch(() => null);
         if (!remember) { known.token = before; return loadProject(fs); }
         const seen = new Map(), listed = new Set();
         const loaded = await loadProject(fs, { seen, listed });
@@ -327,6 +353,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         known.token = after;
         return loaded;
       });
+      if (emptied) r.report.emptied = emptied;
       markOpening(projectId, r.font, known.token);
       return { projectId, ...r, base: keep(projectId, r.font, known) };
     },
@@ -469,13 +496,37 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     /** Give the linked folder and the project what each lacks of the other's originals/, and nothing else (storeLinked.js); as below, the next save then compares every file. @param {{ projectId: string, linkedFS: import('./storeLinked.js').FolderFS }} req */
     async joinLinked({ projectId, linkedFS }) {
       forget(projectId);
-      return holding(projectId, () => joinOnly(projectFS(projectId), linkedFS));
+      return holding(projectId, () => joinOnly(projectFS(projectId), linkedFS, { remove: toTrash(projectId) }));
+    },
+
+    /**
+     * What an emptying of originals/ would take away, from the linked folder too (triageEmpty.js); with expect, the same as it was told, do it. The list of
+     * what goes is written first, so an emptying that stops is finished by the next join, load or open.
+     * @param {{ projectId: string, linkedFS?: import('./storeLinked.js').FolderFS | null, expect?: import('./triageEmpty.js').ToEmpty | null }} req
+     * @returns {Promise<{ facts: import('./triageEmpty.js').ToEmpty, wasLinked: boolean, emptied?: import('./originalsJoin.js').Emptied | null, unjoined?: string }>}
+     *   wasLinked: it has been in step with a linked folder; emptied: only when it was done; unjoined: why the folder was not reached, so no file went yet
+     */
+    async emptyOriginals({ projectId, linkedFS = null, expect = null }) {
+      await recordImport(projectId).catch(() => {});
+      return holding(projectId, async () => {
+        const fs = projectFS(projectId), root = await shallowRoot(fs);
+        if (root === null) throw new Error(`No project ${projectId} in this browser.`);
+        const facts = await toEmpty(fs, root, linkedFS), wasLinked = (await fs.read(join(root, LINKED_STATE))) != null;
+        if (!expect || !sameToEmpty(facts, expect)) return { facts, wasLinked };
+        forget(projectId);
+        await listEmptied(fs, root, facts.ids);
+        const remove = toTrash(projectId);
+        if (linkedFS) {
+          try { return { facts, wasLinked, emptied: (await joinOnly(fs, linkedFS, { remove })).emptied }; } catch (err) { return { facts, wasLinked, unjoined: /** @type {Error} */ (err).message }; }
+        }
+        return { facts, wasLinked, emptied: await finishEmptied(fs, root, { remove }) };
+      });
     },
 
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {
       forget(projectId);
-      return holding(projectId, () => syncToLinked(projectFS(projectId), linkedFS));
+      return holding(projectId, () => syncToLinked(projectFS(projectId), linkedFS, { remove: toTrash(projectId) }));
     },
 
     ensureGlyphIds,

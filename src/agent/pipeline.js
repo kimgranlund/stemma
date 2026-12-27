@@ -21,7 +21,7 @@
 
 import { commandSpec, COMMAND_SPECS } from './commandSpecs.js';
 import { ALGEBRA } from '../tools/modelTools.js';
-import { LINE_END, hideQuoted } from '../core/words.js';
+import { LINE_END, hideQuoted, wordsOf } from '../core/words.js';
 import { callerLabel } from '../core/policy.js';
 import { asksDesigner } from './commitTools.js';
 
@@ -178,6 +178,8 @@ export async function runPipeline(session, stages, run, { by = 'person', changed
     const spec = commandSpec(cmd);
     if (spec.effect === 'browser') throw new Error(`${cmd}: a browser step cannot be a stage of a pipeline; run it on its own line.`);
     if (spec.effect === 'file') throw new Error(`${cmd}: a step on the project store cannot be a stage of a pipeline; run it on its own line.`);
+    // A list is a stage; the designer's own forms of a command that lists are not, and would run again on replay.
+    if (cmd === 'triage' && spec.once?.(wordsOf(text.slice(cmd.length)).map((w) => w.text), session, cmd)) throw new Error(`${text.trim()}: a step on the project store cannot be a stage of a pipeline; run it on its own line.`);
     // Only an edit the pipeline can plan, propose and take back is a stage: accept, undo, tune, spacing … run alone.
     if (spec.effect === 'edit' && !spec.flags?.plan) throw new Error(`${cmd}: only edit, apply, draw and recipes can be the edit of a pipeline, so a failed line can take it back; run ${cmd} on its own line.`);
     return { cmd, spec, rest: sp < 0 ? '' : text.slice(sp + 1).trim() };

@@ -7,6 +7,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { hidePlaces } from './places.js';
+import { stuckText } from './originalsJoin.js';
 import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
@@ -165,6 +166,11 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       if (report.cameOver) {
         const { files, from, goesThere } = report.cameOver;
         notes.push(`${files === 1 ? '1 file' : `${files} files`} in originals/ came from the copy of this project that this browser had${from ? `, opened from ${JSON.stringify(from)}` : ''}${goesThere ? `; the next save puts ${files === 1 ? 'it' : 'them'} in this folder too` : ''}`);
+      }
+      if (report.emptied) {
+        const { records, waiting, goesThere } = report.emptied, one = records === 1;
+        if (records) notes.push(`${one ? '1 record' : `${records} records`} in originals/ that ${one ? 'was' : 'were'} emptied, and the files only ${one ? 'it names' : 'they name'}, ${goesThere ? `${one ? 'is' : 'are'} left out here, and the next save removes ${one ? 'it' : 'them'} from this folder` : `${one ? 'is' : 'are'} gone from it`}`);
+        if (waiting) notes.push(stuckText(report.emptied));
       }
       if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
       if (report.readOnly) notes.push('read-only');

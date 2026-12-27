@@ -123,7 +123,7 @@ export function projectTools(shared) {
       // font, its folder or the session's project, and is refused whoever's spelling the line uses.
       const readOnly = changesNothing(running);
       if (readOnly && !['list', 'storage', 'checkpoints', 'triage', 'export'].includes(String(action))) {
-        const what = { save: 'save the project', copy: 'save a copy', open: 'open another project', new: 'start a new family', delete: 'delete a project', free: 'free storage', accept: 'accept an export', checkpoint: 'make a checkpoint', settle: 'settle a place', reopen: 'reopen a place', restore: 'restore a checkpoint' }[String(action)];
+        const what = { save: 'save the project', copy: 'save a copy', open: 'open another project', new: 'start a new family', delete: 'delete a project', free: 'free storage', accept: 'accept an export', checkpoint: 'make a checkpoint', settle: 'settle a place', reopen: 'reopen a place', empty: 'empty originals/', restore: 'restore a checkpoint' }[String(action)];
         if (what) throw readOnlyRefusal('project', running, what);
       }
       if (readOnly && action === 'export' && propose) throw readOnlyRefusal('project', running, 'hold an export as a proposal (leave out --propose: its export writes the files into the --out folder)');
@@ -135,6 +135,7 @@ export function projectTools(shared) {
       if (discard && !person) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "${action === 'new' ? `new ${name ?? 'NAME'}` : `open ${project ?? 'NAME'}`} --discard".`);
       if (action === 'accept' && !person) throw new Error('project: accepting an export writes a file outside the editor, so only the person accepts it (the Accept button, or "accept $p3").');
       if ((action === 'settle' || action === 'reopen') && !person) throw new Error(`project: what is right in the font is the person's word; ask them to run "triage ${action} ${id ?? 'ID'}".`);
+      if (action === 'empty' && !person) throw new Error('project: originals/ holds the only copies of what saves lost, so emptying it is the person\'s step; ask them to run "triage empty", which first tells what would go.');
       if ((action === 'delete' || action === 'free') && !person) throw new Error(`project: ${action === 'delete' ? 'deleting a project' : 'freeing storage'} is the person's step; ask them to run "${action === 'delete' ? `delete ${project ?? 'NAME'}` : 'storage free'}".`);
       switch (action) {
         case 'save': return f.save();
@@ -168,6 +169,7 @@ export function projectTools(shared) {
         case 'triage': return f.triage({ ...(id === undefined ? {} : { id }), ...(from === undefined ? {} : { from }) });
         case 'settle': return f.settle({ id });
         case 'reopen': return f.reopen({ id });
+        case 'empty': return f.empty({ permanently: !!permanently });
         case 'restore': return f.restore({ checkpoint: name, caller, turn, hold, replay });
         default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }

@@ -7,21 +7,32 @@ import { ORIGINALS, nameTakenText, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
 
-/** As much of a folder (fs.js) as a join of originals/ asks for by itself. @typedef {{ read: (path: string) => Promise<Uint8Array | null>, list: (prefix?: string) => Promise<string[]> }} FolderFS */
+/** As much of a folder (fs.js) as a join of originals/ asks for by itself. @typedef {{ read: (path: string) => Promise<Uint8Array | null>, list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} FolderFS */
+/** Which files the project's folder had when it was last in step with the linked one, with a stamp or a hash. */
+export const LINKED_STATE = 'cache/linked.json';
+/** The stamps of kept files in it, by name. @param {Record<string, string>} state */
+const stampsIn = (state) => Object.fromEntries(Object.entries(state).filter(([p]) => p.startsWith(`${ORIGINALS}/`)).map(([p, note]) => [p.slice(ORIGINALS.length + 1), note]));
+/** The entries for what a copy has in originals/ now. @param {import('./originalsJoin.js').Copy} folder @param {string[]} written */
+const stampsOf = (folder, written) => Object.fromEntries([...new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])].map((p) => [p, folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '']));
 
 /** The note of a file that the folder had under another name, before its hash: it is not written there, also when that one is gone. */
 const ELSEWHERE = 'elsewhere:';
 
 /**
- * Join originals/ with the linked folder's and touch nothing else there: for a word on a place, which no save has to bring.
+ * Join originals/ with the linked folder's and touch nothing else there: for a word on a place and for an emptying, which no save has to bring.
  * @param {FolderFS} fs the project's folder in the store @param {FolderFS} linkedFS the linked folder
+ * @param {{ remove?: (path: string) => Promise<void> }} [opts] remove: how the store lets an emptied file go
  */
-export async function joinOnly(fs, linkedFS) {
+export async function joinOnly(fs, linkedFS, { remove } = {}) {
   if ((await linkedFS.read('stemma.json')) == null) throw new Error('The folder holds no stemma.json');
   const paths = await fs.list(), root = findProjectRoot(paths) ?? '', top = root ? `${root}/` : '';
-  const folder = await originalsIn(linkedFS, '');
+  const stateFile = join(root, LINKED_STATE), last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');
+  const folder = await originalsIn(linkedFS, '', { notes: stampsIn(last) });
   if (folder.taken) throw new Error(nameTakenText(folder.taken, 'what was said of a place', 'the folder'));
-  await joinOriginals([await originalsIn(fs, root, { paths: paths.filter((p) => p.startsWith(top) && isJoined(p.slice(top.length))), trusted: true, whole: true }), folder]);
+  const { written, restored, emptied } = await joinOriginals([await originalsIn(fs, root, { paths: paths.filter((p) => p.startsWith(top) && isJoined(p.slice(top.length))), trusted: true, whole: true, ...(remove ? { remove } : {}) }), folder]);
+  // The files that are not in originals/ keep their notes: nothing here looked at them.
+  await fs.write(stateFile, JSON.stringify({ ...Object.fromEntries(Object.entries(last).filter(([p]) => !p.startsWith(`${ORIGINALS}/`))), ...stampsOf(folder, written) }));
+  return { restored, emptied };
 }
 
 /**
@@ -33,17 +44,18 @@ export async function joinOnly(fs, linkedFS) {
  * it lacks of the other's (originalsJoin.js), and no kept file is read again while
  * its stamp in cache/linked.json is the one on disk. `restored`: kept files
  * somebody had changed there, which are written again as they were. `spoiled`:
- * those that no copy has whole any more.
+ * those that no copy has whole any more. `emptied`: what an emptying came to here (originalsJoin.js).
  * @param {any} fs the project's folder in the store
- * @param {any} linkedFS the linked folder, as an fs over its directory handle
+ * @param {any} linkedFS the linked folder, as an fs over its directory handle; guard(path, kept, bytes), when it writes later: a source it is to replace, and the kept file that has its bytes
+ * @param {{ remove?: (path: string) => Promise<void> }} [opts] as for joinOnly
  */
-export async function syncToLinked(fs, linkedFS) {
+export async function syncToLinked(fs, linkedFS, { remove } = {}) {
   const paths = (/** @type {string[]} */ (await fs.list())).filter((p) => !p.endsWith('.stemma-tmp'));
   const root = findProjectRoot(paths);
   const own = (/** @type {string} */ full) => (root ? full.slice(root.length + 1) : full), inRoot = (/** @type {string} */ full) => !root || full.startsWith(`${root}/`);
   const joined = paths.filter((p) => inRoot(p) && isJoined(own(p)));
   const tree = await exportTree(fs, new Set(joined));
-  const stateFile = join(root, 'cache/linked.json');
+  const stateFile = join(root, LINKED_STATE);
   const last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');
   const next = {}, written = [], conflicts = [], skipped = [];
   /** @type {[string, Uint8Array, string][]} */
@@ -72,15 +84,14 @@ export async function syncToLinked(fs, linkedFS) {
   }
   // The folder has no journal, so originals/ goes first, before anything is written over. A checkpoint goes after the objects
   // it lists (#889). A sync that stops leaves neither without them.
-  const notes = Object.fromEntries(Object.entries(last).filter(([p]) => p.startsWith(`${ORIGINALS}/`)).map(([p, note]) => [p.slice(ORIGINALS.length + 1), note]));
-  const folder = await originalsIn(linkedFS, '', { notes });
-  const { written: kept, restored, spoiled } = await joinOriginals([await originalsIn(fs, root, { paths: joined, trusted: true, whole: true }), folder], { replacing });
+  const folder = await originalsIn(linkedFS, '', { notes: stampsIn(last) });
+  const { written: kept, restored, spoiled, guards, emptied } = await joinOriginals([await originalsIn(fs, root, { paths: joined, trusted: true, whole: true, ...(remove ? { remove } : {}) }), folder], { replacing });
   written.push(...kept);
   // The project's own file of that name, which a save gave another (originals.js, freeName), is there already under its own.
   const same = folder.taken ? await linkedFS.read(folder.taken) : null;
   const isThere = (/** @type {string} */ p, /** @type {Uint8Array} */ bytes) => !!same && !replacing.has(p) && takesName(p.replace(/-\d+$/, '')) && hashBytes(same) === hashBytes(bytes);
   // Each file that is there now, with the stamp its bytes were found whole under, or none.
-  for (const p of new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])) next[p] = folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '';
+  Object.assign(next, stampsOf(folder, written));
   // A file that is new in the folder goes before what names it: glyph files, each layer's contents.plist, a UFO's other lists, the
   // designspace, stemma.json, and then what was there already. Else a sync that stops between two of them leaves a list that
   // names a file that is not there, and the glyph is lost when the folder is read again, or the project does not open. And where a
@@ -95,9 +106,16 @@ export async function syncToLinked(fs, linkedFS) {
     if (last[p]) next[p] = last[p];
     return true;
   };
-  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => turn(a) - turn(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
+  // Another program that empties originals/ may have found nothing that names the kept file, just before its record came.
+  const guard = async (/** @type {string} */ p) => {
+    const [kept, bytes] = guards.get(p) ?? [];
+    if (!kept) return;
+    if (linkedFS.guard) linkedFS.guard(p, kept, bytes);
+    else if ((await linkedFS.read(kept)) == null) await linkedFS.write(kept, bytes);
+  };
+  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => turn(a) - turn(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await guard(p); await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
   const removed = [];
-  for (const p of gone) if (!await changedSince(p)) { await linkedFS.remove(p); removed.push(p); }
+  for (const p of gone) if (!await changedSince(p)) { await guard(p); await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));
-  return { written, conflicts, skipped, removed, restored, spoiled };
+  return { written, conflicts, skipped, removed, restored, spoiled, emptied };
 }
