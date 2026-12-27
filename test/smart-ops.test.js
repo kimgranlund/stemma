@@ -101,6 +101,53 @@ test('setGlyphAxis renames through locations and placements and clamps values; r
   assert.throws(() => s.tools.edit([{ op: 'deleteGlyphAxis', args: { glyph: '_part.stem', name: 'Height' } }]), /sits at Height/);
 });
 
+/** The font of these tests with an intermediate and a smart layer in h too, each placing the stem with a height of its own. */
+async function everywhere() {
+  const s = await session(), { h } = s.font.glyphs, m = s.font.masters[0].id;
+  const at = (/** @type {number} */ height, /** @type {object} */ own) => ({ ...structuredClone(h.layers[m]), ...own, components: h.layers[m].components.map((/** @type {any} */ c) => (c.base === '_part.stem' ? { ...c, values: { height } } : c)) });
+  const font = { ...s.font, designspace: { ...s.font.designspace, intermediates: [{ id: 'i1', name: '{500}', master: m, location: { wght: 500 } }] },
+    glyphs: { ...s.font.glyphs, h: { ...h, intermediates: { i1: at(60, { masterId: m }) }, smartLayers: { [m]: [at(90, { masterId: m, smartId: 's7' })] } } } };
+  const t = createSession({ font, glyph: 'h' });
+  const values = () => { const g = t.font.glyphs.h; return [g.intermediates.i1, g.smartLayers[m][0]].map((l) => l.components.find((/** @type {any} */ c) => c.base === '_part.stem').values); };
+  return { t, values, m };
+}
+
+test('an axis edit reaches the placements in intermediate and smart layers too, and undo gives them back', async () => {
+  const { t, values, m } = await everywhere(), of = (/** @type {any} */ font) => font.glyphs.h.intermediates.i1.components.find((/** @type {any} */ c) => c.base !== '_part.stem');
+  const own = structuredClone(t.font);
+  of(own).values = { height: 5 };
+  t.state.font = own;
+  const other = () => of(t.font).values;
+  const drawn = () => componentPaths(t.font.glyphs.h.intermediates.i1, t.font), before = drawn();
+  assert.deepEqual(values(), [{ height: 60 }, { height: 90 }]);
+  t.tools.edit([{ op: 'setGlyphAxis', args: { glyph: '_part.stem', name: 'height', rename: 'Tall' } }]);
+  assert.deepEqual(values(), [{ Tall: 60 }, { Tall: 90 }]);
+  assert.deepEqual(other(), { height: 5 }, 'the axis of that name of another part is left alone');
+  assert.deepEqual(drawn(), before, 'the rename changes no shape');
+  t.tools.history('undo');
+  assert.deepEqual(values(), [{ height: 60 }, { height: 90 }]);
+  // A range that starts above them clamps them, and the count says so for each layer.
+  t.tools.edit([{ op: 'addGlyphAxis', args: { glyph: '_part.stem', name: 'Lean', min: 0, max: 100 } }]);
+  const font = structuredClone(t.font), set = (/** @type {any} */ l) => { l.components.find((/** @type {any} */ c) => c.base === '_part.stem').values.Lean = 10; };
+  set(font.glyphs.h.intermediates.i1); set(font.glyphs.h.smartLayers[m][0]);
+  t.state.font = font;
+  const r = t.tools.edit([{ op: 'setGlyphAxis', args: { glyph: '_part.stem', name: 'Lean', min: 20 } }]);
+  assert.match(r.warnings.join(' '), /2 placement values were clamped to 20 to 100/);
+  assert.deepEqual(values(), [{ height: 60, Lean: 20 }, { height: 90, Lean: 20 }]);
+  t.tools.edit([{ op: 'deleteGlyphAxis', args: { glyph: '_part.stem', name: 'Lean' } }]);
+  assert.deepEqual(values(), [{ height: 60 }, { height: 90 }], 'and a deleted axis leaves no value behind');
+});
+
+test('a waiting rename of an axis reaches a value set in an intermediate or a smart layer since', async () => {
+  const { t, values, m } = await everywhere();
+  const p = t.tools.edit([{ op: 'setGlyphAxis', args: { glyph: '_part.stem', name: 'height', rename: 'Tall' } }], { propose: true });
+  const c = t.font.glyphs.h.intermediates.i1.components.find((/** @type {any} */ x) => x.base === '_part.stem');
+  for (const [layer, height] of /** @type {[string, number][]} */ ([['i1', 75], ['s7', 85]])) t.tools.edit([{ op: 'setComponentValues', args: { id: c.id, values: { height } }, master: `${m}~${layer}` }], { glyph: 'h' });
+  assert.deepEqual(values(), [{ height: 75 }, { height: 85 }]);
+  t.tools.commit(p.proposal);
+  assert.deepEqual(values(), [{ Tall: 75 }, { Tall: 85 }]);
+});
+
 test('a waiting delete of a part\'s axis does not take a value set on it since in a glyph it does not show (#1014)', async () => {
   const s = await session(), m = s.font.masters[0].id;
   s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: '_part.stem', name: 'Depth', min: 0, max: 100 } }]);

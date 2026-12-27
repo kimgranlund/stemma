@@ -9,6 +9,7 @@
 // the grid rounds with it, and by itself once the node has moved. An edit that lands as the designer has it takes nothing back.
 //
 // Exports: takenBack, withUnshown, takenBackText.
+import { mapLayers } from '../core/model.js';
 import { registry } from '../kernel/index.js';
 
 /** @typedef {{ name: string, shown: string[], deleted: boolean, what: string[] }} TakenBack name: the glyph's now, or the one it had; shown: its names in the proposal; what: in words */
@@ -176,8 +177,7 @@ function withAxesOf({ steps = [], naming = [], glyphsThen = {} }) {
       const names = c.values && by.get(glyphs[c.base]?.id);
       return names ? { ...c, values: names.reduce((v, [from, to]) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k === from ? to : k === to ? `${to} (another)` : k, x])), c.values) } : c;
     };
-    // In the masters' layers, where the edit changes them (src/ops/smart.js).
-    return { ...glyph, layers: Object.fromEntries(Object.entries(glyph.layers).map(([id, l]) => [id, l.components ? { ...l, components: l.components.map(placed) } : l])) };
+    return mapLayers(glyph, (l) => (l.components ? { ...l, components: l.components.map(placed) } : l));
   };
 }
 
