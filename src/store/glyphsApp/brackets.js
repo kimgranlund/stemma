@@ -164,7 +164,7 @@ function designRange(axis) {
  * Returns { glyphs: [{ name, parent, master, layer, box, implicit }], rules: [{ name, box, subs }] }:
  * one entry per bracket glyph per master, and the designspace rules (boxes by axis name, design values).
  * @param {{ glyph: string, layer: any, master: string, exported: boolean }[]} brackets
- * @param {{ name: string, tag: string, min: number, max: number, map?: number[][] }[]} axes
+ * @param {{ name: string, tag: string, min: number, max: number, map?: number[][] | null }[]} axes
  * @param {string[]} masterIds
  * @param {Map<string, Map<string, any>>} masterLayers
  */
