@@ -21,7 +21,7 @@ Tried on 22 December 2026. The rows marked B were run with the `stemma` binary o
 | The same, with a checkpoint made first | 1 problem | The same: a checkpoint saves first, and holds the font as read. |
 | A listed `.glif` is missing (B) | 1 problem | The glyph leaves `contents.plist`. |
 | That file put back after the save (B) | nothing | The next save deletes it. |
-| `proof/samples.json` is not JSON, or has another shape | 1 problem | It is written over. |
+| `proof/samples.json` is not JSON | 1 problem | It is written over. |
 | An MCP client proposes an edit, then saves | not told | The edit waits for review, but the old number is written over at once. |
 | Settings that are not JSON (B) | the open is refused, and the message does not name the file | Nothing is written. |
 

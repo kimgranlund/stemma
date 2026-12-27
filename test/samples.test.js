@@ -149,6 +149,7 @@ test('samples: saved with the project and read back on open; cancel restores the
 });
 
 test('samples and build receipts of another shape: the project opens, says which file and which entry, keeps what it can read, and the file as it was', async () => {
+  const DEEP = '['.repeat(3000) + ']'.repeat(3000);
   const S = 'proof/samples.json', B = 'proof/builds.json', WHOLE = /^holds .* so it was taken as empty/;
   // What the file says, what the open says of it, the names or digests read, and whether a save with no edit takes something from it.
   /** @type {[string, string, RegExp | null, string[], boolean][]} */
@@ -160,9 +161,13 @@ test('samples and build receipts of another shape: the project opens, says which
     [B, '[1]', WHOLE, [], false], [B, '{"builds":"x"}', /builds is a text, not a list/, [], false],
     [B, '{"builds":[7]}', /receipt 1 is a number, not a build receipt/, [], false],
     [B, '{"builds":[{"digest":"sha256:a"},null]}', /receipt 2 is nothing/, ['sha256:a'], true],
+    // What no plist can be written with: a number that is not finite, and lists nested very deep.
+    [S, '{"samples":[{"size":1e999}]}', /sample 1 is a dictionary, not a sample with a name/, [], true], [S, '{"samples":[{"name":"One","size":1e999},{"text":"lost","size":1e999}]}', /sample 2 is a dictionary/, ['One'], true],
+    [B, '{"builds":[[1e999]]}', /receipt 1 is a list/, [], false], [B, '{"builds":[{"digest":"sha256:a"},[1e999]]}', /receipt 2 is a list/, ['sha256:a'], true],
+    [S, `{"samples":[${DEEP}]}`, /sample 1 is a list/, [], true], [B, `{"builds":[${DEEP}]}`, /receipt 1 is a list/, [], false],
   ];
   for (const [file, text, says, read, takes] of rows) {
-    const s = await openBroken({ [file]: () => text }), what = `${file} ${text}`;
+    const s = await openBroken({ [file]: () => text }), what = `${file} ${text.slice(0, 200)}`;
     const said = s.opened.problems.filter((/** @type {any} */ p) => p.file === file);
     assert.equal(said.length, says ? 1 : 0, what);
     if (says) { assert.match(said[0].problem, says, what); assert.equal(!!said[0].altered, takes, what); }

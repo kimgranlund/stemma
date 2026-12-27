@@ -130,10 +130,8 @@ export function proofSamples({ session, store, projectId, dirty }) {
         try { value = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', places: [{ kind: 'not-json', file: path, at: [] }], ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
         const { list, wrong } = readProof(value, key);
         if (wrong.length) {
-          const { altered, fix, ...said } = wrongTypeProblem(path, wrong);
-          // Without the text at the place, which is JSON here and not a plist's: originals/ keeps the file.
-          const problem = { ...said, places: wrong.map(({ at }) => ({ kind: /** @type {const} */ ('unread'), file: path, at })) };
-          out.problems.push(path === SAMPLES_FILE || list.length ? { ...problem, fix, altered } : { ...problem, fix: 'The next build writes the file again.' });
+          const said = wrongTypeProblem(path, wrong, { quoted: false }), { altered: _, ...unwritten } = said;
+          out.problems.push(path === SAMPLES_FILE || list.length ? said : { ...unwritten, fix: 'The next build writes the file again.' });
         }
         return list;
       };

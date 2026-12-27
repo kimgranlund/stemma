@@ -95,11 +95,12 @@ export function saidOfWrong(wrong) {
 export const placeOfWrong = (file, { at, value }, under = []) => ({ kind: 'unread', file, at: [...under, ...at], ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}) });
 
 /**
- * The opening report's line for one plist: all of it, or its entries, of the wrong type.
- * @param {string} file @param {WrongType[]} wrong at least one @param {string} [master] its id
+ * The opening report's line for one file: all of it, or its entries, of the wrong type. quoted: each place has the text
+ * there, as a plist writes it; not for JSON, which can hold what no plist can be written with (1e999).
+ * @param {string} file @param {WrongType[]} wrong at least one @param {{ master?: string, quoted?: boolean }} [of] master: its id
  * @returns {import('./openingReport.js').OpeningProblem}
  */
-export function wrongTypeProblem(file, wrong, master) {
+export function wrongTypeProblem(file, wrong, { master, quoted = true } = {}) {
   const whole = wrong.find((w) => !w.at.length), one = wrong.length === 1, { text, more } = saidOfWrong(wrong);
   return {
     file,
@@ -107,6 +108,6 @@ export function wrongTypeProblem(file, wrong, master) {
       ? `holds ${kindOf(whole.value)}, not ${whole.wanted}, so it was taken as empty. Mend the file and open the font again`
       : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${text}. Mend the file and open the font again`, ...(more && !whole ? { more } : {}),
     fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'that value' : 'those values'}.`, altered: true,
-    places: wrong.map((w) => ({ ...placeOfWrong(file, w), master })),
+    places: wrong.map((w) => (quoted ? { ...placeOfWrong(file, w), master } : { kind: 'unread', file, at: w.at })),
   };
 }
