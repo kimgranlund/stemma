@@ -1036,7 +1036,8 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 }
 .axis-bar .segmented {
   min-inline-size: calc(3 * var(--control-h)); block-size: auto; min-block-size: var(--control-h);
-  overflow-x: auto; scrollbar-width: thin; scroll-padding-inline: var(--frame-pad);
+  /* The edge marks show overflow. A WebKit overlay scrollbar would intercept tool presses. */
+  overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--frame-pad);
 }
 .axis-bar .segmented button { flex: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 .axis-bar .segmented[data-before] { border-inline-start-color: var(--ink); border-start-start-radius: 0; border-end-start-radius: 0; }
@@ -1046,6 +1047,7 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
 .axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
+.scene-area:has(> .axis-bar) > .split-half > .split-label,
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,

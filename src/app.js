@@ -143,8 +143,14 @@ const TOOL_HINTS = {
 function setTool(id) {
   // A shortcut while navigating the palette must not leave focus on a different, now hidden tool.
   const tools = $('tool-palette');
-  if (tools.contains(document.activeElement)) {
-    for (const button of tools.querySelectorAll('button')) if (button.dataset.tool === id) button.focus();
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && tools.contains(focused)) {
+    // A shortcut changes the tool, not how focus entered the group. A click leaves arrows for nudging.
+    const pointer = focused.dataset.focusBy === 'pointer';
+    for (const button of tools.querySelectorAll('button')) if (button.dataset.tool === id) {
+      button.focus();
+      if (pointer) button.dataset.focusBy = 'pointer';
+    }
   }
   if (id === activeTool) return;
   for (const h of [halves.main, halves.split]) {

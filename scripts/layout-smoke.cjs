@@ -36,7 +36,7 @@
 // scene, and fits where that is gone.
 // The tool and master groups scroll independently. Check the whole focus ring in both hosts.
 
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -451,7 +451,7 @@ async function menus(browser, name, options) {
   await only('');
   for (const split of [true, false]) {
     if (!split) await page.evaluate(() => { stemma.run('scene split off'); stemma.run('scene letter'); });
-    for (const width of [1280, 1048, 480, 320]) {
+    for (const width of [1280, 1200, 1160, 1048, 480, 360, 320]) {
       await size(width, 800, width >= 1048 ? 'full' : 'float');
       // The menu overlap check above left Glyphs open. Test the canvas with floating panes dismissed.
       const glyphs = page.locator('[data-rail="glyphs"]');
@@ -464,6 +464,9 @@ async function menus(browser, name, options) {
       const errors = await page.evaluate(() => {
         const bar = document.querySelector('.axis-bar'), box = bar.getBoundingClientRect();
         const host = bar.parentElement.getBoundingClientRect(), issues = [];
+        // The split label ignores pointer events, so hit testing alone misses a painted overlap.
+        const label = document.querySelector('#split-label').getBoundingClientRect();
+        if (label.width && label.left < box.right && label.right > box.left && label.top < box.bottom && label.bottom > box.top) issues.push('split label overlaps tools');
         if (!box.width || Math.min(box.left - host.left, host.right - box.right) < 3.5) issues.push('bar outside host');
         for (const el of bar.querySelectorAll('.segmented, .toggle, summary, #fit')) {
           const r = el.getBoundingClientRect();
@@ -1654,9 +1657,53 @@ async function textAndCanvas(browser) {
   await context.close();
 }
 
+// --tools runs just these regressions in both engines. The timing job installs Chromium alone.
+async function toolPresses(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.chat);
+    for (const width of [1280, 1048]) {
+      await page.setViewportSize({ width, height: 800 });
+      const x = () => page.evaluate(() => stemma.session.layer.paths.flatMap(p => p.points).find(p => p.id === 'n2').x);
+      await page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
+      const before = await x();
+      await page.click('#tool-palette [data-tool="lasso"]');
+      await page.keyboard.press('v');
+      await page.keyboard.press('ArrowRight');
+      if (await x() !== before + 1) fail(width + ': a tool shortcut after a click took ArrowRight from the canvas');
+    }
+    for (const width of [1048, 480, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(w => stemma.layout.openPane(w === 1048 ? 'glyphs' : null), width);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      // Clip the left of Lasso deliberately. A locator click would scroll it into view first.
+      const hit = await page.evaluate(() => {
+        const strip = document.querySelector('#tool-palette'), button = strip.querySelector('[data-tool="lasso"]');
+        const left = strip.getBoundingClientRect().left;
+        strip.scrollLeft += button.getBoundingClientRect().left - left + 8;
+        const r = button.getBoundingClientRect();
+        return { x: (left + r.right) / 2, y: r.top + r.height / 2, clipped: r.left < left };
+      });
+      if (!hit.clipped) fail(width + ': expected a partly visible Lasso');
+      await page.mouse.click(hit.x, hit.y, { delay: 60 });
+      if (!(await page.isVisible('#tool-palette [data-tool="lasso"][aria-pressed=true]'))) fail(width + ': lost press on clipped Lasso');
+      await page.keyboard.press('v');
+    }
+  } finally { await page.close(); }
+}
+
 (async () => {
+  if (args.includes('--tools')) {
+    for (const engine of [chromium, webkit]) {
+      const browser = await engine.launch();
+      try { await toolPresses(browser); } finally { await browser.close(); }
+    }
+    return;
+  }
   const browser = await chromium.launch();
   try {
+    await toolPresses(browser);
     for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); await viewAndWidths(browser, scheme); }
     for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
     await panesInGestures(browser);

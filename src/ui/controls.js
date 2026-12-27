@@ -112,7 +112,11 @@ function followSegment(group, signal) {
     edges();
   }
   group.addEventListener('focusin', reveal, { signal });
-  group.addEventListener('focusout', () => queueMicrotask(() => { if (!signal.aborted) reveal(); }), { signal });
+  // A blur between two buttons can run before the next focus. Scrolling back to the
+  // selected tool during that gap moves the pressed button out from under the pointer.
+  group.addEventListener('focusout', e => {
+    if (!group.contains(/** @type {Node | null} */ (e.relatedTarget))) queueMicrotask(() => { if (!signal.aborted) reveal(); });
+  }, { signal });
   group.addEventListener('scroll', edges, { signal });
   const sizes = new ResizeObserver(reveal);
   sizes.observe(group);
