@@ -322,6 +322,22 @@ test('--strict fails while one is open, and not for one that is not known, mende
   await assert.rejects(s.run('triage x1 --strict'), /or one id/);
 });
 
+test('--strict fails when the list is known not to be complete, and says why, with places open or without', async () => {
+  const s = await openBroken({ [N]: bad('n2') });
+  await s.run('save');
+  const [{ path, record }] = await records(s), write = (/** @type {string} */ name, /** @type {unknown} */ r) => s.rootFS.write(name, new TextEncoder().encode(JSON.stringify(r)));
+  await write(path, { ...record, morePlaces: 3 });
+  await assert.rejects(s.run('triage --strict'), /^Error: triage --strict: 1 open, .*\n {2}x\w+ the x of n\/Light\/n2\nThe list is not complete, and --strict fails on that: The records count 3 more that they do not list\. When .* triage empty\.$/);
+  await settle(s);
+  await assert.rejects(s.run('triage --strict'), /^Error: triage --strict: none that it lists is open\. The list is not complete, and --strict fails on that: The records count 3 more/);
+  assert.deepEqual((await s.run('triage')).incomplete, ['The records count 3 more that they do not list.']);
+  // One that cannot be read may list anything.
+  await write(path, { ...(await records(s))[0].record, morePlaces: 0 });
+  assert.equal((await s.run('triage --strict')).incomplete, undefined);
+  await write(path.replace(/[^/]+$/, '01KC6YT7AGQ7FDMNS9NPY36HPT.json'), { version: 1, places: 'x' });
+  await assert.rejects(s.session.asCaller('ci', () => runCommand(s.session, 'triage --strict'), { untilSettled: true }), /none that it lists is open.*1 record in originals\/ could not be read\./);
+});
+
 test('a kerning row that held something else is open while the glyph has no pairs, and then not known; a record\'s pair names no operation', async () => {
   const s = await openBroken({ [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><real>1e999</real>') }), [{ what }] = await places(s);
   assert.equal(await state(s, what), 'open');

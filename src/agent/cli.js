@@ -48,7 +48,7 @@
 //   delete Atlas [--permanently]      storage      storage free      (make room: a project to the trash or gone; empty the trash and unfinished copies)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; --strict fails on an open one)
+//   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; --strict fails on an open one, or a list that is not complete)
 //   triage settle x3f9a2c1e      triage reopen x3f9a2c1e      (the person's word on one place)
 //   triage empty [--permanently]     (what emptying originals/ would take away; then do it)
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
@@ -645,11 +645,14 @@ export const COMMAND_TABLE = {
       if (more.length !== 1 || more[0].startsWith('--') || from !== undefined || strict) throw new Error(`triage ${id}: give one id, as triage lists it, such as triage ${id} x3f9a2c1e`);
       return t.project({ action: id, id: more[0] }, PERSON);
     }
-    if (more.length || from === '' || id?.startsWith('--') || (id && (from !== undefined || strict))) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, --strict to fail when one is open, settle or reopen with an id, empty, or one id, such as triage x3f9a2c1e');
+    if (more.length || from === '' || id?.startsWith('--') || (id && (from !== undefined || strict))) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, --strict to fail when one is open or the list is not complete, settle or reopen with an id, empty, or one id, such as triage x3f9a2c1e');
     const r = await t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
-    if (!strict || !r.open) return r;
+    const short = r.incomplete ?? [];
+    if (!strict || (!r.open && !short.length)) return r;
+    const list = short.length ? `The list is not complete, and --strict fails on that: ${short.join(' ')} When what is listed has been seen to, a person can empty the records with triage empty.` : '';
+    if (!r.open) throw new Error(`triage --strict: none that it lists is open. ${list}`);
     const open = r.places.filter((/** @type {{ state: string }} */ p) => p.state === 'open').slice(0, STRICT_SHOWN).map((/** @type {{ id: string, what: string }} */ p) => `  ${p.id} ${p.what}`), left = r.open - open.length, unsure = r['not known'];
-    throw new Error(`triage --strict: ${r.open} open, and --strict fails on any${unsure ? `; ${unsure} not known, which it does not count` : ''}. Mend ${r.open === 1 ? 'it' : 'them'} (triage ID gives the step), or settle what is right as it is.\n${[...open, ...(left ? [`  and ${left} more; run triage for the list`] : [])].join('\n')}`);
+    throw new Error(`triage --strict: ${r.open} open, and --strict fails on any${unsure ? `; ${unsure} not known, which it does not count` : ''}. Mend ${r.open === 1 ? 'it' : 'them'} (triage ID gives the step), or settle what is right as it is.\n${[...open, ...(left ? [`  and ${left} more; run triage for the list`] : []), ...(list ? [list] : [])].join('\n')}`);
   },
   restore({ t, rest }) {
     refuseWhy('restore', rest);
