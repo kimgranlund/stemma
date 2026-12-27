@@ -124,6 +124,8 @@ test('a save remembers what is mended, so drawing on it later leaves it mended; 
   await outside(s, N, bad('n2'));
   await reopenFont(s);
   assert.equal(await state(s), 'open');
+  await s.run(moveIt(contour(s), 100));
+  assert.equal(await state(s), 'not known', 'a memory from before this open found it is not heard, though the value is that one');
 });
 
 test('one that a triage saw mended is remembered though its contour was drawn on before the save, but only with that value', async () => {
@@ -143,6 +145,16 @@ test('one that a triage saw mended is remembered though its contour was drawn on
   await again(undone);
   assert.equal(await state(undone), 'not known', 'never mended: only moved');
   assert.deepEqual(await words(undone), []);
+
+  // Seen open again after the undo, so a move to the very value it was mended to is no mend.
+  const moved = await openBroken({ [N]: bad('n2') });
+  await mend(moved);
+  await state(moved);
+  await moved.run('undo');
+  assert.equal(await state(moved), 'open');
+  await moved.run(moveIt(contour(moved), 100));
+  await again(moved);
+  assert.equal(await state(moved), 'not known');
 
   // An open after the sighting starts without it, in one session too.
   const put = await openBroken({ [N]: bad('n2') });
@@ -338,7 +350,7 @@ test('two copies joined: a person\'s word goes before a memory, and of two the l
   assert.deepEqual(await joined([memory], [bound]), [bound]);
   assert.deepEqual(await joined([back], [forGood]), [forGood]);
   assert.deepEqual(await joined([bound], [forGood]), [bound]);
-  assert.deepEqual(await joined([memory], [{ ...memory, value: 90 }]), await joined([{ ...memory, value: 90 }], [memory]), 'the same moment');
+  assert.deepEqual(await joined([memory], [{ ...memory, value: 90 }]), [{ ...memory, value: 90 }], 'the same moment: one of the two, whichever copy has it');
   // As times, not as texts: a fraction of a second is later than none.
   assert.deepEqual(await joined([{ ...forGood, t: '2027-01-03T00:00:05Z' }], [{ ...back, t: '2027-01-03T00:00:05.500Z' }]), [{ ...back, t: '2027-01-03T00:00:05.500Z' }]);
 });
@@ -384,7 +396,8 @@ test('two tabs, an edit during a save, and another project opened meanwhile', as
     return sayOfPlaces(ask);
   };
   await settle(s);
-  assert.equal(await state(s), 'settled', 'later than a word from a clock that is ahead');
+  assert.equal(await state(s), 'settled');
+  assert.ok((await words(s)).some((w) => w.id === id && Date.parse(w.t) > Date.parse('2099-01-01T00:00:00Z')), 'later than a word from a clock that is ahead');
   assert.deepEqual((await words(s)).map((w) => w.id).sort(), [id, 'xother'].sort());
 
   // A save judges the font it wrote, not one that an edit made while it ran.
@@ -431,6 +444,13 @@ test('the newest record emptied, or of another shape', async () => {
   await mend(later);
   await later.run('save');
   assert.deepEqual((await records(later))[0].record.settled, [], 'nor does a save remember');
+
+  // One that comes between the look and the write.
+  const between = await openBroken({ [N]: bad('n2') }), { sayOfPlaces } = between.store;
+  await again(between);
+  between.store.sayOfPlaces = async (/** @type {any} */ ask) => { await between.rootFS.write(`${between.base}originals/01ZZZZZZZZZZZZZZZZZZZZZZZZ.json`, '{"version":9,"places":"later"}'); return sayOfPlaces(ask); };
+  await assert.rejects(settle(between), /another version of Stemma has written a record meanwhile/);
+  assert.deepEqual((await records(between))[0].record.settled, []);
 });
 
 test('the words of a long record are looked up, not searched for each place', async () => {

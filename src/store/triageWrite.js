@@ -58,16 +58,18 @@ export async function writeWords(fs, root, { words, now }) {
       }
       continue;
     }
-    /** @type {Word[]} */
-    let settled = record.settled;
+    /** @type {Map<string, Word[]>} */
+    const settled = Map.groupBy(record.settled, (/** @type {Word} */ s) => s.id);
+    let changed = false;
     for (const i of own) {
-      const { word, seen } = words[i], had = latest(settled.filter((/** @type {Word} */ s) => s.id === word.id));
+      const { word, seen } = words[i], had = latest(settled.get(word.id) ?? []);
       // Another tab may have said something since this one looked.
       if (had && isMemory({ ...word, t: '' }) && !isMemory(had) && (!seen || goesBefore(had, seen))) continue;
       said[i] = { ...word, t: after(now, [seen, had]) };
-      settled = [...settled.filter((s) => s.id !== word.id), /** @type {Word} */ (said[i])];
+      settled.set(word.id, [/** @type {Word} */ (said[i])]);
+      changed = true;
     }
-    if (settled !== record.settled) paths.push(...await writeRecord(fs, root, { name: `${id}.json`, text: `${JSON.stringify({ ...record, settled }, null, 1)}\n` }));
+    if (changed) paths.push(...await writeRecord(fs, root, { name: `${id}.json`, text: `${JSON.stringify({ ...record, settled: [...settled.values()].flat() }, null, 1)}\n` }));
   }
   return { paths, said };
 }
