@@ -160,6 +160,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `phraseSuite.test.js` | Sealed numeral phrases (#819). |
+| `pictureLine.test.js` | The `picture` line (src/agent/pictureTools.js): a glyph large, and a glyph or a word at a small size with each pixel enlarged. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
 | `plistTypes.test.js` | A UFO's plist that holds another type than the format has (#935, src/store/plistTypes.js): the open says so and takes nothing from it, and the first save keeps the file. |

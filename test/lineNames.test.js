@@ -29,6 +29,7 @@ const LINES = {
   kerning: (q) => [`kerning ${q} --master Bold`],
   spacing: (q) => [`spacing ${q} --master Bold`, `spacing refresh ${q} --master Bold -- why`],
   interpolate: (q) => [`interpolate ${q} wght=500 --design`],
+  picture: (q) => [`picture ${q} --size 64`, `picture --pixels 9 ${q}`],
   landmarks: (q) => [`landmarks ${q} --reference Bold`],
   anatomy: (q) => [`anatomy ${q} --taper 6 --horizontal`, `anatomy --taper 6 ${q}`, `anatomy ${q} --tag -- why`],
   edit: (q, n) => [

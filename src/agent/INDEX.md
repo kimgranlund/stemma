@@ -45,6 +45,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `numeralRegistry.js` | Session access to pinned numeral collections (#794). |
 | `numeralSamples.json` |  |
 | `outlineTools.js` | The session's read-only tools about one glyph's outline across its masters: anatomy (its stems, endings and sides; the tag option goes through edit), cuts (what a cut through it … |
+| `pictureTools.js` | The session's picture tool: a PNG of a glyph as the font draws it, of a proposal's before, after and difference, or of a glyph or a word at a small size with each pixel enlarged … |
 | `pipeline.js` | Pipes, sequences and set algebra on the command line (docs/design/cli-ideas.md, section 2). |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |
 | `questionTools.js` | The session's question tools: ask and answer. |

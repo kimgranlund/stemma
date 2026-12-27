@@ -1243,7 +1243,7 @@ test('picture is offered to MCP hosts only: tools/list has it after the model to
   assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...tools.names(), 'picture']);
   const picture = list.at(-1);
   assert.deepEqual(picture.annotations, annotationsOf('read-only'));
-  assert.deepEqual(Object.keys(picture.inputSchema.properties), ['glyph', 'master', 'size', 'proposal']);
+  assert.deepEqual(Object.keys(picture.inputSchema.properties), ['glyph', 'master', 'size', 'proposal', 'pixels', 'text']);
   assert.ok(!tools.names().includes('picture'), 'picture is not a model tool');
   // render is the session's tool and command line that answer with SVG text; the PNG tool does not take its name (M5).
   assert.ok(typeof fresh().tools.render === 'function' && !list.some((/** @type {any} */ t) => t.name === 'render'));

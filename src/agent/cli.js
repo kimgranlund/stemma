@@ -84,6 +84,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { wordsOf, isFlag, unquote, takeOption, hideQuoted, LINE_END } from '../core/words.js';
 import { asksDesigner, changesNothing } from './commitTools.js';
+import { IMAGE_LIMITS } from './images.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget, glyphNamed, targetSpelling } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
@@ -725,6 +726,26 @@ export const COMMAND_TABLE = {
     return Promise.resolve(t.reference(input)).then((r) => (r?.toolImages
       ? { ...r.toolContent, image: r.toolImages.map((/** @type {any} */ i) => `${i.media_type}, ${i.data.length} base64 characters (shown to the agent)`).join('; ') }
       : r));
+  },
+  picture({ session, t, rest }) {
+    // picture [glyph] [--master Bold] [--size 256] [--proposal $p1]: a PNG of the glyph, or a proposal's before, after and difference.
+    // picture sample.1 --pixels 9 | picture --text "nnoo" --pixels 10: the glyph or the word at that many pixels per em, enlarged.
+    refuseWhy('picture', rest);
+    const all = wordsOf(rest);
+    /** @type {Record<string, string>} */
+    const given = {};
+    const names = [];
+    for (let i = 0; i < all.length; i++) {
+      if (!isFlag(all[i])) { names.push(all[i].text); continue; }
+      const name = all[i].text.slice(2);
+      if (Object.hasOwn(given, name)) throw new Error(`picture: --${name} is given twice`);
+      given[name] = valueAfter('picture', all, i++);
+    }
+    if (names.length > 1) throw new Error(`picture: draws one glyph, not ${names.length}; set a word with --text, as in picture --text nnoo --pixels 10`);
+    const number = (/** @type {string} */ k) => (given[k] === undefined ? undefined : /^\d+$/.test(given[k]) ? Number(given[k]) : given[k]);
+    // A line is answered in text. No tool runs this one yet (commandSpecs.js), and an MCP client has the picture tool.
+    return t.picture({ glyph: names[0], master: given.master, proposal: given.proposal, text: given.text, size: number('size'), pixels: number('pixels') }, { longEdge: IMAGE_LIMITS.longEdge })
+      .then((/** @type {import('./pictureTools.js').PictureAnswer} */ r) => ({ ...r.toolContent, png: r.toolImages.map((i) => `${i.data.length} base64 characters (an MCP client sees it with the picture tool)`).join('; ') }));
   },
   gap({ session, t, rest }) {
     // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
