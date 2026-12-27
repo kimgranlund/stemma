@@ -56,8 +56,9 @@ export function warnTaken(font, name, unicodes, ctx) {
  * @param {any} g
  * @param {string} name
  * @param {string} to
+ * @param {{ warn: (kind: string, text: string) => void }} ctx
  */
-function renameOne(font, g, name, to) {
+function renameOne(font, g, name, to, ctx) {
   font.glyphs = renameKey(font.glyphs, name, to, { ...mapLayers(g, (l) => ({ ...l, glyph: to })), name: to });
   /** @type {string[]} */
   const updated = [];
@@ -66,7 +67,11 @@ function renameOne(font, g, name, to) {
       ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l));
     updated.push(user);
   }
-  updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
+  updateKerning(font, (/** @type {any} */ m) => {
+    const now = renameInKerning(m, name, to);
+    if (now.replaced.length) ctx.warn('kerningReplaced', `${m.name}: kerning was left under the name ${to}, and what ${name} had takes its place. Gone: ${now.replaced.join(', ')}`);
+    return now;
+  });
   return updated;
 }
 
@@ -278,7 +283,7 @@ export function register(registry) {
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
       if (Object.hasOwn(font.glyphs, to)) return ctx.fail(`${to} already exists`);
-      const componentsUpdated = renameOne(font, g, name, to);
+      const componentsUpdated = renameOne(font, g, name, to, ctx);
       carryNames(font, new Map([[name, to]]));
       return { renamed: { [name]: to }, componentsUpdated };
     },
@@ -309,7 +314,7 @@ export function register(registry) {
       if (plan.problems.length) return ctx.fail(`nothing was renamed: ${plan.problems.join('; ')}`);
       if (plan.unchanged.length) ctx.warn('unchanged', `${plan.unchanged.length} name${plan.unchanged.length === 1 ? '' : 's'} had no match and kept: ${plan.unchanged.join(', ')}`);
       const updated = new Set();
-      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to)) updated.add(u);
+      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to, ctx)) updated.add(u);
       carryNames(font, new Map(plan.moves));
       return { renamed: Object.fromEntries(plan.moves), unchanged: plan.unchanged, componentsUpdated: [...updated] };
     },

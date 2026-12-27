@@ -5,7 +5,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { makeLayer, layerMetrics } from '../src/core/model.js';
-import { explainPair, flattenKerning } from '../src/core/kerning.js';
+import { explainPair, flattenKerning, renameInKerning } from '../src/core/kerning.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
 import { resolveExportTarget } from '../src/export/sources.js';
@@ -331,6 +331,48 @@ test('Proof: a gap in the default text is dropped when the glyphs in view move u
   await assert.rejects(runCommand(s, 'gap kerning maybe'), /gap <n> \| gap off/);
   assert.equal((await runCommand(s, 'gap Off')).proofGap, null);
   assert.equal((await runCommand(s, 'gap kerning OFF')).proofKerning, false);
+});
+
+test('a rename keeps the kerning of the glyph where the new name already has some, and says what it replaced (#1147)', () => {
+  /** Rename v to zed in the groups and pairs, written in both orders. @param {Record<string, any>} kerning @param {Record<string, string[]>} [groups] */
+  const both = (kerning, groups) => {
+    const turned = (/** @type {any} */ o) => (o && Object.fromEntries(Object.entries(o).reverse().map(([k, v]) => [k, v && !Array.isArray(v) && typeof v === 'object' ? turned(v) : v])));
+    const one = renameInKerning({ kerning, groups }, 'v', 'zed'), other = renameInKerning({ kerning: turned(kerning), groups: turned(groups) }, 'v', 'zed');
+    assert.deepEqual(other, { ...one, replaced: other.replaced }, 'the order in the file does not matter');
+    assert.deepEqual([...other.replaced].sort(), [...one.replaced].sort());
+    return one;
+  };
+  const cases = [
+    [{ v: { o: -15 }, zed: {} }, { zed: { o: -15 } }, []],
+    [{ v: { o: -15 }, zed: { n: 4 } }, { zed: { o: -15, n: 4 } }, []],
+    [{ v: { o: -15 }, zed: { o: 4, n: 4 } }, { zed: { o: -15, n: 4 } }, ['zed o 4']],
+    [{ a: { v: -15, zed: 3 } }, { a: { zed: -15 } }, ['a zed 3']],
+    [{ a: { v: 3, zed: 3 } }, { a: { zed: 3 } }, []],
+    [{ v: { v: 1, zed: 2 }, zed: { v: 3, zed: 4 }, n: { o: 5 } }, { zed: { zed: 1 }, n: { o: 5 } }, ['zed zed 2', 'zed zed 3', 'zed zed 4']],
+    [{ v: { v: 1, o: 2 } }, { zed: { zed: 1, o: 2 } }, []],
+    [{ zed: { v: 3 }, v: {} }, { zed: { zed: 3 } }, []],
+  ];
+  for (const [before, after, gone] of /** @type {[any, any, string[]][]} */ (cases)) {
+    const r = both(before);
+    assert.deepEqual(r.kerning, after, JSON.stringify(before));
+    assert.deepEqual([...r.replaced].sort(), gone);
+  }
+  const g = both({}, { 'public.kern1.A': ['v', 'zed'], 'public.kern1.B': ['zed', 'o'], 'public.kern2.B': ['zed'], other: ['zed'] });
+  assert.deepEqual(g.groups, { 'public.kern1.A': ['zed'], 'public.kern1.B': ['o'], 'public.kern2.B': ['zed'], other: ['zed'] });
+  assert.deepEqual(g.replaced, ['zed in public.kern1.B']);
+});
+
+test('renameGlyph and renameGlyphs say which kerning left under the new name they replaced, and undo brings it back (#1147)', async () => {
+  for (const line of ['edit renameGlyph glyph=v to=v.alt', 'edit [{"op":"renameGlyphs","args":{"glyphs":["v"],"find":"","replace":".alt"}}]']) {
+    const font = createSampleFont();
+    for (const m of font.masters) m.kerning = { v: { o: -15 }, 'v.alt': { o: 4 } };
+    const s = createSession({ font }), was = structuredClone(font.masters[0].kerning);
+    const r = await runCommand(s, line);
+    assert.deepEqual(s.font.masters[0].kerning, { 'v.alt': { o: -15 } });
+    assert.match(JSON.stringify(r.warnings), /Light: kerning was left under the name v\.alt, and what v had takes its place\. Gone: v\.alt o 4/);
+    await runCommand(s, 'undo');
+    assert.deepEqual(s.font.masters[0].kerning, was);
+  }
 });
 
 test('Proof: the gap check reuses the proof runs until the font, the text or the glyphs in view change', async () => {
