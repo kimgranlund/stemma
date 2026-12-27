@@ -196,6 +196,20 @@ async function built() {
     await run('scene letter');
     check(/only canvas and split/.test((await run('export image chat --format svg')).error ?? ''), 'the chat as SVG is refused, and says which can');
     check(/Sections: chat/.test((await run('export image toolbar')).error ?? ''), 'an unknown section is refused with the list');
+    // The agent asks for one in words: nothing leaves the app until the person's click on its card, and the file is then that of the person's own line.
+    let left = 0;
+    const count = () => left++;
+    page.on('download', count);
+    await page.locator('#tab-chat').click();
+    const asked = await page.evaluate(() => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, 'export image canvas', { by: 'agent' })));
+    const card = page.locator('#chat .decision.full', { hasText: 'Export a picture: Canvas' });
+    await card.waitFor();
+    check(left === 0 && /^\$p/.test(asked.proposal), `asked for by the agent, it waits: ${asked.proposal}, ${left} files`);
+    const [given] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), card.getByRole('button', { name: 'Accept and download' }).click()]);
+    check(given.suggestedFilename() === 'stemma-canvas.png', `the click hands it over: ${given.suggestedFilename()}`);
+    await like('the canvas the agent asked for', '#canvas-wrap', readFileSync(await given.path()));
+    await page.waitForFunction(() => window.stemma.session.state.exports.size === 0);
+    page.off('download', count);
     // What the chat and the canvas hold beyond text: an image sent, the same one traced over, and characters no XML file may hold.
     const red = await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 300, height: 300 }), x = c.getContext('2d'); x.fillStyle = '#e00000'; x.fillRect(0, 0, 300, 300); return c.toDataURL().split(',')[1]; });
     await page.locator('#chat input[type="file"]').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: Buffer.from(red, 'base64') });

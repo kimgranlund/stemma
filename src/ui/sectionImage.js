@@ -266,7 +266,6 @@ const settled = () => Promise.race([new Promise((ok) => requestAnimationFrame(()
 export async function sectionFile(section, { svg = false, max } = {}) {
   await settled();
   const el = document.querySelector(section.find), box = el?.getBoundingClientRect();
-  if (svg && !section.svg) throw new Error(`export image: ${section.label} has no drawing to give as SVG; only ${IMAGE_SECTIONS.filter((x) => x.svg).map((x) => x.id).join(' and ')} can be SVG. Leave out --format svg for a PNG`);
   if (!el || !box?.width || !box.height) throw new Error(`export image: ${section.label} ${section.asSeen ? 'is not on screen' : 'is not on screen, or has nothing in it yet'}. First ${section.open}`);
   const name = `stemma-${section.id}`;
   if (svg) return { fileName: `${name}.svg`, bytes: await sectionSvg(el), section: section.id };

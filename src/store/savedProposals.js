@@ -38,9 +38,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
       extra.extraFiles[proposalPath(p.fileId)] = proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
     // A held export (issue #365): the request and who asked, not the files. It is built when it is
-    // accepted, from the font as it is then; a skill proposal is not kept.
+    // accepted, from the font as it is then. A skill proposal is not kept, nor a picture of the app, which is of this screen.
     for (const p of session.state.exports.values()) {
-      if (p.kind !== 'export') continue;
+      if (p.kind !== 'export' || p.format === 'image') continue;
       stamp(p);
       extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n';
     }

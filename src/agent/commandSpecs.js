@@ -128,7 +128,7 @@ export const COMMAND_SPECS = {
   checkpoints: { summary: "List the checkpoints.", whose: 'anyone', tools: ['project'], effect: 'file' },
   triage: { summary: "List what opening the font could not read or left out, or give the step that mends one of them.", designers: "triage settle, triage reopen", whose: 'anyone', tools: ['project'], effect: 'read', flags: { from: 'value', strict: 'bool' }, once: (toks) => (['settle', 'reopen'].includes(toks[0]) ? 'is the designer\'s word on one place' : null) },
   restore: { summary: "Bring the glyphs back to a checkpoint, as an edit.", whose: 'anyone', tools: ['project'], effect: 'file' },
-  export: { summary: "Build font or source files; --propose holds them for the designer.", whose: 'anyone', tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool', format: 'value' } },
+  export: { summary: "Build font or source files, or a picture of a part of the app (export image chat). --propose holds the files.", guests: "export image", whose: 'anyone', tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool', format: 'value' } },
   words: { summary: "List the words the vocabulary did not know.", whose: 'anyone', tools: ['words'], effect: 'read' },
   skill: { summary: "Print a skill's steps and rules.", whose: 'anyone', refusedNamed: 'it would print the skill without starting it; call the skill tool', tools: ['skill'], effect: 'help' },
   skills: { summary: "List the skills, or those that match some words.", whose: 'anyone', tools: ['skill'], effect: 'help', freeText: true },

@@ -122,9 +122,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
+  /** The section that words name, for a picture that is asked for and waits for the person's click. Refuses what no picture can be made of. @param {string | undefined} name @param {{ svg?: boolean }} [as] */
+  session.pictureAsked = (name, as) => { const { id, label, note } = sectionNamed(name, as); return { section: id, label, ...(note ? { note } : {}) }; };
   /** A picture of a section of the app, to the person's disk (issue #1091): `export image chat`. @param {string | undefined} name @param {{ svg?: boolean }} [as] */
   session.sectionPicture = async (name, { svg = false } = {}) => {
-    const file = await sectionFile(sectionNamed(name), { svg });
+    const file = await sectionFile(sectionNamed(name, { svg }), { svg });
     download(file.bytes, file.fileName);
     const { bytes, fileName, ...said } = file;
     return { exported: fileName, ...said };
@@ -381,6 +383,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   fillFormats();
   refreshProjects();
   showState();
-  return { store, files, save, download, refreshFormats: fillFormats, showTheme: () => showTheme(), get linked() { return files.linked; }, dispose: () => { ac.abort(); delete session.sectionPicture; } };
+  return { store, files, save, download, refreshFormats: fillFormats, showTheme: () => showTheme(), get linked() { return files.linked; }, dispose: () => { ac.abort(); delete session.sectionPicture; delete session.pictureAsked; } };
 }
 

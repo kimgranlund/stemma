@@ -545,7 +545,7 @@ async function acceptExport(id) {
   } catch (err) {
     statusMsg = err.message; tellAgent(asked, 'accept', null, err.message);
     // The status line is soon written over, so it stays in Problems too (#1090).
-    recordFailedFileAction(held?.kind === 'skill' ? { action: 'save', file: `The change to skill ${held.name}`, error: err } : { action: 'export', file: EXPORT_FORMATS[/** @type {keyof typeof EXPORT_FORMATS} */ (held?.format)]?.label ?? 'The font', error: err });
+    recordFailedFileAction(held?.kind === 'skill' ? { action: 'save', file: `The change to skill ${held.name}`, error: err } : { action: 'export', file: EXPORT_FORMATS[/** @type {keyof typeof EXPORT_FORMATS} */ (held?.format)]?.label ?? held?.summary?.label ?? 'The font', error: err });
   }
   finally { exporting.delete(id); }
   updateStatus();

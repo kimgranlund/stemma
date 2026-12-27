@@ -13835,6 +13835,26 @@
    ]
   },
   {
+   "id": "line-agent-export-image",
+   "category": "doors",
+   "request": "(The agent runs the line, where there is no screen) Export an image of the whole chat.",
+   "calls": [
+    {
+     "line": "export image chat",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "no screen here"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "line-agent-accept-skill",
    "category": "doors",
    "request": "(The agent runs the designer's line) Accept the skill.",
