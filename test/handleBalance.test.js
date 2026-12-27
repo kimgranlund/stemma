@@ -15,9 +15,10 @@ const read = (/** @type {any} */ layer, id = 's5') => measures.handleBalance.fn(
 const compared = (layers, id = 's5') => compareHandles(Object.fromEntries(Object.entries(layers).map(([n, l]) => [n, { [id]: read(l, id) }])), [id])[id];
 
 test('one curve in two weights: length, tension and angle of each handle, and which way each leans', () => {
-  assert.deepEqual(compared({ Light: quarter(60, 40), Bold: quarter(50, 75), Mid: quarter(55, 55) }), { match: true, perMaster: {
+  assert.deepEqual(compared({ Light: quarter(60, 40), Bold: quarter(50, 75), Near: quarter(60.128, 60.412), Mid: quarter(55, 55) }), { match: true, perMaster: {
     Light: { start: { node: 'n2', handle: 'h3', length: 60, tension: 0.6, angle: 90 }, end: { node: 'n5', handle: 'h4', length: 40, tension: 0.4, angle: 180 }, leans: 'start' },
     Bold: { start: { node: 'n2', handle: 'h3', length: 50, tension: 0.5, angle: 90 }, end: { node: 'n5', handle: 'h4', length: 75, tension: 0.75, angle: 180 }, leans: 'end' },
+    Near: { start: { node: 'n2', handle: 'h3', length: 60.13, tension: 0.6, angle: 90 }, end: { node: 'n5', handle: 'h4', length: 60.41, tension: 0.6, angle: 180 }, leans: 'even' },
     Mid: { start: { node: 'n2', handle: 'h3', length: 55, tension: 0.55, angle: 90 }, end: { node: 'n5', handle: 'h4', length: 55, tension: 0.55, angle: 180 }, leans: 'even' },
   } });
 });
@@ -99,6 +100,16 @@ test('one master: the numbers, and that there is nothing to compare', async () =
   const glyphs = Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, { ...g, layers: { [light.id]: g.layers[light.id] } }]));
   const r = await runCommand(createSession({ font: { ...font, masters: [light], glyphs }, glyph: 'n' }), 'measure handleBalance s10');
   assert.deepEqual([Object.keys(r.compared.s10.perMaster), /nothing to compare/.test(r.note)], [['Light'], true]);
+});
+
+test('a master that a glyph has no layer in is named, for one glyph and for several', async () => {
+  const font = createSampleFont(), [light, bold] = font.masters, mid = { ...bold, id: 'm-mid', name: 'Mid' };
+  const only = { ...font.glyphs.n, layers: { [light.id]: font.glyphs.n.layers[light.id] } };
+  const s = createSession({ font: { ...font, masters: [light, bold, mid], glyphs: { ...font.glyphs, n: only } }, glyph: 'n' });
+  const said = 'n has no layer in Bold, Mid, which is not compared. n has one layer, so there is nothing to compare it with.';
+  assert.equal((await runCommand(s, 'measure handleBalance s10')).note, said);
+  assert.equal((await s.tools.measure('handleBalance', ['n/Light/p1/s10', 'o/Light/p1/s5'])).note, `${said} o has no layer in Mid, which is not compared.`);
+  assert.equal((await runCommand(createSession({ font, glyph: 'n' }), 'measure handleBalance s10')).note, undefined);
 });
 
 test('no selector filters by a record, and nothing in the vocabulary promises a warning about uneven handles', async () => {

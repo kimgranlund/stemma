@@ -31,6 +31,18 @@ const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
 /** What each number of measure handleBalance is in. */
 const HANDLE_UNITS = Object.freeze({ length: 'fontUnit', tension: 'ratio', angle: 'degree' });
 
+/** What a comparison of handles leaves unsaid: a glyph with one layer, and masters that a glyph has no layer in. @param {import('../core/types.js').Font} font @param {string[]} names @returns {{ note?: string }} */
+function alone(font, names) {
+  const said = names.flatMap((name) => {
+    const g = glyphNamed(font, name), lacks = font.masters.filter((m) => !g.layers[m.id]).map((m) => m.name);
+    return [
+      ...(lacks.length ? [`${name} has no layer in ${lacks.join(', ')}, which is not compared.`] : []),
+      ...(sourceTargets(g).length < 2 ? [`${name} has one layer, so there is nothing to compare it with.`] : []),
+    ];
+  });
+  return said.length ? { note: said.join(' ') } : {};
+}
+
 const docTools = createModelTools(registry);
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -209,7 +221,7 @@ export function readTools(shared) {
             /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
             const by = {};
             for (const r of results) (by[r.glyph] ??= {})[masterName(r.master)] = r.values;
-            return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ranIn: s.pool ? 'workers' : 'main thread' };
+            return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
           }
           for (const r of results) (perGlyph[r.glyph] ??= {})[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
           return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
@@ -220,9 +232,8 @@ export function readTools(shared) {
       if (!g) throw noGlyph(s.font, glyphName);
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
       if (m === measures.handleBalance) {
-        const layers = sourceTargets(g);
-        const compared = compareHandles(Object.fromEntries(layers.map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids.filter((id) => id != null));
-        return { measure: prop, units: HANDLE_UNITS, glyph: glyphName, compared, ...(layers.length < 2 ? { note: 'The glyph has one master, so there is nothing to compare it with.' } : {}) };
+        const compared = compareHandles(Object.fromEntries(sourceTargets(g).map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids.filter((id) => id != null));
+        return { measure: prop, units: HANDLE_UNITS, glyph: glyphName, compared, ...alone(s.font, [glyphName]) };
       }
       const per = {};
       // Every source of the glyph: its masters, then its intermediate layers (Light~i1).

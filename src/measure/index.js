@@ -5,6 +5,8 @@
 //
 //   cornerAngle(layer, 'n7') -> 100
 //   measureLayer(layer)      -> every derived value at once, cached per layer object
+//   compareHandles(perLayer, ids) -> each curve's handles in several layers, side by side, or why they do not match
+//   selectedCurves(layer, selection) -> the curves that selected points mean
 //
 // Layers are immutable (operations return new ones), so caching by object identity
 // is caching per layer revision.
@@ -150,7 +152,7 @@ function handlesOf(layer, id) {
 
 /**
  * The curves a selection of points means: each cubic segment with one of its handles selected, or both of its nodes, as Fit Curve
- * in Glyphs works on both handles of a segment "even if only one is selected" (Handbook, https://handbook.glyphsapp.com/editing-paths/, checked 13 December 2026).
+ * in Glyphs works on both handles of a segment "even if only one is selected" (Handbook, Palette > Fit Curve, checked 13 December 2026).
  * @param {Parameters<typeof pathRoles>[0]} layer @param {Set<string>} selection
  * @returns {string[]}
  */
