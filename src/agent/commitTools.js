@@ -6,7 +6,7 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
-import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer } from '../core/model.js';
+import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer, newlyBrokenComponents } from '../core/model.js';
 import { POLICY, callerLabel, decide } from '../core/policy.js';
 import { UnseenChange, nameList } from './unseen.js';
 import { turnStepCount } from './turnSteps.js';
@@ -514,7 +514,7 @@ function kernedNames(masters) {
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
-  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, keepMasterInView, ensureView, pruneSelection, viewIdEpoch, summarizeWarnings } = shared;
+  const { s, emit, finish, diffGlyphs, applyGlyphChanges, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, keepMasterInView, ensureView, pruneSelection, viewIdEpoch, summarizeWarnings } = shared;
 
   /**
    * The links a part would cut: dead in the font it leaves, and neither dead now nor in the whole edit, which one to a glyph
@@ -938,7 +938,7 @@ export function commitTools(shared) {
       if (back.length) throw refuseBack(back);
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.
-      const broken = [...newlyBrokenComponents(changes), ...otherBases(s.font, after, changes)];
+      const broken = [...newlyBrokenComponents(s.font, changes), ...otherBases(s.font, after, changes)];
       if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after)), changes, { toPick, say, missing, whole: !glyphs && !exceptGlyphs });
       // Nor may it leave a rule, a link or a corner component pointing at a glyph it leaves out or deletes, where the whole would not.
       const cut = cutLinks(p, out, after, changes, missing);

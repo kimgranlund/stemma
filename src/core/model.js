@@ -451,6 +451,33 @@ export function brokenComponents(font, names) {
   return out;
 }
 
+/**
+ * Component placements that putting `changes` into the font would break (a missing base or a loop) and that are not
+ * broken in it already, so an older defect never blocks an edit. Told apart by glyph id, so a rename makes none new.
+ * @param {Font} font @param {Record<string, Glyph | undefined>} changes name -> the glyph then, or undefined where it goes
+ */
+export function newlyBrokenComponents(font, changes) {
+  if (!Object.keys(changes).length) return [];
+  /** @type {Record<string, Glyph>} */
+  const glyphs = { ...font.glyphs };
+  for (const [name, g] of Object.entries(changes)) {
+    if (g === undefined) delete glyphs[name];
+    else glyphs[name] = g;
+  }
+  const candidate = { ...font, glyphs };
+  // The changed glyphs, and every glyph that places one of them.
+  const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
+  for (const g of Object.values(glyphs)) {
+    if (everyLayer(g).some(([, l]) => l.components?.some((c) => Object.hasOwn(changes, c.base)))) hosts.add(g.name);
+  }
+  const idOf = (/** @type {Font} */ f, /** @type {string} */ name) => glyphNamed(f, name)?.id ?? name;
+  const key = (/** @type {Font} */ f, /** @type {ReturnType<typeof brokenComponents>[number]} */ b) => [idOf(f, b.host), b.target, b.placement, b.base, b.reason].join('|');
+  const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
+  const was = Object.keys(font.glyphs).filter((n) => ids.has(idOf(font, n)) || hosts.has(n));
+  const before = new Set(brokenComponents(font, was).map((b) => key(font, b)));
+  return brokenComponents(candidate, [...hosts]).filter((b) => !before.has(key(candidate, b)));
+}
+
 /** How deep a chain of components componentUses follows before it calls the search incomplete. */
 const USES_DEPTH = 16;
 /** How many routes componentUses lists before it calls the search incomplete. */

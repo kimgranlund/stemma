@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { componentPaths, layerBounds, brokenComponents, componentUses, pathDirection } from '../src/core/model.js';
+import { componentPaths, layerBounds, brokenComponents, newlyBrokenComponents, componentUses, pathDirection } from '../src/core/model.js';
 import { checkCompatibility, pairingMismatch, PAIRING_MARGIN } from '../src/core/checks.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -178,6 +178,21 @@ test('brokenComponents reports a missing base and a loop', () => {
   font.glyphs.v = layerWith(font.glyphs.v, [{ id: 'c2', base: 'n', transform: t }, { id: 'c3', base: 'ghost', transform: t }]);
   const reasons = brokenComponents(font, ['v']).map((b) => `${b.placement}:${b.reason}`);
   assert.deepEqual([...new Set(reasons)].sort(), ['c2:cycle', 'c3:missing']);
+});
+
+test('newlyBrokenComponents names what a change would break, and nothing that was broken before, also under a new name', () => {
+  const place = (/** @type {string} */ id, /** @type {string} */ base) => ({ id, base, transform: [1, 0, 0, 1, 0, 0] });
+  const put = (/** @type {any} */ g, /** @type {any[]} */ components) => ({ ...g, layers: { ...g.layers, 'm-light': { ...g.layers['m-light'], components } } });
+  const font = /** @type {any} */ (createSampleFont()), { n, o, v } = font.glyphs;
+  for (const g of [n, o, v]) g.id ??= `id-${g.name}`;
+  font.glyphs = { n: put(n, [place('c1', 'o'), place('c2', 'ghost')]), o, v };
+  const said = (/** @type {any} */ changes) => newlyBrokenComponents(font, changes).map((b) => `${b.host} ${b.target} ${b.placement} ${b.base}:${b.reason}`);
+  assert.deepEqual(said({}), []);
+  assert.deepEqual(said({ o: undefined }), ['n m-light c1 o:missing'], 'a host that is not among the changes is looked at too');
+  assert.deepEqual(said({ o: put(o, [place('c3', 'n')]) }), ['o m-light c3 n:cycle', 'n m-light c1 o:cycle']);
+  assert.deepEqual(said({ n: { ...font.glyphs.n, unicodes: [] } }), [], 'c2 was broken before');
+  assert.deepEqual(said({ n: undefined, m: { ...font.glyphs.n, name: 'm' } }), [], 'and still is under another name');
+  assert.deepEqual(said({ n: undefined, m: { ...font.glyphs.n, name: 'm', id: 'new' } }), ['m m-light c2 ghost:missing'], 'in a glyph of its own it is new');
 });
 
 test('a broken placement on an intermediate or a smart layer only is found, and named by its layer (#659)', async () => {

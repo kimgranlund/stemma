@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { addressesOf, localizeArgs, localizeNested, checkStep } from '../core/compose.js';
-import { masterById, resolveTarget, splitTarget, brokenComponents, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
+import { masterById, resolveTarget, splitTarget, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
 import { ensureGlyphIds, glyphNameOf, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
@@ -170,31 +170,6 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   }
 
   /**
-   * Component placements that `changes` would break (a missing base or a loop) and
-   * that are not broken already, so an older defect in the font never blocks an edit.
-   */
-  function newlyBrokenComponents(changes) {
-    if (!Object.keys(changes).length) return [];
-    const glyphs = { ...s.font.glyphs };
-    for (const [name, g] of Object.entries(changes)) {
-      if (g === undefined) delete glyphs[name];
-      else glyphs[name] = g;
-    }
-    const candidate = { ...s.font, glyphs };
-    // The changed glyphs, and every glyph that places one of them.
-    const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
-    for (const g of Object.values(glyphs)) {
-      if (everyLayer(g).some(([, l]) => l.components?.some((c) => Object.hasOwn(changes, c.base)))) hosts.add(g.name);
-    }
-    const idOf = (font, name) => glyphNamed(font, name)?.id ?? name;
-    const key = (font, b) => [idOf(font, b.host), b.target, b.placement, b.base, b.reason].join('|');
-    const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
-    const was = Object.keys(s.font.glyphs).filter((n) => ids.has(idOf(s.font, n)) || hosts.has(n));
-    const before = new Set(brokenComponents(s.font, was).map((b) => key(s.font, b)));
-    return brokenComponents(candidate, [...hosts]).filter((b) => !before.has(key(candidate, b)));
-  }
-
-  /**
    * The error commit throws for a partial accept that would break components. required: the names to pick as well, as the
    * proposal has them, which is how a pick is read; the message says the name a glyph has now beside it where they differ.
    * @param {any} p @param {any[]} broken @param {Set<string>} inProposal @param {Record<string, any>} changes
@@ -261,5 +236,5 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
-  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord };
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord };
 }
