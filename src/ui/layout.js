@@ -378,8 +378,25 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     onResize();
   }
   for (const b of $$('[data-rail]')) {
-    // Clicking an item opens its pane; clicking it again closes the pane.
-    b.addEventListener('click', () => openPane(state.rail === b.dataset.rail ? null : b.dataset.rail), { signal });
+    // A waiting pane can open on the window's pointerup, between release and click.
+    // Keep the intent at the button. Keyboard activation uses the current state.
+    let closeOnClick = /** @type {boolean | undefined} */ (undefined);
+    b.addEventListener('pointerup', (e) => {
+      if (e.isPrimary && e.button === 0) closeOnClick = state.rail === b.dataset.rail;
+    }, { signal });
+    b.addEventListener('click', (e) => {
+      const close = e.detail && closeOnClick !== undefined ? closeOnClick : state.rail === b.dataset.rail;
+      closeOnClick = undefined;
+      const doc = b.ownerDocument;
+      if (e.detail && doc.documentElement.dataset.pointerIn === 'canvas') {
+        // The stage swallowed the captured press. Restore the rail's usual pointer focus.
+        doc.documentElement.dataset.pointerIn = 'chrome';
+        b.focus({ preventScroll: true });
+        b.dataset.focusBy = 'pointer';
+      }
+      const target = close ? null : b.dataset.rail;
+      if (target !== state.rail) openPane(target);
+    }, { signal });
   }
 
   // ---------------------------------------------------------------- tabs

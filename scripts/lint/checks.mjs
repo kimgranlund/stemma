@@ -971,9 +971,11 @@ const eventSwitch = {
   criteria: 'P2',
   input: (root) => readSources(root, ['src']),
   scan: (files) => files.filter(({ file }) => file !== 'src/ui/viewState.js').flatMap(({ file, text }) =>
-    [...text.matchAll(/\bsubscribe\s*\(\s*(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*(\w+)[^)=]*\)?\s*(?:=>)?\s*\{?[\s\S]{0,300}?(?:\b\1\s*[!=]==?\s*['"`]|['"`]\w[\w-]*['"`]\s*[!=]==?\s*\1\b|\[[^\]]*\]\.includes\(\s*\1\s*\)|switch\s*\(\s*\1\s*\))|\bswitch\s*\(\s*why\s*\)/g)]
+    [...text.matchAll(/\bsubscribe\s*\(\s*(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*(?:\/\*\*[^*]*\*\/\s*)?(\w+)[^)=]*\)?\s*(?:=>)?\s*\{?[\s\S]{0,300}?(?:\b\1\s*[!=]==?\s*['"`]|['"`]\w[\w-]*['"`]\s*[!=]==?\s*\1\b|\[[^\]]*\]\.includes\(\s*\1\s*\)|switch\s*\(\s*\1\s*\))|\bswitch\s*\(\s*why\s*\)/g)]
       .map(() => ({ key: `${file} event switch`, message: `${file}: a session subscriber tests the event name. Derived state is a memo over the view state's roots (src/ui/viewState.js, ui.effect), not a switch on why (rule P2).` }))),
+  expect: ['src/ui/a.js event switch', 'src/ui/b.js event switch', 'src/ui/c.js event switch', 'src/ui/typed.js event switch'],
   bad: [
+    { file: 'src/ui/typed.js', text: "session.subscribe((/** @type {string} */ why) => { if (why === 'emptyHistory') drop(); });" },
     { file: 'src/ui/a.js', text: "session.subscribe((why) => { if (why === 'preview') return; draw(); });\n" },
     { file: 'src/ui/b.js', text: "session.subscribe(function (reason) { if (['gesture', 'commit'].includes(reason)) draw(); });\n" },
     { file: 'src/ui/c.js', text: "session.subscribe((e) => { switch (e) { case 'x': draw(); } });\n" },

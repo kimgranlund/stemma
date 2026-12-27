@@ -272,9 +272,22 @@ async function copyDialog(page) {
   check(now.open && !now.menu && now.on === 'family', `Save as a copy closes the menu and asks for the name in a dialog (${JSON.stringify(now)})`);
   await page.keyboard.press('Enter');
   check((await at()).open && await family() === was, 'with no name nothing is saved and the dialog stays');
+  const error = page.locator('#copy-name-error');
+  const nameField = page.locator('[data-act="copy-form"] input');
+  check(await error.isVisible() && await nameField.getAttribute('aria-describedby') === 'copy-name-error' &&
+    await nameField.getAttribute('aria-invalid') === 'true' && (await at()).on === 'family', 'the copy dialog explains the missing name beside the field');
+  await page.keyboard.press('Escape');
+  await open();
+  check(!await error.isVisible() && !await nameField.getAttribute('aria-invalid'), 'reopening clears the old error');
   await page.keyboard.type('  ');
+  await page.locator('[data-act=copy-form] button[type=submit]').focus();
   await page.keyboard.press('Enter');
-  check((await at()).open && await family() === was, 'nor with a name of spaces');
+  check((await at()).on === 'family', 'submitting a blank name from the button returns focus to the field');
+  check((await at()).open && await family() === was && await error.isVisible(), 'nor with a name of spaces');
+  await page.keyboard.type('A');
+  check(!await error.isVisible() && !await nameField.getAttribute('aria-invalid') && !await nameField.getAttribute('aria-describedby'),
+    'a valid name clears the inline error');
+  await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');

@@ -37,6 +37,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
+  let captured = -1;
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
@@ -129,6 +130,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   /** Drop the drag, for good and with nothing written: Escape, an undo or a redo. A pan goes on. Whether there was one. */
   function dropDrag() {
     if (!drag || drag.kind === 'pan') return false;
+    // A missed release can otherwise deliver the next pane press to this canvas (Chromium 160, 26 December 2026).
+    if (input.hasPointerCapture?.(captured)) input.releasePointerCapture(captured);
+    lastClick = { time: 0, id: null };
     drag = null;
     ui.marquee = null;
     ui.triangle = null;
@@ -137,7 +141,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   }
 
   function onPointerDown(e) {
-    input.setPointerCapture(e.pointerId);
+    captured = e.pointerId;
+    input.setPointerCapture(captured);
     // One drag at a time: a second finger's press ends the first one's, and what it showed goes with it.
     if (drag) { drag = null; ui.marquee = null; ui.triangle = null; if (session.state.preview) session.canvas.preview(null); }
     at = editPlace(session);

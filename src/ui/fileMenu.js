@@ -96,7 +96,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <form data-act="copy-form">
         <header><h2 id="copy-title">Save as a copy</h2></header>
         <div class="report-fields">
-          <label>Family name of the copy <input name="family" autocomplete="off" required pattern=".*\\S.*" title="A name with at least one letter or digit" autofocus></label>
+          <label>Family name of the copy <input name="family" autocomplete="off" required pattern=".*\\S.*" autofocus></label>
+          <p id="copy-name-error" role="alert" hidden></p>
           <p class="muted small">The copy stays open. The original is unchanged.</p>
         </div>
         <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
@@ -269,7 +270,24 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const save = () => run(() => session.recorded('save', () => project({ action: 'save' })), savedMsg, { action: 'save', file: fontName });
   q('save').onclick = save;
   const copyDialog = q('copy-dialog');
+  const copyName = copyDialog.querySelector('input[name="family"]');
+  const nameError = copyDialog.querySelector('#copy-name-error');
+  const clearError = () => {
+    nameError.hidden = true;
+    copyName.removeAttribute('aria-invalid');
+    copyName.removeAttribute('aria-describedby');
+  };
+  copyName.addEventListener('invalid', (/** @type {Event} */ e) => {
+    e.preventDefault();
+    nameError.hidden = false;
+    nameError.replaceChildren('Enter a family name. Spaces alone don’t count.');
+    copyName.setAttribute('aria-invalid', 'true');
+    copyName.setAttribute('aria-describedby', nameError.id);
+    copyName.focus();
+  }, { signal });
+  copyName.addEventListener('input', () => { if (copyName.validity.valid) clearError(); }, { signal });
   q('save-as').onclick = () => {
+    clearError();
     // The dialog gives focus back to what had it, which has to be there still: the menu's button, not a row of the shut menu.
     closeMenus();
     /** @type {HTMLElement} */ (el.querySelector('[data-menu="app"] > summary')).focus();
@@ -282,9 +300,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('copy-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
     copyDialog.close();
-    const input = q('copy-form').elements.family;
-    const name = input.value;
-    run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `${r.kept ? `${keptMsg(r)} · ` : ''}Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
+    const name = copyName.value;
+    run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { copyName.value = ''; return `${r.kept ? `${keptMsg(r)} · ` : ''}Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.

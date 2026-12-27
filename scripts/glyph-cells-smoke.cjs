@@ -10,8 +10,8 @@
 // kept on a cell scrolled away and back, rows in DOM order, a glyph from the canvas scrolled to (also with a cell focused,
 // and when the pane or the Grid opens on it), Space on a cell reached by the keyboard and on a clicked one, the Grid's
 // Space and Enter, a master change in the Grid keeping its scroll and focus, the forced-colours selected fill, and the
-// pane as a list (one column of rows, kept over a reload; every code point back at one width; the filtered count cut
-// inside the header with its text in a tooltip; the header in place over a scrolled list, with no cell left under it;
+// pane as a list (one column of rows, kept over a reload; every code point back at one width; the full filtered count
+// inside the header; the header in place over a scrolled list, with no cell left under it;
 // Space on the header's button by the keyboard and after a click). Needs
 // Playwright's Chromium and a running server (npm run smoke:timing starts one).
 //   node scripts/glyph-cells-smoke.cjs [url]
@@ -429,21 +429,30 @@ const CAP = 200;
   await frames(4);
   if (p0 !== 'false' || p1 !== p0 || !afterClick.panning || byKeys !== 'glyph-as-list' || p2 !== 'true' || byKey.panning) fail(`Space on the header's button: ${JSON.stringify({ p0, p1, p2, afterClick, byKeys, byKey })}`);
   else ok('Space presses the button between cells and a list when the keyboard reached it, and pans after a click on it');
-  // The filtered count in the narrowest pane: one line, cut before the button, the button inside the pane, all of it in
-  // the tooltip.
+  // The filtered count in the narrowest pane: one line of its own if needed, with the button still in the pane.
   await page.evaluate(() => window.stemma.layout.setWidth('left', 160));
   await page.fill('#glyph-filter', '1');
   await frames(4);
   const head = await page.evaluate(() => {
     const c = document.querySelector('[data-pane="glyphs"] .pane-count'), h = c.closest('.pane-head'), box = (e) => e.getBoundingClientRect();
-    return { text: c.textContent, title: c.title, lines: Math.round(box(c).height / parseFloat(getComputedStyle(c).lineHeight)), room: c.clientWidth, cut: c.scrollWidth > c.clientWidth && getComputedStyle(c).textOverflow === 'ellipsis',
+    return { text: c.textContent, title: c.title, lines: Math.round(box(c).height / parseFloat(getComputedStyle(c).lineHeight)), room: c.clientWidth, cut: c.scrollWidth > c.clientWidth || box(c).bottom > box(h).bottom,
       gap: box(document.querySelector('#glyph-as-list')).left - box(c).right, inside: box(document.querySelector('#glyph-as-list')).right <= box(document.querySelector('#left-pane')).right && h.scrollWidth <= h.clientWidth };
   });
+  if (!/^\d{3,4} of \d{4}$/.test(head.text) || head.title !== head.text || head.lines !== 1 || head.room < 20 || head.cut || head.gap < 0 || !head.inside) fail(`the filtered count at 160 px: ${JSON.stringify(head)}`);
+  else ok(`at 160 px "${head.text}" fits on one line before the button, the button stays in the pane, and the tooltip has the count whole`);
+  const longest = await page.evaluate(() => {
+    const count = document.querySelector('[data-pane="glyphs"] .pane-count'), saved = count.textContent;
+    count.textContent = '12345 of 65535';
+    const result = { width: document.querySelector('#left-pane').getBoundingClientRect().width,
+      room: count.clientWidth, required: count.scrollWidth, height: count.closest('.pane-head').offsetHeight,
+      reserved: parseFloat(getComputedStyle(count.closest('.pane-body')).scrollPaddingBlockStart) };
+    count.textContent = saved;
+    return result;
+  });
+  if (longest.width !== 160 || !longest.room || longest.required > longest.room || longest.height !== 34 || longest.height !== longest.reserved) fail('five-digit totals at 160 px: ' + JSON.stringify(longest));
   await page.fill('#glyph-filter', '');
   await page.evaluate(() => window.stemma.layout.setWidth('left', 240));
   await frames(4);
-  if (!/^\d{3,4} of \d{4}$/.test(head.text) || head.title !== head.text || head.lines !== 1 || head.room < 20 || !head.cut || head.gap < 0 || !head.inside) fail(`the filtered count at 160 px: ${JSON.stringify(head)}`);
-  else ok(`at 160 px "${head.text}" is cut on one line before the button, the button stays in the pane, and the tooltip has the count whole`);
   const savedList = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')).glyphList);
   await page.click('#glyph-as-list');
   await frames(4);

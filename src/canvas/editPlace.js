@@ -6,17 +6,15 @@ import { layerInView, sourceTargets } from '../core/model.js';
 import { editPlace, nameAt, samePlace } from '../core/editPlace.js';
 
 /**
- * Run fn after an undo or a redo, whoever made it. The state tells them from a new step: they move steps on and off the one
- * redo list, where every other step begins a new list.
+ * Follow the session's undo/redo counter. Update it before cancelling a preview, which can notify us again.
  * @param {any} session @param {() => void} fn @param {AbortSignal | undefined} signal
  */
 export function onStepBack(session, fn, signal) {
-  let list = session.state.redoStack, length = list.length;
+  let seen = session.state.historyEpoch;
   const deaf = session.subscribe(() => {
-    const now = session.state.redoStack, moved = now === list && now.length !== length;
-    list = now;
-    length = now.length;
-    if (moved) fn();
+    if (seen === session.state.historyEpoch) return;
+    seen = session.state.historyEpoch;
+    fn();
   });
   signal?.addEventListener('abort', deaf, { once: true });
 }

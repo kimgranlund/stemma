@@ -36,6 +36,7 @@ export function createState(opts) {
     tickets: new Map(), // $dN: tickets drafted for the person to review and file (see tools.ticket); kept across fonts
     questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
     exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
+    historyEpoch: 0, // Undo and redo commands that end a pending edit.
     undoStack: [],
     redoStack: [],
     log: [],

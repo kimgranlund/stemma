@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **26 December 2026. Glyph count and copy name (#754).** Keep the full filtered count together. When it cannot fit beside the heading, put it below the heading inside the same sticky header, leaving the list switch in place. Save as a copy keeps focus in an empty or whitespace-only field and describes the problem there until the name is valid.
+
 - **2026-12-26. Compare handle gestures on the same outline (#891).** Kim asked to judge the finished example. Pass 13 of the guide pairs Drag with Ctrl + Option because identical selected handle readings can hide a difference on the other side. Option and Shift show what happens to the peak. The guide uses the editor’s moveHandle operation and measures both cubics through preview and release. This leaves Select and the inspector unchanged.
 
 - **2026-12-26. Filled editor controls.** The guide’s master switch and the editor’s selected segments share the same ink fill and page-coloured text. Hover uses the filled-control hover role. Press uses subtle ink. Higher contrast and forced colours keep the line material. Bordered controls subtract one border from the icon or text inset through `--control-pad` and `--field-pad`.

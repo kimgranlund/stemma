@@ -1097,6 +1097,61 @@ async function browserZoom() {
   }
 }
 
+// A fresh history, with no button-up or intervening hover before a new press outside the canvas.
+async function lostPressAndUndo(browser) {
+  const check = (ok, message) => { if (!ok) fail(message); };
+  for (const mode of ['undo', 'field', 'waiting']) {
+    const undo = mode === 'undo', waiting = mode === 'waiting';
+    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => window.stemma?.session);
+      await page.evaluate(closed => {
+        stemma.layout.openPane(closed ? null : 'glyphs');
+        stemma.session.canvas.setGlyph('n');
+        stemma.session.canvas.setSelection(['n16']);
+      }, waiting);
+      // Closing Glyphs refits the canvas in ResizeObserver. Read the node after that fit.
+      if (waiting) await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
+      const node = page.locator('circle.node.selected');
+      await node.waitFor({ timeout: 5000 });
+      const box = await node.boundingBox(), field = await page.locator(waiting ? '[data-rail=glyphs]' : '#glyph-filter').boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons,
+        button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+      await mouse('mouseMoved', x, y, 0);
+      await mouse('mousePressed', x, y, 1);
+      await mouse('mouseMoved', x + 25, y, 1);
+      check(await page.evaluate(() => !!stemma.session.state.preview), 'the first drag previews before a missed release');
+      if (undo) await page.evaluate(() => stemma.run('undo'));
+      if (waiting) {
+        await page.evaluate(() => stemma.run('view --pane glyphs'));
+        const rail = page.locator('[data-rail=glyphs]');
+        check(await rail.getAttribute('aria-expanded') === 'false', 'the pane should wait for the drag');
+        const px = field.x + field.width / 2, py = field.y + field.height / 2;
+        await mouse('mousePressed', px, py, 1);
+        await mouse('mouseReleased', px, py, 0);
+        check(await rail.evaluate(b => b.getAttribute('aria-expanded') === 'true' && b === document.activeElement &&
+          document.documentElement.dataset.pointerIn === 'chrome' && stemma.session.state.selection.has('n16') &&
+          stemma.session.state.undoStack.length === 1 && !stemma.session.state.preview), 'a waiting pane opens once without clearing selection');
+        await rail.click();
+        check(await rail.getAttribute('aria-expanded') === 'false', 'the following click closes it');
+        continue;
+      }
+      await mouse('mousePressed', field.x + 20, field.y + 10, 1);
+      await mouse('mouseMoved', x + 80, y, 1);
+      await mouse('mouseReleased', x + 80, y, 0);
+      const state = await page.evaluate(() => {
+        const s = stemma.session.state;
+        return [s.undoStack.length, !!s.preview, [...s.selection].join(), document.activeElement.id];
+      });
+      check(JSON.stringify(state) === JSON.stringify([undo ? 0 : 1, false, 'n16', 'glyph-filter']),
+        `a fresh pane press leaves no canvas drag, empty Undo ${undo} (${state})`);
+    } finally { await page.close(); }
+  }
+}
+
 /**
  * A pane the agent opens or closes while a pointer is held on the canvas (issue #754): a docked one would move the canvas's
  * left edge under the gesture, so it waits for the release. Every tool, in both halves; then a Zoom box and a release over a
@@ -1804,6 +1859,7 @@ async function toolPresses(browser) {
     await toolPresses(browser);
     for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); await viewAndWidths(browser, scheme); }
     for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
+    await lostPressAndUndo(browser);
     await panesInGestures(browser);
     await textAndCanvas(browser);
     await browserZoom();

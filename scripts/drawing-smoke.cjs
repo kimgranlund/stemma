@@ -152,6 +152,16 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   const h = await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths[0].points.find((r) => r.kind === 'handle'); s.canvas.setSelection([q.id]); return q.id; });
   await page.waitForTimeout(100);
   check(await page.isVisible('#tension-control input'), `one handle (${h}) shows the tension slider`);
+  const beforeKey = await undoDepth();
+  await page.focus('#tension-control input');
+  await page.keyboard.down('ArrowRight');
+  check(await undoDepth() === beforeKey + 1, 'one slider key changes tension');
+  await page.evaluate(() => stemma.run('undo'));
+  await page.keyboard.down('ArrowRight'); // auto-repeat, no keyup yet
+  await page.keyboard.up('ArrowRight');
+  check(await undoDepth() === beforeKey && await page.evaluate(() => !stemma.session.state.preview && stemma.session.state.redoStack.length > 0),
+    'a held slider key does not change the curve again after Undo');
+  await page.evaluate(id => stemma.session.canvas.setSelection([id]), h);
   const d1 = await undoDepth();
   const snap = await page.evaluate(() => JSON.stringify(window.stemma.session.layer.paths[0]));
   await page.evaluate(() => { const i = document.querySelector('#tension-control input'); i.value = '0.8'; i.dispatchEvent(new Event('input')); });

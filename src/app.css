@@ -92,7 +92,8 @@ button:where(.primary, .segmented [aria-pressed="true"], .split-toggle[aria-pres
 button.primary { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); --button-edge-disabled: var(--line); }
 .split-toggle[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 select { min-block-size: var(--control-h); padding: var(--control-pad) var(--field-pad); border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); }
-/* WebKit replaces the minimum with its native menu height. Keep list boxes free to grow. */
+/* With block-size:auto, #glyph-category measured 18px in Playwright WebKit 27.2 and 26px in
+   Chromium 160 despite the 26px minimum (macOS, 26 December 2026). Keep list boxes free to grow. */
 select:where(:not([multiple], [size]), [size="1"]:not([multiple])) { block-size: var(--control-h); }
 select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); border-color: var(--raised-hover-edge); }
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
@@ -150,6 +151,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane .pane-head h2 { margin: 0; }
 .pane-count, .section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .pane-count { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two lines fit the sticky header's existing height. Keep the count together beside the list switch. */
+.glyph-heading { display: flex; flex-wrap: wrap; column-gap: var(--inset); min-inline-size: 0; line-height: var(--line-ui); }
+.glyph-heading .pane-count { font-size: var(--text-ui); }
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
@@ -920,6 +924,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
 .name-dialog { width: min(var(--dialog-w), calc(100vw - 2 * var(--page-inset))); white-space: normal; } /* the bar it is in keeps its text on one line */
 .name-dialog .report-fields { border-right: 0; }
+.name-dialog input[aria-invalid="true"] { border-color: var(--warn); }
+#copy-name-error { color: var(--warn); }
 .report-dialog::backdrop { background: var(--overlay-backdrop); }
 .report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 2 * var(--page-inset) - 2 * var(--border)); }
 .report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--gap-fields) var(--dialog-pad); }
@@ -1038,7 +1044,7 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 }
 .axis-bar .segmented {
   min-inline-size: calc(3 * var(--control-h)); block-size: auto; min-block-size: var(--control-h);
-  /* The edge marks show overflow. A WebKit overlay scrollbar would intercept tool presses. */
+  /* The edge marks show overflow. Keep the press area clear up to the bottom edge (scripts/layout-smoke.cjs --tools). */
   overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--frame-pad);
 }
 .axis-bar .segmented button { flex: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }

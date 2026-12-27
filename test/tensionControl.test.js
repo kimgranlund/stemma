@@ -367,3 +367,25 @@ test('the slider leaves no subscription or listener behind (rule P7)', () => {
   r.dispose();
   assert.deepEqual([r.heard.size, r.page.on.length, r.input.on.length], [0, 0, 0]);
 });
+
+test('Undo ends a held slider key until release, including at the start of history (#754)', () => {
+  for (const prior of [true, false]) {
+    const r = sliderRig();
+    try {
+      if (prior) r.tool(0.74);
+      r.fire('keydown', 1, r.input, 'ArrowRight');
+      r.input.value = '0.8'; r.fire('input');
+      assert.ok(r.s.state.preview);
+      r.s.tools.history('undo');
+      assert.equal(r.s.state.preview, null);
+      let blocked = false;
+      r.page.hear({ type: 'keydown', target: r.input, key: 'ArrowRight', repeat: true,
+        preventDefault() { blocked = true; }, stopPropagation() {} }, true);
+      assert.ok(blocked);
+      r.fire('keyup', 1, r.input, 'ArrowRight');
+      assert.deepEqual([r.s.state.undoStack.length, r.s.state.redoStack.length], [0, Number(prior)]);
+      r.key(0.82);
+      assert.equal(r.s.state.undoStack.length, 1);
+    } finally { r.dispose(); }
+  }
+});
