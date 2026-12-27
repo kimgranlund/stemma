@@ -22,7 +22,7 @@ import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
-import { LIGHT, PLIST, openBroken } from './support/problemKinds.js';
+import { LIGHT, PLIST, SMART, openBroken } from './support/problemKinds.js';
 import { problemLines } from '../bin/terminal.mjs';
 
 const FIX = (name) => fileURLToPath(new URL(`./fixtures/glyphs/${name}`, import.meta.url));
@@ -544,6 +544,41 @@ test('a whole number written as a real in the font info, the version or the kept
   assert.equal(await text(real), wanted);
   await real.run('save');
   assert.equal(await text(real), wanted);
+});
+
+test('a whole number that another program writes as a real is a number in Stemma\'s own settings of a glyph (#872)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' }), ids = s.font.masters.map((m) => m.id);
+  s.tools.edit([
+    { op: 'attachTreatment', glyph: 'n', args: { type: 'inkTrap', target: { node: 'n19' }, params: { depth: 30, aperture: 12 } } },
+    { op: 'addGlyphAxis', args: { glyph: 'o', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'o', location: { Height: 0 } } },
+    { op: 'createGlyph', args: { glyph: 'x1' } }, { op: 'addComponent', glyph: 'x1', args: { base: 'o', x: 0 } },
+  ], { allMasters: true });
+  s.tools.edit([{ op: 'setComponentValues', glyph: 'x1', args: { id: s.font.glyphs.x1.layers[ids[0]].components?.[0].id, values: { Height: 50 } } }], { allMasters: true });
+  const open = async (/** @type {string} */ tag) => {
+    const text = (/** @type {string} */ t) => t.replace(/<integer>(-?\d+)<\/integer>/g, `<${tag}>$1</${tag}> `).replace(/<lib>\s*<dict>/, `$&<key>x.y</key><${tag}>7</${tag}><key>com.stemma.later</key><${tag}>8</${tag}>`);
+    const o = await openBroken(Object.fromEntries([...['n', 'o', 'x1'].map((g) => `${LIGHT}glyphs/${g}.glif`), `${LIGHT}glyphs.${SMART}/o.glif`].map((p) => [p, text])), s.font);
+    return { o, glyphs: o.session.font.glyphs, lib: ['n', 'o', 'x1'].map((g) => o.session.font.glyphs[g].layers[ids[0]].lib?.['x.y']) };
+  };
+  const whole = await open('integer'), real = await open('real');
+  assert.deepEqual(real.lib, Array(3).fill({ $real: 7 })); // another program's stays as it wrote it, for the save
+  assert.equal(real.glyphs.n.layers[ids[0]].lib?.['com.stemma.later'], 8); // a key of Stemma's that this version does not know is Stemma's too
+  const own = (/** @type {any} */ glyphs) => JSON.parse(JSON.stringify(glyphs, (k, v) => (k === 'x.y' ? 7 : v)));
+  assert.deepEqual(own(real.glyphs), own(whole.glyphs));
+  assert.deepEqual([real.glyphs.o.axes, real.glyphs.x1.layers[ids[0]].components?.[0].values], [[{ name: 'Height', min: 0, max: 100 }], { Height: 50 }]);
+  assert.equal(real.glyphs.n.layers[ids[0]].treatments?.[0].params.depth, 30);
+  const exported = async (/** @type {any} */ { o }) => new TextDecoder().decode((await o.store.exportFile({ projectId: o.id, format: 'glyphs' })).bytes).replace(/^date = .*$/m, '');
+  assert.equal(await exported(real), await exported(whole));
+});
+
+test('a smart part whose one axis is named like the mark of a real keeps its values through a save (#872)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' }), m = s.font.masters[0].id;
+  s.tools.edit([
+    { op: 'addGlyphAxis', args: { glyph: 'o', name: '$real', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'o', location: { $real: 0 } } },
+    { op: 'createGlyph', args: { glyph: 'x1' } }, { op: 'addComponent', glyph: 'x1', args: { base: 'o', x: 0 } },
+  ], { allMasters: true });
+  s.tools.edit([{ op: 'setComponentValues', glyph: 'x1', args: { id: s.font.glyphs.x1.layers[m].components?.[0].id, values: { $real: 50 } } }], { allMasters: true });
+  const at = (/** @type {any} */ f) => [f.glyphs.o.layers[m].location, f.glyphs.o.smartLayers[m][0].location, f.glyphs.x1.layers[m].components[0].values];
+  assert.deepEqual(at((await openBroken({}, s.font)).session.font), at(s.font));
 });
 
 test('export glyphs gives the groups as the font was read: the same before the first save as after it (#872)', async () => {
