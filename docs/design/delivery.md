@@ -25,7 +25,7 @@ Each open issue has one priority label, and `agent-ready` or `blocked` where one
 | `agent-ready` | It says how to see the fault and when it is done, and waits on nothing |
 | `blocked` | It waits on Kim, a merge or another issue, and its last comment says which |
 
-The `area:` labels say which part of the app an issue is about. An issue somebody else opened keeps the labels they gave it; one without a priority comes after the others, until it is sorted with them.
+The `area:` labels say which part of the app an issue is about, or that it is about the interface, the agent or the tooling. An issue somebody else opened keeps the labels they gave it; one without a priority comes after the others, until it is sorted with them.
 
 Work goes from the top: `P0` before `P1`, and in each the `agent-ready` ones first. What a review leaves open goes in one issue per change, with its label, and not in one issue per note.
 

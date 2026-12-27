@@ -14,7 +14,7 @@ let input = {};
 try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* no input */ }
 
 let changed = '';
-try { changed = execFileSync('git', ['status', '--porcelain', '--', 'src', 'scripts', 'evals', 'test', 'gateway', 'package.json'], { encoding: 'utf8' }); } catch { process.exit(0); }
+try { changed = execFileSync('git', ['status', '--porcelain', '--', 'src', 'scripts', 'evals', 'test', 'gateway', 'bin', 'design-system', 'docs', 'package.json'], { encoding: 'utf8' }); } catch { process.exit(0); }
 if (!changed.trim()) process.exit(0);
 
 const r = spawnSync('npm', ['run', 'validate', '--silent'], { encoding: 'utf8' });

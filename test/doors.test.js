@@ -890,29 +890,40 @@ test('the binary runs -e lines as the shell, prints JSON lines, saves on --save 
   assert.match(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="600"/);
 });
 
-// The command tool is the chat's alone until stemma mcp gets it (docs/design/chat-commands.md, step 7).
-const doorTools = tools.names().filter((n) => n !== 'command');
+// The chat and an MCP client run a command line, a web page does not (Kim, 22 December 2026, docs/design/chat-commands.md).
+const webTools = tools.names().filter((n) => n !== 'command');
 
-test('stemma mcp and a web page are not offered the command tool, cannot call it, and are not told of it', async () => {
-  assert.ok(tools.names().includes('command'), 'the chat has it');
+test('a web page is not offered the command tool, is refused it, and is not told of it; the chat and an MCP client are', async () => {
   const session = fresh(), before = session.font, script = session.scriptText();
-  const server = createMcpServer({ session, tools });
-  const call = (/** @type {string} */ name, /** @type {any} */ args) => server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, ...META } });
-  const r = /** @type {any} */ (await call('command', { line: 'edit setWidth width=700 -- Wider' }));
-  const unknown = /** @type {any} */ (await call('nope', {}));
-  assert.deepEqual([r.error.code, r.error.message.replace('command', 'nope')], [unknown.error.code, unknown.error.message], 'it answers as for a tool that is not there');
-  assert.equal(session.font, before);
-  assert.equal(session.scriptText(), script);
-  const told = async (/** @type {any} */ page) => { assert.ok(!page.tools.includes('command')); assert.doesNotMatch(page.more, /describe\("commands"\)/); };
-  await told(JSON.parse(/** @type {any} */ (await call('describe', {})).result.content[0].text));
-  await told(session.asCaller('web', () => session.tools.describe()));
-  const chat = session.asAgent(() => session.tools.describe());
-  assert.ok(chat.tools.includes('command'));
-  assert.match(chat.more, /^describe\("commands"\) lists every command;/);
+  const r = await tools.dispatch(session, 'command', { line: 'status' }, { by: 'web' }); // a line its row would let it run
+  assert.deepEqual([r.isError, r.content, r.cli], [true, 'command is not offered to a web page. Use the tool that does the act; describe() lists them.', null]);
+  assert.deepEqual(CALLER_KINDS.filter((by) => !tools.offered('command', by)), ['web']);
+  assert.equal(tools.offered('command', 'a kind nobody named'), false);
+  for (const n of webTools) assert.ok(CALLER_KINDS.every((by) => tools.offered(n, by)), n);
+  assert.deepEqual([session.font === before, session.state.proposals.size, session.scriptText()], [true, 0, script], 'nothing ran');
   /** @type {any[]} */
   const registered = [];
-  assert.ok(!(await registerWebMcp({ manager: { registerTool: async (/** @type {any} */ t) => { registered.push(t.name); } }, session, tools })).includes('command'));
-  assert.ok(registered.length && !registered.includes('command'));
+  assert.deepEqual(await registerWebMcp({ manager: { registerTool: async (/** @type {any} */ t) => { registered.push(t.name); } }, session, tools }), webTools);
+  assert.deepEqual(registered, webTools);
+  const web = session.asCaller('web', () => session.tools.describe());
+  assert.ok(!web.tools.includes('command'));
+  assert.doesNotMatch(web.more, /describe\("commands"\)/);
+  for (const by of ['agent', 'mcp']) {
+    const page = session.asCaller(by, () => session.tools.describe());
+    assert.ok(page.tools.includes('command'), by);
+    assert.match(page.more, /^describe\("commands"\) lists every command;/, by);
+  }
+});
+
+test('stemma mcp runs a command line over stdio: a read answers, an edit waits, and a save keeps it for the designer', async () => {
+  const folder = await sampleProject();
+  const call = (/** @type {number} */ id, /** @type {string} */ line) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { ...META, name: 'command', arguments: { line } } });
+  const { answers } = await mcpTalk(folder, [call(1, 'metrics n'), call(2, 'edit setWidth width=640 --glyph n -- Wider n'), call(3, 'accept $p1'), call(4, 'save')]);
+  assert.deepEqual(answers.map((a) => a.result.isError), [false, false, true, false], JSON.stringify(answers));
+  assert.equal(JSON.parse(texts(answers[1])[0]).proposal, '$p1');
+  assert.match(texts(answers[2])[0], /an MCP client proposes; the designer accepts/);
+  assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/, 'the font is as it was');
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1, 'the proposal is kept');
 });
 
 test('the MCP handler serves both eras: discover and per-request versions, or initialize first', async () => {
@@ -1004,7 +1015,7 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(legacyCall.result._meta, undefined, 'a legacy call carries no serverInfo either');
   assert.deepEqual((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 6, method: 'ping' }))).result, {}, 'a legacy ping is answered');
   assert.deepEqual((/** @type {any} */ (await createMcpServer({ session: fresh(), tools }).handle({ jsonrpc: '2.0', id: 1, method: 'ping' }))).result, {}, 'and so is one before initialize');
-  assert.deepEqual(list.result.tools.map((/** @type {any} */ t) => t.name), doorTools);
+  assert.deepEqual(list.result.tools.map((/** @type {any} */ t) => t.name), tools.names());
   const find = list.result.tools.find((/** @type {any} */ t) => t.name === 'find');
   assert.deepEqual(find.annotations, annotationsOf('read-only'));
   assert.equal(find.annotations.readOnlyHint, true);
@@ -1086,7 +1097,7 @@ test('WebMCP registers every model tool on the page\'s manager; a web page propo
   const ctl = new AbortController();
   const manager = { registerTool: async (/** @type {any} */ tool, /** @type {any} */ opts) => { registered.push({ tool, opts }); } };
   const names = await registerWebMcp({ manager, session, tools, signal: ctl.signal });
-  assert.deepEqual(names, doorTools);
+  assert.deepEqual(names, webTools);
   // What Chromium refuses at registration (model_context.cc and script_tool_utils.cc at Canary 161, checked
   // 15 December 2026): a name outside ASCII letters, digits, _ - . or over 128 characters, a blank description,
   // and, through window.toolManager, an input schema whose root is not an object.
@@ -1229,7 +1240,7 @@ test('picture is offered to MCP hosts only: tools/list has it after the model to
   const chat = JSON.stringify(createModelTools(registry).definitions());
   const server = createMcpServer({ session: fresh(), tools, extraTools: [createPictureTool()] });
   const list = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: META })).result.tools;
-  assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...doorTools, 'picture']);
+  assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...tools.names(), 'picture']);
   const picture = list.at(-1);
   assert.deepEqual(picture.annotations, annotationsOf('read-only'));
   assert.deepEqual(Object.keys(picture.inputSchema.properties), ['glyph', 'master', 'size', 'proposal']);

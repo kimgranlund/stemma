@@ -78,7 +78,7 @@ Some tools also lack options their command has:
 - **`lookupReference` and `reference` are refused in a line.** The first must stay out of the records. The second loses its picture on the command line. Both keep their tools.
 - **Skills.** `skill NAME` is refused in a line, since it would print the skill without starting it. While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
 
-**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. `setSystem` and `setSkeleton` are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
+**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. `setSystem` and `setSkeleton` are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page are refused them everywhere, `system set` and `system name` too: the paid run tried them in the chat alone (Decisions, 27 December 2026). `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
 
 | Line | Judged by the policy table as |
 |---|---|
@@ -128,7 +128,7 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 
 ## Keeping parity
 
-- `describe()` names `describe("commands")` first. An MCP client and a web page have no tool for a line, so they are told of neither.
+- `describe()` names `describe("commands")` first. A web page has no tool for a line, so it is told of neither. The pages of commands are written for whoever asks: the chat reads no note that is only for an MCP client or a web page, and a guest reads its own part as the designer's step.
 - `describe("commands")` lists every command from the command table: its summary, its effect, and whether it is the designer's step. `describe(<command>)` always includes the command's flags, beside the page of a tool, an operation or a word of the same name.
 - A command's declaration has a required one-line summary, and names the part of it that is the designer's step (`designers`), such as `storage free`, and the part that is so for an MCP client and a web page (`guests`), such as `open`.
 - **The tests that fail** (`test/commandSpecs.test.js`; the second also in `test/lineCaller.test.js`):
@@ -310,7 +310,7 @@ The third run of a new case is one such `live` command. The run files are copied
 4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge. How the line reader takes a quoted name is settled in a pull request before it ([agent-tool-api.md](agent-tool-api.md), 23 December 2026). Built 23 December 2026; its paid run passed on 24 December 2026.
 5. **Triage.** The `triage` commands (#872) reach the chat when they reach the command table. They add no tool and do not change the tool list, so they need free cases and no second paid run.
 6. **`picture`** (Standard). The page's surface offers SVG and no PNG today. It gets a small run of its own, since a tool result with an image is new for the chat's model, unlike a new command that answers with text.
-7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Until then the doors need a filter that leaves it out of their lists.
+7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Built on 27 December 2026 (Decisions).
 
 ## A line runs as its caller
 
@@ -334,10 +334,15 @@ Step 2 of the build order. **Lane:** Deep.
 
 ## Open for Kim
 
-Nothing. The five questions asked on 22 December 2026 are answered; see Decisions.
+The five questions asked on 22 December 2026 are answered; see Decisions. One is new: whether an MCP client may propose the font's system (27 December 2026).
 
 ## Decisions
 
+- **2026-12-27. Step 7 is built: `stemma mcp` offers `command`, and a web page does not (#875).** Points the plan left open:
+  - *The rules are the ones that were there.* A line from an MCP client runs under the `mcp` row: every edit and export waits as a proposal, and a designer's step is refused by the session's own methods. The policy table is unchanged.
+  - *A tool can say whom it is offered to* (`offeredTo`), so a kind of caller added later gets none until it is named. The doors list only what is offered to their caller, and `dispatch` refuses the rest, so the list is not the only guard.
+  - *The font's system stays with the designer and the chat's agent.* The reason used to be that an MCP client has no command lines. That is so no more, and this thread kept the refusal: the paid run of question 2 tried them in the chat alone, and nothing has shown that an outside model sets them well. Whether an MCP client gets them, held as proposals, is a question for Kim.
+  - *The model's prompt, tools and skills are unchanged,* so no paid run was needed. The chat's page of commands loses the notes that are only for a guest; its other words stay as they were measured. A guest's page says that its pipeline waits as a proposal, where the chat's says one undo step.
 - **2026-12-26. `export image SECTION` hands over a picture of a part of the app as it is on screen (Kim, #1091).** `export image chat` gives the whole feed as a PNG at twice the size of the screen, however long it is, in the theme on screen; `export image canvas --format svg` gives the canvas as shapes. An image traced over is in it as an image. While Proof, Grid, Table or a reference comparison covers the drawing, the SVG is refused, with the steps that lead to it. ⌘K offers it for the words picture, image and screenshot, written in full; screenshot alone is the window's. The sections are data in `src/ui/imageSections.js`.
   - *How it is drawn.* The page copies the section with every element's computed style and draws the copy as an SVG image (`src/ui/sectionImage.js`). It asks the person for nothing, needs no library and sends nothing: an image from another address is left out. The browser's own screen capture was not chosen, since it asks which window to share each time and sees only what is scrolled into view.
   - *Whose step.* The person's. A picture can show the whole chat and leaves the editor, so the agent, a web page and an MCP client are refused, and the agent is told the line to hand on. The shell and a CI run have no screen, and say so. Asking the agent for a picture in words is the next part of #1091: it changes what the model sees and needs a paid run.

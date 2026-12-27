@@ -116,7 +116,7 @@ export const COMMAND_SPECS = {
   tune: { summary: "Change settings of treatments that are already in place.", whose: 'anyone', tools: ['tune'], effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool', why: 'value' }, params: true },
   recipes: { summary: "Build composite glyphs from recipes such as U+dieresiscomb=Udieresis; show what they would build without --build.", whose: 'anyone', tools: ['recipes'], effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool', why: 'value' } },
   draw: { summary: "Draw a letter from its skeleton, built in or given.", whose: 'anyone', tools: ['draw'], effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value', why: 'value' } },
-  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", guests: 'set, name', whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value', fresh: 'bool' }, forms: ['system show --case upper', 'system set stem=90 --case upper --master Light -- Lighter capitals', 'system set stem=null -- Measure the stem again', 'system name bar=H*0.52 --case upper -- Name the bar height', 'system redraw --case upper --plan', 'system redraw n --fresh -- Draw over the corrections made by hand', 'edit setSystem parts={"bar":{"strokes":[{"points":[["stem/2","H*0.5"],["W - stem/2","H*0.5"]],"width":"thin"}]}} -- A part of our own', 'edit setSystem letters={"n":{"case":"lower","stems":2,"counters":1,"use":[{"part":"arch","left":"s1","right":"s2"}]}} -- A recipe for n', 'edit setSkeleton glyph=n skeleton=null -- Forget the skeleton of n'] },
+  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", guests: 'set, name, redraw', whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value', fresh: 'bool' }, forms: ['system show --case upper', 'system set stem=90 --case upper --master Light -- Lighter capitals', 'system set stem=null -- Measure the stem again', 'system name bar=H*0.52 --case upper -- Name the bar height', 'system redraw --case upper --plan', 'system redraw n --fresh -- Draw over the corrections made by hand', 'edit setSystem parts={"bar":{"strokes":[{"points":[["stem/2","H*0.5"],["W - stem/2","H*0.5"]],"width":"thin"}]}} -- A part of our own', 'edit setSystem letters={"n":{"case":"lower","stems":2,"counters":1,"use":[{"part":"arch","left":"s1","right":"s2"}]}} -- A recipe for n', 'edit setSkeleton glyph=n skeleton=null -- Forget the skeleton of n'] },
   project: { summary: "Save, copy, list, open, export, checkpoint or restore, in the model tool's spelling.", designers: "open --discard", guests: "copy, open", whose: 'anyone', tools: ['project'], effect: 'file', params: true },
   save: { summary: "Save the project, or a copy of it as a new one.", guests: "--as", whose: 'anyone', tools: ['project'], effect: 'file', flags: { as: 'value' } },
   projects: { summary: "List the saved projects.", whose: 'anyone', tools: ['project'], effect: 'file' },
@@ -225,49 +225,72 @@ export function unknownFlagError(cmd, bad) {
   return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}.`);
 }
 
-/** Whose step a command is, in words. @param {CommandSpec} spec */
-function whoseWords({ whose, designers, guests, refusedNamed }) {
-  if (typeof whose === 'object') return `not in a line the agent runs: ${whose.refused}`;
+/** What the page of commands says to whoever asks but a guest; the chat was measured with these words (24 December 2026). */
+const PAGE_WORDS = {
+  policy: "Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.",
+  pipeline: 'which is one undo step',
+};
+/** The same for a guest, whose edits all wait: a pipeline of its own lands no step. */
+const GUEST_WORDS = {
+  policy: "Every edit of yours waits as a proposal, and so does an export, where you may ask for one. A designer's step is refused to you; name the line and ask the designer to run it.",
+  pipeline: 'which waits as one proposal',
+};
+
+/** The callers whose steps `guests` narrows. @type {readonly string[]} */
+const GUESTS = ['mcp', 'web'];
+
+/**
+ * Whose step a command is, in words for whoever asks: the agent is not told what is so for a guest alone, and a guest is
+ * told its own part as its own.
+ * @param {CommandSpec} spec @param {string} caller
+ */
+function whoseWords({ whose, designers, guests, refusedNamed }, caller) {
+  const line = GUESTS.includes(caller) ? 'a line you run' : 'a line the agent runs';
+  if (typeof whose === 'object') return `not in ${line}: ${whose.refused}`;
   if (whose === 'designer') return "the designer's step";
-  const parts = [designers, guests && `for an MCP client or a web page, ${guests}`].filter(Boolean);
-  if (refusedNamed) return `anyone's, but with a name not in a line the agent runs: ${refusedNamed}`;
+  const own = guests && (GUESTS.includes(caller) ? guests : caller === 'agent' ? undefined : `for an MCP client or a web page, ${guests}`);
+  // "every form" covers any part the entry names beside it.
+  const parts = own === 'every form' ? [own] : [designers, own].filter(Boolean);
+  if (refusedNamed) return `anyone's, but with a name not in ${line}: ${refusedNamed}`;
   return parts.length ? `anyone's, but the designer's step: ${parts.join('; ')}` : "anyone's";
 }
 
 /**
  * describe("commands"): every command by its effect, one line each with its other spellings, what it does and, where it
  * is not anyone's, whose step it is. Built from the table, so a command added to it is listed.
+ * @param {string} caller who asks, whose notes it gives (whoseWords)
  */
-export function commandsPage() {
+export function commandsPage(caller) {
+  const words = GUESTS.includes(caller) ? GUEST_WORDS : PAGE_WORDS;
   /** @type {Record<string, string[]>} */
   const commands = {};
   for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
     if (spec.alias) continue;
     const spellings = [cmd, ...Object.keys(COMMAND_SPECS).filter((c) => COMMAND_SPECS[c].alias === cmd)].join(', ');
-    const whose = whoseWords(spec);
+    const whose = whoseWords(spec, caller);
     (commands[/** @type {string} */ (spec.effect)] ??= []).push(`${spellings}: ${spec.summary}${whose === "anyone's" ? '' : ` ${whose[0].toUpperCase()}${whose.slice(1)}.`}`);
   }
   return {
     commands,
-    whose: "A command with no note is anyone's. Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.",
-    more: 'describe(<command>) gives its flags. | passes what one command found on to the next, as in find … | apply … | check -- why, which is one undo step. A line holds one edit: run each further edit in a line of its own. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.',
+    whose: `A command with no note is anyone's. ${words.policy}`,
+    more: `describe(<command>) gives its flags. | passes what one command found on to the next, as in find … | apply … | check -- why, ${words.pipeline}. A line holds one edit: run each further edit in a line of its own. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.`,
   };
 }
 
 /**
  * A command's page from the command table: what it does, whose step it is, its effect, flags, where it reads a piped set, and the
  * command it spells another way.
- * @param {string} name
+ * @param {string} name @param {string} caller who asks
  * @returns {Record<string, any>}
  */
-export function commandPage(name) {
+export function commandPage(name, caller) {
   const cmd = name.toLowerCase();
   if (!Object.hasOwn(COMMAND_SPECS, cmd)) return {};
   const spec = commandSpec(cmd);
   const flags = Object.entries(spec.flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
   return {
     summary: spec.summary,
-    whose: whoseWords(spec),
+    whose: whoseWords(spec, caller),
     effect: spec.effect,
     ...(flags.length ? { flags } : {}),
     ...(spec.forms ? { forms: spec.forms } : {}),
