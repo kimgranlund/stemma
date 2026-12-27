@@ -337,7 +337,7 @@ export function caltForExport(font, gidOf, fea) {
  * @param {any} font
  * @param {any} target
  * autohint adds CFF stem hints to an otf (src/export/autohint.js); a target that cannot be hinted fails.
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
  */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
@@ -456,7 +456,7 @@ export function clashMessage(clashes) {
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
  * @param {any} font
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number }} [options]
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number }} [options]
  */
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
