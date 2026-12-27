@@ -113,11 +113,16 @@ async function everywhere() {
 }
 
 test('an axis edit reaches the placements in intermediate and smart layers too, and undo gives them back', async () => {
-  const { t, values, m } = await everywhere();
+  const { t, values, m } = await everywhere(), of = (/** @type {any} */ font) => font.glyphs.h.intermediates.i1.components.find((/** @type {any} */ c) => c.base !== '_part.stem');
+  const own = structuredClone(t.font);
+  of(own).values = { height: 5 };
+  t.state.font = own;
+  const other = () => of(t.font).values;
   const drawn = () => componentPaths(t.font.glyphs.h.intermediates.i1, t.font), before = drawn();
   assert.deepEqual(values(), [{ height: 60 }, { height: 90 }]);
   t.tools.edit([{ op: 'setGlyphAxis', args: { glyph: '_part.stem', name: 'height', rename: 'Tall' } }]);
   assert.deepEqual(values(), [{ Tall: 60 }, { Tall: 90 }]);
+  assert.deepEqual(other(), { height: 5 }, 'the axis of that name of another part is left alone');
   assert.deepEqual(drawn(), before, 'the rename changes no shape');
   t.tools.history('undo');
   assert.deepEqual(values(), [{ height: 60 }, { height: 90 }]);
