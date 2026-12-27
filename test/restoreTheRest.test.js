@@ -52,7 +52,8 @@ async function refused(t, said) {
   await assert.rejects(t.run('restore Good'), (/** @type {any} */ err) => {
     assert.match(err.message, /^restore: Good has copies that cannot be read, so none of it was put back and your font is as it was\. /);
     assert.match(err.message, said);
-    assert.match(err.message, /(\. Restore|\. Put that right and restore Good again, or restore) another checkpoint, one made before (that glyph|those glyphs) went wrong\.$/);
+    assert.match(err.message, / another checkpoint, one made before (that glyph|those glyphs) went wrong\.$/);
+    assert.match(err.message, /Everything else is as it was/.test(err.message) ? /then already\. Restore another/ : /while the rest goes back\. Put that right and restore Good again, or restore another/);
     assert.equal(err.code, 'unreadable-copy');
     return true;
   });
@@ -108,6 +109,13 @@ test('the project fields go back too, and the note names those the kept glyph wa
   }
 });
 
+test('the note names what differs, not another order of the same keys', async () => {
+  const turned = (/** @type {any} */ o) => Object.fromEntries(Object.entries(o ?? {}).reverse());
+  const t = await spoiled({ there: [(s) => { s.state.font = { ...s.font, designspace: { ...s.font.designspace, axes: [{ name: 'Weight', tag: 'wght', minimum: 300, default: 300, maximum: 700, inner: '' }] } }; }], since: NOW }), f = t.s.font;
+  t.s.state.font = { ...f, designspace: { ...f.designspace, axes: f.designspace.axes.map(turned) }, masters: f.masters.map((/** @type {any} */ m) => ({ ...m, metrics: turned(m.metrics), zones: turned(m.zones), kerning: { ...m.kerning, n: { o: -31 } } })) };
+  assert.match((await t.run('restore Good')).warnings[0], / n was drawn for the kerning of now, /);
+});
+
 test('nothing else to put back: refused; an order or a deletion alone goes back', async () => {
   await refused(await spoiled({ since: [width('n', 701)] }), /Everything else is as it was then already\. Restore/);
   const t = await spoiled({ since: [width('n', 701), part('extra')] });
@@ -134,6 +142,8 @@ test('an intermediate layer of the kept glyph must be in the list that goes back
     s.state.font = { ...s.font, masters: masters.map((/** @type {any} */ m) => ({ ...m, location: at(m.location, 100) })), designspace: { ...d, axes, intermediates: d.intermediates.map((/** @type {any} */ x) => ({ ...x, location: at(x.location, wdth ?? 0) })) } };
   };
   await refused(await spoiled({ there: [im('n'), wide(110)], since: [wide(null), ...NOW] }), /the intermediate layer .* of n is at another place in Good/);
+  // And on one that only the font of now has.
+  await refused(await spoiled({ there: [im('n'), wide(null)], since: [wide(110), ...NOW] }), /the intermediate layer .* of n is at another place in Good/);
   // i1 again, at the same place, in the other master.
   const bold = { ...im('n'), args: { ...im('n').args, master: 'Bold' } };
   await refused(await spoiled({ there: [im('n')], since: [{ op: 'deleteIntermediate', args: { id: 'i1' } }, bold, ...NOW] }), /the intermediate layer .* of n is at another place in Good/);
@@ -229,6 +239,9 @@ test('a stale value is an old one only at the same placement and on the same axi
   const now = (/** @type {any[]} */ components) => (/** @type {any} */ s) => put(s, 'n', 'm-light', components), fat = smart('o')[0], fatV = smart('v')[0];
   await refused(await spoiled({ since: [fatV, width('o', 702), now([comp('c1', 'o', { Fat: 3 }), comp('c2', 'v', { Fat: 3 })])] }), /n would place v with a value for Fat/);
   await refused(await spoiled({ since: [fat, width('v', 703), now([comp('c1', 'o', { Gone: 3, Fat: 50 })])] }), /n would place o with a value for Fat/);
+  // The same placement and axis, stale already in the other master.
+  const inBold = (/** @type {any} */ s) => put(s, 'n', 'm-bold', [comp('c1', 'v', { Fat: 3 })]);
+  await refused(await spoiled({ since: [fat, width('v', 703), now([comp('c1', 'o', { Fat: 50 })]), inBold] }), /n would place o with a value for Fat/);
   const inSmart = (/** @type {any} */ s) => {
     const { n } = s.font.glyphs, [first, ...rest] = n.smartLayers['m-light'];
     s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, n: { ...n, smartLayers: { ...n.smartLayers, 'm-light': [{ ...first, components: [comp('c1', 'o', { Fat: 50 })] }, ...rest] } } } };
@@ -243,6 +256,10 @@ test('what the kept glyph draws from must be the same glyph after the restore: a
   await refused(await spoiled({ there: [im('n'), place('n', 'o', 'm-light~i1')], since: [...swap, width('n', 701)] }), /n places v, and v is another glyph in Good/);
   await refused(await spoiled({ there: [place('n', 'o')], since: [{ op: 'deleteGlyph', args: { glyph: 'v' } }, rename('o', 'v'), width('n', 701)] }), /n places v, and v is another glyph in Good/);
 
+  // Of two that stay, the second.
+  const two = await spoiled({ there: [part('extra'), place('extra', 'o')], since: [...swap, width('n', 701), width('extra', 555)] });
+  spoil(two.rootFS, 'extra', 'number');
+  await refused(two, /extra places v, and v is another glyph in Good, so n and extra cannot stay/);
   for (const byName of [false, true]) {
     const rootFS = createMemoryFS(), t = setup({ rootFS, font: profileFont() }), s = t.session, { '_corner.round': round, ...without } = s.font.glyphs, whole = s.font.glyphs;
     s.state.font = { ...s.font, glyphs: without };
@@ -272,8 +289,25 @@ test('what the kept glyph draws from must be the same glyph after the restore: a
   await refused({ ...t, s }, /L has a corner or head drawn from _corner\.round, which is another glyph in Good/);
 
   const rule = { op: 'setAlternates', args: { defaults: ['n'], alternates: ['n.ss01'], mode: 'class' } };
-  await refused(await spoiled({ since: [part('n.ss01'), place('n.ss01', 'v'), rule, width('o', 702)] }), /the rule of contextual alternates would not work \(n's alternate .* is no longer in the font\)/);
+  await refused(await spoiled({ since: [part('n.ss01'), place('n.ss01', 'v'), rule, width('o', 702)] }), /the rule of contextual alternates would not work \(n's alternate, n\.ss01, would not be in the font\)/);
   assert.deepEqual((await (await spoiled({ there: [part('n.ss01'), place('n.ss01', 'v'), rule], since: NOW })).run('restore Good')).kept, ['n']);
+  // Each fault that n's own rule can get from the others', with n holding what it has now.
+  const calts = (/** @type {Record<string, [string, string] | null>} */ rules) => (/** @type {any} */ x) => {
+    const glyphs = { ...x.font.glyphs };
+    for (const [name, r] of Object.entries(rules)) { const { alternates: _a, ...g } = glyphs[name]; glyphs[name] = r ? { ...g, alternates: { calt: { glyph: glyphs[r[0]]?.id ?? r[0], mode: r[1] } } } : g; }
+    x.state.font = { ...x.font, glyphs };
+  };
+  for (const [then, now, said] of /** @type {[any, any, RegExp][]} */ ([
+    [{ o: ['v', 'class'] }, { o: null, n: ['v', 'class'] }, /\(n and o would have one alternate\)/],
+    [{ v: ['o', 'class'] }, { v: null, n: ['v', 'class'] }, /\(v would have an alternate and be one\)/],
+    [{ o: ['n', 'class'] }, { o: null, n: ['v', 'class'] }, /\(n would have an alternate and be one\)/],
+    [{ o: ['extra', 'repeat'] }, { o: null, n: ['v', 'class'] }, /\(n and o would have different modes\)/],
+  ])) await refused(await spoiled({ there: [part('extra'), calts(then)], since: [calts(now), width('o', 702)] }), said);
+  // One it had already, with the other glyph renamed since, and one that only others have a part in.
+  const old = await spoiled({ there: [calts({ o: ['v', 'class'], n: ['v', 'class'] })], since: [rename('o', 'ow'), width('n', 701), width('ow', 702)] });
+  assert.deepEqual((await old.run('restore Good')).kept, ['n']);
+  const others = await spoiled({ there: [part('extra'), calts({ o: ['gone', 'class'], n: ['extra', 'class'] })], since: [calts({ o: null }), ...NOW] });
+  assert.deepEqual((await others.run('restore Good')).kept, ['n']);
   // A rule of others that was broken at the checkpoint is no concern of n's.
   const calt = (/** @type {string | null} */ glyph) => (/** @type {any} */ x) => { const { alternates, ...o } = x.font.glyphs.o; x.state.font = { ...x.font, glyphs: { ...x.font.glyphs, o: glyph ? { ...o, alternates: { calt: { glyph, mode: 'class' } } } : o } }; };
   const broken = await spoiled({ there: [calt('gone')], since: [calt(null), ...NOW] });

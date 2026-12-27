@@ -2,12 +2,11 @@
 // others go back, where the font as the restore would leave it holds together around it. Where it does not, nothing goes back.
 // Judged before anything is changed or saved (docs/design/stemma-project-folder.md, 27 December 2026).
 
-import { caltRule } from '../core/alternates.js';
 import { designAxesOf } from '../core/designspace.js';
 import { glyphNameOf } from '../core/ids.js';
 import { firstNames, sameLoc } from '../core/intermediateList.js';
 import { everyLayer, glyphNamed, newlyBrokenComponents } from '../core/model.js';
-import { applyFields } from '../core/projectFields.js';
+import { applyFields, fieldHash } from '../core/projectFields.js';
 import { resolveSpacing } from '../core/spacing.js';
 /** @import { Font, Glyph, Master } from '../core/types.js' */
 
@@ -77,10 +76,26 @@ function drawnFromOthers(font, after, name, then) {
   return null;
 }
 
-/** What is wrong with the rule of contextual alternates, where one of ids has an alternate: the others' go back together. @param {Font} font @param {Set<string>} ids @returns {Faults} */
-function ruleFaults(font, ids) {
-  const part = Object.values(font.glyphs).some((g) => g.alternates?.calt && ids.has(g.id ?? ''));
-  return new Map((part ? caltRule(font)?.problems ?? [] : []).map((p) => [p, `the rule of contextual alternates would not work (${p})`]));
+/**
+ * What is wrong with the rule of contextual alternates that a glyph in ids has a part in, by id. Only one with an alternate of its own
+ * can: the other glyphs' go back together. @param {Font} font @param {Set<string>} ids @param {Font} was the font of now @returns {Faults}
+ */
+function ruleFaults(font, ids, was) {
+  const rows = Object.values(font.glyphs).flatMap((g) => (g.alternates?.calt ? [{ g, id: g.id ?? g.name, to: g.alternates.calt.glyph, mode: g.alternates.calt.mode }] : []));
+  /** @type {Faults} */
+  const out = new Map();
+  for (const mine of rows.filter((r) => ids.has(r.id))) {
+    const add = (/** @type {string} */ what, /** @type {string} */ why) => out.set(`${mine.id}|${what}`, `the rule of contextual alternates would not work (${why})`), n = mine.g.name;
+    const alternate = glyphNameOf(font, mine.to);
+    if (!alternate) add('gone', `${n}'s alternate, ${glyphNameOf(was, mine.to) ?? mine.to}, would not be in the font`);
+    for (const r of rows) {
+      if (r === mine) continue;
+      if (r.id === mine.to || r.to === mine.id) { const it = r.id === mine.to ? r.g.name : n; add(`both|${r.id}`, `${it} would have an alternate and be one`); }
+      if (r.to === mine.to) add(`shared|${r.id}`, `${n} and ${r.g.name} would have one alternate`);
+      if (r.mode !== mine.mode) add('mode', `${n} and ${r.g.name} would have different modes`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -107,17 +122,17 @@ export function whyNotKept(font, after, restore, unread, { checkpoint, sameMaste
   const broken = newlyBrokenComponents(font, changes).find((b) => ids.has(idOf(after, b.host)) || ids.has(idOf(after, b.base)));
   if (broken) return broken.reason === 'cycle' ? `${broken.host} would place ${broken.base} in a loop` : `${broken.host} places ${broken.base}, which is not in ${checkpoint}`;
   for (const { name } of unread) { const other = drawnFromOthers(font, after, name, checkpoint); if (other) return other; }
-  for (const faults of [(/** @type {Font} */ f) => strayValues(f, ids, checkpoint), (/** @type {Font} */ f) => deadLinks(f, ids, font), (/** @type {Font} */ f) => ruleFaults(f, ids)]) {
+  for (const faults of [(/** @type {Font} */ f) => strayValues(f, ids, checkpoint), (/** @type {Font} */ f) => deadLinks(f, ids, font), (/** @type {Font} */ f) => ruleFaults(f, ids, font)]) {
     const before = faults(font);
     for (const [key, say] of faults(after)) if (!before.has(key)) return say;
   }
   return null;
 }
 
-/** What of the masters differs that a glyph is drawn for, in words. @param {Font} font @param {Project | null} project */
+/** What of the masters differs that a glyph is drawn for, in words; the order of its keys is no difference. @param {Font} font @param {Project | null} project */
 function mastersDiffer(font, project) {
-  const differ = (/** @type {('metrics' | 'zones' | 'location' | 'kerning' | 'groups')[]} */ keys) => project?.masters.some((m) => { const now = font.masters.find((x) => x.id === m.id); return keys.some((k) => JSON.stringify(m[k] ?? {}) !== JSON.stringify(now?.[k] ?? {})); });
-  const axes = project && JSON.stringify(project.designspace?.axes ?? []) !== JSON.stringify(font.designspace?.axes ?? []);
+  const differ = (/** @type {('metrics' | 'zones' | 'location' | 'kerning' | 'groups')[]} */ keys) => project?.masters.some((m) => { const now = font.masters.find((x) => x.id === m.id); return keys.some((k) => fieldHash(m[k] ?? {}) !== fieldHash(now?.[k] ?? {})); });
+  const axes = project && fieldHash(project.designspace?.axes ?? []) !== fieldHash(font.designspace?.axes ?? []);
   return [differ(['metrics', 'zones']) && 'the line metrics', axes && 'the axes', differ(['location']) && 'the places of the masters', differ(['kerning', 'groups']) && 'the kerning'].filter((x) => typeof x === 'string');
 }
 
