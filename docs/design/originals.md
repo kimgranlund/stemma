@@ -48,7 +48,7 @@ A file is read into items, and each one the old file has must be in the new one.
 | A default of the GLIF or designspace spec written out, such as `smooth="no"`, `xScale="1"` or an axis's `hidden="0"` | An attribute, element or key that is gone |
 | The `creator` in `metainfo.plist`, a minor format of 0, the format number of `stemma.json`, and that of a designspace or a `.glif` that goes up or stays | The UFO's format number; that of a designspace or a `.glif` when Stemma writes an older one, as for a `.glif` of format 3; and a `.glif`'s format 1, also as `1.0`, when it holds what only that number tells how to read: an anchor as a contour of one move point, or a curve after more than two off-curve points |
 | The version of a plist, the XML declaration, and a doctype with no declarations of its own | Comments and processing instructions, also inside a `<key>`, and a doctype with declarations |
-| Stemma's own names in their spelling before format 2 | Any other value under a `com.stemma` key, such as a glyph id that was replaced |
+| Stemma's own names in their spelling before format 2, and a setting on a smart part's one axis called `$real`, which was a bare number before 27 December 2026 | Any other value under a `com.stemma` key, such as a glyph id that was replaced |
 | A point's identifier that Stemma replaces, when nothing in the file refers to it | One that is a key or a text in the file's own lib, such as in `public.objectLibs` |
 
 - **Sources:** the [GLIF spec](https://unifiedfontobject.org/versions/ufo3/glyphs/glif/) (read 22 December 2026) calls a closed contour "a cyclic list of points, with no predominant start point" and gives the defaults. An on-curve start counts: it matches masters.

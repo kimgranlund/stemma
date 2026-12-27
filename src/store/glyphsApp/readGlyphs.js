@@ -42,7 +42,7 @@ import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { fitsAxis } from '../../formats/designspace.js';
-import { writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
+import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
@@ -267,7 +267,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
         smartCount.set(owner, k + 1);
         const list = held(smartGlifs, owner);
         list[k] ??= new Map();
-        list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': location(layer.partSelection), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts, unread, owner));
+        list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': asDict(location(layer.partSelection)), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts, unread, owner));
         continue;
       }
       if (layer._rules && masterIds.has(owner) && !masterIds.has(lid) && !String(layer.name ?? '').includes('.background')) {
@@ -291,7 +291,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
       for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k) && !k.startsWith('_')) skip(`layer ${k}`); // _rules: added by preflightBrackets
       /** @type {Lib} */
       const lib = lid === defaultMaster.id ? { ...glyphLib } : {};
-      if (axes.length && layer.partSelection) lib['com.stemma.glyphLocation'] = location(layer.partSelection);
+      if (axes.length && layer.partSelection) lib['com.stemma.glyphLocation'] = asDict(location(layer.partSelection));
       held(glifs, lid).set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread, lid));
     }
   }
@@ -588,7 +588,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread, master)
   for (const s of layer.shapes ?? []) {
     if (s.ref !== undefined) {
       const id = `c${++ids.k}`;
-      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, numberOrText(x)])); if (Object.keys(v).length) values[id] = v; }
+      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, numberOrText(x)])); if (Object.keys(v).length) values[id] = asDict(v); }
       else if (s.piece || s.smartComponentValues) skip('smart component settings on a glyph that is not a smart part');
       outline.push(component(s, skip, id));
       continue;

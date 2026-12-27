@@ -81,6 +81,9 @@ export function markOf(v) {
   return key && Object.keys(v).length === 1 ? key : undefined;
 }
 
+/** A dictionary whose keys are a person's names, to be written as one also where its one key is $real, $date or $data: a second key with nothing in it, which no file gets, tells it from the mark. @template T @param {T} v @returns {T} */
+export const asDict = (v) => (markOf(v) ? { ...v, '': undefined } : v);
+
 /** Serialise a value to plist XML lines at an indent level (tabs, as ufoLib writes). */
 export function toPlistLines(v, depth = 0) {
   const t = '\t'.repeat(depth);
