@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // From a finished branch to a merged pull request, one push each (docs/design/delivery.md).
 //
-//   node scripts/land.mjs check [WORKTREE]   `npm run check` on a clean head, its independent parts side by side, and a record of what passed
+//   node scripts/land.mjs check [--full] [WORKTREE]
+//                                            what a clean head needs before its push, and a record of what passed. For a risky change, or with --full, all of
+//                                            `npm run check`, its independent parts side by side; for any other, validate and the unit tests near it
 //   node scripts/land.mjs open --title TITLE --body FILE [--by fable|opus|sonnet --verdict FILE] [WORKTREE]
 //                                            push that head, open its pull request, switch auto-merge on and note the reviewer's approval
 //   node scripts/land.mjs watch NUMBER       wait until it is merged, closed, failing or in conflict
 //
-// open refuses a head that is not clean, was not checked, does not merge with main or was not approved: --verdict is the
+// open refuses a head that is not clean, was not checked, was checked too lightly for its risk, does not merge with main or was not approved: --verdict is the
 // reviewer's own answer, whose last block says "Verdict: approve" and the full head. Run again, it goes on where it stopped, or
 // gives the open pull request the new title and body. A line `- CHECKS` in the body becomes
 // what the check found. The guard (scripts/pr-guard.mjs) still decides on GitHub; this only stops a push that would be wasted.
 // The records are in the repository's .git folder (stemma-checks/), shared by its worktrees and never committed.
 //
-// Exports: PARTS, plan, passed, EXPECTED, checksLine, verdictOf, changedFiles and refusals, which decide and run nothing.
+// Exports: PARTS, plan, passed, EXPECTED, NEAR, guardRisks, graphRisks, checksLine, verdictOf, changedFiles and refusals, which decide and run nothing.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,8 +23,9 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { JUDGES, loosened } from './loosened.mjs';
+import { near } from './near-tests.mjs';
 import { ALONE } from './test.mjs';
-import { REVIEWERS, SETTLED_PATH, VERSIONED, WAITING_LABEL, decide, reviewLines, settledUnchanged, versionOnly } from './pr-guard.mjs';
+import { DOCS, REVIEWERS, SETTLED_PATH, VERSIONED, WAITING_LABEL, decide, reviewLines, settledUnchanged, versionOnly } from './pr-guard.mjs';
 
 /** The statuses main asks for. */
 export const REQUIRED = ['check', 'pr-guard', 'timing'];
@@ -39,17 +42,34 @@ export const PARTS = [
 export const plan = (files) => [{ name: 'unit tests', files: files.filter((f) => !ALONE.includes(f)) }, ...ALONE.map((f) => ({ name: `${/(\w+)\.test/.exec(f)?.[1]} tests alone`, files: [f] }))];
 /** Every part a record must have. */
 export const EXPECTED = [...PARTS, ...plan([])].map((p) => p.name);
+/** The part that stands for the unit tests in a light record. */
+export const NEAR = 'unit tests near the change';
+/** What runs the evals and what decides how much is run: a change that reaches one of these gets the whole check. */
+const JUDGING = ['evals/run.mjs', 'evals/agent-run.mjs', 'scripts/land.mjs'];
+
+/** Why the guard's own questions make a change risky; none when they do not. @param {import('./pr-guard.mjs').ChangedFile[]} files @param {string} [body] @param {import('./pr-guard.mjs').Comment[]} [comments] @returns {string[]} */
+export function guardRisks(files, body = 'Lane: standard', comments = []) {
+  const { kim, reviewer, lane } = decide({ body, files, labels: [], headSha: '', comments });
+  if (kim.length) return [`Kim merges it: ${kim.join(', ')}`];
+  return lane === 'deep' ? ['its lane is Deep'] : reviewer === 'fable' ? ['it needs Fable\'s review'] : [];
+}
+/** Why the tests near a change would not do; none when they would. @param {ReturnType<typeof near>} found @returns {string[]} */
+export const graphRisks = ({ reached, unseen }) => [
+  ...JUDGING.filter((f) => reached.has(f)).map((f) => `${f} rests on it`),
+  ...(unseen.length ? [`no import shows which tests need ${unseen.slice(0, 5).join(', ')}${unseen.length > 5 ? ` and ${unseen.length - 5} more` : ''}`] : []),
+];
 /** Whether a part passed: it ended well and said so. @param {number | null} code @param {string} text @param {RegExp} say */
 export function passed(code, text, say) {
   const n = say.exec(text);
   return { ok: code === 0 && !!n, passed: n?.[1] ? Number(n[1]) : null };
 }
 
-/** @typedef {{ head: string, node: string, parts: Record<string, { ok: boolean, passed: number | null }> }} Record_ what a check found on one head */
+/** @typedef {{ head: string, node: string, light?: boolean, parts: Record<string, { ok: boolean, passed: number | null }> }} Record_ what a check found on one head; light: only validate and NEAR were run */
 /** @typedef {{ by: string | null, approve: boolean, head: string | null }} ReviewVerdict */
 
 /** What a record says, as the line of a pull request's body. @param {Record_} record */
-export function checksLine({ head, node, parts }) {
+export function checksLine({ head, node, light, parts }) {
+  if (light) return `- \`npm run validate\` and the ${(parts[NEAR]?.passed ?? 0).toLocaleString('en-US')} unit tests near the change pass on the head \`${head.slice(0, 8)}\` with Node ${node}. The rest of \`npm run check\` is left to CI, since the change is not a risky one.`;
   const said = Object.entries(parts).map(([name, { passed }]) => (passed == null ? name : `${passed.toLocaleString('en-US')} ${name}`));
   return `- The parts of \`npm run check\` pass on the head \`${head.slice(0, 8)}\` with Node ${node}: ${said.join(', ')}.`;
 }
@@ -79,9 +99,10 @@ export function refusals({ branch, head, clean, conflicts, body, files, record, 
   if (!/^claude\/[\w.-]+$/.test(branch)) no.push(`the branch is ${branch || 'none'}: only a claude/ branch is pushed`);
   if (!clean) no.push('the worktree has changes that are not committed');
   if (conflicts.length) no.push(`it does not merge with main: ${conflicts.join(', ')}`);
-  const failed = EXPECTED.filter((name) => !record?.parts?.[name]?.ok);
+  const failed = (record?.light ? ['validate', NEAR] : EXPECTED).filter((name) => !record?.parts?.[name]?.ok), risks = record?.light ? guardRisks(files, body, comments) : [];
   if (record?.head !== head) no.push('this head was not checked: run `node scripts/land.mjs check`');
   else if (failed.length) no.push(`the check failed or left out: ${failed.join(', ')}`);
+  else if (risks.length) no.push(`only the tests near it were run, and it needs all of them (${risks.join('; ')}): run \`node scripts/land.mjs check --full\``);
   if (!/^Lane: *(quick|standard|deep)\b/im.test(body)) no.push('the body declares no lane');
   const known = verdict && REVIEWERS.some((r) => r === verdict.by);
   if (verdict && !known) no.push(`--by is one of ${REVIEWERS.join(', ')}`);
@@ -131,27 +152,54 @@ function part(cwd, log, cmd, args) {
   });
 }
 
-/** @param {string} cwd */
-async function check(cwd) {
+/** What a head changes against main, with what the guard asks about each file. @param {string} cwd @param {string} head */
+function filesOf(cwd, head) {
+  const diff = (/** @type {string} */ how) => git(cwd, 'diff', '-M', how, '-z', `origin/main...${head}`), files = changedFiles(diff('--name-status'), diff('--numstat'));
+  const index = files.find((f) => f.path === SETTLED_PATH && f.status === 'modified');
+  const base = git(cwd, 'merge-base', head, 'origin/main'), text = (/** @type {string} */ ref, /** @type {string} */ path) => { try { return out(cwd, 'git', ['show', `${ref}:${path}`], { raw: true }); } catch { return null; } };
+  if (index) index.settledUnchanged = settledUnchanged(text(base, SETTLED_PATH), text(head, SETTLED_PATH));
+  for (const f of files.filter((f) => VERSIONED.includes(f.path) && f.status === 'modified')) f.versionOnly = versionOnly(text(base, f.path), text(head, f.path));
+  for (const f of files) {
+    const path = f.previous ?? f.path;
+    if (f.status !== 'added' && Object.hasOwn(JUDGES, path)) f.loosened = loosened(path, text(base, path), f.status === 'removed' || f.previous ? null : text(head, path));
+  }
+  return files;
+}
+
+/** @param {string} cwd @param {boolean} [full] */
+async function check(cwd, full = false) {
+  try { git(cwd, 'fetch', '-q', 'origin', 'main'); } catch (err) { console.log(`main as it was last fetched: ${/** @type {Error} */ (err).message}`); } // an older main only makes the change look larger
   const head = git(cwd, 'rev-parse', 'HEAD'), dirty = () => git(cwd, 'status', '--porcelain') !== '';
   if (dirty()) throw new Error('check: commit the changes first, since what is checked is the head');
   const logs = mkdtempSync(join(tmpdir(), 'stemma-check-'));
   console.log(`checking ${head}; the output is kept in ${logs}`);
   /** @type {Record_['parts']} */
   const parts = {};
-  const run = async (/** @type {string} */ name, /** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {RegExp} */ say) => {
-    const { code, text } = await part(cwd, join(logs, `${name.replace(/\W+/g, '-')}.log`), cmd, args), found = parts[name] = passed(code, text, say);
+  const run = async (/** @type {string} */ name, /** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {RegExp} */ say, log = name) => {
+    const { code, text } = await part(cwd, join(logs, `${log.replace(/\W+/g, '-')}.log`), cmd, args), found = parts[name] = passed(code, text, say);
     console.log(`${found.ok ? 'passed' : 'FAILED'}  ${name}${found.passed == null ? '' : ` ${found.passed}`}`);
   };
-  const tests = (/** @type {string} */ name, /** @type {string[]} */ files) => run(name, process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files], /^# pass (\d+)$/m);
-  const [unit, ...alone] = plan(/** @type {string[]} */ (readdirSync(join(cwd, 'test'), { recursive: true })).map((f) => `test/${f}`).filter((f) => f.endsWith('.test.js')));
-  await Promise.all([tests(unit.name, unit.files), (async () => { for (const p of PARTS) await run(p.name, p.npm ? 'npm' : process.execPath, p.npm ? ['run', p.npm] : p.node ?? [], p.say); })()]);
-  for (const run of alone) await tests(run.name, run.files);
+  const tests = (/** @type {string} */ name, /** @type {string[]} */ files, log = name) => run(name, process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files], /^# pass (\d+)$/m, log);
+  const files = filesOf(cwd, head), scripts = git(cwd, 'ls-files', '-z', '--', '*.js', '*.mjs', '*.cjs').split('\0').filter((f) => f && !f.startsWith('src/vendor/'));
+  const found = near(new Map(scripts.map((f) => [f, readFileSync(join(cwd, f), 'utf8')])), files.flatMap((f) => [f.path, ...(f.previous ? [f.previous] : [])]), (p) => DOCS.test(p));
+  const risks = full ? ['--full'] : [...guardRisks(files), ...graphRisks(found)], light = !risks.length;
+  console.log(light ? `validate and ${found.tests.length} test files near the change; the rest is left to CI` : `all of it: ${risks.join('; ')}`);
+  const all = /** @type {string[]} */ (readdirSync(join(cwd, 'test'), { recursive: true })).map((f) => `test/${f}`).filter((f) => f.endsWith('.test.js'));
+  const [unit, ...alone] = plan(all);
+  if (light) {
+    const [validate] = PARTS, beside = found.tests.filter((f) => !ALONE.includes(f)), timed = found.tests.filter((f) => ALONE.includes(f));
+    await run(validate.name, 'npm', ['run', validate.name], validate.say);
+    /** @type {Record_['parts'][string][]} */
+    const ran = [];
+    for (const some of [beside, ...timed.map((f) => [f])]) if (some.length) { await tests(NEAR, some, `${NEAR} ${ran.length + 1}`); ran.push(parts[NEAR]); }
+    parts[NEAR] = { ok: ran.length > 0 && ran.every((r) => r.ok), passed: ran.reduce((n, r) => n + (r.passed ?? 0), 0) };
+  } else await Promise.all([tests(unit.name, unit.files), (async () => { for (const p of PARTS) await run(p.name, p.npm ? 'npm' : process.execPath, p.npm ? ['run', p.npm] : p.node ?? [], p.say); })()]);
+  if (!light) for (const run of alone) await tests(run.name, run.files);
   if (dirty() || git(cwd, 'rev-parse', 'HEAD') !== head) throw new Error('check: the worktree changed meanwhile, so nothing is recorded');
   const at = recordAt(cwd, head);
   mkdirSync(join(at, '..'), { recursive: true });
-  writeFileSync(at, `${JSON.stringify({ head, node: process.versions.node, parts }, null, 1)}\n`);
-  return EXPECTED.every((name) => parts[name]?.ok) ? 0 : 1;
+  writeFileSync(at, `${JSON.stringify({ head, node: process.versions.node, ...(light ? { light } : {}), parts }, null, 1)}\n`);
+  return (light ? ['validate', NEAR] : EXPECTED).every((name) => parts[name]?.ok) ? 0 : 1;
 }
 
 /** @param {string} cwd @param {{ title?: string, body?: string, by?: string, verdict?: string }} opts */
@@ -163,15 +211,7 @@ function open(cwd, { title, body: bodyFile, by, verdict: verdictFile }) {
   /** @type {Record_ | null} */
   const record = existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : null;
   const [, ...merged] = out(cwd, 'git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', head, 'origin/main'], { ok: [0, 1] }).split('\n');
-  const diff = (/** @type {string} */ how) => git(cwd, 'diff', '-M', how, '-z', `origin/main...${head}`), files = changedFiles(diff('--name-status'), diff('--numstat'));
-  const index = files.find((f) => f.path === SETTLED_PATH && f.status === 'modified');
-  const base = git(cwd, 'merge-base', head, 'origin/main'), text = (/** @type {string} */ ref, /** @type {string} */ path) => { try { return out(cwd, 'git', ['show', `${ref}:${path}`], { raw: true }); } catch { return null; } };
-  if (index) index.settledUnchanged = settledUnchanged(text(base, SETTLED_PATH), text(head, SETTLED_PATH));
-  for (const f of files.filter((f) => VERSIONED.includes(f.path) && f.status === 'modified')) f.versionOnly = versionOnly(text(base, f.path), text(head, f.path));
-  for (const f of files) {
-    const path = f.previous ?? f.path;
-    if (f.status !== 'added' && Object.hasOwn(JUDGES, path)) f.loosened = loosened(path, text(base, path), f.status === 'removed' || f.previous ? null : text(head, path));
-  }
+  const files = filesOf(cwd, head);
   // A fork may have a branch of the same name: its pull request is never touched.
   const there = JSON.parse(out(cwd, 'gh', ['pr', 'list', '--head', branch, '--base', 'main', '--state', 'open', '--limit', '100', '--json', 'url,isCrossRepository'])).find((/** @type {any} */ p) => p.isCrossRepository === false)?.url;
   /** @type {import('./pr-guard.mjs').Comment[]} */
@@ -218,10 +258,10 @@ async function watch(number) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const { values, positionals: [verb, arg] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, body: { type: 'string' }, by: { type: 'string' }, verdict: { type: 'string' } } });
-    if (verb === 'check') process.exitCode = await check(resolve(arg ?? '.'));
+    const { values, positionals: [verb, arg] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, body: { type: 'string' }, by: { type: 'string' }, verdict: { type: 'string' }, full: { type: 'boolean' } } });
+    if (verb === 'check') process.exitCode = await check(resolve(arg ?? '.'), values.full);
     else if (verb === 'open') process.exitCode = open(resolve(arg ?? '.'), values);
     else if (verb === 'watch') process.exitCode = await watch(arg);
-    else throw new Error('Usage: node scripts/land.mjs check [WORKTREE] | open --title TITLE --body FILE [--by NAME --verdict FILE] [WORKTREE] | watch NUMBER');
+    else throw new Error('Usage: node scripts/land.mjs check [--full] [WORKTREE] | open --title TITLE --body FILE [--by NAME --verdict FILE] [WORKTREE] | watch NUMBER');
   } catch (err) { console.error(/** @type {Error} */ (err).message); process.exitCode = 2; }
 }
