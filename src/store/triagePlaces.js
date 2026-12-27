@@ -3,7 +3,7 @@
 //
 // Everything here is worked out from what it is given; triage.js finds the places and what to compare them with.
 //
-// Exports: stateOfPlace, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
+// Exports: stateOfPlace, asNamedNow, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
 
 import { basename, dirname } from '../formats/filePaths.js';
 import { TRANSFORM_KEYS, TRANSFORM_DEFAULTS } from './glif.js';
@@ -125,12 +125,13 @@ const settingsOf = (l) => { if (!l) return l; const { glyph, width, height, path
 /** @param {ReadPlace} place @param {AsRead | null} read @param {Font} font @param {Glyph | undefined} glyph @param {Found} found @returns {PlaceState} */
 function stateInGlyph(place, read, font, glyph, { layer, sure }) {
   if (!glyph || !layer) return 'not known';
-  const [what, key, id] = place.at;
+  const [what, key = ''] = place.at;
   if (what === 'point' || what === 'anchor' || what === 'component') return read && stillAsRead(place, read, layer) ? openOr(numberOn(place, layer) === place.used, sure) : 'not known';
   if (what === 'advance') return openOr(numberOn(place, layer) === place.used, sure);
   // A code point was left out of the glyph's list, which its source at the default place gives (ufo.js).
   if (what === 'unicode') return read?.glyph ? openOr(same(read.glyph.unicodes ?? [], glyph.unicodes ?? []), !!read.font || place.master === font.defaultMaster) : 'not known';
-  if (what === 'lib' && key === 'com.stemma.treatments' && id === 'id') return openOr(!layer.treatments?.some((t) => t.id === place.at[3]), sure);
+  // The next treatment attached gets the id of one that was left out, so only a layer whose treatments are as read tells.
+  if (what === 'lib' && key === 'com.stemma.treatments') return read && same(read.layer?.treatments, layer.treatments) ? 'open' : 'not known';
   if (what === 'lib' && !key.startsWith('com.stemma.')) return openOr(layer.lib?.[key] === undefined, sure);
   // The rest are settings with no one value to look at, so they are open as long as none of them changed.
   return read?.font && same(settingsOf(read.layer), settingsOf(layer)) && same(fieldsOf(read.glyph), fieldsOf(glyph)) ? 'open' : 'not known';
@@ -140,7 +141,11 @@ function stateInGlyph(place, read, font, glyph, { layer, sure }) {
 function stateOfMissing(place, read, font, glyph) {
   if (isOwn(place)) {
     // A glyph that no master had has no id: only the name that the list gives it.
-    if (place.glyph === undefined) return openOr(!Object.hasOwn(font.glyphs, place.at[0] ?? ''));
+    if (place.glyph === undefined) {
+      const name = place.at[0] ?? '', now = Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
+      // One that was read under another name is not the one that is missing. A record does not say which there were.
+      return openOr(!now, !!read?.font && !Object.values(read.font.glyphs).some((g) => g.id === now?.id));
+    }
     return glyph ? openOr(!glyph.layers[place.master ?? '']) : 'not known';
   }
   if (!glyph || !read?.glyph) return 'not known';
@@ -167,6 +172,24 @@ function heldInMaster({ file, at }, font, m) {
   return [METRICS.includes(key) ? m.metrics?.[key] : m.ufo?.fontinfo?.[key]];
 }
 
+/** Whether a place is the kerning of a pair. @param {ReadPlace} place */
+const isPair = ({ file, at }) => basename(file) === 'kerning.plist' && at.length === 2;
+
+/**
+ * A place by the names the font has now, or null when a glyph or a group it names is gone. The kerning file names its glyphs,
+ * and a glyph can have another name since. named: whether the font as read says which glyphs those were; a record does not.
+ * @param {ReadPlace} place @param {AsRead | null} read @param {Font} font @returns {{ place: ReadPlace | null, named: boolean }}
+ */
+export function asNamedNow(place, read, font) {
+  if (!isPair(place) || !read?.font) return { place, named: !isPair(place) };
+  const { font: was } = read, groups = (/** @type {Font} */ f) => f.masters.find((m) => m.id === place.master)?.groups ?? {};
+  const at = place.at.map((name) => {
+    if (Object.hasOwn(was.glyphs, name)) return Object.values(font.glyphs).find((g) => g.id === was.glyphs[name].id)?.name ?? null;
+    return name in groups(was) && !(name in groups(font)) ? null : name;
+  });
+  return { place: at.every((x) => x !== null) ? { ...place, at } : null, named: true };
+}
+
 /** The axis that a way through the designspace leads to, in the font it was read into. @param {string[]} at @param {Font} font */
 function axisOf(at, font) {
   if (at[0] !== 'axes' || at[1] !== 'axis') return null;
@@ -175,13 +198,13 @@ function axisOf(at, font) {
   return axis && at.length === (at[2] === 'place' ? 5 : 3) ? { tag: axis.tag, key: key ?? '' } : null;
 }
 
-/** @param {ReadPlace} place @param {AsRead | null} read @param {Font} font @returns {PlaceState} */
-function stateInFont(place, read, font) {
+/** @param {ReadPlace} place @param {AsRead | null} read @param {Font} font @param {boolean} sure @returns {PlaceState} */
+function stateInFont(place, read, font, sure) {
   if (place.master !== undefined && place.file.endsWith('.plist')) {
     const m = font.masters.find((x) => x.id === place.master);
     if (!m) return 'not known';
     const held = heldInMaster(place, font, m);
-    if (held) return openOr(held[0] === place.used);
+    if (held) return openOr(held[0] === place.used, sure);
     return read?.font && same(read.font.masters.find((x) => x.id === m.id), m) ? 'open' : 'not known';
   }
   if (!read?.font || !place.file.endsWith('.designspace')) return 'not known';
@@ -197,26 +220,28 @@ function stateInFont(place, read, font) {
 /**
  * How a place that has a value to mend is now.
  * @param {ReadPlace} place of kind unread or missing
- * @param {{ font: Font, glyph?: Glyph, found: Found, read: AsRead | null }} now glyph: the one the place names, by its id; read: null when there is nothing to compare with
+ * @param {{ font: Font, glyph?: Glyph, found: Found, read: AsRead | null }} now found.sure: whether its names are its own; glyph: the one the place names, by its id; read: null when there is nothing to compare with
  * @returns {PlaceState}
  */
 export function stateOfPlace(place, { font, glyph, found, read }) {
   if (place.kind === 'missing') return stateOfMissing(place, read, font, glyph);
-  return place.file.endsWith('.glif') ? stateInGlyph(place, read, font, glyph, found) : stateInFont(place, read, font);
+  return place.file.endsWith('.glif') ? stateInGlyph(place, read, font, glyph, found) : stateInFont(place, read, font, found.sure);
 }
 
 /** A place in words: what it is of, by the names the font has now. @param {ReadPlace} place @param {{ font: Font, glyph?: Glyph, id?: string }} now @returns {string} */
 export function placeWords(place, { font, glyph, id }) {
   const master = font.masters.find((m) => m.id === place.master)?.name, at = place.at;
-  const layer = [glyph?.name, master && (id ?? place.layer) !== undefined ? `${master}~${id ?? place.layer}` : master].filter(Boolean).join(' in ');
-  const of = layer ? ` of ${layer}` : '', on = [glyph?.name, layer && layer.split(' in ').at(-1)].filter(Boolean).join('/');
+  const named = id ?? place.layer, other = place.file.endsWith('.glif') && !isOwn(place) && named === undefined;
+  const where = master && (named !== undefined ? `${master}~${named}` : other ? `a layer of ${master}` : master);
+  const layer = [glyph?.name ?? (place.glyph === undefined ? undefined : 'a glyph that is gone'), where].filter(Boolean).join(' in ');
+  const of = layer ? ` of ${layer}` : '', on = glyph && where && !other ? `${glyph.name}/${where}/${place.point}` : '';
   if (place.kind === 'missing') return `the file of ${glyph?.name ?? at[0]}${master ? ` in ${master}` : ''}`;
-  if (place.point !== undefined) return `the ${at.at(-1)} of ${on ? `${on}/` : ''}${place.point}`;
+  if (place.point !== undefined) return `the ${at.at(-1)} of ${on || `${place.point}${of}`}`;
   if (place.anchor !== undefined) return `the ${at.at(-1)} of anchor ${only(glyph?.layers[place.master ?? '']?.anchors, place.anchor)?.name || place.anchor}${of}`;
   if (place.component !== undefined) return `the ${at.at(-1)} of component ${place.component}${of}`;
   if (at[0] === 'advance') return `the ${at[1]}${of}`;
   if (at[0] === 'unicode') return `a code point${of}`;
-  if (basename(place.file) === 'kerning.plist' && at.length === 2) return `the kerning of ${at[0]} and ${at[1]}${master ? ` in ${master}` : ''}`;
+  if (isPair(place)) return `the kerning of ${at[0]} and ${at[1]}${master ? ` in ${master}` : ''}`;
   return at.length ? `${at.filter((x) => x !== 'place').join(' ')}${of || ` in ${basename(place.file)}`}` : `${basename(place.file)}${of}`;
 }
 
@@ -254,7 +279,7 @@ export function valuesElsewhere(place, { font, glyph, layer }) {
     const other = glyph?.layers[m.id];
     /** @type {unknown} */
     let v;
-    if (basename(place.file) === 'kerning.plist' && place.at.length === 2) v = m.kerning?.[place.at[0]]?.[place.at[1]];
+    if (isPair(place)) v = m.kerning?.[place.at[0]]?.[place.at[1]];
     else if (place.point !== undefined) { const path = pathOf(other, place.point); v = mine && path && samePoints(mine, path) ? numberOn(place, other) : undefined; }
     else if (place.anchor !== undefined) v = only(other?.anchors, place.anchor)?.name === anchor?.name ? numberOn(place, other) : undefined;
     else if (place.component !== undefined) v = only(other?.components, place.component)?.base === component?.base ? numberOn(place, other) : undefined;
@@ -274,7 +299,10 @@ export function repairOf(place, value, { font, glyph, layer, id }) {
   const m = font.masters.find((x) => x.id === place.master), key = place.at.at(-1) ?? '';
   if (!m) return null;
   const called = font.masters.filter((x) => x.name === m.name).length > 1 ? m.id : m.name;
-  if (basename(place.file) === 'kerning.plist' && place.at.length === 2) return { op: 'setKerningPair', args: { first: place.at[0], second: place.at[1], value, masters: [called] } };
+  if (isPair(place)) {
+    const there = place.at.every((name) => Object.hasOwn(font.glyphs, name) || Object.hasOwn(m.groups ?? {}, name));
+    return there ? { op: 'setKerningPair', args: { first: place.at[0], second: place.at[1], value, masters: [called] } } : null;
+  }
   if (!glyph || !layer) return null;
   const on = { glyph: glyph.name, master: id === undefined ? called : `${called}~${id}` };
   if (place.at[0] === 'advance') return key === 'width' && value >= 0 ? { op: 'setWidth', ...on, args: { width: value } } : null;

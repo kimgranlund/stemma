@@ -39,7 +39,7 @@ Three sources, joined by problem id and by glyph, master and `at`:
 
 `triage` is a command of its own. `check` judges the drawing as it is now, and CI fails on its warnings under `--strict`; old reading problems there would fail builds for another reason. `help` and `man` print documentation, and `find` returns parts of glyphs. From `landmarks` it takes the way of offering a `repair` step.
 
-The list is grouped by kind, with what is lost first, and is cut at 20 lines with a count of the rest and the line that shows them. Each place has a state:
+The list has what is open first, then what is not known, kept, mended and settled, and is cut at 20 lines with a count of the rest and the line that shows them. Each place has a state:
 
 - **Open:** it has a value to mend, and still holds the one the open used.
 - **Mended:** it now holds another value, and what it is on is otherwise as it was read. Worked out on each run.
@@ -114,17 +114,15 @@ The agent edits or proposes as settled decision SD3 says, and an MCP client alwa
 
 ## Example
 
-Proposed output, not run.
+Run on 26 December 2026 on the sample font, with the x of a point written as `8O`.
 
 ```
-$ stemma Brisa.stemma -e triage
-x3f9a2c1e  n in Light: the x of n/Light/p1/n2 was 1OO and is now 0   saved, original kept
-x81b04d77  o in Bold: listed, but the file is missing                 not saved yet
+$ stemma Test.stemma -e triage
+{ "problems": 1, "open": 1, "places": [{ "id": "x5d5be6aa", "state": "open", "what": "the x of n/Light/n2", "was": "8O", "used": 0, "saved": false }], … }
 
-$ stemma Brisa.stemma -e 'triage x3f9a2c1e'
-had       x="1OO"        now 0
-suggests  100, reading the letter O as zero
-repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n/Light/p1/n2"],"dx":100,"dy":0,"keepHandles":false}}] -- Set the x of n2 to 100
+$ stemma Test.stemma -e 'triage x5d5be6aa'
+{ …, "suggests": 80, "because": "reading the letter O as zero",
+  "run": "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80" }
 ```
 
 ## Build order
@@ -154,9 +152,10 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
   - *Not in the first pull request:* `settle`, `reopen`, `empty` and `--strict`, which would fail for a value that is right as long as nobody can settle it. The list already reads a record's settles, since a copy made by a later version can hold some.
   - *What it does not read:* a record that `emptied.json` names or that has another shape is passed over, and it says how many could not be read. Places past a record's 5,000 are given as a count. A record that only the linked folder has is seen after the next sync.
   - *Another project opened meanwhile:* an answer for the project before is refused, not given.
-  - *Cost.* The state of every place is worked out before the list is cut, since what is open comes first, so each original that a record's drawing needs is read, once. Measured in Node on 26 December 2026, on 3,000 glyphs with 120,000 bad numbers: 1.1 s in the session that opened them, most of it the ids, and 0.08 s from the record, which holds 5,000.
+  - *Cost.* The state of every place is worked out before the list is cut, since what is open comes first, so each original that a record's drawing needs is read, once. Measured in Node on 26 December 2026, on 3,000 glyphs with 120,000 bad numbers: 1.1 to 1.3 s in the session that opened them, most of it the ids, and 0.08 s from the record, which holds 5,000.
   - *What the reader now says:* which layer of the font a smart or intermediate layer's place is on. Only the session that opened the font holds that, and a record leaves it out, so its format is as it was.
   - *Two cases the rule leaves:* a layer deleted and another added in one session can have the same id, so a place can follow it to the new one and read mended; the old one was deleted on purpose. And a smart layer whose file was missing has no name, so it is open while the glyph has the smart layers it was read with, and otherwise not known.
+  - *Names that are not ids* (found by the review of the first pull request). The kerning file names its glyphs, so this open's pair follows them by id to the names they have now. A record does not say which glyphs those were: its pair is open while it holds nothing, has no step, and is never called mended. A treatment that was left out is open while the layer's treatments are as read, and otherwise not known, since the next one attached gets its id. A missing glyph that no master draws is mended only by a glyph that was not there at the open.
   - *A step comes from the old text only,* when letters that look like digits, a dash for a minus or a decimal comma are all that keep it from being a number. A comma before three digits can mean two numbers, so it is asked. A value from a checkpoint comes with a later pull request; until then the question gives the other masters' values.
   - *MCP* has no `command` tool yet, so it gets `triage` with step 6.
   - *The free eval cases* show that a clear value gets its step and an unclear one gets a question. Whether the model then asks is not tested without a paid run.

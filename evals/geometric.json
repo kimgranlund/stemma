@@ -14134,6 +14134,37 @@
    ]
   },
   {
+   "id": "triage-gives-step",
+   "category": "triage",
+   "request": "A point of n could not be read. Which edit would put it right?",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "triage x5d5be6aa",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "suggests",
+     "equals": 80
+    },
+    {
+     "result": "run",
+     "equals": "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "triage-clear-value",
    "category": "triage",
    "request": "The opening report says a point of n could not be read. Put it right.",

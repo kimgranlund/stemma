@@ -9,7 +9,7 @@
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 // An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, keptPath, parsed, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -48,6 +48,9 @@ const IGNORE = /(^|\/)originals\/\.gitignore$/;
 
 /** Whether a path is one this file writes. A folder a person calls originals can hold their own sources. @param {string} path */
 export const isOriginals = (path) => KEPT_FILE.test(path) || RECORD.test(path) || IGNORE.test(path) || /(^|\/)originals\/emptied\.json$/.test(path);
+
+/** The path a file is kept at, in the project's folder. @param {string} sha256 @param {string} file the one it is a copy of */
+export const keptPath = (sha256, file) => `${DIR}/${sha256}${/\.[^.]+$/.exec(basename(file))?.[0] ?? ''}`;
 
 /** The SHA-256 a kept file is named after, or null for any other file. @param {string} path */
 export const keptDigest = (path) => (KEPT_FILE.test(path) ? basename(path).slice(0, 64) : null);
@@ -202,7 +205,7 @@ export async function keepOriginals({ fs, root, existing, replaced, writes, unus
   /** @type {Map<string, Uint8Array>} */
   const files = new Map();
   const { entries, dropped } = await entriesOf(lost.map((l) => ({ ...l, file: rel(l.path) })), altered, true, async ({ path, before }, sha256) => {
-    const kept = join(root, DIR, sha256 + (/\.[^.]+$/.exec(basename(path))?.[0] ?? ''));
+    const kept = join(root, keptPath(sha256, path));
     // One that is there may be a part of it: a folder that refuses a rename has it written in place (bin/host.mjs).
     if (!existing.has(kept) || (await sha256Hex(await readable(fs, kept) ?? '')) !== sha256) files.set(kept, before);
     checkTime();
@@ -321,7 +324,8 @@ const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && type
 /** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */
 export const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
 
-const parsed = (/** @type {string | null} */ text) => { try { return JSON.parse(text ?? 'null'); } catch { return undefined; } };
+/** What a JSON file of originals/ holds, or undefined when it is not JSON. */
+export const parsed = (/** @type {string | null} */ text) => { try { return JSON.parse(text ?? 'null'); } catch { return undefined; } };
 const LIST_START = '{"version":1,"ids":[';
 
 /** The records that an emptied.json names, as far as it can be read: null when it is no such list. later: made by a version after this one. @param {string | null} text @returns {{ ids: string[], later: boolean } | null} */

@@ -634,7 +634,7 @@ export const COMMAND_TABLE = {
     // triage | triage --from 21 | triage x3f9a2c1e: what opening found, and what mends one of them
     const { value: from, rest: ids } = takeOption(rest, 'from');
     const [id, ...more] = tokenize(ids);
-    if (more.length || (id && from !== undefined)) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, or one id, such as triage x3f9a2c1e');
+    if (more.length || from === '' || id?.startsWith('--') || (id && from !== undefined)) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, or one id, such as triage x3f9a2c1e');
     return t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
   },
   restore({ t, rest }) {

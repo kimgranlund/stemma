@@ -5,9 +5,9 @@
 
 import { basename } from '../formats/filePaths.js';
 import { problemIds, shownProblemIds, findProblemIds } from '../core/problemIds.js';
-import { ORIGINALS, RECORD, emptiedIds, isRecord } from './originals.js';
+import { ORIGINALS, RECORD, emptiedIds, isRecord, keptPath, parsed } from './originals.js';
 import { readGlif } from './glif.js';
-import { stateOfPlace, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
+import { stateOfPlace, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
 
 /** @import { Font, Glyph, Layer } from '../core/types.js' */
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
@@ -18,7 +18,7 @@ import { stateOfPlace, layerInFont, layerOfRecord, placeWords, valueKey, readAs,
 /** @typedef {{ id: string, places: ReadPlace[], files: { file: string, sha256: string, kept: boolean }[], settled: { id: string, t: string, settled: boolean }[], morePlaces?: number }} OriginalsRecord */
 /** 'kept': nothing in Stemma mends it. @typedef {import('./triagePlaces.js').PlaceState | 'kept' | 'settled'} State */
 /** One place to list. original: its file as it was, in the project's folder. @typedef {{ id: string, place: ReadPlace, here: boolean, record?: OriginalsRecord, original?: string }} Entry */
-/** @typedef {{ state: State, glyph?: Glyph, found: Found }} Judged */
+/** place: the entry's, by the names the font has now. @typedef {{ state: State, place: ReadPlace, glyph?: Glyph, found: Found }} Judged */
 
 /** How many places a list shows. */
 const SHOWN = 20;
@@ -28,8 +28,13 @@ const ORDER = ['open', 'not known', 'kept', 'mended', 'settled'];
 const MENDABLE = ['unread', 'missing'];
 const NOT_KNOWN = 'Not known: the drawing it is on was changed since, or nothing is left to compare it with. It may be mended, or be another point now, so there is no step for it.';
 
-/** @param {string} text @returns {unknown} */
-const parsed = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
+/** Whether a record has the shape that the list reads: more than a save asks of it. @param {unknown} r @returns {r is OriginalsRecord} */
+function isWhole(r) {
+  if (!isRecord(r)) return false;
+  const { files, places } = /** @type {{ files?: unknown, places: ReadPlace[] }} */ (r);
+  return Array.isArray(files) && files.every((f) => typeof f?.file === 'string' && typeof f.sha256 === 'string')
+    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string'));
+}
 
 /**
  * The records of a project, the newest first. unread: how many could not be read.
@@ -38,14 +43,14 @@ const parsed = (text) => { try { return JSON.parse(text); } catch { return undef
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
   const read = files.filter(([p]) => RECORD.test(p) && !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([, text]) => parsed(text));
-  const records = read.filter((r) => isRecord(r) && Array.isArray(/** @type {OriginalsRecord} */ (r).files));
-  return { records: /** @type {OriginalsRecord[]} */ (records), unread: read.length - records.length };
+  const records = read.filter(isWhole);
+  return { records, unread: read.length - records.length };
 }
 
 /** The path of the original of a record's file, when the save kept one. @param {OriginalsRecord} record @param {string} file */
 function originalOf(record, file) {
   const kept = record.files.find((f) => f.file === file && f.kept);
-  return kept && `${ORIGINALS}/${kept.sha256}${/\.[^.]+$/.exec(basename(file))?.[0] ?? ''}`;
+  return kept && keptPath(kept.sha256, file);
 }
 
 /**
@@ -85,7 +90,7 @@ export function triageTools({ session, store, projectId, opened }) {
         else if (spot === null || !spots.has(spot)) entries.set(id, { id, place, here: false, record, original: originalOf(record, place.file) });
       });
     }
-    return { open, entries: [...entries.values()], unread, past: records.reduce((n, r) => n + (r.morePlaces ?? 0), 0) };
+    return { open, entries: [...entries.values()], unread, past: records.reduce((n, r) => n + (Number(r.morePlaces) || 0), 0) };
   }
 
   /**
@@ -132,7 +137,10 @@ export function triageTools({ session, store, projectId, opened }) {
         was = kept.get(e.original ?? '') ?? null;
         found = layerOfRecord(place, font, glyph, was?.layer);
       }
-      out.set(e, { glyph, found, state: settled(e) ? 'settled' : MENDABLE.includes(place.kind) ? stateOfPlace(place, { font, glyph, found, read: was }) : 'kept' });
+      const called = asNamedNow(place, was, font);
+      if (!called.named) found = { ...found, sure: false };
+      const state = !called.place ? 'not known' : stateOfPlace(called.place, { font, glyph, found, read: was });
+      out.set(e, { glyph, found, place: called.place ?? place, state: settled(e) ? 'settled' : MENDABLE.includes(place.kind) ? state : 'kept' });
     }
     return out;
   }
@@ -146,7 +154,7 @@ export function triageTools({ session, store, projectId, opened }) {
   }
 
   /** An entry as it is listed. @param {Entry} e @param {Judged} judged @param {string} id as shown @param {{ font: Font, open: Opened }} now */
-  const listed = ({ place, here, original }, { state, glyph, found }, id, { font, open }) => ({
+  const listed = ({ here, original }, { state, place, glyph, found }, id, { font, open }) => ({
     id, state, what: placeWords(place, { font, glyph, id: found.id }), ...(place.kind === 'unread' ? {} : { kind: place.kind }),
     ...(place.was === undefined || place.kind === 'dropped' ? {} : { was: place.was }), ...(place.used === undefined ? {} : { used: place.used }),
     ...(original ? { original } : here && !open.saved ? { saved: false } : {}),
@@ -198,13 +206,14 @@ export function triageTools({ session, store, projectId, opened }) {
 
   /** One place, and what to do about it. @param {Entry} e @param {Judged} judged @param {string} id @param {{ font: Font, open: Opened }} now */
   function one(e, judged, id, now) {
-    const { place } = e, { state, glyph, found } = judged, what = listed(e, judged, id, now);
-    const out = { ...what, file: place.file, at: place.at };
+    const { state, place, glyph, found } = judged, what = listed(e, judged, id, now);
+    const out = { ...what, file: place.file, at: e.place.at };
     if (state === 'not known') return { ...out, note: NOT_KNOWN };
     if (state !== 'open') return out;
     if (place.kind === 'missing') return { ...out, note: `Put the file back and open the project again${now.open.saved ? ', or bring the glyph back from a checkpoint' : ' before you save'}.` };
     const here = { font: now.font, glyph, layer: found.layer, id: found.id }, meant = typeof place.used === 'number' || place.file.endsWith('kerning.plist') ? readAs(place.was) : null;
-    const step = meant && repairOf(place, meant.value, here);
+    // A record's kerning names its glyphs as they were called then, which can be others by now.
+    const step = meant && (found.sure || place.file.endsWith('.glif')) && repairOf(place, meant.value, here);
     if (step) {
       const why = `Set ${what.what} to ${meant.value}`;
       return { ...out, suggests: meant.value, because: `${meant.how}`, repair: [step], run: `edit ${JSON.stringify([step])} -- ${why}` };
@@ -213,8 +222,9 @@ export function triageTools({ session, store, projectId, opened }) {
     const others = valuesElsewhere(place, here), can = repairOf(place, 0, here);
     return {
       ...out, ...(meant ? { suggests: meant.value, because: meant.how } : {}),
-      ask: `What should ${what.what} be?${place.was === undefined ? '' : ` The file had ${JSON.stringify(place.was)}, which cannot be read.`}${place.used === undefined ? '' : ` It is ${place.used} now.`}`,
+      ask: `What should ${what.what} be?${place.was === undefined ? '' : ` The file had ${JSON.stringify(place.was)}.`}${place.used === undefined ? '' : ` It is ${place.used} now.`}`,
       ...(Object.keys(others).length ? { otherMasters: others } : {}),
+      ...(!found.sure && !place.file.endsWith('.glif') ? { note: 'The record has the glyphs by the names they had then. Check that they are still called so.' } : {}),
       ...(can ? { with: can.op } : { note: 'No step is offered for this one: set it by hand, or in the file and open the project again.' }),
     };
   }

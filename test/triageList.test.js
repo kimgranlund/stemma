@@ -277,8 +277,104 @@ test('a glyph whose file is missing is open until the glyph is drawn, and what n
   const s = await openBroken({ [`${LIGHT}glyphs/contents.plist`]: (t) => listing(t, ['lost']), 'proof/samples.json': () => '{bad' });
   assert.deepEqual(await states(s), { 'the file of lost in Light': 'open', 'samples.json': 'kept' });
   assert.match((await place(s, 'the file of lost in Light')).note ?? '', /Put the file back/);
+  // Another glyph by that name is not the one that is missing.
+  await s.run(edit({ op: 'renameGlyph', args: { glyph: 'v', to: 'lost' } }));
+  assert.equal((await states(s))['the file of lost in Light'], 'not known');
+  await s.run('undo');
   await s.run(edit({ op: 'createGlyph', args: { name: 'lost' } }));
   assert.equal((await states(s))['the file of lost in Light'], 'mended');
+});
+
+test('a treatment that was left out is open until the layer\'s treatments change, since the next one gets its id', async () => {
+  const left = '<key>com.stemma.treatments</key><array><dict><key>id</key><string>t1</string><key>type</key><string>treatment:ink-trap</string><key>target</key><dict><key>node</key><string>n19</string></dict><key>params</key><dict><key>depth</key><real>2O</real></dict></dict></array>';
+  const s = await openBroken({ [N]: (t) => t.replace(/<lib>\s*<dict>/, `$&${left}`) });
+  const [what] = Object.keys(await states(s));
+  assert.deepEqual(await states(s), { [what]: 'open' });
+  await again(s);
+  assert.deepEqual(await states(s), { [what]: 'open' });
+  await s.run(edit({ op: 'attachTreatment', glyph: 'n', master: 'Light', args: { type: 'inkTrap', target: { node: 'n4' }, params: { depth: 5 } } }));
+  assert.equal(s.session.font.glyphs.n.layers['m-light'].treatments[0].id, 't1');
+  assert.deepEqual(await states(s), { [what]: 'not known' });
+});
+
+test('kerning follows its glyphs to their new names, and from a record has no step', async () => {
+  const pair = { [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><string>-3O</string></dict>') };
+  const rename = async (/** @type {any} */ s, /** @type {string} */ glyph, /** @type {string} */ to) => { const r = await s.run(edit({ op: 'renameGlyph', args: { glyph, to } })); if (r.proposal) await s.run(`accept ${r.proposal}`); };
+  const s = await openBroken(pair);
+  for (const [from, to] of [['n', 'eng'], ['o', 'n'], ['v', 'o']]) await rename(s, from, to);
+  const NOW = 'the kerning of eng and n in Light';
+  assert.deepEqual((await place(s, NOW)).repair, [{ op: 'setKerningPair', args: { first: 'eng', second: 'n', value: -30, masters: ['Light'] } }]);
+  await mend(s, NOW);
+  assert.deepEqual(await states(s), { [NOW]: 'mended' });
+  await rename(s, 'eng', 'm');
+  assert.deepEqual(await states(s), { 'the kerning of m and n in Light': 'mended' });
+
+  const gone = await openBroken(pair);
+  await gone.run(edit({ op: 'deleteGlyph', args: { glyph: 'o' } }));
+  assert.deepEqual(Object.values(await states(gone)), ['not known']);
+
+  const r = await openBroken(pair), P = 'the kerning of n and o in Light';
+  await again(r);
+  const one = await place(r, P);
+  assert.deepEqual([one.state, one.run, one.repair], ['open', undefined, undefined]);
+  assert.match(one.note ?? '', /by the names they had then/);
+  await r.run(edit({ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -30, masters: ['Light'] } }));
+  assert.deepEqual(await states(r), { [P]: 'not known' });
+});
+
+test('the plists of a master, and an axis limit', async () => {
+  const s = await openBroken({
+    [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', '<dict><key>italicAngle</key><real>1e999</real>').replace(/(<key>xHeight<\/key>\s*)<[a-z]+>[^<]*<\/[a-z]+>/, '$1<real>1e999</real>'),
+    [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.y</key><real>1e999</real>'),
+    [`${LIGHT}groups.plist`]: () => PLIST('<key>public.kern1.x</key><array><real>1OO</real></array>'),
+    'sources/StemmaTest.designspace': (t) => t.replace(/maximum="[^"]*"/, 'maximum="7OO"').replace('xvalue="700"', 'xvalue="7OO"'),
+  });
+  const list = await states(s);
+  assert.equal(Object.keys(list).length, 6);
+  assert.deepEqual(new Set(Object.values(list)), new Set(['open']));
+  const state = async (/** @type {string} */ part) => Object.entries(await states(s)).filter(([w]) => w.includes(part)).map(([, x]) => x);
+  const change = (/** @type {(font: any) => void} */ fn) => { const font = structuredClone(s.session.font); fn(font); s.session.state.font = font; };
+  const asRead = s.session.font;
+  change((f) => { const m = f.masters[0]; m.metrics.xHeight = 500; m.ufo.fontinfo.italicAngle = -5; m.ufo.lib['x.y'] = 1; m.groups = { 'public.kern1.x': ['n'] }; f.designspace.axes[0].maximum = 800; });
+  for (const part of ['xHeight', 'italicAngle', 'x.y', 'kern1', 'maximum']) assert.deepEqual(await state(part), ['mended'], part);
+  // The way to a source names no one value, so it is not known once a place in the designspace changed.
+  assert.deepEqual(await state('sources source'), ['not known']);
+  s.session.state.font = asRead;
+  change((f) => { f.masters.shift(); f.designspace.axes = []; });
+  assert.deepEqual(new Set(Object.values(await states(s))), new Set(['not known']));
+});
+
+test('the list has what is open first, and what is mended has no step', async () => {
+  const s = await openBroken({ [N]: badPoint('n2'), [`${LIGHT}glyphs/o.glif`]: badWidth, [`${LIGHT}glyphs/v.glif`]: badPoint('n2'), 'proof/samples.json': () => '{bad' });
+  await mend(s, X);
+  await s.run(edit({ op: 'moveNodes', glyph: 'v', master: 'Light', args: { ids: ['n3'], dx: 9, dy: 0 } }));
+  assert.deepEqual((await s.run('triage')).places.map((/** @type {Listed} */ p) => p.state), ['open', 'not known', 'kept', 'mended']);
+  const one = await place(s, X);
+  assert.deepEqual([one.run, one.ask, one.suggests], [undefined, undefined, undefined]);
+});
+
+test('a width in a layer that is not the master\'s own, from a record: an intermediate one is never called mended, and with no copy none is known', async () => {
+  const s = await openBroken({ [MIDDLE]: badWidth, [smartN()]: badWidth }, richFont());
+  await again(s);
+  await s.run(edit({ op: 'setWidth', glyph: 'n', master: 'Light~i1', args: { width: 540 } }));
+  assert.equal((await states(s))['the width of n in Light~i1'], 'not known');
+  await s.run('undo');
+  await changeRecord(s, (r) => { for (const f of r.files) f.kept = false; });
+  const { places } = await s.run('triage');
+  assert.deepEqual(places.map((/** @type {Listed} */ p) => [p.what, p.state]), Array(2).fill(['the width of n in a layer of Light', 'not known']));
+  for (const glyph of ['nn', 'n']) await s.run(edit({ op: 'deleteGlyph', args: { glyph } }));
+  assert.match((await s.run('triage')).places[0].what, /^the width of a glyph that is gone in /);
+});
+
+test('a missing file of a glyph that another master draws goes by the glyph, and one in an intermediate layer by that layer', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>gone.glif<'), [`${LIGHT}glyphs.wght500/contents.plist`]: (t) => t.replace('>n.glif<', '>gone.glif<') }, richFont());
+  const missing = async () => (await s.run('triage')).places.filter((/** @type {any} */ p) => p.kind === 'missing').map((/** @type {Listed} */ p) => p.state);
+  assert.deepEqual(await missing(), ['open', 'open']);
+  const font = structuredClone(s.session.font);
+  font.glyphs.o.layers['m-light'] = structuredClone(font.glyphs.o.layers['m-bold']);
+  font.glyphs.n.intermediates = { i1: structuredClone(font.glyphs.n.layers['m-light']) };
+  s.session.state.font = font;
+  assert.deepEqual(await missing(), ['mended', 'mended']);
 });
 
 test('what no save loses is only counted', async () => {
@@ -299,7 +395,7 @@ test('a long list is cut, and --from shows the rest', async () => {
   await assert.rejects(() => s.run(`triage --from ${first.problems + 1}`), /1 to \d+, such as triage --from 21/);
   await assert.rejects(() => s.run('triage --from x'), /--from is the number of a place/);
   await assert.rejects(() => s.run('triage xffffffffffff'), /no problem xffffffffffff\. triage lists them with their ids, such as x/);
-  await assert.rejects(() => s.run('triage x1 x2'), /one id/);
+  for (const line of ['triage x1 x2', 'triage --from']) await assert.rejects(() => s.run(line), /or one id/, line);
   const start = ids.map((id) => id.slice(0, 2)).find((d, i, all) => all.indexOf(d) !== i);
   await assert.rejects(() => s.run(`triage ${start}`), /is the beginning of \d+ ids/);
 });
@@ -340,10 +436,17 @@ test('a record: no copy, a damaged copy, a settle, one that was emptied and one 
   await gone.rootFS.write(`${gone.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [record.id] }));
   assert.equal((await gone.run('triage')).problems, 0);
 
-  const odd = await broken();
-  await changeRecord(odd, () => ({ version: 9, places: 'later' }));
-  const said = await odd.run('triage');
-  assert.deepEqual([said.problems, said.notes.some((/** @type {string} */ n) => n.startsWith('1 record in originals/ could not be read'))], [0, true]);
+  /** @type {((record: any) => any)[]} */
+  const shapes = [() => ({ version: 9, places: 'later' }), (r) => { r.files = [null]; }, (r) => { delete r.files; }, (r) => { r.places[0].at = ['lib', 5]; }, (r) => { r.places[0].glyph = {}; }];
+  for (const change of shapes) {
+    const odd = await broken();
+    await changeRecord(odd, change);
+    const said = await odd.run('triage');
+    assert.deepEqual([said.problems, said.notes.some((/** @type {string} */ n) => n.startsWith('1 record in originals/ could not be read'))], [0, true], String(change));
+  }
+  const short = await broken();
+  await changeRecord(short, (r) => { delete r.places[0].point; r.places[0].at = ['lib']; });
+  assert.deepEqual(Object.values(await states(short)), ['open']);
 });
 
 test('triage changes nothing, a CI run may ask it, and an answer for another project is refused', async () => {
