@@ -8,6 +8,7 @@
 // 1.66, 26 December 2026: the comment of that day on issue #1091), as does a canvas higher than 65,535 pixels.
 
 import { IMAGE_SECTIONS, pieces } from './imageSections.js';
+import { escapeHtml } from '../core/html.js';
 import { zipTree } from '../store/glyphImages.js';
 import { faceBytes } from './binaryFace.js';
 
@@ -58,9 +59,6 @@ function pixelsOf(img) {
 /** What a font is written as in CSS, less its letter spacing. @param {CSSStyleDeclaration} cs */
 const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
 
-/** A text as an XML file holds it, in an attribute or between tags (where `]]>` may not stand). @param {string} s */
-export const xmlText = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-
 /** The faces loaded from bytes that these fonts name, as rules: an image has none of the page's own (a built font's, in Samples). @param {string[]} fonts */
 async function facesIn(fonts) {
   const names = new Set(fonts.flatMap((f) => [...f.matchAll(/stemma-build-\w+/g)].map((m) => m[0])));
@@ -85,7 +83,7 @@ async function closer(font, said, faces) {
   line.remove();
   const mark = `<i style="display:inline-block;vertical-align:top;width:4px;height:${high}px;background:#f00"></i>`; // stands where the line ends, from its top, also where the font standing in is taller; raw px: raw colour: it is measured, never seen
   const img = new Image();
-  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${xmlText(style)}">${xmlSafe(xmlText(text))}${mark}</div></foreignObject></svg>`)}`;
+  img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${escapeHtml(style)}">${xmlSafe(escapeHtml(text))}${mark}</div></foreignObject></svg>`)}`;
   try { await img.decode(); } catch { return 0; } // then its letters stay as far apart as they were: the picture matters more
   const ctx = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: size, height: 1 }).getContext('2d'));
   ctx.drawImage(img, 0, 0);

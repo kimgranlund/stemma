@@ -8,7 +8,6 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { IMAGE_SECTIONS, pieces, sectionNamed } from '../src/ui/imageSections.js';
-import { xmlText } from '../src/ui/sectionImage.js';
 import { cmdkItems } from '../src/ui/cmdk.js';
 
 const tools = createModelTools(registry);
@@ -79,8 +78,4 @@ test('⌘K offers the pictures when a picture is asked for', () => {
   assert.ok(values('export picture canvas').includes('run:export image canvas'));
   assert.ok(!values('chat').some((v) => v.includes('export image')), 'the section alone offers none');
   assert.equal(values('why is the picture blurry')[0], 'ask:why is the picture blurry');
-});
-
-test('a text in the picture is written so that an XML file may hold it, in an attribute and between tags', () => {
-  assert.equal(xmlText('what does ]]> mean, <b> & "this"?'), 'what does ]]&gt; mean, &lt;b&gt; &amp; &quot;this&quot;?');
 });
