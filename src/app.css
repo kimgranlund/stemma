@@ -475,7 +475,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .proposal .warn { color: var(--warn); }
 
 /* The chat reads as one document, a step above the chrome (docs/design/ui-geometry.md, Decisions of 18 December 2026):
-   no bubbles, one size, half a line between blocks, weight for headings and hairlines for cards. */
+   one size, a bubble only for the person's own lines (26 December 2026), half a line between blocks, weight for headings and hairlines for cards. */
 .chat-start {
   flex: 1; min-block-size: 0; overflow: auto; padding: var(--inset);
   font: var(--text-read)/var(--line-body) system-ui, sans-serif;
@@ -515,9 +515,14 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; } }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
 :is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
-/* The person's own lines: a rule and a "You" label, no bubble, so the chat reads as one column. */
-.msg.user { color: var(--ink); border-left: var(--composite-edge) solid var(--line-strong); border-radius: 0; padding: 0 0 0 calc(var(--text-edge) - var(--composite-edge)); }
-.msg.user::before { content: "You"; display: block; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); }
+/* The person's own lines: a solid bubble at the right, as wide as its words need. The border is seen in forced colours only, where the fill goes. */
+.msg.user { position: relative; align-self: flex-end; max-inline-size: 85%; background: var(--solid-face); color: var(--on-solid); border: var(--border) solid transparent; }
+/* Who is speaking, for assistive tech: on screen the side and the colour say it. */
+.msg.user::before { content: "You: "; position: absolute; inline-size: var(--border); block-size: var(--border); overflow: hidden; clip-path: inset(50%); }
+.msg.user::selection { background: var(--on-solid); color: var(--solid-face); }
+/* What went with the message stays under it, at the right. */
+.msg.sent { align-self: flex-end; max-inline-size: 85%; }
+.msg.sent.images { justify-content: flex-end; }
 .msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .trace-step.long .trace-line { cursor: pointer; }

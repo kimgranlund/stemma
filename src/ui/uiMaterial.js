@@ -91,6 +91,7 @@ export const PARTS = [
   { selector: '.ref-compare-board', layer: 'base', relief: 'recessed', face: 'neutral', what: 'read-only numeral comparison' },
   { selector: '.scene-view', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a scene view over the canvas (Proof, Grid, Table)' },
   { selector: '.out', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a command’s output' },
+  { selector: '.msg.user', layer: 'base', relief: 'ground', face: 'solid', what: 'the person’s own line in the chat: a filled bubble, not a control' },
   { selector: '.msg.assistant pre', layer: 'base', relief: 'recessed', face: 'neutral', what: 'code in an agent reply' },
   { selector: '.skill-text pre', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a skill’s text in its proposal' },
   { selector: '.problem .trace', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a problem’s trace' },
