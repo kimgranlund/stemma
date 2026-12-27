@@ -145,7 +145,7 @@ function stateOfMissing(place, read, font, glyph) {
     if (place.glyph === undefined) {
       const name = place.at[0] ?? '', now = Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
       // One that was read under another name is not the one that is missing. A record does not say which there were.
-      return openOr(!now, !!read?.font && !Object.values(read.font.glyphs).some((g) => g.id === now?.id));
+      return openOr(!now, !!read?.font && glyphNameOf(read.font, now?.id) === null);
     }
     return glyph ? openOr(!glyph.layers[place.master ?? '']) : 'not known';
   }
