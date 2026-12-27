@@ -428,6 +428,62 @@ const deps = {
   bad: { dependencies: { leftpad: '1.0.0' } },
 };
 
+/** The JSDoc tags that hold a type in braces; `@see {@link x}` holds none. */
+const TYPED = /@(?:param|arg|argument|type|returns?|typedef|property|prop|template|this|satisfies|throws|yields|implements|extends|augments|callback)\b[\s*]*(?=\{)/g;
+/**
+ * The types written in a source file's JSDoc, each with the line it starts on. Strings in a type and the stars that open a comment's lines are left out.
+ * @param {string} text @returns {{ type: string, line: number }[]}
+ */
+export function docTypes(text) {
+  const out = [];
+  for (const { 0: doc, index: at } of text.matchAll(/\/\*\*[\s\S]*?\*\//g)) {
+    const lineOf = (/** @type {number} */ i) => text.slice(0, at + i).split('\n').length;
+    for (const m of doc.matchAll(TYPED)) {
+      let depth = 0, i = m.index + m[0].length, type = '';
+      do {
+        const c = doc[i], string = /['"`]/.test(c) ? doc.indexOf(c, i + 1) : -1;
+        if (string > 0) { i = string + 1; type += "''"; continue; } // a brace in a string closes nothing
+        if (c === '{') depth++; else if (c === '}') depth--;
+        type += c; i++;
+      } while (depth && i < doc.length);
+      out.push({ type: type.slice(1, -1).replace(/\n\s*\*/g, '\n'), line: lineOf(m.index) });
+    }
+    for (const m of doc.matchAll(/@template\s+\[\w+\s*=([^\]\n]*)\]/g)) out.push({ type: m[1], line: lineOf(m.index) });
+  }
+  return out;
+}
+
+/** How often a type says any: the word, or `*`, which means the same; not a longer name, `Foo.any` or a field called any. @param {string} type */
+const anys = (type) => [...type.matchAll(/(?<![\w$-]|(?<!\.\.)\.)any(?![\w$-])|(?<![\w)])\*/g)]
+  .filter((m) => !(/^\??:/.test(type.slice(m.index + 3)) && /(^|[{;,(])\s*$/.test(type.slice(0, m.index)))).length;
+
+const explicitAny = {
+  name: 'explicit-any',
+  criteria: 'T1',
+  // A generated file's types are its builder's.
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.filter((f) => !f.file.endsWith('.generated.js')).flatMap(({ file, text }) => docTypes(text)
+    .flatMap(({ type, line }) => Array.from({ length: anys(type) }, () => ({ key: file, message: `${file}:${line}: the type {${type.replace(/\s+/g, ' ').slice(0, 80)}} says any; name the type, or say unknown and narrow it` })))),
+  // One file for each spelling that counts, and one of what does not: a sentence, a string, a longer name, a field called any, a link.
+  bad: [...['@param {Record<string, { x: { y: 1 }, z: any[] }>} a', '@param {...any} a', '@type {*}', '@template [T=any]', '@type\n * {any}', "@returns {'}' | any}", '@typedef {A extends B?any:C} D'].map((t, i) => ({ file: `src/a${i}.js`, text: `/**\n * ${t}\n */\n` })),
+    { file: 'src/b.js', text: "/** Any of them, or any other; see {@link any}.\n * @param {'any' | anyOf | Foo.any | { any: string, x: 1, any?: number }} a any of them\n * @param {{\n *   one: string,\n *   two: number,\n * }} b\n * @see {@link any} */\nexport const g = (a) => a;\n// @type {any}\n" },
+    { file: 'src/c.generated.js', text: '/** @type {any} */\n' }],
+  expect: Array.from({ length: 7 }, (_, i) => `src/a${i}.js`),
+  exact: true,
+};
+
+// Apart from explicit-any, so that no `any` taken away pays for one of these.
+const tsOff = {
+  name: 'ts-off',
+  criteria: 'T1',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.flatMap(({ file, text }) => [...text.matchAll(/@ts-(?:nocheck|ignore|expect-error)\b/gi)]
+    .map((m) => ({ key: file, message: `${file}:${text.slice(0, m.index).split('\n').length}: ${m[0]} hides type errors from every other check; fix what it hides` }))),
+  bad: [...['// @ts-nocheck', 'f(); // @TS-IGNORE', '/* the next line is odd\n * so @ts-expect-error */'].map((text, i) => ({ file: `src/a${i}.js`, text })), { file: 'src/b.js', text: '// @ts-check\n/** @typedef {string} Ts */\n' }],
+  expect: ['src/a0.js', 'src/a1.js', 'src/a2.js'],
+  exact: true,
+};
+
 const silentCatch = {
   name: 'silent-catch',
   criteria: 'C4',
@@ -1294,5 +1350,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
+  unusedExports, deps, explicitAny, tsOff, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, cssLayers, opEvals];
