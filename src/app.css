@@ -684,6 +684,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @layer canvas {
 /* Reference sheets share the same specimen as the Chat thumbnail. */
 .ref-compare-board[hidden] { display: none; }
+.scene-area:has(> .studying) > .axis-bar,
 .studying > :not(.ref-compare-board,#status,#problem-notice) { visibility: hidden; }
 .ref-compare-board { position: absolute; inset: 0; z-index: var(--z-canvas); background: var(--recessed-face); display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; gap: var(--gap-groups); padding: var(--page-inset); container-type: inline-size; }
 .ref-compare-board header,.ref-compare-foot,.ref-compare-actions,.ref-compare-label,.ref-compare-tools,.ref-compare-strip { display: flex; align-items: center; gap: var(--gap-grouped); }
@@ -1047,7 +1048,14 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
 .axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
-.scene-area:has(> .axis-bar) > .split-half > .split-label,
+/* Keep the top controls free. The non-editing scenes scroll above the label and shared tools. */
+.scene-area:has(> .axis-bar) > .split-half {
+  --label-bottom: calc(var(--text-edge) + var(--control-h) + 2 * var(--frame-pad) + var(--inset));
+}
+.scene-area:has(> .axis-bar) > .split-half > .split-label { bottom: var(--label-bottom); }
+.scene-area:has(> .axis-bar) > .split-half > .scene-view {
+  bottom: calc(var(--label-bottom) + var(--line-ui) + 2 * (var(--composite-edge) + var(--border)) + var(--inset));
+}
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,

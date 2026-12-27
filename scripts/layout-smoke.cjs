@@ -1690,6 +1690,31 @@ async function toolPresses(browser) {
       if (!(await page.isVisible('#tool-palette [data-tool="lasso"][aria-pressed=true]'))) fail(width + ': lost press on clipped Lasso');
       await page.keyboard.press('v');
     }
+    for (const width of [320, 1048]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(w => stemma.layout.openPane(w === 1048 ? 'glyphs' : null), width);
+      for (const scene of ['grid', 'table', 'proof', 'line', 'letter']) {
+        const error = await page.evaluate(async name => {
+          await stemma.run('scene letter');
+          await stemma.run('scene split ' + name);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const bar = document.querySelector('#scene-area > .axis-bar');
+          if (!bar) return 'expected a shared bar';
+          const label = document.querySelector('#split-label').getBoundingClientRect();
+          if (!label.width || label.bottom > bar.getBoundingClientRect().top) return 'split label missing or over tools';
+          const view = document.querySelector('#split-view').getBoundingClientRect();
+          if (view.height && view.bottom > label.top) return 'split label over scene controls';
+        }, scene);
+        if (error) fail(width + ' ' + scene + ': ' + error);
+      }
+    }
+    await page.click('[data-references]', { timeout: 5000 });
+    await page.waitForSelector('.ref-compare-board:visible');
+    if (await page.isVisible('#axis-bar')) fail('shared tools visible under reference board');
+    await page.evaluate(() => document.querySelector('#fit').focus());
+    if (await page.evaluate(() => !!document.activeElement.closest('#axis-bar'))) fail('shared tools focusable under reference board');
+    await page.keyboard.press('Escape');
+    if (!await page.isVisible('#axis-bar')) fail('shared tools missing after comparison');
   } finally { await page.close(); }
 }
 
