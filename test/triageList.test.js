@@ -377,6 +377,31 @@ test('a missing file of a glyph that another master draws goes by the glyph, and
   assert.deepEqual(await missing(), ['mended', 'mended']);
 });
 
+test('a point\'s type and an opened contour count as a change, a height has no step, and a lib entry that is there again is mended', async () => {
+  const s = await openBroken({ [N]: (t) => badPoint('n2')(t).replace('<advance ', '<advance height="7OO" ').replace(/<lib>\s*<dict>/, '$&<key>x.y</key><real>1e999</real>') });
+  const asRead = s.session.font, LIB = 'lib x.y of n in Light';
+  assert.deepEqual([(await place(s, 'the height of n in Light')).run, (await place(s, 'the height of n in Light')).suggests], [undefined, 700]);
+  /** @type {[string, string, (layer: any) => void][]} */
+  const changes = [[X, 'not known', (l) => { l.paths[0].points.at(-1).nodeType = 'g2'; }], [X, 'not known', (l) => { l.paths[0].closed = false; }], [LIB, 'mended', (l) => { l.lib = { ...l.lib, 'x.y': 3 }; }]];
+  for (const [what, state, change] of changes) {
+    assert.equal((await states(s))[what], 'open');
+    const font = structuredClone(asRead);
+    change(font.glyphs.n.layers['m-light']);
+    s.session.state.font = font;
+    assert.equal((await states(s))[what], state, String(change));
+    s.session.state.font = asRead;
+  }
+});
+
+test('the same point in another glyph or another layer is another place', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/o.glif`]: badPoint('n2'), [MIDDLE]: badPoint('n2') }, richFont());
+  await s.run('save');
+  await s.run('new Between --discard');
+  await outside(s, N, badPoint('n2'));
+  await s.open();
+  assert.deepEqual(Object.keys(await states(s)).sort(), ['the x of n/Light/n2', 'the x of n/Light~i1/n2', 'the x of o/Light/n2']);
+});
+
 test('what no save loses is only counted', async () => {
   const s = await openBroken({ [`${BOLD}glyphs/o.glif`]: (t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '') });
   const r = await s.run('triage');
