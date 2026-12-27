@@ -73,7 +73,7 @@
     "src/canvas/render.js": 7,
     "src/canvas/sceneContext.js": 6,
     "src/canvas/selectTool.js": 5,
-    "src/canvas/selectionActions.js": 19,
+    "src/canvas/selectionActions.js": 17,
     "src/canvas/stageHalf.js": 21,
     "src/canvas/tensionControl.js": 3,
     "src/canvas/view.js": 1,

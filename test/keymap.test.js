@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal, historyKey } from '../src/canvas/keymap.js';
-import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
+import { nextPoint, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
+import { selectedCurves } from '../src/measure/index.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
 import { pressedIn } from '../src/ui/controls.js';
@@ -140,12 +141,12 @@ test("Fit Curve's eight steps run evenly from 20% to 100%, on the curves a handl
   assert.deepEqual([0, 1, 7].map(fitCurveTension), [0.2, 0.314, 1]);
   const layer = makeLayer('n', 'm1', 300, [{ closed: true, points: [[0, 0], [0, 50, 'o'], [50, 100, 'o'], [100, 100], [100, 0]] }]);
   const ids = layer.paths[0].points.map((q) => q.id);
-  const curve = fitCurveSegments(layer, new Set([ids[1]]));
+  const curve = selectedCurves(layer, new Set([ids[1]]));
   assert.equal(curve.length, 1);
-  assert.deepEqual(fitCurveSegments(layer, new Set([ids[0], ids[3]])), curve);
+  assert.deepEqual(selectedCurves(layer, new Set([ids[0], ids[3]])), curve);
   // One node alone, or a line, gives nothing to fit.
-  assert.deepEqual(fitCurveSegments(layer, new Set([ids[0]])), []);
-  assert.deepEqual(fitCurveSegments(layer, new Set([ids[3], ids[4]])), []);
+  assert.deepEqual(selectedCurves(layer, new Set([ids[0]])), []);
+  assert.deepEqual(selectedCurves(layer, new Set([ids[3], ids[4]])), []);
 });
 
 test('Invert Selection selects every point and anchor that was not selected', () => {
