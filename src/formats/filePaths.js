@@ -28,7 +28,15 @@ export const safeName = (s, fallback = 'Untitled') => String(s ?? '').replace(/[
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 export const toBytes = (data) => (typeof data === 'string' ? enc.encode(data) : data);
-export const toText = (data) => (data == null ? null : typeof data === 'string' ? data : dec.decode(data));
+/**
+ * A file's text, from its text or its bytes; null for no file.
+ * @overload @param {string | Uint8Array} data @returns {string}
+ */
+/**
+ * @overload @param {string | Uint8Array | null | undefined} data @returns {string | null}
+ */
+/** @param {string | Uint8Array | null | undefined} data */
+export function toText(data) { return data == null ? null : typeof data === 'string' ? data : dec.decode(data); }
 
 /** Whether two files hold the same bytes; one that is not there is like no other. @param {Uint8Array | null | undefined} a @param {Uint8Array} b */
 export function sameBytes(a, b) {

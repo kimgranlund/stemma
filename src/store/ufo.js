@@ -58,8 +58,9 @@ import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layer
 /** An intermediate layer, in font.designspace.intermediates (above). @typedef {{ id: string, name: string, master: string, location: Record<string, number>, layer?: string, sourceName?: string, extra?: string[] }} Intermediate */
 /** A parsed element (src/formats/xml.js). @typedef {{ name: string, attrs: Record<string, string>, children: unknown[] }} XmlElement */
 /** The ids a save writes in the designspace's lib. @typedef {{ axisIds: string[], instanceIds: string[], links: Record<string, string>, intermediateIds: string[], defaultMaster?: string }} DesignspaceIds */
-/** A master with what its UFO kept, as every master read from one has. @typedef {Master & { ufo: NonNullable<Master['ufo']> }} ReadMaster */
+/** A master with what its UFO kept, as every master read from one has. @typedef {Master & { ufo: NonNullable<Master['ufo']> & { dir: string } }} ReadMaster */
 /** A font as readSources gives it. @typedef {Omit<Font, 'masters'> & { masters: ReadMaster[], defaultMaster: string, designspace: NonNullable<Font['designspace']> }} ReadFont */
+/** Makes one layer's .glif, as text or as bytes. @typedef {(glyph: Glyph, layer: Layer, opts: { isDefault: boolean }) => string | Uint8Array} MakeGlif */
 /** The files by path, each as its text or its bytes. @typedef {Map<string, string | Uint8Array>} Tree */
 /** What is known of a file without reading it, by path (readSources): a glyph as readGlif gives it, or a plist's value. @typedef {Map<string, unknown>} Parsed */
 /** What readGlif makes of a file. @typedef {{ name: string, unicodes: number[], glyphFields: Partial<Glyph>, layer: Layer, assignedIds: number, unreadable?: Parameters<typeof unreadableProblem>[2] }} ReadGlif */
@@ -188,7 +189,7 @@ function styleNameOf(m) {
  * mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
  * layerFolders gives the folders a UFO on disk lists for a layer's name; isFolderTaken says whether one is there that is not Stemma's.
  * @param {Font} font @param {string} dir
- * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
+ * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
  */
 export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
   const files = new Map();
@@ -768,7 +769,7 @@ function masterByIds(tree, dsDir, masterEls, parsed, faults) {
   const id = new RegExp(`<key>${LIB.glyphId.replaceAll('.', '\\.')}</key>\\s*<string>[^<]`);
   const masters = masterEls.map((el) => {
     const at = join(dsDir, el.attrs.filename, DEFAULT_FOLDER), files = Object.entries(contentsAt(tree, at, { problems: [] }, parsed, undefined, faults));
-    const held = files.filter(([, file]) => { const data = tree.get(join(at, file)); return data != null && id.test(/** @type {string} */ (toText(data))); });
+    const held = files.filter(([, file]) => { const data = tree.get(join(at, file)); return data != null && id.test(toText(data)); });
     return { el, drawn: new Set(files.map(([name]) => name)), held: held.map(([name]) => name) };
   });
   const left = masters.filter((m) => m.held.length && !masters.some((o) => o !== m && o.held.some((name) => m.drawn.has(name))));
