@@ -21,6 +21,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |
 | `glyphCells.js` | The glyph cells of the left pane's Glyphs list and of the Grid scene, drawn only where they can be seen (docs/design/ui-components.md, "Glyph cells", decision of 16 December 2026). |
 | `gridPrepare.js` | The Grid's glyph-set bar (#78): add the glyphs of a character set to the open family, with a preview of what would be created, what is already there and what clashes, before … |
+| `imageSections.js` | The sections of the app a picture can be made of (issue #1091): `export image chat`. |
 | `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |
 | `infoPanel.js` | The Info panel under the canvas: what is selected, its coordinates as fields, its measures, the same point in the other masters, and a slider per smart-component axis. |
 | `inspector.js` | The Selection pane as an inspector (docs/design/screen-layout.md, 2026-12-19; Kim chose it on 18 December): the selection's values, top to bottom as Figma's Design panel orders … |
@@ -40,6 +41,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `rowFocus.js` | Keyboard focus through a move of the element that holds it, for browsers without Element.moveBefore (WebKit 27.2, checked 19 December 2026; #638). |
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
+| `sectionImage.js` | A picture of a section of the app as it is on screen (issue #1091), the whole of it where it scrolls. |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `stemma.svg` |  |

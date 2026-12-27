@@ -207,6 +207,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `scriptDigest.test.js` | The saved script's "# from" digest is taken when a saved file first needs it, not when a font opens (docs/design/opening-compiled-fonts.md, decision of 16 December 2026; … |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |
 | `scriptLines.test.js` | A tool call's line in the session script is one command with the values of the call, whatever its texts hold (#875). |
+| `sectionImage.test.js` | Pictures of the app's sections (issue #1091): the list, the command and who may run it. |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `session.test.js` | Tests `src/agent/takenBack.js`, `src/core/model.js`, `src/agent/session.js`. |
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |

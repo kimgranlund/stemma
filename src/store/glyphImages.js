@@ -9,6 +9,8 @@ import { standIns, unplaced } from '../core/interpolate.js';
 import { glyphFileName } from './glif.js';
 import { zipTree } from './zip.js';
 
+export { zipTree }; // for the pictures of the app (src/ui/sectionImage.js), handed over the same way
+
 /**
  * Each glyph's drawing as the Grid shows it: the glyph in view in the layer in view, a smart or intermediate layer
  * included, every other glyph in its master (layerShown); a glyph with no drawing there is left out. live draws a

@@ -17,6 +17,8 @@
 // without changing the behaviour here.
 
 import { browserCollections } from './browserCollections.js';
+import { sectionNamed } from './imageSections.js';
+import { sectionFile } from './sectionImage.js';
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { openedMessage } from '../store/openingReport.js';
@@ -119,6 +121,14 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
+
+  /** A picture of a section of the app, to the person's disk (issue #1091): `export image chat`. @param {string | undefined} name @param {{ svg?: boolean }} [as] */
+  session.sectionPicture = async (name, { svg = false } = {}) => {
+    const file = await sectionFile(sectionNamed(name), { svg });
+    download(file.bytes, file.fileName);
+    const { bytes, fileName, ...said } = file;
+    return { exported: fileName, ...said };
+  };
 
   function fillFormats() {
     q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
@@ -371,6 +381,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   fillFormats();
   refreshProjects();
   showState();
-  return { store, files, save, download, refreshFormats: fillFormats, showTheme: () => showTheme(), get linked() { return files.linked; }, dispose: () => ac.abort() };
+  return { store, files, save, download, refreshFormats: fillFormats, showTheme: () => showTheme(), get linked() { return files.linked; }, dispose: () => { ac.abort(); delete session.sectionPicture; } };
 }
 

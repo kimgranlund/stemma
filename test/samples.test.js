@@ -192,7 +192,7 @@ test('samples: both ordered gaps around the active O come from the binary\'s own
 });
 
 test('samples: one isolated face per build; replacing releases the old one, a failed load leaves none', async () => {
-  const { createBinaryFaceSlot } = await import('../src/ui/binaryFace.js');
+  const { createBinaryFaceSlot, faceBytes } = await import('../src/ui/binaryFace.js');
   const set = new Set();
   const fontSet = { add: (f) => set.add(f), delete: (f) => set.delete(f) };
   class FakeFace { constructor(family, bytes) { this.family = family; this.bytes = bytes; } async load() { if (this.bytes[0] === 0) throw new Error('bad'); } }
@@ -200,12 +200,22 @@ test('samples: one isolated face per build; replacing releases the old one, a fa
   const a = await slot.load(new Uint8Array([1]), `sha256:${'a'.repeat(64)}`);
   assert.equal(a.family, 'stemma-build-aaaaaaaaaaaaaaaa');
   assert.equal(set.size, 1);
+  assert.deepEqual(faceBytes(a.family), new Uint8Array([1]), 'a picture of the page can take the face along');
   await slot.load(new Uint8Array([2]), `sha256:${'b'.repeat(64)}`);
   assert.deepEqual([...set].map((f) => f.family), ['stemma-build-bbbbbbbbbbbbbbbb'], 'the first face is released');
+  assert.equal(faceBytes(a.family), undefined, 'and so are its bytes');
   const bad = await slot.load(new Uint8Array([0]), `sha256:${'c'.repeat(64)}`);
   assert.match(bad.error, /did not load/);
   assert.equal(set.size, 0);
   assert.equal(slot.current, null);
+  // Two panes show the same build, and the first one's release comes last.
+  const other = createBinaryFaceSlot({ FontFaceClass: FakeFace, fontSet }), build = `sha256:${'b'.repeat(64)}`;
+  await slot.load(new Uint8Array([2]), build);
+  await other.load(new Uint8Array([2]), build);
+  slot.release();
+  assert.deepEqual(faceBytes('stemma-build-bbbbbbbbbbbbbbbb'), new Uint8Array([2]), 'the same build in another pane keeps its bytes');
+  other.release();
+  assert.equal(faceBytes('stemma-build-bbbbbbbbbbbbbbbb'), undefined);
 });
 
 test('samples: the agent cannot delete a saved sample; the designer can, on the command line', async () => {
