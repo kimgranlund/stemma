@@ -205,14 +205,19 @@ async function built() {
     const card = page.locator('#chat .decision.full', { hasText: 'Export a picture: Canvas' });
     await card.waitFor();
     check(left === 0 && /^\$p/.test(asked.proposal), `asked for by the agent, it waits: ${asked.proposal}, ${left} files`);
+    // What the agent is told after a click is not looked at here, and gets none of the server's recorded answers: the message with an image, below, needs one.
+    // It is held until the canvas is compared, since the notice that it failed lies over the canvas.
+    let compared = () => {};
+    const held = new Promise((go) => { compared = () => go(null); });
+    await page.route('**/api/messages', (route) => held.then(() => route.abort()));
     const [given] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), card.getByRole('button', { name: 'Accept and download' }).click()]);
     check(given.suggestedFilename() === 'stemma-canvas.png', `the click hands it over: ${given.suggestedFilename()}`);
     await like('the canvas the agent asked for', '#canvas-wrap', readFileSync(await given.path()));
+    compared();
     await page.waitForFunction(() => window.stemma.session.state.exports.size === 0);
     // The button is in the right pane, which shows one tab: a picture of another tab there shows it for the moment it takes, and goes back.
     const ask = (id) => page.evaluate((line) => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, line, { by: 'agent' })), `export image ${id}`);
     const tab = () => page.evaluate(() => document.querySelector('.tabs [aria-selected="true"]')?.dataset.tab);
-    await page.route('**/api/messages', (route) => route.abort()); // what the agent is told after each click is not looked at here
     for (const [id, from, button] of [['changes', 'chat', '#chat .decision.full'], ['problems', 'decisions', '#panel-decisions'], ['chat', 'decisions', '#panel-decisions']]) {
       await page.locator(`#tab-${from}`).click();
       await ask(id);
