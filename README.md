@@ -17,8 +17,8 @@ npm run validate   # vocabulary, skills, lint checks and types (scripts/lint/); 
 npm run lint -- --selftest   # each lint check must flag its negative control
 npm run eval       # geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
-npm run eval:agent -- --effort medium  # score the live agent on 58 plain-language requests (needs a key)
-npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
+npm run eval:agent -- --model claude-sonnet-5-6 --max-cost 5 --spend-log FILE --start-log  # score the live agent on plain-language requests (needs a key and costs money; evals/INSTRUCTIONS.md)
+                                       # with --cases evals/agent-hard.json: 12 multi-step requests, built to separate effort levels
 npm run check      # all of the above that need no key
 npm run kb-coverage   # which operations link to stemma-prototype's sourced ontology, both ways
 node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder (see Drive it from outside)

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { casesToRun, liveCases, effortOf, plain } from '../evals/live-ci.mjs';
+import { casesToRun, liveCases, effortOf, modelOf, runArgs, plain } from '../evals/live-ci.mjs';
 
 const rec = (id, extra = {}) => ({ id, pass: true, script: ['status'], ...extra });
 const run = (file, ...records) => ({ casesFile: file, repeats: [{ repeat: 1, records }] });
@@ -41,6 +41,18 @@ test('the live run uses the effort the runs were recorded at, when they agree', 
   assert.equal(effortOf([at('high'), at('high')], 'evals/agent.json'), 'high');
   assert.equal(effortOf([at('high'), at('medium')], 'evals/agent.json'), null);
   assert.equal(effortOf([at('high', 'evals/agent-hard.json')], 'evals/agent.json'), null);
+});
+
+test('the live run is on the model the runs were made on, when they agree, and within a cap', () => {
+  const at = (/** @type {string | null} */ model, file = 'evals/agent.json') => ({ status: 'A', run: { ...run(file, rec('a')), ...(model ? { model } : {}) }, before: null });
+  const sonnet = 'claude-sonnet-5-6';
+  assert.equal(modelOf([at(sonnet), at(sonnet)], 'evals/agent.json'), sonnet);
+  assert.equal(modelOf([at(sonnet), at(null)], 'evals/agent.json'), null);
+  assert.equal(modelOf([at(null)], 'evals/agent.json'), null);
+  assert.equal(modelOf([at(sonnet, 'evals/agent-hard.json')], 'evals/agent.json'), null);
+  assert.equal(modelOf([at('--record x')], 'evals/agent.json'), null);
+  assert.deepEqual(runArgs('c', 'j', 3, { effort: 'medium', model: sonnet }, { usd: '5', log: 'l', start: true }), ['--cases', 'c', '--json', 'j', '--max-calls', '3', '--model', sonnet, '--effort', 'medium', '--max-cost', '5', '--spend-log', 'l', '--start-log']);
+  assert.deepEqual(runArgs('c', 'j', -1, { effort: null, model: sonnet }, { usd: '5', log: 'l', start: false }), ['--cases', 'c', '--json', 'j', '--max-calls', '0', '--model', sonnet, '--max-cost', '5', '--spend-log', 'l']);
 });
 
 test('text from the model cannot issue a workflow command or break the log line', () => {

@@ -109,6 +109,13 @@ test('a change to what the model sees needs a clean run recorded with the new vi
   assert.equal(needsFreshRun(view, head, [{ ...fresh, dirty: true }]).missing, true);
   assert.equal(needsFreshRun(view, head, [{ ...fresh, tools: view.tools }]).missing, true);
   assert.equal(needsFreshRun(view, head, [{ ...fresh, repeats: [] }]).missing, true);
+  // A run on a picked model shows what every model is given, and not what the config sets for the default one.
+  const picked = { ...fresh, picked: { model: 'claude-sonnet-5-6', config: 'x' } }, both = { ...head, config: 'new' };
+  assert.equal(needsFreshRun(view, head, [picked]).missing, false);
+  assert.equal(needsFreshRun(view, both, [{ ...picked, ...both }]).missing, true);
+  assert.equal(needsFreshRun(view, both, [{ ...fresh, ...both }]).missing, false);
+  assert.equal(needsFreshRun(null, head, [picked]).missing, true);
+  assert.equal(needsFreshRun(view, head, [{ ...picked, answeredByOthers: ['a (claude-opus-5-6)'] }]).missing, true);
   // An unreadable base view counts as changed.
   assert.equal(needsFreshRun(null, view, []).missing, true);
 });
