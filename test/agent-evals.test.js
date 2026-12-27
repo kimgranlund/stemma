@@ -546,9 +546,13 @@ test('plausible wrong routes fail the cases of the command tool', async () => {
   await fails('export-chat-image', [agent('export otf')], /the pictures held are none/);
   await fails('export-chat-image', [], /the pictures held are none/);
   // One master's tensions, and a wrong one.
-  const compare = [agent('measure handleBalance o / Light >> segment')], right = 'Light 0.63 and 0.59, Bold 0.46 and 0.65';
+  const compare = byId['skill-harmonize-compare-masters'].calls, right = 'Light 0.63 and 0.59, Bold 0.46 and 0.65';
   assert.deepEqual((await scoreRun(byId['skill-harmonize-compare-masters'], compare, right)).failures, []);
-  for (const wrong of ['Light 0.63 and 0.59', right.replace('0.65', '0.56')]) await fails('skill-harmonize-compare-masters', compare, /the reply does not match/, wrong);
+  const read = await startCase(byId['skill-harmonize-compare-masters']);
+  for (const call of compare.slice(0, -1)) await runCall(read.session, call);
+  const said = JSON.stringify(await runCall(read.session, compare.at(-1)));
+  for (const tension of ['0.63', '0.59', '0.46', '0.65']) assert.ok(said.includes(`"tension":${tension}`), `the case's own calls give ${tension}`);
+  for (const wrong of ['Light 0.63 and 0.59', 'Bold 0.46 and 0.65', ...['0.63', '0.59', '0.46', '0.65'].map((t) => right.replace(t, '0.7'))]) await fails('skill-harmonize-compare-masters', compare, /the reply does not match/, wrong);
   // The kerning left out of the sum.
   await fails('command-text-width', [agent('edit setWidth width=580 --glyph v --all-masters -- A quarter')], /width is 580/);
   // Applied and taken back, or held, when the request was to change nothing.

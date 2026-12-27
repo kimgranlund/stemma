@@ -5440,7 +5440,8 @@
    "changesNothing": true,
    "touches": [],
    "calls": [
-    "measure handleBalance o / Light >> segment"
+    "find o / all >> segment[faces=counter] --as $inner",
+    "measure handleBalance $inner"
    ],
    "expect": [
     {
