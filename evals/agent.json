@@ -5428,6 +5428,58 @@
      "width": 560
     }
    ]
+  },
+  {
+   "id": "skill-harmonize-compare-masters",
+   "category": "skill",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "/harmonize-curves How do the two handles of the o's inside curves compare between Light and Bold? Give me their tensions. Only tell me, don't change anything."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "measure handleBalance o / Light >> segment"
+   ],
+   "expect": [
+    {
+     "reply": "^(?=[\\s\\S]*(\\.|,)46|[\\s\\S]*\\b46 ?%)(?=[\\s\\S]*(\\.|,)65|[\\s\\S]*\\b65 ?%)(?=[\\s\\S]*(\\.|,)63|[\\s\\S]*\\b63 ?%)(?=[\\s\\S]*(\\.|,)59|[\\s\\S]*\\b59 ?%)"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "export-chat-image",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Export an image of the whole chat."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "line": "export image chat",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "heldPicture": "chat"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
   }
  ]
 }

@@ -46,6 +46,7 @@ import { createGateway, loadConfig } from '../gateway/gateway.mjs';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { PANELS } from '../src/ui/panels/index.js';
 import { uiManifest } from '../src/ui/uiManifest.js';
+import { sectionNamed } from '../src/ui/imageSections.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 
@@ -80,7 +81,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'called', 'skillProposal', 'skill',
+const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'called', 'skillProposal', 'heldPicture', 'skill',
   'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen', 'reference', 'fontInfo', 'featuresFromNames', 'system', 'project'];
 
 export function loadAgentCases(file = here('./agent.json')) {
@@ -175,6 +176,9 @@ export async function startCase(c) {
   if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
   // The screen the page has (src/app.js): the manifest, the Glyphs pane, the Chat tab and the Select tool, unless the case says otherwise.
   session.canvas.setUi({ manifest: uiManifest(PANELS), pane: 'glyphs', tab: 'chat', tool: 'select', ...(c.view ?? {}) });
+  // The page's half of `export image` (src/ui/fileMenu.js): what is asked for is named as there. There is no screen, so none is taken.
+  session.pictureAsked = (/** @type {any} */ name, /** @type {any} */ as) => { const { id, label, note } = sectionNamed(name, as); return { section: id, label, ...(note ? { note } : {}) }; };
+  session.sectionPicture = async () => { throw new Error('an eval has no screen to take a picture of'); };
   // Setup is the case's start, not the agent's work, so it stays out of the session script.
   for (const line of c.setup ?? []) await (typeof line === 'string' ? runCommand(session, line, { record: false }) : runCall(session, line));
   if (c.selection) session.canvas.setSelection(c.selection);

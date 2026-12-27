@@ -21,7 +21,8 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
    differ by more than 0.1. Uneven tension is often deliberate (a shoulder, a terminal), so balance only when the
    designer asks ("even out the tension", "balance the handles"): then `balanceHandles {segments}` before harmonizing,
    since balancing changes curvature. For "rounder", "squarer", "fuller" or "flatter", follow the
-   section below instead.
+   section below instead. To compare the two handles of a curve between masters, `measure handleBalance` on the set
+   gives the length, tension and angle of each, in every master.
 4. Curvature jumps last: `find` `... >> node[continuity=G1]` (only smooth joins can be G1) and report the count per glyph. Harmonize them
    with `setNodeType {ids, type: "g2"}`, after any balancing in the same edit. This moves each node along its
    tangent; say how far. A large move means that one handle is far out of place, or that the tension on the two sides

@@ -667,6 +667,11 @@ export function assertOne(a, ctx) {
     if ('exists' in a && !a.exists) return open.length ? `a skill proposal is open: ${shown}` : null;
     return ok.length ? null : `no open skill proposal matching ${JSON.stringify(a)} (open: ${shown})`;
   }
+  if ('heldPicture' in a) {
+    // The one picture of the app that the agent asked for and the person has not accepted: { heldPicture: 'chat' }, a section's id.
+    const held = [...session.state.exports.values()].filter((p) => p.format === 'image').map((p) => `${p.options.section} by ${p.caller}`);
+    return held.length === 1 && held[0] === `${a.heldPicture} by agent` ? null : `the pictures held are ${held.join(', ') || 'none'}, expected ${a.heldPicture} by agent alone`;
+  }
   if ('skill' in a) {
     // A skill in the session's set: { skill: 'slab-serifs', source: 'project', exists }.
     const k = session.skills.get(a.skill);
