@@ -56,10 +56,10 @@ export const TOKENS = [
   ['--raised-hover-edge', 'var(--muted)', 'var(--ink)', 'a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink'],
   // Pressed: raised → recessed while held, keeping its face (ui-materials rule 5); a state fill, so line keeps it.
   ['--pressed-face', 'var(--panel-active)', 'var(--panel-active)', 'a neutral control held down'],
-  ['--solid-face', 'var(--accent)', 'var(--accent)', 'a solid face: a primary button, a pressed toggle, a chosen segment'],
-  ['--solid-hover-face', 'var(--accent-hover)', 'var(--accent-hover)', 'a solid face under the pointer'],
-  ['--solid-pressed-face', 'var(--accent-active)', 'var(--accent-active)', 'a solid face held down'],
-  ['--on-solid', 'var(--accent-ink)', 'var(--accent-ink)', 'text and icons on a solid face'],
+  ['--solid-face', 'var(--accent)', 'var(--accent)', 'default accent for chat bubbles and controls, overridden by ink in editor control groups'],
+  ['--solid-hover-face', 'var(--accent-hover)', 'var(--accent-hover)', 'accent hover by default, filled-hover in ink groups'],
+  ['--solid-pressed-face', 'var(--accent-active)', 'var(--accent-active)', 'accent active by default, subtle in ink groups'],
+  ['--on-solid', 'var(--accent-ink)', 'var(--accent-ink)', 'accent ink by default, page colour on ink-filled controls'],
   ['--field-hover-edge', 'var(--muted)', 'var(--ink)', 'a field or a menu trigger under the pointer'],
   ['--card-face', 'var(--panel)', 'var(--bg)', 'a card in a pane: a decision, a proposal, a question'],
   ['--card-edge', 'var(--line)', 'var(--line-strong)', 'a card’s ring: its fill is the pane’s, so the ring is what separates it'],
@@ -108,7 +108,7 @@ export const PARTS = [
   { selector: '.grid-cell', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a glyph cell in the Grid scene: pressed to select, Enter to open' },
   { selector: 'select', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a select: pressed to open a list, so a control' },
   { selector: '.menu > summary', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a menu’s trigger' },
-  { selector: 'button.primary', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'a primary button' },
+  { selector: 'button.primary', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'a primary button on the local solid face' },
   { selector: '.segmented button[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the chosen segment: selected is a solid face that stays raised (rule 5)' },
   { selector: '.split-toggle[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the split toggle when on' },
   { selector: '.proposal', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'an edit proposal in the Decisions tab' },
@@ -127,8 +127,8 @@ export const PARTS = [
 ];
 
 /**
- * The tokens a part's rule must paint with: its face, its edge and, for an overlay, its cast. A solid face takes the
- * accent's tokens from src/ui/uiColors.js, the same in every material but chroma.
+ * The tokens a part's rule must paint with: its face, its edge and, for an overlay, its cast. The solid tokens default to
+ * the accent. In normal contrast src/app.css overrides them for groups of editor and guide controls.
  * @param {Part} part
  * @returns {string[]}
  */

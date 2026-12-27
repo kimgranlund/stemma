@@ -273,6 +273,20 @@ test('the filled editor faces are checked together, including a dark hover too c
   assert.deepEqual(faces, ['--ink', '--filled-hover', '--subtle']);
   assert.ok(STATES.some(row => row.when === 'fill' && row.faces.join() === faces.join()));
 
+  const label = app.match(/--on-solid: var\((--[\w-]+)\);/)?.[1];
+  assert.equal(label, '--bg');
+  const { table } = pairProblems(css);
+  for (const { name, mode, vars, gamut } of environmentsOf(css)) {
+    const fill = !mode.endsWith('-contrast');
+    for (const face of faces) {
+      const pair = table.find(r => r.mode === name && r.fg === label && r.bg === face);
+      assert.equal(Boolean(pair), fill, name + ' ' + face);
+      if (!fill) continue;
+      assert.ok(pair && pair.min >= 60);
+      if (gamut === 'srgb') assert.ok(ratio(resolve(vars, label, mode).rgb, resolve(vars, face, mode).rgb) >= 4.5, face);
+    }
+  }
+
   // Recreate the original dark hover without changing the generated file.
   const broken = css.replaceAll('--colors-fg-muted: var(--colors-ink-11)', '--colors-fg-muted: var(--colors-chrome-muted)');
   const { problems } = pairProblems(broken);
