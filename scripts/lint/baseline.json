@@ -110,7 +110,7 @@
     "src/diag/capture.js": 1,
     "src/diag/report.js": 10,
     "src/doors/mcp.js": 17,
-    "src/doors/pictureTool.js": 8,
+    "src/doors/pictureTool.js": 2,
     "src/doors/webmcp.js": 6,
     "src/draw/index.js": 31,
     "src/draw/measure.js": 2,

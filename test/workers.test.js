@@ -231,6 +231,7 @@ test('every pooled tool drops an answer an edit has overtaken', async () => {
     check: (s) => s.tools.check('all'),
     apply: (s) => s.tools.apply('inkTrap', sel, { depth: '0.5stem' }),
     interpolate: (s) => s.tools.interpolate('n'),
+    picture: (s) => s.tools.picture({ glyph: 'n', pixels: 10 }),
   };
   for (const [name, call] of Object.entries(calls)) {
     const real = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });

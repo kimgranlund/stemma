@@ -105,6 +105,7 @@ export const COMMAND_SPECS = {
   redo: { alias: 'undo' },
   history: { summary: "List the undo and redo steps by label.", whose: 'anyone', tools: ['history'], effect: 'read' },
   check: { summary: "Report outline, zone and compatibility problems; --strict fails when there are any.", whose: 'anyone', tools: ['check'], effect: 'read', flags: { strict: 'bool' } },
+  picture: { summary: "Draw a glyph as a PNG picture, or a glyph or a word at a small size in pixels.", whose: { refused: "whether a picture helps in a line has not been measured yet; read the glyph with inspect, measure or check" }, tools: ['picture'], effect: 'read', flags: { master: 'value', size: 'value', proposal: 'value', text: 'value', pixels: 'value' }, forms: ['picture n --size 256', 'picture --text nnoo --pixels 10'], once: () => 'a picture is for who asked for it' },
   render: { summary: "Print a glyph as SVG text.", whose: { refused: "it answers with SVG text, which shows you no picture; read the glyph with inspect, measure or check" }, tools: ['render'], effect: 'read' },
   help: { summary: "Explain an operation, treatment, tool, command or word; with no name, list the operations.", whose: 'anyone', tools: ['describe'], effect: 'help' },
   describe: { alias: 'help' },

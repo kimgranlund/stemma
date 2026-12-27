@@ -178,6 +178,8 @@ export async function runPipeline(session, stages, run, { by = 'person', changed
     const spec = commandSpec(cmd);
     if (spec.effect === 'browser') throw new Error(`${cmd}: a browser step cannot be a stage of a pipeline; run it on its own line.`);
     if (spec.effect === 'file') throw new Error(`${cmd}: a step on the project store cannot be a stage of a pipeline; run it on its own line.`);
+    // Its answer is a picture, which a pipeline's own answer has no place for.
+    if (cmd === 'picture') throw new Error('picture: cannot be a stage of a pipeline; run it on its own line.');
     // A list is a stage; the designer's own forms of a command that lists are not, and would run again on replay.
     if (cmd === 'triage' && spec.once?.(wordsOf(text.slice(cmd.length)).map((w) => w.text), session, cmd)) throw new Error(`${text.trim()}: a step on the project store cannot be a stage of a pipeline; run it on its own line.`);
     // Only an edit the pipeline can plan, propose and take back is a stage: accept, undo, tune, spacing … run alone.

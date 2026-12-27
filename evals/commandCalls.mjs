@@ -55,7 +55,7 @@ export const COVERED = {
   words: { tool: 'words' }, skill: { tool: 'skill' }, skills: { tool: 'skill' }, writeskill: { tool: 'writeSkill' }, ask: { tool: 'ask' },
   sample: { tool: 'sample', flags: ['size', 'group', 'build', 'at', 'text'], unless: /^delete\b/ },
   derive: { tool: 'derive', flags: ['on', 'off', 'angle', 'style', 'swap', 'overlap', 'glyph'] },
-  lookupreference: { tool: 'lookupReference' }, reference: { tool: 'reference' }, ticket: { tool: 'ticket' },
+  lookupreference: { tool: 'lookupReference' }, reference: { tool: 'reference' }, picture: null, ticket: { tool: 'ticket' },
   view: { tool: 'view', flags: ['split', 'focus', 'scene', 'line', 'at', 'proof', 'glyph', 'master', 'select', 'all-masters', 'gap', 'kerning', 'calt', 'zones', 'inspect', 'compare', 'cut-mode', 'cut', 'pane', 'tab', 'tool', 'zoom', 'offer', 'why'] },
   // view has the scenes, the split, calt, zones and the Masters inspector; sample has the trace.
   scene: { tool: 'view', flags: ['at'], unless: /^(?:show\b|features\s+(?!calt\b)|inspect\s+(?:segments|landmarks)\b)/ },

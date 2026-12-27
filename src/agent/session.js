@@ -13,6 +13,7 @@
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
+//   pictureTools.js   picture (a line and the MCP server's tool, not a model tool)
 //   ticketTools.js    ticket
 //   viewTools.js      view: what the canvas and the page show (scene, glyph and master in view, selection, modes, panes)
 //   canvasSide.js     what the canvas calls while the person edits
@@ -52,6 +53,7 @@ import { commitTools } from './commitTools.js';
 import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
+import { pictureTools } from './pictureTools.js';
 import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
 import { lookupTools } from './lookupTools.js';
@@ -131,7 +133,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font
    * revision it read, and an edit that lands while it runs makes it run again (P6).
-   * @param {() => Promise<{ rev: number }>} run
+   * @template {{ rev: number }} T
+   * @param {() => Promise<T>} run
    * @param {string} what what the job does, for the error
    */
   async function whileCurrent(run, what) {
@@ -194,7 +197,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     scratch: (/** @type {any} */ opts) => createSession(opts),
     nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared), ...lineTools(shared) };
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...pictureTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared), ...lineTools(shared) };
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
   // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
   // toolRefusal(names) asks the same question up front, so an act that runs several tools (a pipeline,
@@ -228,7 +231,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return fn(...args);
     };
   };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'system', 'lookupReference', 'command'].map((name) => [name, gated(name, families[name])]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'picture', 'system', 'lookupReference', 'command'].map((name) => [name, gated(name, families[name])]));
   shared.tools = tools;
   shared.toolRefusal = toolRefusal;
   shared.toolNeeds = toolNeeds;

@@ -249,7 +249,7 @@ async function* linesOf(input) {
 
 if (mcp) {
   // One process, one session: $c and $p handles last as long as the server. An MCP host has no canvas, so
-  // it also gets picture, a PNG of a glyph (src/doors/pictureTool.js); the chat's tool list does not.
+  // it also gets picture, a PNG of a glyph (src/doors/pictureTool.js), as the `picture` line draws it; the chat's tool list does not.
   const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createPictureTool()], log: tell, notices: () => untold.splice(0).flatMap((o) => problemsForClient(o.problems, o) ?? []) });
   const answer = async (/** @type {string} */ line) => {
     const out = await server.handleLine(line);

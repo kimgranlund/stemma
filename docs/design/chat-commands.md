@@ -15,7 +15,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 
 ## The gap
 
-There are 65 commands. 32 share a name with a model tool. The other 33:
+There are 66 commands. 32 share a name with a model tool. The other 34:
 
 | Commands | In the chat today | Why not, where it cannot |
 |---|---|---|
@@ -30,6 +30,7 @@ There are 65 commands. 32 share a name with a model tool. The other 33:
 | `system` | No, nor its operations `setSystem` and `setSkeleton` | Held back until a paid run (rule X10); now through a command line, see "The system through a line" |
 | `explain` | No | No reason recorded |
 | `render` | No | Decided: SVG text would show the model nothing new |
+| `picture` | No | Held back until a paid run shows that a picture helps (rule X10) |
 | `delete`, `answer` | No | Decided: the designer's step |
 | `report`, `diagnostics` | A button only: `view` with `offer` | Decided: needs the designer's click |
 | `gesture` | No | It is how a script writes a drag; `edit` does the same act |

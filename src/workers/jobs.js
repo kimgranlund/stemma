@@ -11,6 +11,7 @@ import { treatmentEnv } from '../treatments/index.js';
 import { layerInView, layerOrMaster, sourceTargets, glyphNamed, splitTarget } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { DesignAxis } from '../core/variation.js' */
+/** @import { renderOutlines, renderSmall } from '../reference/index.js' */
 /** @import { DrawLayer, glyphAtPlaces } from '../core/interpolate.js' */
 
 /**
@@ -145,6 +146,24 @@ export async function glyphAtInPool(pool, font, glyph, places, { axes, draw, req
   const masters = font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {} }));
   const r = await pool.run({ type: 'glyphAt', request, glyph, places, axes, masters, defaultMaster: font.defaultMaster, intermediates: intermediates.map((im) => ({ id: im.id, name: im.name, master: im.master, location: im.location ?? {} })), layers: data }, transfer);
   return { ...r, rev: font.rev ?? 0 };
+}
+
+/**
+ * A PNG drawn in a worker, or inline with no pool: { outlines } as renderOutlines takes them, or { small } as
+ * renderSmall does. The paths are ones the font has drawn out, so a worker needs no font; they go as plain
+ * points, with the ufoType a quadratic curve is known by, which a snapshot leaves out.
+ * @param {ReferencePool} pool @param {Font} font
+ * @param {{ outlines: Parameters<typeof renderOutlines>[0], small?: undefined } | { small: Parameters<typeof renderSmall>[0], outlines?: undefined }} picture
+ */
+export async function pictureInPool(pool, font, picture) {
+  const bare = (/** @type {Parameters<typeof renderSmall>[0]['paths']} */ paths) => paths.map((p) => ({ closed: p.closed, points: p.points.map(({ x, y, kind, ufoType }) => ({ x, y, kind, ...(ufoType ? { ufoType } : {}) })) }));
+  const task = picture.small
+    ? { type: 'picture', small: { ...picture.small, paths: bare(picture.small.paths) } }
+    : { type: 'picture', outlines: { ...picture.outlines, outlines: picture.outlines.outlines.map((paths) => paths && bare(paths)) } };
+  // Read before the wait: an edit changes the same font object, and the drawing is of the font as it was here.
+  const rev = font.rev ?? 0;
+  const drawn = await (pool ? pool.run(task) : handleTask(task));
+  return { drawn, rev };
 }
 
 /**

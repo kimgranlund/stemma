@@ -41,7 +41,7 @@ export { MATRIX_FACETS } from './matrix.js';
 export { poolLetter, median, pieceSlant } from './pool.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
 export { toBase64, fromBase64 } from './base64.js';
-export { renderOutlines, PICTURE_SIZE, PICTURE_LONG_EDGE, CHANGE_LEGEND } from './picture.js';
+export { renderOutlines, renderSmall, PICTURE_SIZE, PICTURE_LONG_EDGE, SMALL_PIXELS, CHANGE_LEGEND } from './picture.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { COLLECTION_LIMITS, buildCollection, validateCollection } from './collection.js';
 export { checkRecord, RECORD_SCHEMA };
