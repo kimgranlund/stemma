@@ -12,6 +12,8 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 
 ## Routes
 
+For design guide or editor UI work, start with the [design system index](design-system/INDEX.md) and [context](design-system/CONTEXT.md). Follow the relevant [source folder](src/INDEX.md) instructions for shared controls, tokens and gestures. Compare affected examples with the running editor.
+
 | Folder | What lives there | Read first |
 |---|---|---|
 | `design-system/` | The design guide, component library and live editor examples | [design-system/INDEX.md](design-system/INDEX.md) |

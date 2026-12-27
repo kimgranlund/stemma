@@ -1,8 +1,8 @@
 # Handoff
 
-## Stemma design system · 22 December 2026
+## Stemma design system
 
-Start with [the design system handoff](design-system/HANDOFF.md). Reproduce the proposed handle comparison in [#891](https://github.com/kimgranlund/stemma-project/issues/891) from the latest `origin/main`. Pass 12 is merged. Pass 13 awaits a decision.
+Start with the [design system index](design-system/INDEX.md). [Pass 13](https://github.com/kimgranlund/stemma-project/pull/1142) added the handle comparison. The [design system handoff](design-system/HANDOFF.md) explains how to reproduce its measurements.
 
 The [companion drawing review](#companion-drawing-review-for-22-december-2026) follows the archived account setup below.
 
