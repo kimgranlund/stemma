@@ -327,15 +327,28 @@ test('--strict fails when the list is known not to be complete, and says why, wi
   await s.run('save');
   const [{ path, record }] = await records(s), write = (/** @type {string} */ name, /** @type {unknown} */ r) => s.rootFS.write(name, new TextEncoder().encode(JSON.stringify(r)));
   await write(path, { ...record, morePlaces: 3 });
-  await assert.rejects(s.run('triage --strict'), /^Error: triage --strict: 1 open, .*\n {2}x\w+ the x of n\/Light\/n2\nThe list is not complete, and --strict fails on that: The records count 3 more that they do not list\. When .* triage empty\.$/);
+  await assert.rejects(s.run('triage --strict'), /^Error: triage --strict: 1 open, .*\n {2}x\w+ the x of n\/Light\/n2\nThe list is not complete, and --strict fails on that: The records count 3 more that they do not list\. If another version .* triage empty: it tells what would go, .* removes nothing yet\.$/);
   await settle(s);
   await assert.rejects(s.run('triage --strict'), /^Error: triage --strict: none that it lists is open\. The list is not complete, and --strict fails on that: The records count 3 more/);
-  assert.deepEqual((await s.run('triage')).incomplete, ['The records count 3 more that they do not list.']);
-  // One that cannot be read may list anything.
+  const said = await s.run('triage');
+  assert.deepEqual(said.incomplete, ['The records count 3 more that they do not list.']);
+  assert.doesNotMatch(said.notes.join(' '), /do not list/, 'said once');
+  // One that cannot be read may list anything. Both reasons are given.
+  const odd = path.replace(/[^/]+$/, '01KC6YT7AGQ7FDMNS9NPY36HPT.json');
+  await write(odd, { version: 1, places: 'x' });
+  await assert.rejects(s.run('triage --strict'), /count 3 more that they do not list\. 1 record in originals\/ could not be read, damaged or of another version of Stemma: 01KC6YT7AGQ7FDMNS9NPY36HPT\.json\./);
+  await s.rootFS.remove(odd);
   await write(path, { ...(await records(s))[0].record, morePlaces: 0 });
   assert.equal((await s.run('triage --strict')).incomplete, undefined);
-  await write(path.replace(/[^/]+$/, '01KC6YT7AGQ7FDMNS9NPY36HPT.json'), { version: 1, places: 'x' });
-  await assert.rejects(s.session.asCaller('ci', () => runCommand(s.session, 'triage --strict'), { untilSettled: true }), /none that it lists is open.*1 record in originals\/ could not be read\./);
+  // An emptied record that is still there is no part of the list.
+  await write(odd, { ...record, morePlaces: 9 });
+  await write(path.replace(/[^/]+$/, 'emptied.json'), { version: 1, ids: ['01KC6YT7AGQ7FDMNS9NPY36HPT'] });
+  const waiting = await s.run('triage --strict');
+  assert.equal(waiting.incomplete, undefined);
+  assert.match(waiting.notes.join(' '), /1 emptied record is still in/);
+  await s.rootFS.remove(path.replace(/[^/]+$/, 'emptied.json'));
+  await write(odd, { version: 1, places: 'x' });
+  await assert.rejects(s.session.asCaller('ci', () => runCommand(s.session, 'triage --strict'), { untilSettled: true }), /none that it lists is open.*1 record in originals\/ could not be read/);
 });
 
 test('a kerning row that held something else is open while the glyph has no pairs, and then not known; a record\'s pair names no operation', async () => {

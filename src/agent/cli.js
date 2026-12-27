@@ -649,7 +649,7 @@ export const COMMAND_TABLE = {
     const r = await t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
     const short = r.incomplete ?? [];
     if (!strict || (!r.open && !short.length)) return r;
-    const list = short.length ? `The list is not complete, and --strict fails on that: ${short.join(' ')} When what is listed has been seen to, a person can empty the records with triage empty.` : '';
+    const list = short.length ? `The list is not complete, and --strict fails on that: ${short.join(' ')} If another version of Stemma wrote a record, use that version. Otherwise, once what is listed has been seen to, a person can run triage empty: it tells what would go, every record and the files they kept, and removes nothing yet.` : '';
     if (!r.open) throw new Error(`triage --strict: none that it lists is open. ${list}`);
     const open = r.places.filter((/** @type {{ state: string }} */ p) => p.state === 'open').slice(0, STRICT_SHOWN).map((/** @type {{ id: string, what: string }} */ p) => `  ${p.id} ${p.what}`), left = r.open - open.length, unsure = r['not known'];
     throw new Error(`triage --strict: ${r.open} open, and --strict fails on any${unsure ? `; ${unsure} not known, which it does not count` : ''}. Mend ${r.open === 1 ? 'it' : 'them'} (triage ID gives the step), or settle what is right as it is.\n${[...open, ...(left ? [`  and ${left} more; run triage for the list`] : []), ...(list ? [list] : [])].join('\n')}`);

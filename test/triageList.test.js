@@ -532,7 +532,7 @@ test('a record: no copy, a damaged copy, a settle, one that was emptied and one 
     const odd = await broken();
     await changeRecord(odd, change);
     const said = await odd.run('triage');
-    assert.deepEqual([said.problems, said.incomplete], [0, ['1 record in originals/ could not be read.']], String(change));
+    assert.deepEqual([said.problems, said.incomplete?.map((/** @type {string} */ t) => t.replace(/[0-9A-Z]{26}/, 'ID'))], [0, ['1 record in originals/ could not be read, damaged or of another version of Stemma: ID.json.']], String(change));
   }
   const short = await broken();
   await changeRecord(short, (r) => { delete r.places[0].point; r.places[0].at = ['lib']; });
