@@ -45,7 +45,7 @@ A builder and a reviewer see the repo and their brief, and nothing of the conver
 - Work only in the worktree given. Read `AGENTS.md` and what it routes to for the paths you change.
 - See each fault happen before changing anything. If it does not, or the fix is worse than the fault, leave it and say so.
 - Change only the paths the brief names. When the work needs another path or an open decision, stop and report `blocked`: why, what is needed and from whom.
-- What judges the work is not the builder's to loosen: a time limit, a budget, an eval case, `scripts/lint/baseline.json`. When one is wrong, report it with the measurement. The pull request then names the change under "Calls made", and Kim's label is what lets it merge (`scripts/loosened.mjs` says what counts).
+- What judges the work is not the builder's to loosen: a time limit, a budget, an eval case, `scripts/lint/baseline.json`. When one is wrong, report it with the measurement. The pull request then names the change under "Calls made", and the `kim-approved` label is what lets it merge (`scripts/loosened.mjs` says what counts; "The label" below, who adds it).
 - One goal, and no behaviour beyond the brief. Every new test is shown to fail without its fix.
 - Dated decisions go in the design doc, and say only what was tested.
 - Run `npm run validate` and the related tests before the report. The two tests that measure time, `test/budget.test.js` and `test/fontImport.test.js`, run on their own: beside others they time the others' work. `npm test` does that. On a machine others use, two test workers at most (`npm test -- --test-concurrency=2`).
@@ -86,6 +86,13 @@ While the version is below 1, a week with a new ability raises the middle number
 - **Whether more than one builder saves time** has not been measured. A trial would compare the time to a merge, the review rounds and the faults found afterwards.
 
 ## Decisions
+
+- **2026-12-27. The label: the advisor's approval stands in for Kim's (Kim: "use advisor instead of my labels from now on").** A pull request that the guard marks `needs-kim` no longer waits for Kim. The advisor is the stronger model that the lead session can consult and that reads the whole session. The guard and its list of paths stay as they are, so such a change still gets two looks: its reviewer's and the advisor's.
+  - *When the lead adds `kim-approved`:* the reviewer has approved the exact head, the check has passed on it, and the advisor has seen the diff, the text of the pull request and those results, and approves that head. A new head needs all of it again. Where the advisor objects or cannot be reached, there is no label.
+  - *What the pull request then says:* a comment that the lead session added the label after the advisor's approval, with the head, so nobody reads it as Kim's own look.
+  - *Who:* the lead session alone, on its own pull requests. A builder, a reviewer and any other thread still never add it.
+  - *What stays Kim's:* a paid run, and reopening a settled decision. Kim can take a label off or hold a pull request at any time.
+  - *What this gives up:* the reviewer and the advisor are both models, so for these paths no person looks before the merge. The entries below that speak of Kim's label are read with this one.
 
 - **2026-12-26. Only a risky change gets the whole check on this machine before its push (Kim).** The whole check takes many minutes here, and CI then runs the same tests again. `land.mjs check` now runs all of it only for a change that Fable or Kim has to look at, one in the Deep lane, one that the evals or this script rest on, and one where no import shows which tests need it. Any other gets `npm run validate` and the unit tests near it.
   - *Near* is a test that imports a changed file, by however many steps, or names it (`scripts/near-tests.mjs`). Seven tests that read whole folders, or a document by way of a script, are near every change.
