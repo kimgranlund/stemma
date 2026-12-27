@@ -236,11 +236,17 @@ test('src/app.css paints only with tokens that exist', () => {
 const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
 const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-test('the first-save dot keeps its amber centre and a visible edge against the header', () => {
+test('both unsaved dots keep their amber centres and visible edges against the header', () => {
   const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
-  const dot = app.match(/\.save-state\[data-state="new"\]::before\s*\{([^}]+)\}/)?.[1] ?? '';
-  assert.match(dot, /background: var\(--unsaved-dot\)/);
-  assert.match(dot, /border: var\(--border\) solid var\(--unsaved-edge\)/);
+  for (const state of ['new', 'unsaved']) {
+    const selector = `.save-state[data-state="${state}"]::before`;
+    const dot = [...app.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+      .filter(([, selectors]) => selectors.split(',').some(s => s.trim() === selector))
+      .map(([, , declarations]) => declarations).join(' ');
+    assert.match(dot, /background: var\(--unsaved-dot\)/, state);
+    assert.match(dot, /border: var\(--border\) solid var\(--unsaved-edge\)/, state);
+    assert.match(dot, /box-sizing: border-box/, state);
+  }
   for (const { mode, vars, gamut } of environmentsOf(css)) {
     const rgb = (/** @type {string} */ token) => resolve(vars, token, mode, gamut).rgb;
     const bar = mode.endsWith('-contrast') ? '--bg' : '--panel';
