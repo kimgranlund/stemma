@@ -2,7 +2,7 @@
 // take back (#1043, docs/design/undo-authors.md). Each is one project field of many values, so each value in it is judged apart,
 // as in a glyph (takenBack.js). A thing the proposal deletes goes with what was changed in it, as a master goes with its metrics.
 
-import { PROJECT_FIELDS } from '../core/projectFields.js';
+import { PROJECT_FIELDS, systemValueLabel } from '../core/projectFields.js';
 import { sameField } from './commitLater.js';
 
 /** @typedef {{ key: 'system' | 'designspace', label: string, now: any }} FieldBack */
@@ -62,7 +62,7 @@ const WORDS = { familyName: 'family name', styleName: 'style name', location: 'p
 /** One value in the words the panels use. @param {any} font @param {'system' | 'designspace'} key @param {string[]} at @returns {string} */
 function label(font, key, at) {
   const [part, id, ...rest] = at, master = (/** @type {string} */ mid) => font.masters.find((/** @type {any} */ m) => m.id === mid)?.name ?? mid;
-  if (key === 'system') return [...(part === 'masters' ? [master(id), ...rest] : at), 'in the system spec'].join(' ');
+  if (key === 'system') return systemValueLabel(font, at);
   if (part === 'extra') return 'designspace settings'; // its rules and variable fonts, as text
   const thing = id && font.designspace?.[part]?.find((/** @type {any} */ x) => x.id === id);
   if (!thing) return 'axes and instances';

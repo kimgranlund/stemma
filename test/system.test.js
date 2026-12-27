@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
+import { fieldLines, proposalLines } from '../src/core/projectFields.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 /** The last edit the session logged: its steps and its label. @param {any} s */
@@ -308,4 +309,94 @@ test('with a grid of 0.1, respacing is not an edit of the drawing', async () => 
     for (const g of letters) await runCommand(t, `edit setSidebearings left=${left} --glyph ${g} -- Respace`);
     for (const g of letters) assert.deepEqual(editedSinceDrawn(t.font.glyphs[g], t.font), [], `${g} respaced to ${left} on a 0.1 grid is not an edit`);
   }
+});
+
+test('a held change of the system is told value by value, and a skeleton given without a drawing in a line (#875)', async () => {
+  const s = fresh();
+  const lines = async (/** @type {string} */ line) => proposalLines(s.font, s.state.proposals.get((await runCommand(s, line)).proposal));
+  const step = (/** @type {string} */ op, /** @type {any} */ args) => `propose [${JSON.stringify({ op, args })}] -- Waits`;
+  const foot = { strokes: [{ points: [[0, 0], [0, 'H']], width: 'stem' }] };
+  await runCommand(s, 'system set stem=118 --case upper');
+  assert.deepEqual(await lines('system set stem=120 curve=0.6 --case upper --propose'), ['Light upper stem in the system spec: 118 → 120', 'Bold upper stem in the system spec: 118 → 120', 'curve in the system spec: none → 0.6']);
+  assert.deepEqual(await lines('system set stem=null --case upper --master Bold --propose'), ['Bold upper stem in the system spec: 118 → none']);
+  assert.deepEqual(await lines('system name bar=H*0.52 --case upper --propose'), ['upper named value bar in the system spec: none → "H*0.52"']);
+  assert.deepEqual(await lines(step('setSystem', { parts: { foot } })), [`part foot in the system spec: none → ${JSON.stringify(foot)}`]);
+  await runCommand(s, step('setSystem', { parts: { foot } }).replace('propose', 'edit'));
+  const wide = { strokes: [{ ...foot.strokes[0], width: 'thin' }] };
+  assert.deepEqual(await lines(step('setSystem', { parts: { foot: wide } })), [`part foot in the system spec: ${JSON.stringify(foot)} → ${JSON.stringify(wide)}`]);
+  assert.deepEqual(await lines(step('setSystem', { parts: { foot: null } })), [`part foot in the system spec: ${JSON.stringify(foot)} → none`]);
+
+  const recipe = { case: 'upper', strokes: foot.strokes }, other = { ...recipe, counters: 1 };
+  await runCommand(s, step('setSystem', { letters: { L: recipe } }).replace('propose', 'edit'));
+  assert.deepEqual(await lines(step('setSystem', { letters: { L: other } })), [`recipe of L in the system spec: ${JSON.stringify(recipe)} → ${JSON.stringify(other)}`]);
+
+  for (const line of ['draw H -- H', 'draw I -- I']) await runCommand(s, line);
+  const { skeleton } = s.font.glyphs.I.skeleton, stays = 'H keeps its drawing. The system does not change this letter from now on';
+  const given = `${stays}; \`system redraw H --fresh\` draws it from this skeleton.`;
+  assert.deepEqual(await lines(step('setSkeleton', { glyph: 'H', skeleton, values: { 'm-light': { stem: 300 } } })), ['H gets another skeleton', 'skeleton of H, Light stem: 118 → 300', 'skeleton of H: without 17 of the values it had', given]);
+  assert.deepEqual(await lines(step('setSkeleton', { glyph: 'H', skeleton: null })), ['H forgets its skeleton', `${stays}.`]);
+  assert.deepEqual(await lines(step('setSkeleton', { glyph: 'H', skeleton: s.font.glyphs.H.skeleton.skeleton })), ['H keeps its skeleton', 'skeleton of H: without the values it had', given]);
+  assert.deepEqual(await lines(step('setSkeleton', { glyph: 'n', skeleton })), ['n gets a skeleton'], 'it did not follow the system');
+  assert.deepEqual(await lines('draw H --replace --propose -- Again'), [], 'a drawing shows itself');
+  const { proposals } = await runCommand(s, 'context');
+  assert.deepEqual(proposals.at(-2).fields, ['n gets a skeleton']);
+  assert.equal(proposals.at(-1).fields, undefined);
+  // Moved by hand since, it does not follow the system any more.
+  await runCommand(s, 'edit addComponent base=o x=300 --glyph H --all-masters -- By hand');
+  assert.deepEqual(await lines(step('setSkeleton', { glyph: 'H', skeleton })), ['H gets another skeleton', 'skeleton of H: without the values it had']);
+});
+
+test('the lines of a held change say nothing that the proposal does not do, and never fail (#875)', async () => {
+  const s = fresh();
+  const linesOf = (/** @type {any} */ steps) => proposalLines(s.font, s.state.proposals.get(s.tools.edit(steps, { toolSteps: true, propose: true, why: 'Waits' }).proposal));
+  for (const line of ['draw H -- H', 'draw I -- I']) await runCommand(s, line);
+  const { skeleton } = s.font.glyphs.I.skeleton;
+  // The same proposal moves its outline, so it does not keep its drawing.
+  const [node] = s.font.glyphs.H.layers['m-light'].paths[0].points.filter((/** @type {any} */ p) => p.kind === 'node');
+  const moved = linesOf([{ op: 'setSkeleton', args: { glyph: 'H', skeleton, values: {} } }, { op: 'moveNodes', glyph: 'H', args: { ids: [node.id], dx: 40, dy: 0 } }]);
+  assert.deepEqual(moved, ['H gets another skeleton', 'skeleton of H: without the values it had', 'The system does not change H from now on; `system redraw H --fresh` draws it from this skeleton.']);
+  // A skeleton that is only carried along is no change of it: a new name, a master deleted, an outline put back.
+  await runCommand(s, `edit [${JSON.stringify({ op: 'setSkeleton', args: { glyph: 'n', skeleton, values: { 'm-light': { stem: 0 } } } })}] -- Given`);
+  assert.deepEqual(linesOf([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }]), []);
+  assert.ok(!linesOf([{ op: 'deleteMaster', args: { master: 'Bold' } }]).some((l) => /skeleton/.test(l)));
+  const forget = (/** @type {string} */ glyph) => ({ op: 'setSkeleton', args: { glyph, skeleton: null } }), rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const give = (/** @type {string} */ glyph, /** @type {any} */ values) => ({ op: 'setSkeleton', args: { glyph, skeleton, ...(values ? { values } : {}) } });
+  assert.deepEqual(linesOf([forget('n'), { op: 'deleteGlyph', args: { glyph: 'n' } }]), []);
+  assert.deepEqual(linesOf([forget('o')]), [], 'it had none');
+  const added = linesOf([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 } } }]);
+  assert.deepEqual(added.filter((l) => /skeleton/.test(l)), [], 'a new master takes the values along');
+  assert.deepEqual(proposalLines(s.font, s.state.proposals.get((await runCommand(s, 'draw n --replace --propose -- Drawn')).proposal)), [], 'a drawing shows itself');
+  // A letter is compared with itself, whatever it is called before and after.
+  const leaves = (/** @type {string} */ name) => `${name} keeps its drawing. The system does not change this letter from now on`;
+  assert.deepEqual(linesOf([give('o'), rename('o', 'o.x')]), ['o.x gets a skeleton']);
+  assert.deepEqual(linesOf([rename('H', 'H.x'), forget('H.x')]), ['H.x forgets its skeleton', `${leaves('H.x')}.`]);
+  assert.deepEqual(linesOf([forget('H'), rename('H', 'H.x')]), ['H.x forgets its skeleton', `${leaves('H.x')}.`]);
+  assert.deepEqual(linesOf([rename('H', 'tmp'), rename('I', 'H'), give('H')]), ['H keeps its skeleton', 'skeleton of H: without the values it had', `${leaves('H')}; \`system redraw H --fresh\` draws it from this skeleton.`], 'H is the letter that was I');
+  // Said to be drawn from it, with no outline moved, the change still shows.
+  assert.deepEqual(linesOf([{ op: 'setSkeleton', args: { glyph: 'o', skeleton, drawn: true } }]), ['o gets a skeleton']);
+  // A restore can hold a record, or an outline, of any shape.
+  const odd = structuredClone(s.font.glyphs.o);
+  odd.skeleton = { skeleton, values: { 'm-light': null, 'm-bold': { stem: 'word' } }, drawn: 5 };
+  delete odd.layers['m-light'].paths[0].points[0].kind;
+  assert.deepEqual(proposalLines(s.font, { before: { o: s.font.glyphs.o }, after: { o: odd } }), ['o gets a skeleton']);
+  const { id: _id, ...noId } = s.font.glyphs.n;
+  assert.deepEqual(proposalLines(s.font, { before: { n: s.font.glyphs.n }, after: { n: noId } }), [], 'a record with no id is the letter of its name');
+  assert.deepEqual(proposalLines(s.font, { before: { o: odd }, after: { o: { ...odd, skeleton: { skeleton, values: { 'm-light': { stem: 5 } }, drawn: {} } } } }), ['o keeps its skeleton', 'skeleton of o, Light stem: none → 5']);
+  // A value of 0 is a value.
+  assert.deepEqual(linesOf([{ op: 'setSkeleton', args: { glyph: 'n', skeleton, values: { 'm-light': { stem: 5 } } } }]), ['n keeps its skeleton', 'skeleton of n, Light stem: 0 → 5']);
+  // Names every object has, and what a damaged file can hold.
+  const system = (/** @type {any} */ before, /** @type {any} */ after) => fieldLines(s.font, [{ key: 'system', before, after }]);
+  assert.deepEqual(system(undefined, { constructor: 'abc', parts: { toString: 1 } }), ['constructor in the system spec: none → "abc"', 'part toString in the system spec: none → 1']);
+  assert.deepEqual(system({ masters: 5 }, { masters: { 'm-light': 'word' } }), ['masters in the system spec: 5 → {"m-light":"word"}']);
+  assert.deepEqual(system({}, { masters: { 'm-light': 'word' } }), ['Light in the system spec: none → "word"']);
+  assert.deepEqual(system({}, { masters: ['a'] }), ['masters in the system spec: none → ["a"]']);
+  assert.deepEqual(system('a', undefined), ['system spec: "a" → none']);
+  // context says so many of them and counts the rest.
+  await runCommand(s, 'propose [{"op":"setSystem","args":{"values":{"stem":90,"thin":60,"roundStem":95,"diag":88,"os":12,"spur":4,"counter":200}}}] -- Many');
+  const { fields } = (await runCommand(s, 'context')).proposals.at(-1);
+  assert.deepEqual([fields.length, fields.at(-1)], [21, '8 more']);
+  await runCommand(s, 'propose [{"op":"setSystem","args":{"values":{"stem":90,"thin":60,"roundStem":95,"diag":88,"os":12}}}] -- As many as it says');
+  assert.equal((await runCommand(s, 'context')).proposals.at(-1).fields.length, 20);
+  await runCommand(s, 'propose [{"op":"setSystem","args":{"curve":0.6,"values":{"stem":90,"thin":60,"roundStem":95,"diag":88,"os":12}}}] -- One more');
+  assert.equal((await runCommand(s, 'context')).proposals.at(-1).fields.at(-1), '1 more');
 });
