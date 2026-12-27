@@ -108,12 +108,12 @@
   --inverse:           var(--colors-bg-inverse); /* a notice that floats over the canvas */
   --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
   --image-backdrop:    var(--colors-white); /* behind an image thumbnail, so a transparent picture reads as it will on paper */
-  --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges, the person’s own chat lines */
-  --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1 */
-  --accent-active:     var(--colors-primary-solid-active); /* a primary button held down: in dark a quieter step past the hover, which already took the darkest solid */
+  --accent:            var(--colors-primary-solid); /* badges, your chat bubbles and the default solid face outside ink-filled controls */
+  --accent-hover:      var(--colors-primary-solid-hover); /* an accent button under the pointer: darker in dark too, so its white label keeps 4.5:1 */
+  --accent-active:     var(--colors-primary-solid-active); /* an accent button held down: in dark a quieter step past the hover, which already took the darkest solid */
   --accent-ink:        var(--colors-primary-on-solid); /* text on the accent */
   --accent-text:       var(--colors-primary-fg); /* the accent as text and as a thin mark */
-  --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent */
+  --accent-subtle:     var(--colors-primary-subtle); /* guide-only tint for shared marks, tension and continuity */
   --focus:             var(--colors-focus-ring); /* the focus ring */
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
@@ -240,10 +240,10 @@
   --raised-hover-face:       var(--panel-hover); /* a control under the pointer: a step past its face; under line the face stays and the ring carries it */
   --raised-hover-edge:       var(--muted); /* a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink */
   --pressed-face:            var(--panel-active); /* a neutral control held down */
-  --solid-face:              var(--accent); /* a solid face: a primary button, a pressed toggle, a chosen segment */
-  --solid-hover-face:        var(--accent-hover); /* a solid face under the pointer */
-  --solid-pressed-face:      var(--accent-active); /* a solid face held down */
-  --on-solid:                var(--accent-ink); /* text and icons on a solid face */
+  --solid-face:              var(--accent); /* default accent for chat bubbles and controls, overridden by ink in editor control groups */
+  --solid-hover-face:        var(--accent-hover); /* accent hover by default, filled-hover in ink groups */
+  --solid-pressed-face:      var(--accent-active); /* accent active by default, subtle in ink groups */
+  --on-solid:                var(--accent-ink); /* accent ink by default, page colour on ink-filled controls */
   --field-hover-edge:        var(--muted); /* a field or a menu trigger under the pointer */
   --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
   --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */

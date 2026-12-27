@@ -58,14 +58,14 @@ export const COLORS = [
   ['--inverse-ink', 'fg-inverse', 'text on the inverse'],
   ['--image-backdrop', 'white', 'behind an image thumbnail, so a transparent picture reads as it will on paper'],
   // The accent and its states.
-  ['--accent', 'primary-solid', 'primary buttons, pressed toggles, badges, the person’s own chat lines'],
+  ['--accent', 'primary-solid', 'badges, your chat bubbles and the default solid face outside ink-filled controls'],
   // Dark's own hover step is lighter, which takes the white label under 4.5:1 (WCAG 2, the browser smokes' floor): there
   // the hover is the darkest solid and the press a quieter step 6 (STATES holds rest, hover and pressed apart).
-  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-solid-active', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1'],
-  ['--accent-active', { light: 'primary-solid-active', dark: 'primary-6', 'dark-contrast': 'primary-solid-active' }, 'a primary button held down: in dark a quieter step past the hover, which already took the darkest solid'],
+  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-solid-active', 'dark-contrast': 'primary-solid-hover' }, 'an accent button under the pointer: darker in dark too, so its white label keeps 4.5:1'],
+  ['--accent-active', { light: 'primary-solid-active', dark: 'primary-6', 'dark-contrast': 'primary-solid-active' }, 'an accent button held down: in dark a quieter step past the hover, which already took the darkest solid'],
   ['--accent-ink', 'primary-on-solid', 'text on the accent'],
   ['--accent-text', 'primary-fg', 'the accent as text and as a thin mark'],
-  ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'a tint of the accent'],
+  ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'guide-only tint for shared marks, tension and continuity'],
   ['--focus', 'focus-ring', 'the focus ring'],
   // The agent, warnings and states.
   ['--agent', { light: 'secondary-10', 'dark-contrast': 'secondary-9' }, 'what the agent drew or proposes, as a mark: ghosts, its selection'],
@@ -107,7 +107,8 @@ export const COLORS = [
  * content text, 45 for large text and fine non-text marks, 30 for spot marks and solid fills, 15 for the least
  * perceivable edge. A thin canvas line is fine detail, so it is held as text of its weight would be. A translucent
  * background names `on`, the token it is painted over; the pair is measured on the two composited.
- * @type {readonly { fg: string, bg: string, on?: string, min: number, why: string }[]}
+ * A fill-only pair follows the scoped solid overrides in src/app.css. More contrast uses the default accent.
+ * @type {readonly { fg: string, bg: string, on?: string, when?: 'fill', min: number, why: string }[]}
  */
 export const PAIRS = [
   { fg: '--ink', bg: '--bg', min: 75, why: 'body text on the page' },
@@ -117,11 +118,14 @@ export const PAIRS = [
   { fg: '--muted', bg: '--panel', min: 60, why: 'labels and secondary text in a pane' },
   { fg: '--muted', bg: '--bg', min: 60, why: 'the canvas status line' },
   { fg: '--subtle', bg: '--panel', min: 45, why: 'placeholders' },
-  { fg: '--accent-ink', bg: '--accent', min: 60, why: 'a primary button’s label, and the person’s own chat lines (content text)' },
-  { fg: '--accent-ink', bg: '--accent-hover', min: 60, why: 'a primary button’s label under the pointer' },
-  { fg: '--accent-ink', bg: '--accent-active', min: 60, why: 'a primary button’s label held down' },
+  { fg: '--bg', bg: '--ink', when: 'fill', min: 60, why: 'a primary button’s label in the ink-filled editor controls' },
+  { fg: '--bg', bg: '--filled-hover', when: 'fill', min: 60, why: 'the same label under the pointer' },
+  { fg: '--bg', bg: '--subtle', when: 'fill', min: 60, why: 'the same label held down' },
+  { fg: '--accent-ink', bg: '--accent', min: 60, why: 'your chat bubbles and the default solid button label' },
+  { fg: '--accent-ink', bg: '--accent-hover', min: 60, why: 'an accent button’s label under the pointer' },
+  { fg: '--accent-ink', bg: '--accent-active', min: 60, why: 'an accent button’s label held down' },
   { fg: '--agent-ink', bg: '--agent-solid', min: 60, why: 'a note number on the agent’s fill' },
-  { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'text on a tint of the accent' },
+  { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'text on the guide-only tint for shared marks, tension and continuity' },
   { fg: '--ink', bg: '--panel-hover', min: 75, why: 'text on a row under the pointer' },
   { fg: '--ink', bg: '--panel-active', min: 75, why: 'text on a button or row held down' },
   { fg: '--muted', bg: '--panel-hover', min: 60, why: 'secondary text on a row under the pointer' },
@@ -184,7 +188,7 @@ export const DISTINCT = [
  * @type {readonly { faces: readonly string[], when?: 'fill' | 'line', why: string }[]}
  */
 export const STATES = [
-  { faces: ['--accent', '--accent-hover', '--accent-active'], why: 'a primary button, a pressed toggle' },
+  { faces: ['--accent', '--accent-hover', '--accent-active'], why: 'a button or pressed toggle using the default accent' },
   { faces: ['--ink', '--filled-hover', '--subtle'], when: 'fill', why: 'a filled editor control' },
   { faces: ['--panel', '--panel-hover', '--panel-active'], when: 'fill', why: 'a neutral button' },
   { faces: ['--bg', '--panel-active'], when: 'line', why: 'a neutral button under line: held is a fill, hover a ring' },
@@ -650,7 +654,8 @@ export function pairProblems(css) {
     const measured = key !== undefined;
     const lift = mode.endsWith('-contrast') ? CONTRAST_LIFT : 0;
     const colour = (/** @type {string} */ token) => resolve(vars, token, mode, gamut);
-    for (const { fg, bg: tint, on, min, why } of PAIRS) {
+    for (const { fg, bg: tint, on, min, why, when } of PAIRS) {
+      if (when === 'fill' && lift) continue;
       const back = on ? { rgb: over(colour(tint), colour(on)), alpha: 1 } : colour(tint);
       const bg = on ? `${tint} over ${on}` : tint;
       const text = colour(fg);

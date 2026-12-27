@@ -20,7 +20,7 @@ Each chrome part has three attributes (the skill's taxonomy): its **material lay
 | Text fields, the command line, the composer | base | recessed | neutral, operable | `--field-face`, `--field-edge` (the strong line: an operable boundary) |
 | A segmented control's tray | base | recessed | neutral | relief alternates: raised segments sit in a recess |
 | Buttons, selects, a menu's trigger | base | raised (raised level) | neutral | `--raised-face`, `--raised-edge` (the strong line) |
-| A primary button | base | raised | solid | the accent (`src/ui/uiColors.js`) |
+| A primary button | base | raised | solid | `--on-solid` on `--solid-face`, usually `--bg` on `--ink` in the editor |
 | Your own line in the chat | base | ground | solid | the accent, not a control (`src/ui/uiMaterial.js`) |
 | Proposals, decision cards | base | raised (popup level) | neutral | `--card-face`; `--card-edge` (a decision card's accent ring went on 18 December 2026, `docs/design/ui-geometry.md`) |
 | Menus, the Proof bar's Samples popover | overlay | ground | neutral | `--overlay-face`, `--overlay-edge`, `--overlay-shadow-popup` |
@@ -52,6 +52,8 @@ A material never changes a length: every edge is the 1 px border the part alread
   - every material token is used.
 
 ## Decisions
+
+- **2026-12-27. Measure the local solid face (#1137).** In normal contrast, groups such as the toolbar, inspector and composer in `src/app.css` use `--bg` labels on `--ink` at rest, `--filled-hover` on hover and `--subtle` while held. The default solid stays blue outside those groups, including your chat bubbles, and for controls in more contrast. Forced colours use system colours. Keep `--accent-subtle` for the guide’s shared marks, tension and continuity examples. It has no editor role.
 
 - **2026-12-15. Flat for the chrome, line for more contrast.** Kim asked for the surfaces pass of the UI overhaul with the ui-materials skill (issue #379), likely flat or outline. Flat keeps the accent, agent and selection colours that carry meaning on the canvas; Outline's line delineation serves `prefers-contrast: more` and forced colours instead of being the default.
 - **2026-12-15. The chrome is the ground; the canvas is cut into it.** The panes take the surface and the canvas the page, a step darker in both schemes, so the canvas reads as a recess the chrome holds, and fields, wells and the segmented tray take the same recess. The skill's base block would make the page the ground; Stemma's page is the canvas, so the inputs are mapped to the app's own tokens.
