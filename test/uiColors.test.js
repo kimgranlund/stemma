@@ -273,7 +273,8 @@ test('only normal contrast overrides the solid control colours and subpane under
   const blocks = [...app.matchAll(media)].map(m => m[1]);
   const solid = /(--solid-[\w-]+|--on-solid)\s*:\s*([^;}]+)/g;
   // Count declarations outside the guard too, including duplicates with the same value.
-  assert.equal([...app.matchAll(solid)].length, 5);
+  assert.equal([...app.matchAll(solid)].length, 5,
+    'Expected four solid control overrides and one subpane underline in src/app.css. Review any change and update the expected groups below.');
   const groups = blocks.flatMap(block => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
     .map(([, selector, body]) => ({
       selector: selector.trim(),

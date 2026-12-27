@@ -9,10 +9,10 @@
 //     scripts/build-tokens.mjs writes them into src/tokens.css; every rule in src/app.css reads them.
 //
 // PAIRS is the contract the canvas and the chrome are tuned against: each foreground on its background with an
-// APCA floor, checked in every mode on an sRGB and on a Display P3 screen, followed from the OS by media queries or
-// forced by the theme the person chose in the File menu (a class on the root, src/ui/theme.js), by
-// `node scripts/build-colors.mjs --check` (npm run validate) and test/uiColors.test.js. A pair that falls under its floor fails loudly; the fix is a different role in COLORS, or
-// a regenerated system, never a hand-picked hex.
+// APCA floor. Both `node scripts/build-colors.mjs --check` (npm run validate) and test/uiColors.test.js check
+// sRGB and Display P3 in all four modes by default. Pairs marked when: 'fill' apply only in normal contrast.
+// The theme follows the OS through media queries or the File menu choice through a root class (src/ui/theme.js).
+// Fix a missed floor with a different role in COLORS or a regenerated system, never a hand-picked hex.
 //
 // Main exports: COLORS, PAIRS, DISTINCT, colorsCss(), ENVIRONMENTS, FORCED, MODE_CLASSES, rulesOf(css), cascade(rules, env),
 // environmentsOf(css), forcedOf(css), forcedLeaks(css), modesOf(css), p3Leaks(css), p3Patch(body), PATCH_MARK, roleIn(token, mode), resolve(vars,
