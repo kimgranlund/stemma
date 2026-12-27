@@ -466,8 +466,11 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       });
     },
 
-    /** Give the linked folder and the project what each lacks of the other's originals/, and nothing else (storeLinked.js). @param {{ projectId: string, linkedFS: import('./storeLinked.js').FolderFS }} req */
-    async joinLinked({ projectId, linkedFS }) { return holding(projectId, () => joinOnly(projectFS(projectId), linkedFS)); },
+    /** Give the linked folder and the project what each lacks of the other's originals/, and nothing else (storeLinked.js); as below, the next save then compares every file. @param {{ projectId: string, linkedFS: import('./storeLinked.js').FolderFS }} req */
+    async joinLinked({ projectId, linkedFS }) {
+      forget(projectId);
+      return holding(projectId, () => joinOnly(projectFS(projectId), linkedFS));
+    },
 
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {

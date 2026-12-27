@@ -53,6 +53,14 @@ async function records(s) {
 /** @param {Opened} s */
 const words = async (s) => (await records(s)).flatMap(({ record }) => record.settled);
 
+test('a store that lists a folder once, as the app\'s does, carries a settle into the record of its next save', async () => {
+  const s = await openBroken({ [N]: bad('n2') }, undefined, { remember: true });
+  await settle(s);
+  await s.run('save');
+  assert.deepEqual((await records(s)).map(({ record }) => record.settled.map((w) => w.settled)), [[true], [true]]);
+  assert.equal(await state(s), 'settled');
+});
+
 test('an open place settled before a save stays settled through the save, an open again and the same bad file, until its value is another', async () => {
   const s = await openBroken({ [N]: bad('n2') }), { undoStack } = s.session.state, { font } = s.session;
   assert.equal((await settle(s)).what, X);
