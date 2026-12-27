@@ -152,9 +152,11 @@ export function kerningChanges(before, after) {
   return out.sort((p, q) => (p.pair[0] + ' ' + p.pair[1]).localeCompare(q.pair[0] + ' ' + q.pair[1]));
 }
 
-/** Whether a name is in one master's groups or in its pairs; an empty row is neither. @param {{ groups?: KernGroups, kerning?: KernPairs }} m @param {string} name */
-const hasKerning = ({ groups, kerning }, name) => Object.values(groups ?? {}).some((l) => l?.includes(name))
-  || Object.keys(kerning?.[name] ?? {}).length > 0 || Object.values(kerning ?? {}).some((row) => row && name in row);
+/** Whether a name is in one master's pairs; an empty row is none. @param {KernPairs | undefined} kerning @param {string} name */
+const inPairs = (kerning, name) => Object.keys(kerning?.[name] ?? {}).length > 0 || Object.values(kerning ?? {}).some((row) => row && name in row);
+
+/** Whether a name has kerning in one master: a pair, or a place in a kerning group. @param {{ groups?: KernGroups, kerning?: KernPairs }} m @param {string} name */
+export const hasKerning = ({ groups, kerning }, name) => Object.entries(groups ?? {}).some(([k, l]) => isGroupKey(k) && l?.includes(name)) || inPairs(kerning, name);
 
 /**
  * A glyph renamed in one master's groups and pairs; returns { groups, kerning } (new objects only when something changed).
@@ -164,17 +166,18 @@ const hasKerning = ({ groups, kerning }, name) => Object.values(groups ?? {}).so
  * @param {{ groups?: KernGroups, kerning?: KernPairs }} m
  * @param {string} from
  * @param {string} to
+ * @param {boolean} own whether the glyph has kerning in any master: asked once for the font, so that the masters' groups stay in step
  * @returns {{ groups?: KernGroups, kerning?: KernPairs, removed: string[] }}
  */
-export function renameInKerning(m, from, to) {
-  if (!hasKerning(m, from)) return { ...(m.kerning && from in m.kerning ? deleteFromKerning(m, from) : { groups: m.groups, kerning: m.kerning }), removed: [] };
-  const removed = !hasKerning(m, to) ? [] : [
+export function renameInKerning(m, from, to, own) {
+  const removed = !own ? [] : [
     ...Object.entries(m.groups ?? {}).filter(([, l]) => l?.includes(to)).map(([k]) => `its place in ${k}`),
-    ...Object.entries(m.kerning ?? {}).flatMap(([l, row]) => Object.entries(row ?? {}).filter(([r]) => l === to || r === to).map(([r, v]) => `${l} ${r} ${v}`)),
+    ...(!inPairs(m.kerning, to) ? [] : Object.entries(m.kerning ?? {}).flatMap(([l, row]) => Object.entries(row ?? {}).filter(([r]) => l === to || r === to).map(([r, v]) => `${l} ${r} ${v}`))),
   ];
-  let { groups, kerning } = deleteFromKerning(m, to);
+  // With none of its own, all there can be under the old name is an empty row, or a place in a group of another kind.
+  let { groups, kerning } = own ? deleteFromKerning(m, to) : { groups: m.groups, kerning: m.kerning && from in m.kerning ? deleteFromKerning({ kerning: m.kerning }, from).kerning : m.kerning };
   if (groups && Object.values(groups).some((l) => l?.includes(from))) {
-    groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l?.includes(from) ? l.map((g) => (g === from ? to : g)) : l]));
+    groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l?.includes(from) ? [...new Set(l.map((g) => (g === from ? to : g)))] : l]));
   }
   if (kerning && (from in kerning || Object.values(kerning).some((row) => row && from in row))) {
     kerning = Object.fromEntries(Object.entries(kerning).map(([l, row]) => [l === from ? to : l,

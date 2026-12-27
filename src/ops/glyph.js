@@ -10,7 +10,7 @@ import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
 import { firstNames, intermediatesChanged } from '../core/intermediateList.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
-import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
+import { hasKerning, renameInKerning, deleteFromKerning } from '../core/kerning.js';
 import { skeletonShapeProblem, heldValuesProblem, drawnSystemProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -67,8 +67,9 @@ function renameOne(font, g, name, to, ctx) {
       ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l));
     updated.push(user);
   }
+  const own = font.masters.some((/** @type {Parameters<typeof hasKerning>[0]} */ m) => hasKerning(m, name));
   updateKerning(font, (/** @type {any} */ m) => {
-    const now = renameInKerning(m, name, to);
+    const now = renameInKerning(m, name, to, own);
     const n = now.removed.length;
     if (n) ctx.warn('kerningRemoved', `${m.name}: there was kerning under the name ${to}, which no glyph had. It is removed, so that this glyph keeps the kerning it has: ${now.removed.slice(0, 5).join(', ')}${n > 5 ? `, and ${n - 5} more` : ''}`);
     return now;
