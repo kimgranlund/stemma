@@ -2,7 +2,7 @@
 
 Run `npm start` and open [the guide](http://localhost:5173/design-system/). The local server serves the source links too. The static editor preview copies only the app and its replay, so it omits this guide. The guide is a development reference. Its editorial sizes and page layout apply here only.
 
-See the [design system handoff](HANDOFF.md) for the proposed handle comparison and reproducible measurements.
+See the [design system handoff](HANDOFF.md) for the handle comparison and reproducible measurements.
 
 ## Compare the editor prototypes
 
@@ -47,6 +47,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | Which letters still share an accent? | [Shared accents](./?shared=raised.bold#shared) | [Components](../src/ui/panels/components.js), [Info](../src/ui/infoPanel.js) | Turn one accent into outlines, move its source and compare ó with ń. |
 | How much ink does a curve carry? | [Tension](./?tension=80.bold#tension) | [Tension slider](../src/canvas/tensionControl.js), [setTension](../src/ops/handle.js), [inkRunsAlong](../src/measure/ink.js) | Compare masters, release or cancel a drag, then reproduce the edit from the CLI. |
 | Does a smooth join bend evenly? | [Continuity](./?continuity=80.g2.bold#continuity) | [Selection](../src/ui/inspector.js), [node type](../src/ops/node.js), [continuity](../src/measure/index.js) | Compare the constraint with the measured grade after grid rounding. |
+| Where did the top go? | [Handle drag](index.html#handle-drag) | [Comparison](handles.js), [moveHandle](../src/ops/handle.js) | Compare the opposite handle and peak after four Select gestures. |
 | What moves with a node? | [Node drag](./?drag=80.bold.release.scale#drag) | [Select](../src/canvas/selectTool.js), [moveNodes](../src/ops/node.js), [ink](../src/measure/ink.js) | Compare three handle choices at the same height, including the turns at neighboring nodes. |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
@@ -164,6 +165,12 @@ The plots sample the two cubic segments on the same axes. The percentage compare
 Starting over clears the temporary edit history. Copy proof link replays the preset, up to 64 inspector changes and the displayed master. The CLI and session examples reproduce the steps on the original sample and measure continuity, X and Y. The CLI uses the same [temporary sample helper](tension-sample.mjs) as Tension.
 
 [Guide checks](continuity-check.mjs) cover keyboard, layout, construction guides, proof links and command replay. [Editor checks](continuity-host-check.mjs) compare both drawings and the inspector at ten stages, including Undo and the rounding case.
+
+## Handle drag
+
+[Compare four gestures](./?handle-drag=64.72.bold.release.plain.detail#handle-drag) on the same Bold o. Drag h7 or enter whole units left and up. Each card applies its own modifier. The dashed line stays at n8. The ring marks the highest point across both adjoining cubics, including their ends. Compare lengths in Drag and Ctrl + Option, then check Shift before and after rounding. Expand Light with All masters on to see the same target applied to a different outline.
+
+Original resets the outlines. Cancel drops a preview and Escape during a drag returns to the previous comparison. Undo reverses one release. The proof link preserves both inputs, scope, stage, view and recipe. The CLI and session examples always reproduce a release on a fresh sample.
 
 ## Node drag
 

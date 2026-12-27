@@ -44,7 +44,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#continuity">Continuity</a><a href="#drag">Node drag</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#continuity">Continuity</a><a href="#drag">Node drag</a><a href="#handle-drag">Handle drag</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -202,7 +202,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="editors.html">Compare three editors</a><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#continuity">Compare joins</a><a href="#drag">Drag a node</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="editors.html">Compare three editors</a><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#continuity">Compare joins</a><a href="#drag">Drag a node</a><a href="#handle-drag">Drag a handle</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -596,6 +596,49 @@ console.log((to - from).toFixed(1));</code></pre>
       </details>
       <p class="dg-notice" role="status"></p>
       <div class="sources"><a href="#continuity">Compare joins</a><a href="../src/canvas/selectTool.js">Select gestures</a><a href="../src/ops/node.js">Move nodes</a><a href="../src/measure/ink.js">Ink widths</a><a href="drag-proof.js">Drawing and measures</a><a href="drag-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="handle-drag" aria-labelledby="hd-title">
+      <div class="kicker">04 / Select · Handle drag</div>
+      <div class="heading">
+        <h2 id="hd-title">Where did the top go?</h2>
+        <p>Compare the first two curves. The selected handle ends in the same place. Watch the opposite handle on the left and the peak above the dashed line.</p>
+      </div>
+      <div class="state-bar">
+        <div class="dg-raise"><label>Left <input data-left type="number" step="1" min="32" max="96" value="64"></label>
+        <label>Up <input data-up type="number" step="1" min="32" max="96" value="72"></label></div>
+        <button data-reset>Reset to 64 × 72</button>
+        <label><input type="checkbox" data-dg-all> All masters</label>
+        <label><input type="checkbox" data-whole> Whole glyph</label>
+        <button data-dg-link>Copy proof link</button>
+      </div>
+      <div class="dg-strip">
+        <ui-segmented class="segmented" role="group" aria-label="Stage of the handle drag">
+          <button data-dg-stage="original">Original</button>
+          <button data-dg-stage="preview">Preview</button>
+          <button data-dg-stage="release">Release</button>
+        </ui-segmented>
+        <button data-cancel>Cancel</button>
+        <button data-dg-stage="undo">Undo</button>
+        <span><b data-dg-status></b> · Bold o · Edits per drawing <b data-dg-edits></b></span>
+      </div>
+      <p class="dg-key">Drag the right circle (h7) or enter 32–96 units per axis. Each trial starts at (460, 512). Escape cancels a drag. The square marks the fixed node n8 and the ring marks the peak.</p>
+      <p class="dg-result" role="status"></p>
+      <div class="dg-grid"></div>
+      <p class="dg-key">Preview keeps fractional coordinates. Release rounds to the grid. Shift snaps the pointer direction first, then the handle angle. Expand Light to check the second master.</p>
+      <details class="dg-code">
+        <summary>Reproduce a drag from the CLI or a function</summary>
+        <p>Start from a fresh sample. These commands reproduce the selected gesture on release, even while you inspect the original or preview. Check the point IDs before using another font.</p>
+        <div class="dg-strip">
+          <label>Gesture <select data-dg-command><option value="plain">Drag</option><option value="mirror">Ctrl + Option</option><option value="angle">Option</option><option value="snap">Shift</option></select></label>
+        </div>
+        <div class="dg-strip"><h3>CLI</h3><button data-dg-copy="cli">Copy command</button></div>
+        <pre><code data-dg-cli></code></pre>
+        <div class="dg-strip"><h3>Session function</h3><button data-dg-copy="js">Copy function call</button></div>
+        <pre><code data-dg-js></code></pre>
+      </details>
+      <p class="dg-notice" role="status"></p>
+      <div class="sources"><a href="#continuity">Compare joins</a><a href="../src/canvas/selectTool.js">Select gestures</a><a href="../src/ops/handle.js">Move handle</a><a href="../src/core/geometry.js">Cubic extrema</a><a href="handles.js">Drawing and measures</a><a href="drag-host-check.mjs">Editor comparison</a></div>
     </section>
 
 

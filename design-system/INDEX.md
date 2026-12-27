@@ -8,7 +8,7 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 
 | File | What it is |
 |---|---|
-| `HANDOFF.md` | First task · Reproduce the two handle gestures in [proposal #891](https://github.com/kimgranlund/stemma-project/issues/891) and review the difference with Kim before … |
+| `HANDOFF.md` | Next review · Kim asked to judge the finished [handle comparison](http://localhost:5173/design-system/#handle-drag) in … |
 | `README.md` | Run npm start and open [the guide](http://localhost:5173/design-system/). |
 | `accent-sample.js` | Hold the drawings and their initial positions constant. |
 | `accents-check.mjs` |  |
@@ -48,6 +48,7 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 | `geometry.js` | Draw the bounds of the editor fields already mounted in the coordinate lab. |
 | `guide.css` |  |
 | `guide.js` | The guide hosts the product's renderer and both decision surfaces. |
+| `handles.js` | Compare four Select gestures on a fixed node and measure the peak across both adjoining cubics. |
 | `host-check.mjs` | Check the same action, in the same component, under the editor's actual pane constraints. |
 | `identity-check.mjs` | Check the files a reader can actually save, including after switching proof. |
 | `identity.css` |  |
