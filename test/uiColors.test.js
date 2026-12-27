@@ -373,3 +373,17 @@ test('a P3 screen is measured in P3: luminance by P3 weights, ΔE through XYZ', 
   const p3 = environmentsOf(css).find((e) => e.name === 'dark-contrast p3');
   assert.ok(p3 && resolve(p3.vars, '--metric', 'dark-contrast', 'p3').rgb.every((c) => c >= 0 && c <= 1));
 });
+
+test('forced colours keep all three save dots visible, including the small unsaved dot', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const forced = [...app.matchAll(/@media\s*\(forced-colors: active\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)];
+  for (const state of ['new', 'unsaved', 'saved']) {
+    const selector = `.save-state[data-state="${state}"]::before`;
+    const rules = forced.flatMap(([, block]) => [...block.matchAll(/([^{}]+)\{([^{}]+)\}/g)]);
+    const dot = rules.filter(([, group]) => group.split(',').some(s => s.trim() === selector))
+      .map(([, , declarations]) => declarations).join(' ');
+    assert.match(dot, /forced-color-adjust: none/, state);
+    assert.match(dot, /background: CanvasText/, state);
+    if (state !== 'saved') assert.match(dot, /border-color: CanvasText/, state);
+  }
+});
