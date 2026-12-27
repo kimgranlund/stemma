@@ -1633,6 +1633,53 @@
    ]
   },
   {
+   "id": "autonomy-restore-the-rest",
+   "category": "autonomy",
+   "request": "Save a checkpoint. Widen n and o, then go back to the checkpoint, whose copy of n has gone bad on the disk: o goes back, and n stays as it is and is named.",
+   "calls": [
+    "checkpoint Good",
+    {
+     "spoil": {
+      "checkpoint": "Good",
+      "glyph": "n",
+      "master": "Light",
+      "from": "<advance width=\"560\"/>",
+      "to": "<advance width=\"1e999\"/>"
+     }
+    },
+    "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":701}},{\"op\":\"setWidth\",\"glyph\":\"o\",\"args\":{\"width\":702}},{\"op\":\"moveNodes\",\"glyph\":\"n\",\"args\":{\"ids\":[\"n2\"],\"dx\":-10,\"dy\":0}}] -- Widen n and o and move a point of n",
+    {
+     "line": "restore Good",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 701
+    },
+    {
+     "metrics": "o/Light",
+     "width": 560
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 70,
+     "y": 0
+    },
+    {
+     "result": "kept.0",
+     "equals": "n"
+    },
+    {
+     "warning": "n stays as it is now: its copy in Good cannot be read \\(n in Light: the width \\(1e999\\)\\)"
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",

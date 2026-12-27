@@ -35,8 +35,9 @@ import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
 import { nameSources } from '../core/designspace.js';
 import { proposedOn } from '../core/proposedOn.js';
-import { intermediatesThere } from '../core/intermediateList.js';
+import { firstNames, intermediatesThere } from '../core/intermediateList.js';
 import { olderLayers } from './olderCheckpoint.js';
+import { fontAfter, keptNote, whyNotKept, whyText } from './unreadCopies.js';
 import { FIELD_HASH, PROJECT_FIELDS, applyFields, fieldHash } from '../core/projectFields.js';
 import { readSources, writeSources } from './ufo.js';
 
@@ -212,6 +213,15 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
   return { checkpoint, files };
 }
 
+/** One layer's copy; null where it is no whole glyph file. fault: told why it cannot be read. @param {string} text @param {string} mid @param {(mid: string, why: string) => void} fault */
+function readCopy(text, mid, fault) {
+  try {
+    const r = readGlif(text, mid);
+    if (r.unreadable) fault(mid, unreadableText(r.unreadable));
+    return r;
+  } catch { fault(mid, 'the copy is not a whole glyph file'); return null; }
+}
+
 /**
  * Rebuild a glyph from its objects: texts = { [masterId]: glif text }.
  * unreadable(masterId, list) is told of each layer with numbers readGlif could not read.
@@ -222,8 +232,8 @@ function glyphFromObjects(texts, defaultMasterId, unreadable) {
   const order = [defaultMasterId, ...Object.keys(texts).filter((m) => m !== defaultMasterId)];
   for (const mid of order) {
     if (texts[mid] == null) continue;
-    const r = readGlif(texts[mid], mid);
-    if (r.unreadable) unreadable(mid, r.unreadable);
+    const r = readCopy(texts[mid], mid, unreadable);
+    if (!r) continue;
     const source = !glyph;
     glyph ??= { name: r.name, unicodes: r.unicodes, ...r.glyphFields };
     layers[mid] = source ? dropGlyphOwned({ ...r.layer, masterId: mid }) : { ...r.layer, masterId: mid };
@@ -250,10 +260,11 @@ async function subLayersDiffer(font, glyph, rec) {
  * checkpoint holds the project fields and they differ (run first, in the same edit).
  * readObjects(paths) -> Promise<Map(path -> text)>. Glyphs are matched by glyph id,
  * so a glyph renamed since takes back its old name; glyphs made since are deleted.
- * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since, and any
- * checkpoint when a glyph it would put back holds a number that cannot be read (code unreadable-numbers).
+ * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since. A glyph whose copy cannot be
+ * read stays as it is now (kept), or the whole restore is refused (code unreadable-copy) where the font would not hold together
+ * around it, or nothing would go back (unreadCopies.js).
  * A checkpoint made before version 3 holds no intermediate or smart layers: those of now stay where they fit (olderCheckpoint.js).
- * Returns { args, project, steps, scope, changed, deleted, created, renamed, notes, layerNotes }: args.glyphs is empty and project null when nothing differs, and layerNotes say
+ * Returns { args, project, steps, scope, unchanged, changed, deleted, created, renamed, kept, notes, layerNotes }: unchanged when nothing differs, and layerNotes say
  * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
  */
 export async function planRestore(font, checkpoint, readObjects) {
@@ -298,27 +309,27 @@ export async function planRestore(font, checkpoint, readObjects) {
   if (odd) throw new Error(`restore: the checkpoint's record of the layers of ${odd[1].name} cannot be read`);
   const hashesOf = (/** @type {any} */ rec) => [...Object.values(rec.masters), ...Object.values(rec.intermediates ?? {}).map((x) => x.object), ...Object.values(rec.smartLayers ?? {}).flat()];
   const objects = await readObjects([...new Set(need.flatMap(([, rec]) => hashesOf(rec).map(objectPath)))]);
-  /** @type {string[]} */
-  const broken = [];
+  /** The glyphs whose copy cannot be read. @type {{ id: string, name: string, why: string[] }[]} */
+  const unread = [];
   for (const [gid, rec] of need) {
     const texts = {};
+    /** @type {string[]} */
+    const why = [];
+    const fault = (/** @type {string} */ mid, /** @type {string} */ what) => { why.push(`${masters.find((/** @type {any} */ x) => x.id === mid)?.name ?? mid}: ${what}`); };
     for (const [m, h] of Object.entries(rec.masters)) {
       const t = objects.get(objectPath(h));
-      if (t == null) throw new Error(`restore: the checkpoint's copy of ${rec.name} (${m}) is missing from objects/`);
-      texts[m] = t;
+      if (t == null) fault(m, 'the copy is missing from objects/'); else texts[m] = t;
     }
-    const unread = (/** @type {string} */ m, /** @type {any[]} */ list) => {
-      broken.push(`${rec.name} in ${masters.find((/** @type {any} */ x) => x.id === m.split('~')[0])?.name ?? m}: ${unreadableText(list)}`);
-    };
-    let g = glyphFromObjects(texts, checkpoint.defaultMaster, unread);
-    g.id = gid;
+    let g = glyphFromObjects(texts, checkpoint.defaultMaster, fault);
     const layerOf = (/** @type {string} */ hash, /** @type {string} */ mid, /** @type {string} */ what) => {
-      const text = objects.get(objectPath(hash));
-      if (text == null) throw new Error(`restore: the checkpoint's copy of ${rec.name} (${what}) is missing from objects/`);
-      const r = readGlif(text, mid);
-      if (r.unreadable) unread(mid, r.unreadable);
-      return { ...r.layer, masterId: mid };
+      const text = objects.get(objectPath(hash)), say = (/** @type {string} */ m, /** @type {string} */ x) => fault(m, `${what}, ${x}`);
+      if (text == null) { say(mid, 'the copy is missing from objects/'); return null; }
+      const r = readCopy(text, mid, say);
+      return r && { ...r.layer, masterId: mid };
     };
+    if (why.length || !g) { unread.push({ id: gid, name: rec.name, why }); continue; }
+    g.id = gid;
+    const said = notes.length;
     if (older) g = older.dress(g, byId.get(gid));
     else {
       /** @type {[string, any][]} */
@@ -326,11 +337,12 @@ export async function planRestore(font, checkpoint, readObjects) {
       // The list says which master a layer is in. A checkpoint edited by hand can name one the list lacks, or has in another master.
       const [there, gone] = [true, false].map((is) => ims.filter(([iid, x]) => (entries.has(iid) && entries.get(iid).master === x.master) === is));
       if (gone.length) notes.push(`${rec.name} has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (${gone.map(([iid]) => iid).join(', ')}); it is left out.`);
-      if (there.length) g.intermediates = Object.fromEntries(there.map(([iid, x]) => [iid, layerOf(x.object, entries.get(iid).master, iid)]));
+      if (there.length) g.intermediates = Object.fromEntries(there.map(([iid, x]) => [iid, layerOf(x.object, entries.get(iid).master, `the intermediate layer ${entries.get(iid).name ?? iid}`)]));
       const known = smart.filter(([mid]) => masters.some((/** @type {any} */ m) => m.id === mid));
       if (known.length < smart.length) notes.push(`${rec.name} has smart layers in the checkpoint in a master it lacks (${smart.filter((x) => !known.includes(x)).map(([mid]) => mid).join(', ')}); they are left out.`);
-      if (known.length) g.smartLayers = Object.fromEntries(known.map(([mid, hashes]) => [mid, hashes.map((/** @type {string} */ h) => layerOf(h, mid, `a smart layer in ${mid}`))]));
+      if (known.length) g.smartLayers = Object.fromEntries(known.map(([mid, hashes]) => [mid, hashes.map((/** @type {string} */ h) => layerOf(h, mid, 'a smart layer'))]));
     }
+    if (why.length) { notes.splice(said); unread.push({ id: gid, name: rec.name, why }); continue; } // what was said of its layers goes with them
     const now = byId.get(gid);
     if (now && now.name !== rec.name) {
       // Names may have changed places since: the name it leaves can be one another glyph takes back.
@@ -340,23 +352,27 @@ export async function planRestore(font, checkpoint, readObjects) {
     glyphs[rec.name] = g;
     (now ? changed : created).push(rec.name);
   }
-  if (broken.length) {
-    throw Object.assign(new Error(`restore: ${checkpoint.name} was saved with numbers that cannot be drawn, so none of it was put back and your font is as it was. ${broken.slice(0, 3).join('; ')}${broken.length > 3 ? `; and ${broken.length - 3} more` : ''}. Restore another checkpoint, one made before ${broken.length > 1 ? 'those glyphs' : 'that glyph'} went wrong.`), { code: 'unreadable-numbers' });
-  }
   for (const g of Object.values(font.glyphs)) {
     if (g.id && checkpoint.glyphs[g.id]) continue;
     if (g.name in glyphs && glyphs[g.name] !== null) continue; // its name is taken back by the checkpoint's glyph
     glyphs[g.name] = null;
     deleted.push(g.name);
   }
+  const unchanged = !project && !Object.keys(glyphs).length && Object.keys(font.glyphs).join('\n') === checkpoint.order.filter((/** @type {string} */ n) => Object.hasOwn(font.glyphs, n)).join('\n');
+  if (unread.length) {
+    const rest = { glyphs, order: checkpoint.order, project };
+    const no = unchanged ? 'Everything else is as it was then already' : whyNotKept(font, fontAfter(font, rest), rest, unread, { checkpoint: checkpoint.name, sameMasters });
+    if (no) throw Object.assign(new Error(`restore: ${checkpoint.name} has copies that cannot be read, so none of it was put back and your font is as it was. ${whyText(unread)}. ${no}${unchanged ? '' : `, so ${firstNames(unread.map((u) => u.name))} cannot stay as ${unread.length > 1 ? 'they are' : 'it is'} while the rest goes back`}${unchanged ? '. Restore' : `. Put that right and restore ${checkpoint.name} again, or restore`} another checkpoint, one made before ${unread.length > 1 ? 'those glyphs' : 'that glyph'} went wrong.`), { code: 'unreadable-copy', glyphs: unread.map((u) => u.name) });
+  }
   const added = font.masters.filter((m) => !checkpoint.masters.includes(m.id));
   if (added.length && !project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint; those layers are kept as they are.`);
   if (added.length && project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint and ${added.length === 1 ? 'is' : 'are'} deleted with ${added.length === 1 ? 'its' : 'their'} layers.`);
   const layerNotes = older?.sentences() ?? [], over = intermediatesThere(font);
   // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores. A restore that waits is refused over other layers than it was planned over.
-  const args = { glyphs, order: checkpoint.order, ...(layerNotes.length ? { notes: layerNotes } : {}) };
+  const stepNotes = [...(unread.length ? [keptNote(font, project, unread, checkpoint.name, safetyName(checkpoint))] : []), ...layerNotes];
+  const args = { glyphs, order: checkpoint.order, ...(stepNotes.length ? { notes: stepNotes } : {}) };
   const steps = project ? [{ op: 'restoreProject', args: { ...project, over, redrawn: Object.values(font.glyphs).filter((g) => g.id && Object.hasOwn(glyphs, g.name)).map((g) => g.id) } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
-  return { args, project, steps, scope, changed, created, deleted, renamed, notes, layerNotes };
+  return { args, project, steps, scope, unchanged, changed, created, deleted, renamed, kept: unread.map((u) => u.name), notes, layerNotes };
 }
 
 /**

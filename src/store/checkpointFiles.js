@@ -72,7 +72,7 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
     if (!c) throw new Error(`restore: no checkpoint "${ref}". ${names}`);
     const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
-    if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
+    if (plan.unchanged) {
       return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint${plan.layerNotes.length ? ', as far as it can tell' : ''}.`, notes: [...plan.notes, ...plan.layerNotes] };
     }
     const name = safetyName(c);
@@ -90,7 +90,7 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     forceFull();
     return {
       restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
-      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
+      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(plan.kept.length ? { kept: plan.kept } : {}), ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
       safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
     };
   }
