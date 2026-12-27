@@ -267,14 +267,34 @@ test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor,
   }
 });
 
-test('the filled editor faces are checked together, including a dark hover too close to held', () => {
-  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
-  const faces = [...app.matchAll(/--solid(?:-hover|-pressed)?-face: var\((--[\w-]+)\);/g)].slice(0, 3).map(m => m[1]);
-  assert.deepEqual(faces, ['--ink', '--filled-hover', '--subtle']);
-  assert.ok(STATES.some(row => row.when === 'fill' && row.faces.join() === faces.join()));
+test('only normal contrast overrides the solid control colours and subpane underline', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const media = /@media\s*\(forced-colors:\s*none\)\s+and\s+\(not\s*\(prefers-contrast:\s*more\)\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+  const blocks = [...app.matchAll(media)].map(m => m[1]);
+  const solid = /(--solid-[\w-]+|--on-solid)\s*:\s*([^;}]+)/g;
+  // Count declarations outside the guard too, including duplicates with the same value.
+  assert.equal([...app.matchAll(solid)].length, 5);
+  const groups = blocks.flatMap(block => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .map(([, selector, body]) => ({
+      selector: selector.trim(),
+      values: [...body.matchAll(solid)].map(([, key, value]) => [key, value.trim()]).sort(),
+    })).filter(group => group.values.length);
+  assert.equal(groups.length, 2);
+  const controls = groups.find(group => group.selector.split(',').some(s => s.trim() === '.chat-card .composer'));
+  assert.deepEqual(controls?.values, [
+    ['--on-solid', 'var(--bg)'],
+    ['--solid-face', 'var(--ink)'],
+    ['--solid-hover-face', 'var(--filled-hover)'],
+    ['--solid-pressed-face', 'var(--subtle)'],
+  ]);
+  const tabs = groups.find(group => group.selector === ':where(body:has(> #layout)) .subpane-tabs');
+  assert.deepEqual(tabs?.values, [['--solid-face', 'var(--ink)']]);
+});
 
-  const label = app.match(/--on-solid: var\((--[\w-]+)\);/)?.[1];
-  assert.equal(label, '--bg');
+test('the filled editor faces are checked together, including a dark hover too close to held', () => {
+  const faces = ['--ink', '--filled-hover', '--subtle'];
+  const label = '--bg';
+  assert.ok(STATES.some(row => row.when === 'fill' && row.faces.join() === faces.join()));
   const { table } = pairProblems(css);
   for (const { name, mode, vars, gamut } of environmentsOf(css)) {
     const fill = !mode.endsWith('-contrast');
