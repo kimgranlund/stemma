@@ -46,8 +46,18 @@ import { isOriginals, addKept, keepOriginals, takesName, freeName } from './orig
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
-/** @import { Font } from '../core/types.js' */
+/** @import { Font, Glyph, Layer, Master } from '../core/types.js' */
 /** @import { ReadFont } from './ufo.js' */
+/** @import { FileFaults } from './fileFaults.js' */
+/** @import { OpeningProblem } from './openingReport.js' */
+/** @import { ProblemPlace } from '../core/problemIds.js' */
+
+/** What the project code asks of a file system (fs.js). @typedef {{ list: (prefix?: string) => Promise<string[]>, children: (prefix?: string) => Promise<string[]>, read: (path: string) => Promise<Uint8Array | null>, write: (path: string, data: string | Uint8Array) => Promise<void>, rename: (from: string, to: string) => Promise<void>, remove: (path: string) => Promise<void> }} ProjectFS */
+/** stemma.json. @typedef {{ format?: string, formatVersion?: string, id?: string, name?: string, created?: string, createdWith?: string, sources?: { designspace?: string }, locale?: string, history?: { commit?: boolean, keepSessionsDays?: number | null } }} Manifest */
+/** The manifest a save writes, with every part. @typedef {Manifest & { id: string, sources: { designspace: string }, history: { commit: boolean, keepSessionsDays: number | null } }} WrittenManifest */
+/** Makes one layer's .glif. @typedef {(g: Glyph, layer: Layer, opts: { isDefault: boolean }) => Uint8Array} MakeGlif */
+/** One change, for the history. @typedef {{ id?: string, t?: string, why?: string, glyphs?: string[], masters?: string[], fields?: string[], outcome?: string, steps?: unknown }} HistoryEntry */
+/** A batch of a save: whether its journal is ready, and the UFO folders that are true from then on. @typedef {{ landed: boolean, ufoDirs?: Record<string, Record<string, string>> }} Batch */
 
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
@@ -61,7 +71,7 @@ export const DEFAULT_MANIFEST = Object.freeze({
   history: Object.freeze({ commit: true, keepSessionsDays: 90 }), // decided: commit history, keep session detail 90 days
 });
 
-const json = (v) => JSON.stringify(v, null, 2) + '\n';
+const json = (/** @type {unknown} */ v) => JSON.stringify(v, null, 2) + '\n';
 
 /**
  * cache/saved.json: a fresh token, written by every save that writes anything, in the same journaled
@@ -98,17 +108,17 @@ export function savedState() {
 
 // ---------------------------------------------------------------- find
 
-/** The folder holding stemma.json (the shallowest one), or null. */
+/** The folder holding stemma.json (the shallowest one), or null. @param {string[]} paths @returns {string | null} */
 export function findProjectRoot(paths) {
   const hits = paths.filter((p) => basename(p) === 'stemma.json').sort((a, b) => a.split('/').length - b.split('/').length);
   return hits.length ? dirname(hits[0]) : null;
 }
 
-/** For a folder with no manifest: its designspace, or its UFOs. One kept in originals/ is not the font's. */
+/** For a folder with no manifest: its designspace, or its UFOs. One kept in originals/ is not the font's. @param {string[]} paths @returns {{ designspace: string, ufos?: undefined } | { designspace?: undefined, ufos: string[] } | null} */
 export function findSources(paths) {
   const ds = paths.filter((p) => p.endsWith('.designspace') && !p.includes('.ufo/') && !isOriginals(p)).sort((a, b) => a.split('/').length - b.split('/').length);
   if (ds.length) return { designspace: ds[0] };
-  const ufos = [...new Set(paths.map((p) => /^(.*?\.ufo)\//.exec(p)?.[1]).filter(Boolean))];
+  const ufos = [...new Set(paths.flatMap((p) => /^(.*?\.ufo)\//.exec(p)?.[1] ?? []))];
   return ufos.length ? { ufos } : null;
 }
 
@@ -133,6 +143,8 @@ export function designspaceOf(ufos) {
  * migratedFrom is the older format version a project was saved in, when the next save will upgrade it;
  * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
  * for each skills/*.md (checked later, by the session's skill set).
+ * @param {ProjectFS} fs
+ * @param {{ seen?: Map<string, Uint8Array> | null, listed?: Set<string> | null, parsed?: Map<string, unknown> | null, mint?: (name: string) => string, drive?: (<T>(steps: Generator<unknown, T, unknown>) => T | Promise<T>) | null, faults?: FileFaults }} [opts]
  */
 export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null, faults = undefined } = {}) {
   let paths = await fs.list();
@@ -141,15 +153,20 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   // The recovery puts files in place and takes others away, so what was listed before it is out of date.
   if (recovered || (root != null && paths.includes(join(root, JOURNAL)))) paths = await fs.list();
   if (listed) for (const p of paths) listed.add(p);
-  /** @type {{ assignedIds: number, recovered: any, problems: import('./openingReport.js').OpeningProblem[], readOnly: boolean, imported: boolean, migratedFrom?: string }} */
+  /** @type {{ assignedIds: number, recovered: 'finished' | 'rolled back' | null, problems: OpeningProblem[], readOnly: boolean, imported: boolean, migratedFrom?: string }} */
   const report = { assignedIds: 0, recovered, problems: [], readOnly: false, imported: root == null };
-  const inManifest = (/** @type {string} */ key) => [{ kind: /** @type {const} */ ('format'), file: 'stemma.json', at: [key], ...(manifest[key] === undefined ? {} : { was: typeof manifest[key] === 'string' ? manifest[key] : JSON.stringify(manifest[key]) }) }];
-  let manifest = null, dsPath, unknownWords = null;
+  const inManifest = (/** @type {string} */ key) => [{ kind: /** @type {const} */ ('format'), file: 'stemma.json', at: [key], ...(manifest?.[key] === undefined ? {} : { was: typeof manifest[key] === 'string' ? manifest[key] : JSON.stringify(manifest[key]) }) }];
+  /** @type {(Manifest & Record<string, unknown>) | null} */
+  let manifest = null;
+  /** @type {string} */
+  let dsPath;
+  let unknownWords = null;
+  /** @type {{ path: string, text: string }[]} */
   const skills = [];
 
   if (root != null) {
     const at = join(root, 'stemma.json'), data = await fs.read(at);
-    manifest = readOf(at, () => JSON.parse(toText(data)));
+    manifest = readOf(at, () => JSON.parse(toText(data) ?? 'null'));
     if (!manifest?.sources?.designspace) throw fileError(at, new Error('names no designspace (sources.designspace), so the font cannot be found'));
     if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".`, places: inManifest('format') });
     const major = Number(String(manifest.formatVersion ?? '1.0').split('.')[0]);
@@ -164,8 +181,8 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   } else {
     const found = findSources(paths);
     if (!found) throw new Error('No stemma.json, designspace or UFO in this folder.');
-    dsPath = found.designspace ?? null;
-    if (!dsPath) {
+    if (found.designspace !== undefined) dsPath = found.designspace;
+    else {
       // Plain UFOs with no designspace: read them as masters on no axes.
       dsPath = '__stemma__.designspace';
       paths.push(dsPath);
@@ -185,8 +202,8 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   }
   font.masters = nameSources(font);
 
-  if (root != null) {
-    const read = async (p) => { const at = join(root, p), d = await fs.read(at); return d == null ? undefined : readOf(at, () => JSON.parse(toText(d)), faults); };
+  if (root != null && manifest) {
+    const read = async (/** @type {string} */ p) => { const at = join(root, p), d = await fs.read(at); return d == null ? undefined : readOf(at, () => JSON.parse(toText(d)), faults); };
     const storedDefaults = (await read('settings/treatments.json')) ?? {};
     const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
     // The code names left out: the same treatment is there by its id.
@@ -197,7 +214,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
       skills.push({ path: p.slice(root ? root.length + 1 : 0), text: toText(await fs.read(p)) ?? '' });
     }
-    font.project = { dir: root, manifest, readOnly: report.readOnly, ufoDirs: withUfoDirs(font, new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.dir]))) };
+    font.project = { dir: root, manifest, readOnly: report.readOnly, ufoDirs: withUfoDirs(font, new Map(font.masters.map((m) => [m.id, m.ufo.dir]))) };
     if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
   } else {
     const dsDir = dirname(dsPath);
@@ -223,20 +240,21 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
 /** Where a glyph's id is: the lib of the .glif its fields were read from (readSources). One list for all, since every glyph of a font from another app is one. */
 const GLYPH_ID_AT = ['lib', 'com.stemma.glyphId'];
-/** @param {any} font @param {string} name @param {Map<string, string>} [idsIn] the master of each id that was in another file than its source's */
+/** @param {ReadFont} font @param {string} name @param {Map<string, string>} [idsIn] the master of each id that was in another file than its source's */
 const idPlace = (font, name, idsIn) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: idsIn?.get(name) ?? (font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0]) });
 
-/** The repeats whose id was in a file of their own: the first glyph of each file, since a later one has the id only as the file's. @param {any} font @param {[string, string][]} repeated @param {Map<string, string>} idsIn */
+/** The repeats whose id was in a file of their own: the first glyph of each file, since a later one has the id only as the file's. @param {ReadFont} font @param {[string, string][]} repeated @param {Map<string, string>} idsIn */
 function firstOfEachFile(font, repeated, idsIn) {
-  const contents = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.contents])), first = new Map();
+  const contents = new Map(font.masters.map((m) => [m.id, m.ufo.contents])), first = new Map();
   const fileOf = (/** @type {string} */ name) => { const { master } = idPlace(font, name, idsIn); return `${master}/${contents.get(master)?.[name] ?? name}`; };
   for (const name of Object.keys(font.glyphs)) { const file = fileOf(name); if (!first.has(file)) first.set(file, name); }
   return repeated.filter(([name]) => first.get(fileOf(name)) === name);
 }
 
-/** The place of each missing id: one for glyphs that are read from one file, the first glyph's. @param {any} font @param {string[]} names @returns {import('../core/problemIds.js').ProblemPlace[]} */
+/** The place of each missing id: one for glyphs that are read from one file, the first glyph's. @param {ReadFont} font @param {string[]} names @returns {ProblemPlace[]} */
 function missingIdPlaces(font, names) {
-  const contents = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.contents])), seen = new Set();
+  const contents = new Map(font.masters.map((m) => [m.id, m.ufo.contents])), seen = new Set();
+  /** @type {ProblemPlace[]} */
   const places = [];
   for (const name of names) {
     const place = idPlace(font, name), file = `${place.master}/${contents.get(place.master)?.[name] ?? name}`;
@@ -252,9 +270,14 @@ export { ensureGlyphIds };
  * ensureGlyphIds for a font just read, yielding after each glyph (src/core/slices.js). A .glif copied outside
  * Stemma brings its glyph's id with it, so an id read twice stays with the first glyph in order and the others
  * get their own. Returns the names that had none, and each repeat as [name, the glyph that kept the id].
+ * @param {Font} font @param {(name: string) => string} mint
  */
 function* assignGlyphIds(font, mint) {
-  const missing = [], repeated = [], holder = new Map();
+  /** @type {string[]} */
+  const missing = [];
+  /** @type {[string, string][]} */
+  const repeated = [];
+  const holder = new Map();
   for (const [name, g] of Object.entries(font.glyphs)) {
     const first = holder.get(g.id);
     if (!g.id) missing.push(name);
@@ -273,14 +296,14 @@ function* assignGlyphIds(font, mint) {
  * both sides (src/store/fontFile.js, fontFromBytes): the store worker saves the font it returns, and
  * the page shows the one it returns from its own read, so the two hold the same font (Fable's plan
  * review of 16 December 2026, finding 1). projectId and now are the page's.
- * @param {any} font @param {{ projectId: string, now: number }} ids
+ * @param {Font} font @param {{ projectId: string, now: number }} ids
  */
 export function importedProject(font, { projectId, now }) {
   const root = `${safeName(font.familyName, 'Untitled')}.stemma`;
   const file = font.designspace?.file ?? `${safeName(font.familyName, 'Font')}.designspace`;
   const manifest = manifestOf({ id: projectId }, font, relative(root, join(root, 'sources', file)), now);
   const { fontSettings, agentSettings, treatments } = settingsFiles(font);
-  const asRead = (v) => JSON.parse(JSON.stringify(v));
+  const asRead = (/** @type {unknown} */ v) => JSON.parse(JSON.stringify(v));
   const defaults = mapTreatmentKeys(asRead(treatments), codeName);
   return {
     ...font,
@@ -290,7 +313,7 @@ export function importedProject(font, { projectId, now }) {
   };
 }
 
-/** The manifest a save writes, from the one before (prev) and the designspace's path in the project folder. */
+/** The manifest a save writes, from the one before (prev) and the designspace's path in the project folder. @param {Manifest} prev @param {Font} font @param {string} designspace @param {number} now @returns {WrittenManifest} */
 function manifestOf(prev, font, designspace, now) {
   const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
   const manifest = {
@@ -309,7 +332,7 @@ function manifestOf(prev, font, designspace, now) {
   return manifest;
 }
 
-/** What a save writes to settings/font.json, agent.json and treatments.json. */
+/** What a save writes to settings/font.json, agent.json and treatments.json. @param {Font} font */
 function settingsFiles(font) {
   const settings = settingsOf(font);
   // Treatment defaults live in font.settings.font.treatments in the model and in settings/treatments.json on disk.
@@ -344,6 +367,18 @@ function settingsFiles(font) {
  * compared counts the files read back from disk to compare, full is true when `known` was not
  * trusted (or not given), so every file that exists was read, and listed is true when the folder was
  * listed. SAVE_TOKEN is never in written.
+ * @param {ProjectFS} fs @param {Font} font
+ * @param {object} [opts]
+ * @param {HistoryEntry[]} [opts.history]
+ * @param {string | null} [opts.sessionId]
+ * @param {Parameters<typeof mergeQueues>[1]} [opts.unknownWords]
+ * @param {Parameters<typeof mergeQueues>[2]} [opts.unknownWordsBase]
+ * @param {number} [opts.now]
+ * @param {Record<string, string | Uint8Array> | null} [opts.extraFiles]
+ * @param {string[] | null} [opts.removeFiles]
+ * @param {ReturnType<typeof savedState> | null} [opts.known]
+ * @param {Batch | null} [opts.batch]
+ * @param {{ opened: ReturnType<typeof import('./originals.js').openedState>, places?: ProblemPlace[], refused?: string[], slow?: () => void } | null} [opts.originals]
  */
 export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null, batch = null, originals = null } = {}) {
   batch ??= { landed: false };
@@ -363,7 +398,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     // save's journal never takes the place of one still needed (#886). Then look again, trusting nothing.
     if (known) { known.disk = null; known.listing = null; }
     try { await recoverJournal(fs, root); } catch (err) {
-      const why = String(/** @type {any} */ (err)?.message ?? err);
+      const why = String(/** @type {Error | undefined} */ (err)?.message ?? err);
       throw new Error(`an earlier save that was cut short could not be finished (${why}), so nothing of this one was written. Your changes are still open here. Save again; if it fails again, make room where the project is kept first (in the browser, Browser storage in the Stemma menu)`, { cause: err });
     }
     seen = await look();
@@ -371,7 +406,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const { tokenOnDisk, trusted, existing } = seen;
   if (font.project?.dir == null && existing.has(join(root, 'stemma.json')) && font.project?.manifest?.id == null) {
     // Importing into a folder that already holds a different project: refuse rather than merge.
-    const other = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
+    const other = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))) ?? 'null');
     if (other.id) throw new Error(`${root} already holds a project (${other.id}).`);
   }
   const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -383,6 +418,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const glifOf = new Map(); // bytes -> what known.glifs holds for them
   // Without known, the layers written are still remembered for this one save: the font as read is written beside it.
   const glifs = known?.glifs ?? new WeakMap();
+  /** @type {MakeGlif} */
   const glif = (g, layer, opts) => {
     const hit = glifs.get(layer);
     if (hit && hit.glyph === g && hit.isDefault === opts.isDefault) return hit.bytes;
@@ -400,11 +436,12 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   batch.ufoDirs = nextDirs;
   // A duplicated master (addMaster) gets the files Stemma does not model (features, background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
   // The donor goes first, since one not saved yet gets its own from its donor in this same save.
-  const copied = new Map(), byDir = new Map(font.masters.map((/** @type {any} */ m) => [ufoDirs.get(m.id), m]));
-  const copyFromDonor = async (/** @type {any} */ m) => {
+  const copied = new Map(), byDir = new Map(font.masters.map((m) => [ufoDirs.get(m.id), m]));
+  const copyFromDonor = async (/** @type {Master} */ m) => {
     const dir = ufoDirs.get(m.id), from = donorDir(font, m, ufoDirs);
     if (!byDir.delete(dir) || !from || from === dir) return; // each master once
-    if (byDir.has(from)) await copyFromDonor(byDir.get(from));
+    const donor = byDir.get(from);
+    if (donor) await copyFromDonor(donor);
     const src = join(sourcesDir, from) + '/', dst = join(sourcesDir, dir) + '/';
     // Its own smart layers are written above. Another layer in such a folder (#1013) is one its list has there that no smart layer of it took.
     const others = new Set(layersOf(files.get(dst + 'layercontents.plist')).map(([, folder]) => folder).filter((folder) => !files.has(`${dst}${folder}/contents.plist`)));
@@ -422,7 +459,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   let mergedWords = null;
   if (unknownWords?.words?.length || existing.has(join(root, 'vocab/unknown.json'))) {
     const qPath = join(root, 'vocab/unknown.json');
-    const disk = existing.has(qPath) ? JSON.parse(toText(await fs.read(qPath))) : null;
+    const disk = existing.has(qPath) ? JSON.parse(toText(await fs.read(qPath)) ?? 'null') : null;
     mergedWords = mergeQueues(disk, unknownWords, unknownWordsBase);
     if (mergedWords.words.length) files.set(qPath, json(mergedWords));
   }
@@ -437,15 +474,16 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
 
   // History: one index line per change, full detail in the session file. A line whose id a file has already came
   // with an earlier try at this save, which stopped and was finished since, so it is not added again (#886).
+  /** @type {string[]} */
   const removals = [];
   if (history.length) {
     const sid = sessionId ?? 'local';
     const indexPath = join(root, 'history/index.jsonl');
-    const ids = (names) => names.map((n) => font.glyphs[n]?.id ?? n);
-    const masterName = (id) => font.masters.find((m) => m.id === id)?.name ?? id;
+    const ids = (/** @type {string[]} */ names) => names.map((n) => font.glyphs[n]?.id ?? n);
+    const masterName = (/** @type {string} */ id) => font.masters.find((m) => m.id === id)?.name ?? id;
     // Git keeps these files, so a path in a reason is cut to the file's name; the session's undo label stays whole.
     const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h, ...(h.why ? { why: shortPaths(h.why) } : {}) }));
-    const linesBefore = async (path) => { const text = toText(await fs.read(path)) ?? ''; return { text, ids: new Set([...text.matchAll(/^\{"id":"([^"]+)"/gm)].map((m) => m[1])) }; };
+    const linesBefore = async (/** @type {string} */ path) => { const text = toText(await fs.read(path)) ?? ''; return { text, ids: new Set([...text.matchAll(/^\{"id":"([^"]+)"/gm)].map((m) => m[1])) }; };
     const inIndex = await linesBefore(indexPath);
     const index = entries.filter((h) => !inIndex.ids.has(h.id)).map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), ...(h.fields?.length ? { fields: h.fields } : {}), outcome: h.outcome ?? 'applied' }) + '\n').join('');
     files.set(indexPath, inIndex.text + index);
@@ -485,6 +523,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const replaced = new Map();
   await eachFile([...files.keys()].filter((p) => existing.has(p)), async (p) => {
     const b = bytes.get(p);
+    /** @type {Uint8Array | null | undefined} */
     let was = disk?.get(p);
     if (was === undefined) { compared++; was = await fs.read(p); }
     if (was !== b && !sameBytes(was, b)) {
@@ -511,12 +550,12 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     // Held since the open, unless somebody else has saved since. Read again, it is read from what this save has in memory.
     const now = { ...fs, list: async () => [...existing], read: async (/** @type {string} */ p) => (!existing.has(p) ? null : (same.has(p) ? bytes.get(p) : replaced.get(p)) ?? fs.read(p)) };
     // A glyph with no id of its own in its files gets one at each read, whatever the reason: such an id tells nothing of the font being saved.
-    const made = new Set(), mint = () => { const id = ulid(); made.add(id); return id; };
+    const made = /** @type {Set<unknown>} */ (new Set()), mint = () => { const id = ulid(); made.add(id); return id; };
     const again = opened?.font && opened.token === tokenOnDisk ? null : await loadProject(now, { mint });
     const was = again?.font ?? opened?.font;
     const r = await fontFiles(was, { ...place, glif: (g, layer, opts) => { const hit = glifs.get(layer); return hit && hit.glyph === g && hit.isDefault === opts.isDefault ? hit.bytes : writeGlifBytes(g, layer, opts); } });
     // A glyph keeps its id under a new name, so one whose id is gone was deleted, unless this read made that id. A list there is another object at each read.
-    const ids = new Set(Object.values(font.glyphs).map((g) => g.id)), isDeleted = (/** @type {any} */ id) => id != null && typeof id !== 'object' && !made.has(id) && !ids.has(id);
+    const ids = /** @type {Set<unknown>} */ (new Set(Object.values(font.glyphs).map((g) => g.id))), isDeleted = (/** @type {unknown} */ id) => id != null && typeof id !== 'object' && !made.has(id) && !ids.has(id);
     const glyphOf = glyphOfFile(r.files);
     const deleted = (/** @type {string} */ p) => { const names = glyphOf(p); return names.length > 0 && names.every((n) => isDeleted(was.glyphs[n]?.id)); };
     return { files: r.files, removed: new Set(r.onDisk.unused(r.files)), places: again && again.report.problems.flatMap((p) => (p.altered ? p.places ?? [] : [])), deleted };
@@ -568,8 +607,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
 
 /**
  * What a save writes from the font itself: the designspace and its UFOs, stemma.json and the settings. Nothing is written.
- * @param {any} font
- * @param {{ fs: any, root: string, existing: Set<string>, disk: Map<string, Uint8Array> | null, now: number, isOurs: (folder: string) => boolean, glif: (g: any, layer: any, opts: { isDefault: boolean }) => any }} place
+ * @param {Font} font
+ * @param {{ fs: ProjectFS, root: string, existing: Set<string>, disk: Map<string, Uint8Array> | null, now: number, isOurs: (folder: string) => boolean, glif: MakeGlif }} place
  */
 async function fontFiles(font, { fs, root, existing, disk, now, isOurs, glif }) {
   const sourcesDir = sourcesDirOf(font, root);
@@ -591,7 +630,7 @@ async function fontFiles(font, { fs, root, existing, disk, now, isOurs, glif }) 
   return { files, sourcesDir, ufoDirs, manifest, onDisk };
 }
 
-/** The folder a save writes a font's designspace and UFOs into, under the project folder root. */
+/** The folder a save writes a font's designspace and UFOs into, under the project folder root. @param {Font} font @param {string} root */
 function sourcesDirOf(font, root) {
   const ds = font.project?.manifest?.sources?.designspace;
   return font.project?.dir != null && ds ? dirname(join(root, ds)) : join(root, 'sources');
@@ -603,6 +642,7 @@ function sourcesDirOf(font, root) {
  * first: a path of changes renamed into place before any other (SAVE_TOKEN). batch.landed is set once the journal is
  * ready. If the write that says so throws, the journal is read back; if that throws too it counts as not ready, so
  * words are at worst counted twice, never lost.
+ * @param {ProjectFS} fs @param {string} root @param {Map<string, Uint8Array>} changes @param {string[]} removals @param {{ first?: string | null, batch?: Batch | null }} [opts]
  */
 async function writeBatch(fs, root, changes, removals, { first = null, batch = null } = {}) {
   if (!changes.size && !removals.length) return;
@@ -623,7 +663,7 @@ async function writeBatch(fs, root, changes, removals, { first = null, batch = n
   await fs.remove(journal);
 }
 
-/** The batch a save journal names, and whether its files were all written; null with no journal. */
+/** The batch a save journal names, and whether its files were all written; null with no journal. @param {ProjectFS} fs @param {string} root */
 async function readJournal(fs, root) {
   const text = toText(await fs.read(join(root, JOURNAL)));
   if (text == null) return null;
@@ -635,7 +675,7 @@ async function readJournal(fs, root) {
  * The project folder of a save cut short while it put stemma.json in place: a rename can take the old file away
  * first (fs.js), so for that moment only the temp file is there. Null where none is, where the save had not
  * written every temp file, since then stemma.json was not touched, or where the journal names another folder's.
- * @param {any} fs @param {string[]} paths every path that may be such a temp file
+ * @param {ProjectFS} fs @param {string[]} paths every path that may be such a temp file
  */
 export async function cutSaveRoot(fs, paths) {
   for (const p of paths) {
@@ -646,13 +686,13 @@ export async function cutSaveRoot(fs, paths) {
   return null;
 }
 
-/** The text of a project's stemma.json, or of the one a save cut short was putting in place (cutSaveRoot). @param {any} fs @param {string} root */
+/** The text of a project's stemma.json, or of the one a save cut short was putting in place (cutSaveRoot). @param {ProjectFS} fs @param {string} root */
 export async function manifestText(fs, root) {
   const path = join(root, 'stemma.json');
   return toText((await fs.read(path)) ?? (await fs.read(path + TMP)));
 }
 
-/** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */
+/** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. @param {ProjectFS} fs @param {string} root */
 export async function recoverJournal(fs, root) {
   const journal = join(root, JOURNAL);
   const left = await readJournal(fs, root);
@@ -672,21 +712,23 @@ export async function recoverJournal(fs, root) {
 
 // ---------------------------------------------------------------- trees
 
-/** Read files into a Map of path -> bytes. */
+/** Read files into a Map of path -> bytes. @param {ProjectFS} fs @param {string[]} paths */
 export async function readTree(fs, paths) {
+  /** @type {Map<string, Uint8Array>} */
   const read = new Map();
   await eachFile(paths, async (p) => { const d = await fs.read(p); if (d != null) read.set(p, d); });
   // In the order asked for, whatever order the reads finished in.
-  return new Map(paths.filter((p) => read.has(p)).map((p) => [p, read.get(p)]));
+  return new Map(paths.filter((p) => read.has(p)).map((p) => [p, /** @type {Uint8Array} */ (read.get(p))]));
 }
 
-/** Every file of the workspace except cache/ and temp files, and those in except: what a zip or a linked folder gets. @param {any} fs @param {Set<string>} [except] */
+/** Every file of the workspace except cache/ and temp files, and those in except: what a zip or a linked folder gets. @param {ProjectFS} fs @param {Set<string>} [except] */
 export async function exportTree(fs, except = new Set()) {
   const paths = (await fs.list()).filter((p) => !/(^|\/)cache\//.test(p) && !p.endsWith(TMP) && !except.has(p));
   return readTree(fs, paths);
 }
 
+/** The file system with one more file. @param {ProjectFS} fs @param {string} path @param {string} text @returns {ProjectFS} */
 function withExtraFile(fs, path, text) {
   const bytes = toBytes(text);
-  return { ...fs, read: (p) => (normalize(p) === path ? Promise.resolve(bytes) : fs.read(p)) };
+  return { ...fs, read: (/** @type {string} */ p) => (normalize(p) === path ? Promise.resolve(bytes) : fs.read(p)) };
 }
