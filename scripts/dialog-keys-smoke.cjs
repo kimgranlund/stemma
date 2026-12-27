@@ -222,12 +222,20 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     await DETAILS.evaluate((el) => el.setSelectionRange(7, 7));
     await page.keyboard.type('!');
     if ((await toEnd(DETAILS, undo, wrong)).join('|') !== 'a draft!|a draft') wrong.push(`undo after a draft gave "${await DETAILS.inputValue()}"`);
+    await DETAILS.evaluate((el) => { el.value = 'another'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    if (await press(DETAILS, [undo], wrong) !== 'another') wrong.push('undo wrote over a draft that a script told the page of');
+    await DETAILS.evaluate((el) => el.setSelectionRange(2, 5));
+    await page.keyboard.type('X');
+    await press(DETAILS, [undo], wrong);
+    const picked = await DETAILS.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd].join());
+    if (picked !== 'another,2,5') wrong.push(`undo of typing over a selection gave ${picked}`);
+    await DETAILS.evaluate((el) => el.setSelectionRange(7, 7));
     await page.keyboard.type('?');
     await close();
     await show('#report-dialog');
     await DETAILS.click();
     const left = await DETAILS.inputValue();
-    if (await press(DETAILS, [undo, undo, redo], wrong) !== left) wrong.push('a dialog opened again undid what was typed before');
+    if (await press(DETAILS, [undo, undo], wrong) !== left) wrong.push('a dialog opened again undid what was typed before');
     check(!wrong.length, `a draft the app writes, the preview, and a report opened again${say(wrong)}`);
     await after('two dialogs and a draft');
 
