@@ -59,6 +59,8 @@ export function createAppServer({ port = 5173, replay = null, record = null, env
       res.writeHead(403, { 'content-type': 'text/plain' }).end('Wrong Host.');
       return;
     }
+    // An address no URL can be made of, such as //, names no file; thrown here it would end the server.
+    if (!URL.canParse(req.url, 'http://localhost')) { res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad address.'); return; }
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return api(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
