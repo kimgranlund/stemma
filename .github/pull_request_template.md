@@ -15,4 +15,4 @@ Lane: standard
 <!-- Dated entries added to docs/design/ in this PR, or "none". -->
 
 <!-- Switch auto-merge on when you open the PR. After the review, comment `Fable review: approve <full head sha>`, or `Opus` or `Sonnet`.
-     A push after the approval needs a new approval of the new head. kim-approved is Kim's to add, or the lead session's once its advisor has approved the head. -->
+     A push after the approval needs a new approval of the new head. kim-approved is Kim's to add, or, on its own pull requests, the lead session's once its advisor has approved the head (docs/design/delivery.md). -->
