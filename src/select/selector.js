@@ -126,8 +126,9 @@ function resolvePredicate({ name, op, value, element }) {
   const M = /** @type {Record<string, any>} */ (measures);
   const id = vocab.resolve(name, { log: false, expect: 'property' }) ?? (M[name] ? name : null);
   if (!id || !M[id]) {
-    throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(measures).join(', ')}.`);
+    throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(M).filter((k) => M[k].unit !== 'record').join(', ')}.`);
   }
+  if (M[id].unit === 'record') throw new SelectorError(`[${name}${op}${value}]: ${id} holds several numbers, so nothing can be compared with it.`, 'Select by one of them, as in segment[tension<0.55], and run measure handleBalance on what it finds.');
   // Enumerated values resolve through the vocabulary too: [side=inside] -> concave.
   if (typeof value === 'string') value = normalizeEnumValue(id, value);
   // A node's type and a segment's type are different lists; a corner or an extremum is a node.

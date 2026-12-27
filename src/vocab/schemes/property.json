@@ -1,7 +1,7 @@
 {
   "id": "property",
   "prefLabel": "property",
-  "definition": "Stored and derived properties the agent can read and select by. Units are fixed per property so a number in a tool call never needs guessing.",
+  "definition": "Stored and derived properties the agent can read, and select by where they are one value. Units are fixed per property so a number in a tool call never needs guessing.",
   "kind": "controlledVocabulary",
   "concepts": [
     { "id": "property:x", "code": "x", "prefLabel": "x", "altLabel": ["x position", "horizontal position"], "definition": "Horizontal position.", "unit": "fontUnit", "stored": true, "of": ["point"] },
@@ -14,6 +14,7 @@
     { "id": "property:continuity", "code": "continuity", "prefLabel": "continuity", "definition": "G0, G1 or G2 at a node, as measured from geometry.", "unit": "enum", "values": ["G0", "G1", "G2"], "stored": false, "of": ["node"] },
     { "id": "property:is-extremum", "code": "isExtremum", "prefLabel": "is extremum", "definition": "Whether a node sits at a horizontal or vertical extreme of its neighbouring curves.", "unit": "boolean", "stored": false, "of": ["node"] },
     { "id": "property:tension", "code": "tension", "prefLabel": "tension", "altLabel": ["handle tension", "Tunni ratio", "fullness"], "definition": "Handle length divided by the distance from its node to the Tunni point.", "unit": "ratio", "stored": false, "of": ["handle", "segment"] },
+    { "id": "property:handle-balance", "code": "handleBalance", "prefLabel": "handle balance", "altLabel": ["uneven tension", "uneven handle"], "definition": "The two handles of one curve side by side, in every master: the length, tension and angle of each, and the end with the higher tension.", "scopeNote": "Read it with measure handleBalance and a segment, such as s5. Uneven handles are often meant, so nothing warns about them; Balance handles is the edit that evens them.", "stored": false, "of": ["segment"] },
     { "id": "property:length", "code": "length", "prefLabel": "length", "altLabel": ["arc length", "handle length"], "definition": "Arc length of a segment, or the length of a handle from its node.", "unit": "fontUnit", "stored": false, "of": ["segment", "handle"] },
     { "id": "property:direction", "code": "direction", "prefLabel": "direction", "definition": "counterclockwise or clockwise, from signed area.", "unit": "enum", "values": ["counterclockwise", "clockwise"], "stored": false, "of": ["path"] },
     { "id": "property:role", "code": "role", "notation": "on", "prefLabel": "path role", "altLabel": ["on"], "definition": "outer or counter, by nesting depth; for points, the role of their path.", "unit": "enum", "values": ["outer", "counter", "open"], "stored": false, "of": ["path", "point", "corner"] },

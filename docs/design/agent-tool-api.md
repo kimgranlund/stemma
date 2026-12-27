@@ -129,7 +129,7 @@ The model sees every tool in `src/tools/modelTools.js` (`test/modelTools.test.js
 | `render` | PNG or SVG of a glyph, a proposal's before and after, or a grid of glyphs, for the model to look at | read-only | `stemma render $p1 --grid` |
 | `cuts` | Treatment targets of a glyph in one master: inside corners and junctions of the ink outline, and each placed treatment with whether it is drawn; `at` picks one at a point as a canvas click does, and refuses to guess between two. Added 12 December 2026 | read-only | `stemma cuts T --at 290,640` |
 | `tune` | Changes some params of placed treatments (`set` merges into overrides, `clear` restores inheritance), after checking every master and intermediate layer; refuses if any placement would not be drawn. Added 12 December 2026 | edits, or proposes with `preview` | `stemma tune t1 --depth 40 --clear aperture` |
-| `check` | Compatibility, direction, extremes, handle triangle, tension, open paths, nodes just outside an overshoot zone (`outsideZone`), on ids or a proposal | read-only | `stemma check $p1` |
+| `check` | Compatibility, direction, extremes, handle triangle, open paths, nodes just outside an overshoot zone (`outsideZone`), on ids or a proposal | read-only | `stemma check $p1` |
 | `commit` | Accept a proposal whole or by glyph or master, or reject it | changes the font | `stemma accept $p1 --glyphs n,m` |
 | `history` | Undo, redo, list, named checkpoints, restore | changes the font | `stemma undo`, `stemma checkpoint before-traps` |
 | `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
@@ -164,7 +164,7 @@ Namespaces keep the operations findable (`describe()` lists them by namespace). 
 
 ### L1 measures
 
-Measures return numbers with units and the master they came from: `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
+Measures return numbers with units and the master they came from: `handleBalance` (both handles of a curve, every master side by side), `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. A measure of one value can be a predicate in a selector, so anything the agent can measure as one value it can also select by; `handleBalance` holds several and cannot (see Decisions, 27 December 2026).
 
 ### L2 treatments
 
@@ -354,6 +354,9 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
+- **2026-12-27. One measure may answer with several numbers: `handleBalance` (#1138).** A measure gave one value for each id, and lists went to tools of their own (`anatomy`, 11 December 2026). The two handles of a curve are one thing to compare, and a tool of its own would change the list the model reads. So the answer has a unit for each kind of number (`units`), sets the masters side by side at each segment (`compared`, or `perGlyph` for several glyphs) and cannot be a selector's predicate, which says to use `tension`.
+  - A measure over several glyphs now reads their intermediate layers too, for every measure, as one over a single glyph always did. The two gave different answers for the same glyph.
+  - *Check:* `test/handleBalance.test.js`.
 - **2026-12-27. `stemma mcp` offers the `command` tool (#875, step 7 of [chat-commands.md](chat-commands.md)).** A line runs under the MCP client's own row, so its edits and exports wait and a designer's step is refused. A web page is not offered it, and `dispatch` refuses a tool that is not offered to its caller. The reasons are in that doc's entry of the same day.
 - **2026-12-25. An edit says when it slid the top of a round off its node, or bent a smooth node (Kim's yes to the knowledge list, items 40 and 43).** Both results are valid outlines, so nothing was said: a tilted handle on the Bold o raised its top by 4 units, and raising the top with `preserveCurvature` put a corner of 3 degrees in each side. `curveWarnings` (`src/agent/curveWarnings.js`) compares each node before the edit with the node as it lands, rounded to the font's grid. `extremeMoved` names a node between two curves that was their outermost point, where a curve now passes it by a unit (or a step of a coarser grid) or more, and says by how much, one warning for each side of a round. `smoothNodeBent` names nodes that were smooth and now have a corner, of a degree or more and more than a unit (or a step of the grid) across the shorter handle.
   - *What is not judged:* a glyph whose steps in the edit hold any op but `moveNodes`, `nudgeNodes` and `moveHandle`, since a slant moves every extreme on purpose; an edit with an operation on the font; intermediate and smart layers; a corner; a node beside a quadratic; a node with a neighbour, or a neighbour's handle, now further out than it, where setting its own handles level would not bring the curve back; and what was so before the edit.
