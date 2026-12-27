@@ -205,8 +205,8 @@ async function built() {
     const card = page.locator('#chat .decision.full', { hasText: 'Export a picture: Canvas' });
     await card.waitFor();
     check(left === 0 && /^\$p/.test(asked.proposal), `asked for by the agent, it waits: ${asked.proposal}, ${left} files`);
-    // What the agent is told after a click is not looked at here, and gets none of the server's recorded answers: the message with an image, below, needs one.
-    // It is held until the canvas is compared, since the notice that it failed lies over the canvas.
+    // No message here takes one of the server's recorded answers, which all smokes of a CI run share and can use up. What the agent is told after a click
+    // is not looked at, so it fails, once the canvas is compared, since the notice of that lies over the canvas. The message with an image, below, is answered.
     let compared = () => {};
     const held = new Promise((go) => { compared = () => go(null); });
     await page.route('**/api/messages', (route) => held.then(() => route.abort()));
@@ -236,6 +236,8 @@ async function built() {
     await page.evaluate(() => import('/src/agent/cli.js').then((m) => m.runCommand(window.stemma.session, `reject ${[...window.stemma.session.state.exports.keys()][0]}`, { by: 'agent' })));
     await page.waitForTimeout(300);
     await page.unroute('**/api/messages');
+    const { turnEvents, toSSE } = await import('../test/support/sse.js');
+    await page.route('**/api/messages', (route) => route.fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: 'Done.' }])) }));
     page.off('download', count);
     // What the chat and the canvas hold beyond text: an image sent, the same one traced over, and characters no XML file may hold.
     const red = await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 300, height: 300 }), x = c.getContext('2d'); x.fillStyle = '#e00000'; x.fillRect(0, 0, 300, 300); return c.toDataURL().split(',')[1]; });
