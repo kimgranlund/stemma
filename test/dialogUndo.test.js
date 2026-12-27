@@ -54,6 +54,19 @@ test('moving the caret, typing over a selection, a paste and another kind of del
   assert.deepEqual(all(t.undo, t.f.value), ['aPP', 'aPPb', 'aPPqb', 'aPPb', 'ab']);
 });
 
+test('a deleted selection is a step of its own, and typing after an undo does not go on with the step undone', () => {
+  const t = field('abcd');
+  t.f.setSelectionRange(2, 4);
+  t.back(2);
+  assert.deepEqual(all(t.undo, t.f.value), ['a', 'ab', 'abcd']);
+  const u = field('abc');
+  u.back();
+  u.undo();
+  u.f.setSelectionRange(2, 2);
+  u.back();
+  assert.deepEqual(all(u.undo, u.f.value), ['ac', 'abc']);
+});
+
 test('a key that changes nothing keeps the redo, and a change drops it', () => {
   const t = field();
   t.type('a');
@@ -123,14 +136,16 @@ test('input with no beforeinput is a step from the state before it, and a focus 
 });
 
 test('a composition is one step at its end, does nothing on a key while it lasts, and leaves none when given up', () => {
-  const t = field('a');
+  const t = field();
+  t.type('a');
   const compose = (/** @type {string[]} */ texts) => { for (const text of texts) { t.h.look(t.f, 'key'); t.h.before(t.f); t.f.value = text; t.f.setSelectionRange(text.length, text.length); t.h.changed(t.f, 'insertCompositionText', true); } };
   compose(['a´', 'aé']);
   assert.deepEqual([t.undo(), t.told.length], ['aé', 0]);
   t.h.composed(t.f);
   t.h.composed(t.f);
   t.type('t');
-  assert.deepEqual(all(t.undo, t.f.value), ['aét', 'aé', 'a']);
+  assert.deepEqual(all(t.undo, t.f.value), ['aét', 'aé', 'a', '']);
+  t.redo();
   compose(['a´', 'a']);
   t.h.composed(t.f);
   assert.equal(t.redo(), 'aé', 'the redo is kept');

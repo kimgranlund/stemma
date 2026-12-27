@@ -51,9 +51,8 @@ export function createFieldHistory(notify) {
     /** The field got the focus, or a key or a press of the pointer is for it. @param {F} field @param {'focus' | 'key' | 'press'} by */
     look(field, by) {
       // In WebKit the browser's own redo sends a focus between a beforeinput and its input, with the text already changed.
-      const h = historyOf(field, !(by === 'focus' && fields.get(field)?.waiting));
-      if (by !== 'focus') h.waiting = false;
-      h.arm = true;
+      // That focus still arms the next beforeinput, as any does.
+      historyOf(field, !(by === 'focus' && fields.get(field)?.waiting)).arm = true;
     },
     /** @param {F} field */
     before(field) {
