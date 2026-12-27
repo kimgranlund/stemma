@@ -42,10 +42,8 @@ const types = {
   bad: { text: 'src/a.js(1,2): error TS2339: Property \'x\' does not exist on type \'{}\'.\n' },
 };
 
-// T1, strict: the folders tsconfig.strict.json includes (everything below the session) under strict
-// TypeScript. Errors that other files get from being imported are left to the types check. Keys are a
-// file and an error code, so fixing one kind of error cannot pay for adding another.
-const STRICT_FOLDERS = JSON.parse(readFileSync(join(root, 'tsconfig.strict.json'), 'utf8')).include.map((g) => g.split('/')[1]);
+// T1, strict: all of src/ under strict TypeScript (tsconfig.strict.json). Keys are a file and an error
+// code, so fixing one kind of error cannot pay for adding another.
 const typesStrict = {
   name: 'types-strict',
   criteria: 'T1',
@@ -63,11 +61,10 @@ const typesStrict = {
       return { text };
     }
   },
-  scan: ({ text, folders = STRICT_FOLDERS }) => [...text.matchAll(/^(src\/([^/\s(]+)\/\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
-    .filter((m) => folders.includes(m[2]))
-    .map((m) => ({ key: `${m[1]} ${m[3]}`, message: `${m[1]}: ${m[3]} ${m[4]} (strict; tsconfig.strict.json)` })),
-  bad: { text: "src/core/a.js(1,2): error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/ui/b.js(1,2): error TS7006: Parameter 'b' implicitly has an 'any' type.\n", folders: ['core'] },
-  expect: ['src/core/a.js TS7006'],
+  scan: ({ text }) => [...text.matchAll(/^(\S[^\n]*?)(?:\((\d+),\d+\))?:? *error (TS\d+): ([^\n]*)/gm)] // one outside src/, such as in the config, counts too
+    .map((m) => ({ key: `${m[1]} ${m[3]}`, message: `${m[1]}${m[2] ? `:${m[2]}` : ''}: ${m[3]} ${m[4]} (strict; tsconfig.strict.json)` })),
+  bad: { text: "src/core/a.js(1,2): error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/b.js(1,2): error TS18047: 'b' is possibly 'null'.\ntsconfig.strict.json(2,119): error TS1002: Unterminated string literal.\n" },
+  expect: ['src/core/a.js TS7006', 'src/b.js TS18047', 'tsconfig.strict.json TS1002'],
 };
 
 const checks = [...CHECKS, types, typesStrict].filter((c) => !only || only.includes(c.name));
@@ -107,7 +104,10 @@ for (const c of [...checks.filter((c) => !c.early), ...started.keys()]) {
   const over = Object.entries(found[c.name]).filter(([k, n]) => n > (allowed[k] ?? 0));
   for (const [k] of over) {
     failures++;
-    for (const v of violations.filter((x) => x.key === k)) console.error(`lint ${c.name} (${c.criteria}): ${v.message}`);
+    const those = violations.filter((x) => x.key === k), known = allowed[k] ?? 0;
+    for (const v of known ? those.slice(0, 12) : those) console.error(`lint ${c.name} (${c.criteria}): ${v.message}`);
+    // The baseline holds a count, so which one is new is in the change and not here.
+    if (known) console.error(`lint ${c.name}: ${k}: ${those.length} found and ${known} known${those.length > 12 ? '; 12 are listed, and the new one may not be among them: see git diff' : ''}. ${those.length - known} fewer of this kind in the file passes`);
   }
   const gone = Object.entries(allowed).filter(([k, n]) => (found[c.name][k] ?? 0) < n).map(([k]) => k);
   if (gone.length) { fixed += gone.length; console.log(`lint ${c.name}: fixed since the baseline: ${gone.join(', ')}`); }
