@@ -1,5 +1,5 @@
 // The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull
-// request is in, when Kim merges it, and who must approve its head first.
+// request is in, when it needs the kim-approved label, and who must approve its head first.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -214,9 +214,19 @@ test('Kim\'s label counts for the head it was first seen on', () => {
   assert.deepEqual([at('1'.repeat(40)).kimAction, at('1'.repeat(40)).ok], ['revoke', false]);
 });
 
-test('the Quick line limit is inclusive, and .npmrc waits for Kim', () => {
+test('the Quick line limit is inclusive', () => {
   assert.equal(pr('Lane: quick', [file('docs/a.md', QUICK_MAX_LINES)]).lane, 'quick');
+});
+
+test('a pull request that needs the kim-approved label is never Quick', () => {
   assert.deepEqual(pr('Lane: quick', [file('.npmrc', 1)]).kim, ['.npmrc']);
+  // What needs the label needs a reviewer, so it is not Quick, whoever adds the label.
+  for (const path of ['.npmrc', 'package.json', '.github/workflows/check.yml', 'scripts/pr-guard.mjs', 'src/vendor/solid/x.js']) {
+    const v = pr('Lane: quick', [file(path, 1)], [], [KIM_APPROVED]);
+    assert.deepEqual([v.lane, v.reviewer, v.ok], ['standard', 'fable', false], path);
+    assert.match(v.notes[0], /^Not Quick: .*it needs the kim-approved label, and a Quick one has no reviewer/, path);
+    assert.match(pr('Lane: quick', [file(path, 1)]).notes.join(' '), /Needs kim-approved, from Kim or the lead session on its own: \S+\. /, path);
+  }
 });
 
 test('the Kim record is the guard\'s own latest comment, and "none" clears it', () => {
@@ -249,6 +259,8 @@ test('a release waits for no label of Kim\'s, and any other change to package.js
   const both = (one, two) => pr('Lane: standard', [file('package.json', 2, one), file('package-lock.json', 4, two), file('src/core/version.js', 2)], fable);
   assert.deepEqual([both({ versionOnly: true }, { versionOnly: true }).kim, both({ versionOnly: true }, { versionOnly: true }).ok], [[], true]);
   assert.equal(pr('Lane: standard', [file('package.json', 2, { versionOnly: true }), file('src/core/version.js', 2)]).ok, false, 'the review is still asked for');
+  const release = pr('Lane: quick', [file('package.json', 2, { versionOnly: true }), file('package-lock.json', 4, { versionOnly: true })]);
+  assert.deepEqual([release.lane, release.ok], ['quick', true], 'one that raises the version alone needs no label');
   assert.deepEqual(both({ versionOnly: true }, {}).kim, ['package-lock.json']);
   assert.deepEqual(both({ versionOnly: false }, { versionOnly: true }).kim, ['package.json']);
   assert.ok(pr('Lane: standard', [file('package.json', 0, { versionOnly: true, status: 'renamed', previous: 'old.json' })], fable).kim.includes('package.json'));
@@ -366,8 +378,9 @@ test('waiting-on-kim marks a pull request whose only missing approval is Kim\'s'
   assert.equal(pr('Lane: standard', ci).waitingOnKim, false, 'Fable first');
   assert.equal(pr('Lane: standard', ci, fable, [KIM_APPROVED]).waitingOnKim, false, 'approved');
   assert.equal(pr('Lane: standard', [file('src/a.js')], fable).waitingOnKim, false, 'not a Kim path');
-  assert.equal(pr('Lane: quick', ci).waitingOnKim, true, 'Quick needs no Fable');
-  assert.equal(decide({ body: 'Lane: quick', files: ci, comments: [], labels: [], headSha: head, draft: true }).waitingOnKim, false, 'draft');
+  assert.equal(pr('Lane: quick', ci).waitingOnKim, false, 'Fable first for one that says it is Quick');
+  assert.equal(pr('Lane: quick', ci, fable).waitingOnKim, true);
+  assert.equal(decide({ body: 'Lane: standard', files: ci, comments: fable, labels: [], headSha: head, draft: true }).waitingOnKim, false, 'draft');
 });
 
 test('the real docs index can be compared, and its mark is the one build-indexes writes', () => {

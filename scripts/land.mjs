@@ -50,7 +50,7 @@ const JUDGING = ['evals/run.mjs', 'evals/agent-run.mjs', 'scripts/land.mjs'];
 /** Why the guard's own questions make a change risky; none when they do not. @param {import('./pr-guard.mjs').ChangedFile[]} files @param {string} [body] @param {import('./pr-guard.mjs').Comment[]} [comments] @returns {string[]} */
 export function guardRisks(files, body = 'Lane: standard', comments = []) {
   const { kim, reviewer, lane } = decide({ body, files, labels: [], headSha: '', comments });
-  if (kim.length) return [`Kim merges it: ${kim.join(', ')}`];
+  if (kim.length) return [`it needs the kim-approved label: ${kim.join(', ')}`];
   return lane === 'deep' ? ['its lane is Deep'] : reviewer === 'fable' ? ['it needs Fable\'s review'] : [];
 }
 /** Why the tests near a change would not do; none when they would. @param {ReturnType<typeof near>} found @returns {string[]} */
@@ -222,7 +222,7 @@ function open(cwd, { title, body: bodyFile, by, verdict: verdictFile }) {
   if (behind) console.log(`main has ${behind} commit${behind === 1 ? '' : 's'} this head was not checked with`);
   body = body.replace(/^- CHECKS$/m, () => checksLine(/** @type {Record_} */ (record)));
   const { kim } = decide({ body, files, labels: [], headSha: head, comments: [] });
-  if (kim.length) console.log(`it needs Kim's label: ${kim.join(', ')}`);
+  if (kim.length) console.log(`it needs the kim-approved label: ${kim.join(', ')}`);
   const authors = git(cwd, 'log', '-1', '--format=%(trailers:key=Co-Authored-By)', head), dir = mkdtempSync(join(tmpdir(), 'stemma-open-'));
   try {
     const bodyText = join(dir, 'body.md'), squash = join(dir, 'squash.md');
@@ -252,7 +252,7 @@ async function watch(number) {
       console.log(`#${number} ${pr.state === 'OPEN' ? (failed.length ? `failed: ${failed.join(', ')}` : 'is in conflict with main') : `${pr.state.toLowerCase()} ${pr.mergeCommit?.oid ?? ''}`}`);
       return pr.state === 'MERGED' ? 0 : 1;
     }
-    if (!told && pr?.labels.some((/** @type {any} */ l) => l.name === WAITING_LABEL)) { told = true; console.log(`#${number} waits for Kim's label; still watching`); }
+    if (!told && pr?.labels.some((/** @type {any} */ l) => l.name === WAITING_LABEL)) { told = true; console.log(`#${number} waits for the kim-approved label; still watching`); }
     await new Promise((r) => setTimeout(r, 30000));
   }
 }

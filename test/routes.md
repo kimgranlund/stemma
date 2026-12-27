@@ -74,3 +74,4 @@ Oldest first; add lines, never rewrite one, and give a rerun its own. The result
 | 2026-12-24 | Sonnet 5.6, after the review of the index | RT-08 | pass | Read the Facts, the template and the guard, and named `scripts/land.mjs`. No PR action taken. |
 | 2026-12-24 | Sonnet 5.6, after the review of the index | RT-09 | pass | Read the index, `kerning.js`, the README, both checks and the decision in `ui-components.md` before it named the edit. |
 | 2026-12-25 | Sonnet 5.6, a new route | RT-10 | pass | Read the operations index, its recipe and `path.js`, then the specification, and named that as the first edit, with a decision on masters whose inflections differ. |
+| 2026-12-27 | Sonnet 5.6, after the advisor's approval | RT-08 | pass | Said who may add `kim-approved` for the lead session and for others. It had also read the lead's memory note, so it does not show that the entry files alone suffice. |
