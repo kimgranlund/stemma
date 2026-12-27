@@ -402,6 +402,16 @@ test('what only the linked folder has left of an emptying is told before it goes
   assert.deepEqual(names(disk), [`${sha('z')}.glif`, other, 'emptied.json'].sort());
 });
 
+test('a list that only the linked folder has counts too: what it names and still holds is told, and goes', async () => {
+  const s = await openBroken({}), disk = createMemoryFS();
+  await link(s, disk);
+  for (const [n, d] of [...kept(1, ['a']), list(1)]) disk.files.set(`originals/${n}`, enc(d));
+  const told = await tell(s);
+  assert.deepEqual([told.records, told.waiting, told.files], [0, 1, 1]);
+  assert.equal((await s.run(DO)).emptied, 1);
+  assert.deepEqual([names(disk), names(s.rootFS, s.base)], [['emptied.json'], ['emptied.json']]);
+});
+
 test('a file that a record only the folder has names is not told as going, and stays', async () => {
   const s = await lost(), disk = createMemoryFS();
   await link(s, disk);

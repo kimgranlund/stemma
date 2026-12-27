@@ -72,7 +72,6 @@ export function sameToEmpty(a, b) {
 
 /** Name these records as emptied, in a list that is written whole or not at all. @param {ProjectFS} fs @param {string} root @param {string[]} ids */
 export async function listEmptied(fs, root, ids) {
-  if (!ids.length) return;
   const path = join(root, ORIGINALS, LIST), was = await listText(fs, root), text = withEmptied(was, ids);
   if (text === was) return;
   await fs.write(`${path}.stemma-tmp`, text);
