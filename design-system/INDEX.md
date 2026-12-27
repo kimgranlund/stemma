@@ -1,6 +1,16 @@
 # design-system/
 
-The live design guide: how Stemma looks and behaves, shown with the editor's own components on disposable sample fonts. Read [README.md](README.md) first for how to open the guide, what each part shows and which checks to run, then [HANDOFF.md](HANDOFF.md) for the proposed handle comparison. Design: [ui-components.md](../docs/design/ui-components.md), whose Decisions say how each part of the guide is seeded, drawn and compared; look there for the part you change. The page is [index.html](index.html) and [guide.js](guide.js) starts it. The guide shows the app: a token, control or gesture is changed in `src/`, by the rules for that path. Only the logo and its files are drawn here, in [identity.js](identity.js).
+Start with [how the guide uses the editor](CONTEXT.md). The [README](README.md) explains how to open the guide and the [handoff](HANDOFF.md) walks through a reproducible comparison. [index.html](index.html) loads [guide.js](guide.js).
+
+| Task | Guide | Editor or design record |
+| --- | --- | --- |
+| Brand | [Two peaks and wordmark](README.md#two-peaks-handoff) | [Mark artwork](identity.js) and [rendering checks](identity-check.mjs) |
+| Colours | [Colour roles](index.html#colour) | [Pairs and contrast](../src/ui/uiColors.js) and [colour decisions](../docs/design/ui-colors.md) |
+| Geometry | [Field measurements](index.html#geometry) | [Sizes and spacing](../src/ui/uiGeometry.js) and [geometry decisions](../docs/design/ui-geometry.md) |
+| Components | [Component library](README.md#component-library) | [Shared controls](../src/ui/INDEX.md) and [component decisions](../docs/design/ui-components.md) |
+| Editor layout | [Compare prototypes](README.md#compare-the-editor-prototypes) | [Pane behaviour](../src/ui/layout.js) and [screen layout](../docs/design/screen-layout.md) |
+| Interactions | [Keys and canvas](README.md#keys-and-canvas) and [handle drag](README.md#handle-drag) | [Select](../src/canvas/selectTool.js) and [handle operation](../src/ops/handle.js) |
+| Verification | [Checks](README.md#checks) and [review build](README.md#reopen-a-checked-build) | [Guide runner](check.mjs) and [editor comparison](host-check.mjs) |
 
 Most parts are a set of files with about the same name: `<part>.js` builds the part, `<part>.css` styles it and `<part>-check.mjs` tries it in a browser. Some have a `-host-check.mjs` that compares the part with the running editor, and `-sample` or `-proof` files with its glyphs and drawings. The `-entries.js` files are the entries of the tool directory. [check.mjs](check.mjs) runs the part checks. [build.mjs](build.mjs), [verify.mjs](verify.mjs) and [serve.mjs](serve.mjs) make, check and serve a review build of one commit.
 
@@ -8,7 +18,7 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 
 | File | What it is |
 |---|---|
-| `HANDOFF.md` | Next review · Kim asked to judge the finished [handle comparison](http://localhost:5173/design-system/#handle-drag) in … |
+| `HANDOFF.md` | For a change to the editor or guide, choose a task in the [index](INDEX.md). |
 | `README.md` | Run npm start and open [the guide](http://localhost:5173/design-system/). |
 | `accent-sample.js` | Hold the drawings and their initial positions constant. |
 | `accents-check.mjs` |  |
