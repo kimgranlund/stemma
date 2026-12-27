@@ -189,7 +189,7 @@ async function built() {
     await page.keyboard.press('Enter');
     await page.locator('.image-sent .image-trace').click({ timeout: 15000 });
     await page.waitForTimeout(1500);
-    await feed.evaluate((e) => { const p = document.createElement('p'); p.textContent = 'a bell \u0007, a page \u000c, half a character \ud800'; e.append(p); });
+    await feed.evaluate((e) => { const p = document.createElement('p'); p.style.fontSize = '17px'; p.textContent = '<b> & "what" does ]]> mean? a bell \u0007, a page \u000c, half a character \ud800'; e.append(p); }); // in a size of its own, so its letters are measured too
     // A font built here is on the page as bytes, and goes along; one the picture cannot have is replaced, at the same width. Each line ends in a red block.
     await page.evaluate(async ([b64]) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { createBinaryFaceSlot } = await import('/src/ui/binaryFace.js');
@@ -228,6 +228,9 @@ async function built() {
       const drawn = r.bytes ? await reds(r.bytes) : 0;
       check(shown > 1000 && drawn > 0.8 * shown, `${id}: the image in it is in the picture (${drawn} red pixels, ${shown} on screen) ${r.error ?? ''}`);
     }
+    await page.evaluate(() => { const of = HTMLImageElement.prototype; window.kept = of.decode; of.decode = () => Promise.reject(new DOMException('The source image cannot be decoded.', 'EncodingError')); });
+    check(/could not draw this section/.test((await run('export image chat')).error ?? ''), 'a picture the browser cannot draw is refused in words');
+    await page.evaluate(() => { HTMLImageElement.prototype.decode = window.kept; });
     const traced = (await run('export image canvas --format svg')).bytes?.toString() ?? '';
     check(/<image[^>]*href="data:image\/\w+;base64/.test(traced), `the image traced over is in the SVG too (${/data:image\/\w+/.exec(traced)?.[0] ?? 'no image'})`);
 

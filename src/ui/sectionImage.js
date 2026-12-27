@@ -58,8 +58,8 @@ function pixelsOf(img) {
 /** What a font is written as in CSS, less its letter spacing. @param {CSSStyleDeclaration} cs */
 const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
 
-/** A text as an attribute of an XML file holds it. @param {string} s */
-const attr = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+/** A text as an XML file holds it, in an attribute or between tags (where `]]>` may not stand). @param {string} s */
+const attr = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /** The faces loaded from bytes that these fonts name, as rules: an image has none of the page's own (a built font's, in Samples). @param {string[]} fonts */
 async function facesIn(fonts) {
@@ -86,7 +86,7 @@ async function closer(font, said, faces) {
   const mark = `<i style="display:inline-block;vertical-align:top;width:4px;height:${high}px;background:#f00"></i>`; // stands where the line ends, from its top, also where the font standing in is taller; raw px: raw colour: it is measured, never seen
   const img = new Image();
   img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="${size}" height="${high}"><style>${faces}</style><foreignObject width="${size}" height="${high}"><div xmlns="${HTML}" style="${attr(style)}">${xmlSafe(attr(text))}${mark}</div></foreignObject></svg>`)}`;
-  await img.decode();
+  try { await img.decode(); } catch { return 0; } // then its letters stay as far apart as they were: the picture matters more
   const ctx = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: size, height: 1 }).getContext('2d'));
   ctx.drawImage(img, 0, 0);
   const row = ctx.getImageData(0, 0, size, 1).data;
@@ -244,7 +244,7 @@ async function sectionPng(el, { whole = true, max = MAX_HEIGHT } = {}) {
 async function drawn(svg, width, height, scale, ground) {
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  await img.decode();
+  try { await img.decode(); } catch { throw new Error('export image: the browser could not draw this section, most likely because there is too much in it. Try with less in it, such as a shorter text in Proof'); }
   const canvas = Object.assign(document.createElement('canvas'), { width: width * scale, height: height * scale });
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   ctx.fillStyle = ground;

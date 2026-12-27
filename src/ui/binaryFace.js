@@ -15,10 +15,10 @@ const loaded = new Map();
 export const faceBytes = (family) => loaded.get(family);
 
 export function createBinaryFaceSlot({ FontFaceClass = globalThis.FontFace, fontSet = globalThis.document?.fonts } = {}) {
-  let current = null; // { face, family, digest }
+  let current = null; // { face, family, digest, bytes }
 
   function release() {
-    if (current) { fontSet?.delete(current.face); loaded.delete(current.family); }
+    if (current) { fontSet?.delete(current.face); if (loaded.get(current.family) === current.bytes) loaded.delete(current.family); } // another pane may have loaded the same build since
     current = null;
   }
 
@@ -35,7 +35,7 @@ export function createBinaryFaceSlot({ FontFaceClass = globalThis.FontFace, font
         return { family: null, digest, error: `The build ${digest} did not load as a font: ${err?.message ?? err}` };
       }
       fontSet.add(face);
-      current = { face, family, digest };
+      current = { face, family, digest, bytes };
       loaded.set(family, bytes);
       return { family, digest };
     },

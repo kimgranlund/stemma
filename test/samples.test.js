@@ -208,6 +208,14 @@ test('samples: one isolated face per build; replacing releases the old one, a fa
   assert.match(bad.error, /did not load/);
   assert.equal(set.size, 0);
   assert.equal(slot.current, null);
+  // Two panes show the same build, and the first one's release comes last.
+  const other = createBinaryFaceSlot({ FontFaceClass: FakeFace, fontSet }), build = `sha256:${'b'.repeat(64)}`;
+  await slot.load(new Uint8Array([2]), build);
+  await other.load(new Uint8Array([2]), build);
+  slot.release();
+  assert.deepEqual(faceBytes('stemma-build-bbbbbbbbbbbbbbbb'), new Uint8Array([2]), 'the same build in another pane keeps its bytes');
+  other.release();
+  assert.equal(faceBytes('stemma-build-bbbbbbbbbbbbbbbb'), undefined);
 });
 
 test('samples: the agent cannot delete a saved sample; the designer can, on the command line', async () => {
