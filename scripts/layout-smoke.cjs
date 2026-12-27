@@ -1111,6 +1111,8 @@ async function lostPressAndUndo(browser) {
         stemma.session.canvas.setGlyph('n');
         stemma.session.canvas.setSelection(['n16']);
       }, waiting);
+      // Closing Glyphs refits the canvas in ResizeObserver. Read the node after that fit.
+      if (waiting) await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
       const node = page.locator('circle.node.selected');
       await node.waitFor({ timeout: 5000 });
       const box = await node.boundingBox(), field = await page.locator(waiting ? '[data-rail=glyphs]' : '#glyph-filter').boundingBox();
