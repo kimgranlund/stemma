@@ -132,10 +132,10 @@ export function richFont() {
 
 /**
  * Open a project with files changed: the session it is in, what the open answered, and what the store's own report says.
- * @param {Edits} edits @param {any} [font]
+ * @param {Edits} edits @param {any} [font] @param {{ remember?: boolean }} [how]
  */
-export async function openBroken(edits, font = createSampleFont()) {
-  const s = setup({ font });
+export async function openBroken(edits, font = createSampleFont(), { remember = false } = {}) {
+  const s = setup({ font, remember });
   await s.run('save');
   const id = /** @type {string} */ (s.files.projectId);
   const base = /** @type {string} */ ((await s.rootFS.list()).find((p) => p.includes(id) && p.endsWith('/stemma.json'))).slice(0, -'stemma.json'.length);

@@ -48,7 +48,8 @@
 //   delete Atlas [--permanently]      storage      storage free      (make room: a project to the trash or gone; empty the trash and unfinished copies)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; read-only)
+//   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; --strict fails on an open one)
+//   triage settle x3f9a2c1e      triage reopen x3f9a2c1e      (the person's word on one place)
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
@@ -630,12 +631,19 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'checkpoint', name: tokenize(name).join(' ') || undefined, why }, PERSON);
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
-  triage({ t, rest }) {
-    // triage | triage --from 21 | triage x3f9a2c1e: what opening found, and what mends one of them
-    const { value: from, rest: ids } = takeOption(rest, 'from');
+  async triage({ t, rest }) {
+    // triage [--from 21] [--strict] | triage x3f9a2c1e: what opening found, and what mends one of them; triage settle ID, triage reopen ID: the person's word on one
+    const { found, rest: own } = takeFlags(rest, ['strict']), { value: from, rest: ids } = takeOption(own, 'from'), strict = found.has('strict');
     const [id, ...more] = tokenize(ids);
-    if (more.length || from === '' || id?.startsWith('--') || (id && from !== undefined)) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, or one id, such as triage x3f9a2c1e');
-    return t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
+    if (id === 'settle' || id === 'reopen') {
+      if (more.length !== 1 || more[0].startsWith('--') || from !== undefined || strict) throw new Error(`triage ${id}: give one id, as triage lists it, such as triage ${id} x3f9a2c1e`);
+      return t.project({ action: id, id: more[0] }, PERSON);
+    }
+    if (more.length || from === '' || id?.startsWith('--') || (id && (from !== undefined || strict))) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, --strict to fail when one is open, settle or reopen with an id, or one id, such as triage x3f9a2c1e');
+    const r = await t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
+    if (!strict || !r.open) return r;
+    const open = r.places.filter((/** @type {{ state: string }} */ p) => p.state === 'open').slice(0, STRICT_SHOWN).map((/** @type {{ id: string, what: string }} */ p) => `  ${p.id} ${p.what}`), left = r.open - open.length, unsure = r['not known'];
+    throw new Error(`triage --strict: ${r.open} open, and --strict fails on any${unsure ? `; ${unsure} not known, which it does not count` : ''}. Mend ${r.open === 1 ? 'it' : 'them'} (triage ID gives the step), or settle what is right as it is.\n${[...open, ...(left ? [`  and ${left} more; run triage for the list`] : [])].join('\n')}`);
   },
   restore({ t, rest }) {
     refuseWhy('restore', rest);
