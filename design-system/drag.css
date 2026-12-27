@@ -66,3 +66,15 @@
   .dg-grid [data-point], .dg-grid [data-point=n8] { fill: Canvas; }
   .dg-grid .dg-ray { stroke: Canvas; }
 }
+
+#handle-drag { container-type: inline-size; }
+#handle-drag input[type=number] { width: 7ch; }
+#handle-drag .dg-grid { margin-top: var(--gap-fields); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#handle-drag [data-dg-grab] { cursor: move; }
+#handle-drag [data-dg-mode=mirror] { --curve: var(--ok); }
+#handle-drag .dg-ring { stroke: var(--ink); }
+#handle-drag .dg-grid [data-dg-ink] { opacity: .15; }
+#handle-drag .dg-result { font-size: var(--text-read); }
+@container (width < 650px) {
+  #handle-drag .dg-grid { grid-template-columns: minmax(0, 1fr); }
+}

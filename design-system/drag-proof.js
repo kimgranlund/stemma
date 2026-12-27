@@ -13,7 +13,12 @@ function ray(layer, x, y, sign) {
 }
 
 export function readDrag(layer) {
-  const nodes = measureLayer(layer).nodes;
+  const proof = readCrown(layer);
+  return { ...proof, rays: [-1, 1].map(sign => ray(layer, proof.top.x, proof.points[0].y, sign)) };
+}
+
+export function readCrown(layer) {
+  const { nodes, handles } = measureLayer(layer);
   const top = nodes.get('n8');
   const path = layer.paths.find(p => p.id === top.path);
   const { incoming, outgoing } = segmentsAtNode(path, path.points.findIndex(p => p.id === top.id));
@@ -21,7 +26,7 @@ export function readDrag(layer) {
   return {
     d: ink(layer), points: [...a, ...b.slice(1)], nodes, top,
     crown: 'M' + xy(a[0]) + 'C' + a.slice(1).map(xy).join(' ') + 'C' + b.slice(1).map(xy).join(' '),
-    rays: [-1, 1].map(sign => ray(layer, top.x, a[0].y, sign)),
+    handles,
   };
 }
 

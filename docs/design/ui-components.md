@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-26. Compare handle gestures on the same outline (#891).** Kim asked to judge the finished example. Pass 13 of the guide pairs Drag with Ctrl + Option because identical selected handle readings can hide a difference on the other side. Option and Shift show what happens to the peak. The guide uses the editor’s moveHandle operation and measures both cubics through preview and release. This leaves Select and the inspector unchanged.
+
 - **2026-12-26. Filled editor controls.** The guide’s master switch and the editor’s selected segments share the same ink fill and page-coloured text. Hover uses the filled-control hover role. Press uses subtle ink. Higher contrast and forced colours keep the line material. Bordered controls subtract one border from the icon or text inset through `--control-pad` and `--field-pad`.
 
 - **2026-12-26. Before the first save.** Kim chose a large amber dot after the family name. The 13 px dot includes a 1 px edge in light mode so the amber stays bright. See [the measured contrast](ui-colors.md#decisions). Keep “Not saved yet” in the tooltip and live region. Saved projects still show their save state and any linked folder.

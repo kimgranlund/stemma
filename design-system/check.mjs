@@ -1,6 +1,6 @@
 // Local browser check for the guide. No editor projects or keys are needed.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { createAppServer } from '../scripts/serve.mjs';
 import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
@@ -10,7 +10,7 @@ import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
 import { checkKeyHosts } from './keys-host-check.mjs';
-import { checkDrag } from './drag-check.mjs';
+import { checkDrag, checkHandles } from './drag-check.mjs';
 import { checkDragHosts } from './drag-host-check.mjs';
 import { checkContinuity } from './continuity-check.mjs';
 import { checkContinuityHosts } from './continuity-host-check.mjs';
@@ -168,6 +168,15 @@ try {
   await checkTensionHosts(browser, base);
   await checkContinuityHosts(browser, base);
   await checkDragHosts(browser, base);
+  const safari = await webkit.launch();
+  try {
+    for (const engine of [browser, safari]) {
+      await checkDragHosts(engine, base, true);
+      const proof = await engine.newPage();
+      await checkHandles(proof, base);
+      await proof.close();
+    }
+  } finally { await safari.close(); }
   for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys, checkSpacing, checkKerning, checkAlternates, checkAccents, checkShared, checkTension, checkContinuity, checkDrag]) {
     const page = await browser.newPage();
     await check(page, base);

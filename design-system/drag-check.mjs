@@ -118,3 +118,76 @@ export async function checkDrag(page, base) {
   }
   assert.deepEqual(errors, []);
 }
+
+export async function checkHandles(page, base) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(6500);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText(v) { window.copied = v; } } }));
+  const url = base + '/design-system/';
+  await page.goto(url + '#handle-drag');
+  const root = page.locator('#handle-drag');
+  const get = q => root.locator(q);
+  const grab = get('[data-dg-grab]').first();
+  await grab.waitFor();
+  const peaks = () => get('[data-dg-weight=Bold] dl div:nth-child(6) dd').allTextContents();
+  assert.deepEqual(await peaks(), ['348.37, 528.11', '348.37, 528.11', '300, 512', '346.29, 531.14']);
+  await get('.dg-code summary').press('Enter');
+  for (const mode of ['plain', 'mirror', 'angle', 'snap']) await replay(root, mode);
+  await get('[data-dg-all]').check();
+  await replay(root, 'mirror');
+  await get('[data-whole]').check();
+  await get('[data-dg-stage=preview]').press('Enter');
+  assert.notEqual((await peaks())[3], '346.29, 531.14');
+  await get('[data-dg-link]').press('Enter');
+  const link = await page.evaluate(() => window.copied);
+  assert.equal(link, url + '?handle-drag=64.72.both.preview.mirror.whole#handle-drag');
+  await page.goto(url + '?handle-drag=bad#handle-drag');
+  await get('.dg-notice:not(:empty)').waitFor();
+  await page.goto(link);
+  await grab.waitFor();
+  assert.equal(await get('[data-dg-status]').textContent(), 'Preview');
+  assert.equal(await get('[data-whole]').isChecked(), true);
+  assert.equal(await get('[data-dg-all]').isChecked(), true);
+  assert.equal(await get('[data-dg-command]').inputValue(), 'mirror');
+  await get('[data-cancel]').press('Enter');
+  assert.deepEqual(await peaks(), Array(4).fill('300, 512'));
+  for (const input of [get('[data-left]'), get('[data-up]')]) {
+    for (const n of [32, 96, 97, 0]) {
+      await input.fill(String(n));
+      await input.press('Enter');
+      assert.equal(await input.inputValue(), n === 32 ? '32' : '96');
+    }
+  }
+  await get('[data-reset]').press('Enter');
+  for (const cancel of [true, false]) {
+    await grab.scrollIntoViewIfNeeded();
+    const box = await grab.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y + 8, { steps: 3 });
+    assert.equal(await get('[data-dg-status]').textContent(), 'Preview');
+    assert.ok(Number(await get('[data-left]').inputValue()) < 64);
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await get('[data-dg-status]').textContent(), 'Released');
+    assert.equal(await get('[data-left]').inputValue() === '64', cancel);
+  }
+  await get('[data-dg-stage=undo]').press('Enter');
+  assert.equal(await get('[data-dg-edits]').textContent(), '0');
+  await get('[data-reset]').press('Enter');
+  for (const d of await get('details').all()) await d.evaluate(el => { el.open = true; });
+  for (const width of [320, 900, 1280]) {
+    await page.setViewportSize({ width, height: 880 });
+    const layout = await root.evaluate(el => {
+      const cards = [...el.querySelectorAll('[data-dg-mode]')];
+      return {
+        fits: [el, ...cards, ...el.querySelectorAll('pre')].every(n => n.scrollWidth <= n.clientWidth + 1),
+        stacked: cards[0].getBoundingClientRect().top !== cards[1].getBoundingClientRect().top,
+      };
+    });
+    assert.deepEqual(layout, { fits: true, stacked: width === 320 });
+  }
+  assert.deepEqual(errors, []);
+}

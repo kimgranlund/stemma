@@ -4,6 +4,7 @@ import { mountGeometry } from './geometry.js';
 import { mountOwnership } from './ownership.js';
 import { mountDrag } from './drag.js';
 import { mountContinuity } from './continuity.js';
+import { mountHandles } from './handles.js';
 import { mountTension } from './tension.js';
 import { mountShared } from './shared.js';
 import { mountAccents } from './accents.js';
@@ -95,6 +96,7 @@ mountShared(el('#shared'));
 mountTension(el('#tension'));
 mountContinuity(el('#continuity'));
 mountDrag(el('#drag'));
+mountHandles(el('#handle-drag'));
 mountMaterials(el('#press'));
 // Reloading can cancel one source read. Keep the other examples usable if a source is missing.
 async function loadSource(selector, mount) {

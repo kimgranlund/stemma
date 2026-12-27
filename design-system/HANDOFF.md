@@ -1,14 +1,12 @@
-# Design system handoff · 22 December 2026
+# Design system handoff · 26 December 2026
 
-**First task** · Reproduce the two handle gestures in [proposal #891](https://github.com/kimgranlund/stemma-project/issues/891) and review the difference with Kim before implementation. Use a fresh clone of `kimgranlund/stemma-project` or a dedicated checkout based on current `origin/main`. Read [AGENTS.md](../AGENTS.md). Keep other, shared and uncertain worktrees, branches, Issues and PRs untouched.
+**Next review** · Kim asked to judge the finished [handle comparison](http://localhost:5173/design-system/#handle-drag) in [#891](https://github.com/kimgranlund/stemma-project/issues/891). Compare the opposite lengths, switch to Whole glyph and inspect Shift before and after release. The trial changes only disposable samples.
 
 Use Node 24, run `npm ci` and try the CLI example below. Expect h9 length 120 and n8 extremum false in Bold. An unsaved sample notice is normal. For browser checks install engines with `npx playwright install chromium webkit`.
 
 [Pass 12](https://github.com/kimgranlund/stemma-project/pull/888) is merged. Run `npm start` and open [One point, three curves](http://localhost:5173/design-system/#drag). It compares three ways of moving the same **node**. [Pass 11](http://localhost:5173/design-system/#continuity) shows why a stored constraint and a measured join can disagree.
 
-## Proposed pass 13 · Where did the top go?
-
-The next decision is whether to build a **handle** comparison beside Node drag. The research is complete. The live guide has no pass 13 yet.
+## Pass 13 · Where did the top go?
 
 In Select, start from the original sample Bold **o**. Keep node `o/Bold/p1/n8` at (300, 512). Press on its selected right handle `h7` at (460, 512), hold the modifier, then move 64 units left and 72 up. Release and undo before the next trial. In every trial the node stays tangent (G1, 0°). Only Option leaves the highest point at the node.
 
