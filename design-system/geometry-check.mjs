@@ -74,7 +74,8 @@ export async function checkGeometry(browser, base) {
         child.getBoundingClientRect().width / el.getBoundingClientRect().width).slice(2));
       const expected = (await editor.locator('#canvas-wrap').boundingBox()).width;
       assert.ok(Math.abs(canvas * width - expected) < 1, 'canvas proportion at ' + width);
-      if (fit === 'float') assert.equal(right, 0, 'closed right pane');
+      const actualRight = (await editor.locator('#right-pane').boundingBox()).width;
+      assert.ok(Math.abs(right * width - actualRight) < 1, 'right pane or rail at ' + width);
     }
     await guide.setViewportSize({ width: 320, height: 820 });
     await press('measure', 160);

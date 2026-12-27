@@ -1,5 +1,5 @@
 // Draw the bounds of the editor fields already mounted in the coordinate lab.
-import { NARROW_MAX, PANES, paneFit, readLayout, shownWidth } from '../src/ui/layout.js';
+import { COMPACT_RAILS_BELOW, NARROW_MAX, PANES, paneFit, readLayout, shownWidth } from '../src/ui/layout.js';
 
 const defaults = readLayout(null);
 const slim = NARROW_MAX + 1 - (defaults.left - PANES.left.slim) - (defaults.right - PANES.right.slim);
@@ -58,18 +58,20 @@ function layout(root, width) {
   const fit = paneFit(width, defaults);
   const left = shownWidth('left', defaults.left, fit);
   const right = shownWidth('right', defaults.right, fit);
-  const rail = parseFloat(getComputedStyle(root).getPropertyValue('--rail-w'));
+  const rail = parseFloat(getComputedStyle(root).getPropertyValue(width < COMPACT_RAILS_BELOW ? '--rail-compact' : '--rail-w'));
   const floating = fit === 'float';
-  const canvas = width - rail - (floating ? 0 : left + right);
+  const rightWidth = floating ? rail : right;
+  const canvas = width - rail - rightWidth - (floating ? 0 : left);
+  const cover = Math.min(canvas, left);
   // Floating panes start closed. Show the left one opened to explain the overlap.
   const bar = root.querySelector('.geo-window');
   bar.dataset.fit = fit;
-  bar.style.gridTemplateColumns = [rail, floating ? 0 : left, canvas, floating ? 0 : right].join('fr ') + 'fr';
-  bar.style.setProperty('--geo-left', left / width * 100 + '%');
+  bar.style.gridTemplateColumns = [rail, floating ? 0 : left, canvas, rightWidth].join('fr ') + 'fr';
+  bar.style.setProperty('--geo-left', cover / width * 100 + '%');
   bar.style.setProperty('--geo-start', rail / width * 100 + '%');
   root.querySelector('.geo-fit').textContent = fit[0].toUpperCase() + fit.slice(1) + ' · ' + canvas + ' px canvas';
   root.querySelector('.geo-note').textContent = floating
-    ? 'Panes open over the canvas. Here the left pane covers ' + left + ' px. The right pane is closed.'
+    ? 'Panes open over the canvas. The left pane covers ' + cover + ' px. Both rails stay visible.'
     : 'The ' + rail + ' px rail and the ' + left + ' and ' + right + ' px panes sit beside the canvas.';
 }
 

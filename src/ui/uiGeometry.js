@@ -87,6 +87,7 @@ export const LENGTHS = [
   ['--header-h', 6, -34, 'header', 'the top bar'],
   ['--measure', 44, 0, 'measure', 'the longest line of reading text'],
   // Fixed content sizes: not lines in n, named here so no rule types the number twice.
+  ['--rail-compact', 6, -44, 'h + 2I', 'a rail beside the smallest canvas'],
   ['--rail-w', 0, 48, 'rail', 'the rail\'s column (layout.js NARROW_MAX counts it)'],
   ['--pane-left', 0, 240, 'left pane', 'the left pane\'s start width (layout.js PANES.left.start)'],
   ['--pane-right', 0, 360, 'right pane', 'the right pane\'s start width (layout.js PANES.right.start)'],
