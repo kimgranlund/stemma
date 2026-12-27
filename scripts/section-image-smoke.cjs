@@ -179,8 +179,16 @@ async function built() {
     const text = svg.bytes?.toString() ?? '';
     check(svg.name === 'stemma-canvas.svg' && /<path/.test(text) && !/<image|class=/.test(text), `the canvas as SVG: ${svg.name ?? svg.error}, ${text.length} characters`);
     // Where the stage is on the page and not to be seen, no empty file and no error of the browser's.
-    const unseen = async (where) => { const r = await run('export image canvas --format svg'); check(/no shapes to give as SVG/.test(r.error ?? ''), `with ${where}, the canvas as SVG is refused, and says what to do: ${r.error ?? r.name}`); };
-    for (const scene of ['proof', 'grid', 'table']) { await run(`scene ${scene}`); await unseen(`the ${scene} scene`); }
+    const unseen = async (where, id = 'canvas') => { const { error = '' } = await run(`export image ${id} --format svg`); check(/no shapes to give as SVG/.test(error), `with ${where}, the ${id} as SVG is refused: ${error}`); return [...error.matchAll(/`([^`]+)`/g)].map((m) => m[1]); };
+    // The steps it names are taken as they are written, and must lead to a drawing: with one half, and with the letter in the half clicked last.
+    for (const [where, id, ...lines] of [['the proof scene', 'canvas', 'scene proof'], ['the grid scene', 'canvas', 'scene grid'], ['the table scene', 'canvas', 'scene table'], ['the table beside a letter', 'canvas', 'scene split letter', 'scene focus main', 'scene table', 'scene focus split'], ['a proof in it', 'split', 'scene split proof']]) {
+      for (const line of lines) await run(line);
+      const steps = await unseen(where, id);
+      for (const line of steps) await run(line);
+      check(steps.length > 0 && /<path/.test((await run(`export image ${id} --format svg`)).bytes?.toString() ?? ''), `and ${steps.join(', ')} leads to the drawing`);
+    }
+    await run('scene split off');
+    await run('scene focus main');
     await run('scene letter');
     check(/only canvas and split/.test((await run('export image chat --format svg')).error ?? ''), 'the chat as SVG is refused, and says which can');
     check(/Sections: chat/.test((await run('export image toolbar')).error ?? ''), 'an unknown section is refused with the list');

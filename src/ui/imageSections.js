@@ -10,7 +10,7 @@
 export const IMAGE_SECTIONS = [
   { id: 'chat', label: 'Chat', words: ['chat feed', 'conversation', 'messages'], find: '#chat [data-chat-log]', open: 'open the Chat tab' },
   { id: 'canvas', label: 'Canvas', words: ['stage', 'letter', 'glyph'], find: '#canvas-wrap', open: 'open an editing view', svg: true },
-  { id: 'split', label: 'Split view', words: ['second half', 'split half'], find: '#split-half', open: 'split the canvas (scene split grid)', svg: true },
+  { id: 'split', label: 'Split view', words: ['second half', 'split half'], find: '#split-half', open: 'split the canvas (scene split letter)', svg: true },
   { id: 'glyphs', label: 'Glyph list', words: ['glyph pane'], find: '.pane-body:has(> [data-pane="glyphs"]:not([hidden]))', open: 'open the Glyphs pane', asSeen: true, note: 'Only the glyphs in view: the list draws no others. Scroll it for more' },
   { id: 'selection', label: 'Selection', words: ['inspector'], find: '#inspector', open: 'open the Selection pane' },
   { id: 'find', label: 'Find', words: ['find pane', 'command line'], find: '.pane-body:has(> [data-pane="find"]:not([hidden]))', open: 'open the Find pane' },
