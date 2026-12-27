@@ -138,14 +138,14 @@ test('an axis edit reaches the placements in intermediate and smart layers too, 
   assert.deepEqual(values(), [{ height: 60 }, { height: 90 }], 'and a deleted axis leaves no value behind');
 });
 
-test('a waiting rename of an axis reaches a value set in an intermediate layer since', async () => {
+test('a waiting rename of an axis reaches a value set in an intermediate or a smart layer since', async () => {
   const { t, values, m } = await everywhere();
   const p = t.tools.edit([{ op: 'setGlyphAxis', args: { glyph: '_part.stem', name: 'height', rename: 'Tall' } }], { propose: true });
   const c = t.font.glyphs.h.intermediates.i1.components.find((/** @type {any} */ x) => x.base === '_part.stem');
-  t.tools.edit([{ op: 'setComponentValues', args: { id: c.id, values: { height: 75 } }, master: `${m}~i1` }], { glyph: 'h' });
-  assert.deepEqual(values()[0], { height: 75 });
+  for (const [layer, height] of /** @type {[string, number][]} */ ([['i1', 75], ['s7', 85]])) t.tools.edit([{ op: 'setComponentValues', args: { id: c.id, values: { height } }, master: `${m}~${layer}` }], { glyph: 'h' });
+  assert.deepEqual(values(), [{ height: 75 }, { height: 85 }]);
   t.tools.commit(p.proposal);
-  assert.deepEqual(values(), [{ Tall: 75 }, { Tall: 90 }]);
+  assert.deepEqual(values(), [{ Tall: 75 }, { Tall: 85 }]);
 });
 
 test('a waiting delete of a part\'s axis does not take a value set on it since in a glyph it does not show (#1014)', async () => {
