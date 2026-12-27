@@ -10,7 +10,7 @@ import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
 import { firstNames, intermediatesChanged } from '../core/intermediateList.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
-import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
+import { hasKerning, renameInKerning, deleteFromKerning } from '../core/kerning.js';
 import { skeletonShapeProblem, heldValuesProblem, drawnSystemProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -56,8 +56,9 @@ export function warnTaken(font, name, unicodes, ctx) {
  * @param {any} g
  * @param {string} name
  * @param {string} to
+ * @param {{ warn: (kind: string, text: string) => void }} ctx
  */
-function renameOne(font, g, name, to) {
+function renameOne(font, g, name, to, ctx) {
   font.glyphs = renameKey(font.glyphs, name, to, { ...mapLayers(g, (l) => ({ ...l, glyph: to })), name: to });
   /** @type {string[]} */
   const updated = [];
@@ -66,7 +67,13 @@ function renameOne(font, g, name, to) {
       ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l));
     updated.push(user);
   }
-  updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
+  const own = font.masters.some((/** @type {Parameters<typeof hasKerning>[0]} */ m) => hasKerning(m, name));
+  updateKerning(font, (/** @type {any} */ m) => {
+    const now = renameInKerning(m, name, to, own);
+    const n = now.removed.length;
+    if (n) ctx.warn('kerningRemoved', `${m.name}: there was kerning under the name ${to}, which no glyph had. It is removed, so that this glyph keeps the kerning it has: ${now.removed.slice(0, 5).join(', ')}${n > 5 ? `, and ${n - 5} more` : ''}`);
+    return now;
+  });
   return updated;
 }
 
@@ -278,7 +285,7 @@ export function register(registry) {
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
       if (Object.hasOwn(font.glyphs, to)) return ctx.fail(`${to} already exists`);
-      const componentsUpdated = renameOne(font, g, name, to);
+      const componentsUpdated = renameOne(font, g, name, to, ctx);
       carryNames(font, new Map([[name, to]]));
       return { renamed: { [name]: to }, componentsUpdated };
     },
@@ -309,7 +316,7 @@ export function register(registry) {
       if (plan.problems.length) return ctx.fail(`nothing was renamed: ${plan.problems.join('; ')}`);
       if (plan.unchanged.length) ctx.warn('unchanged', `${plan.unchanged.length} name${plan.unchanged.length === 1 ? '' : 's'} had no match and kept: ${plan.unchanged.join(', ')}`);
       const updated = new Set();
-      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to)) updated.add(u);
+      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to, ctx)) updated.add(u);
       carryNames(font, new Map(plan.moves));
       return { renamed: Object.fromEntries(plan.moves), unchanged: plan.unchanged, componentsUpdated: [...updated] };
     },
