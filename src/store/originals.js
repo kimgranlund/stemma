@@ -9,7 +9,7 @@
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 // An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, isRecord, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, RECORD, isRecord, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -41,7 +41,8 @@ function sayWhenSlow(slow) {
   return () => { if (!told && Date.now() - start > SLOW_MS) { told = true; slow(); } };
 }
 
-const RECORD = /(^|\/)originals\/[0-9A-Z]{26}\.json$/;
+/** A record's path. */
+export const RECORD = /(^|\/)originals\/[0-9A-Z]{26}\.json$/;
 const KEPT_FILE = /(^|\/)originals\/[0-9a-f]{64}(\.[^/]*)?$/;
 const IGNORE = /(^|\/)originals\/\.gitignore$/;
 
@@ -273,7 +274,9 @@ export async function importRecord({ from, replaced, written, report, now }) {
 }
 
 /** @param {ProblemPlace[]} altered @param {ProblemPlace[]} dropped */
-const inOrder = (altered, dropped) => [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped];
+const inOrder = (altered, dropped) => [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped].map(forRecord);
+/** A place without what only the open that read it knows. @param {import('./openingReport.js').ReadPlace} place @returns {ProblemPlace} */
+const forRecord = ({ layer, ...place }) => place;
 
 /**
  * Write an import's record beside the project it is of, .gitignore first: the paths written, or none when the project is gone.

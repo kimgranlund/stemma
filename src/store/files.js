@@ -14,6 +14,7 @@
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs', caller: 'person' });
+//   await files.triage();  await files.triage({ id: 'x3f9a2c1e' });   what opening found and how it is now; one place and its step
 //   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
 //   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
@@ -29,6 +30,7 @@ import { keepProposals } from './savedProposals.js';
 import { keepReferences } from './savedReferences.js';
 import { createDerive } from './derivedStyles.js';
 import { checkpointTools } from './checkpointFiles.js';
+import { triageTools } from './triage.js';
 import { saveState } from './fileSave.js';
 import { proofSamples } from './proofSamples.js';
 import { keepView } from './savedView.js';
@@ -67,8 +69,10 @@ export function createFileService({ store, session, download = () => {}, now = (
   const derive = createDerive(session);
   const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId, forceFull: saved.forceFull });
 
+  const { triage } = triageTools({ session, store, projectId, opened: saved.foundOnOpen });
+
   const api = {
-    ...opening, save, link: saved.link, checkpoint, checkpoints, restore,
+    ...opening, save, link: saved.link, checkpoint, checkpoints, restore, triage,
     export: exporting.exportFont, accept: exporting.accept, formats: exporting.formats,
     dirty, pendingHistory: saved.pendingHistory, hooks, sample: proof.sample, compare: proof.compare, derive,
     get samples() { return proof.book; },
@@ -103,7 +107,7 @@ export function createFileService({ store, session, download = () => {}, now = (
 export const TOOL_OF_METHOD = /** @type {const} */ ({
   saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
   openFiles: 'project', openGlyphs: 'project', openFont: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
-  checkpoint: 'project', checkpoints: 'project', restore: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
+  checkpoint: 'project', checkpoints: 'project', restore: 'project', triage: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
   sample: 'sample', compare: 'sample', derive: 'derive',
 });
 

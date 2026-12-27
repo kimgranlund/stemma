@@ -108,10 +108,10 @@ export function projectTools(shared) {
      * running caller has them (asksDesigner), so a line the agent runs gets what its tool call gets. The agent (the default) cannot drop unsaved changes, delete a project, free
      * storage or accept an export (id: its $p), and its export is always a proposal: those steps cannot be undone, or write outside the
      * editor, so they are the person's.
-     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string, section?: string, as?: string }} [req]
+     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string, section?: string, as?: string, from?: number }} [req]
      * @param {{ by?: 'agent' | 'person' }} [who]
      */
-    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars, section, as } = {}, { by = 'agent' } = {}) {
+    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars, section, as, from } = {}, { by = 'agent' } = {}) {
       const f = shared.api.files;
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
@@ -122,7 +122,7 @@ export function projectTools(shared) {
       // A caller that changes nothing (a CI run) reads the store and exports; every other file act writes the
       // font, its folder or the session's project, and is refused whoever's spelling the line uses.
       const readOnly = changesNothing(running);
-      if (readOnly && !['list', 'storage', 'checkpoints', 'export'].includes(String(action))) {
+      if (readOnly && !['list', 'storage', 'checkpoints', 'triage', 'export'].includes(String(action))) {
         const what = { save: 'save the project', copy: 'save a copy', open: 'open another project', new: 'start a new family', delete: 'delete a project', free: 'free storage', accept: 'accept an export', checkpoint: 'make a checkpoint', restore: 'restore a checkpoint' }[String(action)];
         if (what) throw readOnlyRefusal('project', running, what);
       }
@@ -164,6 +164,7 @@ export function projectTools(shared) {
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
+        case 'triage': return f.triage({ ...(id === undefined ? {} : { id }), ...(from === undefined ? {} : { from }) });
         case 'restore': return f.restore({ checkpoint: name, caller, turn, hold, replay });
         default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }

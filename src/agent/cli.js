@@ -48,6 +48,7 @@
 //   delete Atlas [--permanently]      storage      storage free      (make room: a project to the trash or gone; empty the trash and unfinished copies)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
+//   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; read-only)
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
@@ -629,6 +630,13 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'checkpoint', name: tokenize(name).join(' ') || undefined, why }, PERSON);
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
+  triage({ t, rest }) {
+    // triage | triage --from 21 | triage x3f9a2c1e: what opening found, and what mends one of them
+    const { value: from, rest: ids } = takeOption(rest, 'from');
+    const [id, ...more] = tokenize(ids);
+    if (more.length || (id && from !== undefined)) throw new Error('triage: give nothing for the list, --from 21 for the rest of a long one, or one id, such as triage x3f9a2c1e');
+    return t.project({ action: 'triage', id, ...(from === undefined ? {} : { from: Number(from) }) }, PERSON);
+  },
   restore({ t, rest }) {
     refuseWhy('restore', rest);
     return t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON);

@@ -346,17 +346,17 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * folder: readFiles({ projectId, prefix: 'history/checkpoints/' }) or
      * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]], or
      * [[path, bytes]] with bytes: true (the chat's images in attachments/). A path that is not
-     * there is left out. Read under the folder's lock, so never half of another tab's batch (a
+     * there is left out. ending: of a folder's files, only those whose path ends so. Read under the folder's lock, so never half of another tab's batch (a
      * checkpoint without its objects).
      */
-    async readFiles({ projectId, prefix = null, paths = null, bytes = false }) {
+    async readFiles({ projectId, prefix = null, ending = '', paths = null, bytes = false }) {
       return holding(projectId, async () => {
         const fs = projectFS(projectId);
         // Paths in the project this store holds are read under its folder, with no listing, while the
         // token on disk says no other save has written the folder since this store last did.
         const root = paths && held?.id === projectId && held.known.token != null ? held.font.project?.dir : null;
         if (root != null && toText(await fs.read(join(root, SAVE_TOKEN))) === held.known.token) return readPaths(fs, root, paths, bytes);
-        return readFilesNow(fs, { prefix, paths, bytes });
+        return readFilesNow(fs, { prefix, ending, paths, bytes });
       });
     },
 
@@ -461,13 +461,16 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   };
 }
 
-/** readFiles' reads, on a project folder: [[path relative to the project folder, text or bytes]]. */
-async function readFilesNow(fs, { prefix, paths, bytes }) {
+/**
+ * readFiles' reads, on a project folder: [[path relative to the project folder, text or bytes]].
+ * @param {{ list: () => Promise<string[]>, read: (path: string) => Promise<Uint8Array | string | null> }} fs @param {{ prefix: string | null, ending: string, paths: string[] | null, bytes: boolean }} ask
+ */
+async function readFilesNow(fs, { prefix, ending, paths, bytes }) {
   const all = await fs.list();
   const root = findProjectRoot(all);
   if (paths) return readPaths(fs, root, paths, bytes);
-  const strip = (p) => (root ? p.slice(root.length + 1) : p);
-  return readEach(fs, all.filter((p) => strip(p).startsWith(prefix ?? '')).map((p) => [strip(p), p]), bytes);
+  const strip = (/** @type {string} */ p) => (root ? p.slice(root.length + 1) : p);
+  return readEach(fs, all.filter((p) => strip(p).startsWith(prefix ?? '') && p.endsWith(ending)).map((p) => [strip(p), p]), bytes);
 }
 
 /** Paths relative to the project folder `root`, read: [[path, text or bytes]], a missing one left out. */

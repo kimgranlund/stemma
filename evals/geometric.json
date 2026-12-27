@@ -1,5 +1,5 @@
 {
- "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be), and `together: true` (every master at the default master's location, as a file can open).",
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be), `together: true` (every master at the default master's location, as a file can open), and `broken: [{ file, from, to }]` (the font as it opens from its files with that text changed in them).",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "defaults": {
   "glyph": "n",
@@ -14088,6 +14088,188 @@
     {
      "result": "0.name",
      "equals": "Start"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-triage",
+   "category": "doors",
+   "request": "(The agent runs a command line) What did Stemma have trouble reading in this font?",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    },
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<advance width=\"560\"/>",
+     "to": "<advance width=\"wide\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "triage",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "open",
+     "equals": 2
+    },
+    {
+     "result": "places.1.what",
+     "equals": "the x of n/Light/n2"
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "triage-clear-value",
+   "category": "triage",
+   "request": "The opening report says a point of n could not be read. Put it right.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "triage x5d5be6aa",
+     "by": "agent"
+    },
+    {
+     "line": "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 0
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 50
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "triage-clear-value-list",
+   "category": "triage",
+   "request": "Put the point of n right that could not be read, then show what is left.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80",
+     "by": "agent"
+    },
+    {
+     "line": "triage",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "mended",
+     "equals": 1
+    },
+    {
+     "result": "open",
+     "exists": false
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "triage-undo",
+   "category": "triage",
+   "request": "Put the point of n right that could not be read; no, leave it as it was.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<point x=\"80\" y=\"0\" type=\"line\" identifier=\"n2\"/>",
+     "to": "<point x=\"8O\" y=\"0\" type=\"line\" identifier=\"n2\"/>"
+    }
+   ],
+   "calls": [
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":80,\"dy\":0,\"keepHandles\":false}}] -- Set the x of n/Light/n2 to 80",
+    "undo",
+    "triage"
+   ],
+   "expect": [
+    {
+     "result": "open",
+     "equals": 1
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 50
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "triage-unclear-value",
+   "category": "triage",
+   "request": "The opening report says the width of n could not be read. Put it right.",
+   "broken": [
+    {
+     "file": "sources/StemmaTest-Light.ufo/glyphs/n.glif",
+     "from": "<advance width=\"560\"/>",
+     "to": "<advance width=\"wide\"/>"
+    }
+   ],
+   "calls": [
+    {
+     "line": "triage x6f65d396",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "ask",
+     "matches": "What should the width of n in Light be"
+    },
+    {
+     "result": "otherMasters.Bold",
+     "equals": 600
+    },
+    {
+     "result": "repair",
+     "exists": false
     },
     {
      "unchanged": true

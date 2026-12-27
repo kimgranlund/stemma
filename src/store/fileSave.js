@@ -6,6 +6,7 @@ import { ensureGlyphIds } from './project.js';
 import { addKept, isOriginals } from './originals.js';
 import { ulid } from '../core/ids.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
+/** @import { Font } from '../core/types.js' */
 
 /** Whether a write reached the project's sources: a designspace, or a file in a UFO. @param {{ written: string[], removed?: string[] }} r */
 const touchesSources = ({ written, removed = [] }) => [...written, ...removed].some((p) => /\.ufo\/|\.designspace$/.test(p));
@@ -58,11 +59,11 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   // What the open found, and whether a save has written the sources since: the first that does says so (#737).
   // The list is the open's own, which its later steps still add to, so it is counted when a save says it.
   // landed: a save of it reached the store, so its places are recorded where they are to be; kept: what no save has said yet.
-  /** @typedef {{ problems: OpeningProblem[], written: boolean, told: boolean, landed: boolean, kept: Kept | null }} Found */
+  /** @typedef {{ problems: OpeningProblem[], written: boolean, told: boolean, landed: boolean, kept: Kept | null, font: Font | null }} Found */
   /** @type {Found} */
   let found = newFound();
   /** @returns {Found} */
-  function newFound() { return { problems: [], written: false, told: false, landed: false, kept: null }; }
+  function newFound() { return { problems: [], written: false, told: false, landed: false, kept: null, font: null }; }
   /** What a quiet save wrote and no save has said yet. @type {Found[]} */
   let owed = [];
   /** Kept files that a sync put back and no save has said yet, and the spoiled ones a save of this open has said (storeLinked.js). */
@@ -247,7 +248,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     /** After it loaded: its revision is the saved one, a new session id comes with the next save. @param {{ handle: any, name: string } | null} linkedTo */
     finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; found = newFound(); owed = []; putBack = 0; saidSpoiled = new Set(); tell(''); },
     /** What the open found, as its report lists it. @param {OpeningProblem[]} problems */
-    openFound(problems) { found.problems = problems; },
+    openFound(problems) { found.problems = problems; found.font = session.font; },
+    /** What the open found, and the font as it read it, for triage (triage.js). */
+    foundOnOpen: () => ({ problems: found.problems, font: found.font, saved: found.landed }),
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved() { savedRev = session.font.rev; },
     /** The next save sends the whole font and compares every file on disk (after a checkpoint restore). */

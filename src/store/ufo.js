@@ -528,7 +528,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     };
     font.masters.push(master);
     if (s.el === home) homeId = id;
-    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart, filename: s.filename, ufo, misnamed: r.misnamed });
+    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart, smartPlaces: r.smartPlaces, filename: s.filename, ufo, misnamed: r.misnamed });
     if (s.atDefault) defaultId ??= id;
   }
   // A save names it where its place does not tell (writeDesignspace).
@@ -573,7 +573,9 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
     intermediates.push({ id, name: layer, master: p.master.id, location: s.location, layer: entry[1], ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { extra: s.extra } : {}) });
+    const before = report.problems.length;
     intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed, `${p.master.name} ${layer}`, p.master.id, faults));
+    placedOn(id, report.problems.slice(before));
   }
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
@@ -601,7 +603,11 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
       // The glif the glyph's fields came from gives up its copies of them; every other layer keeps its own.
       if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, g === first ? undefined : g === holder ? taken : null);
       const smart = p.smart.get(name);
-      if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
+      if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => {
+        const smartId = l.smartId ?? `s${k + 1}`;
+        for (const place of p.smartPlaces.get(l) ?? []) place.layer = smartId;
+        return { ...l, smartId, masterId: p.master.id };
+      });
     }
     for (const im of intermediates) {
       const l = intermediateGlyphs.get(im.id).get(name);
@@ -727,6 +733,11 @@ function masterByIds(tree, dsDir, masterEls, parsed, faults) {
   return { el: left.length === 1 ? left[0].el : undefined, hasIds: masters.some((m) => m.held.length > 0) };
 }
 
+/** Say which layer of the font the glyphs' places of these problems are on. @param {string} layer @param {import('./openingReport.js').OpeningProblem[]} problems */
+function placedOn(layer, problems) {
+  for (const p of problems) for (const place of p.places ?? []) if (place.glyph !== undefined) place.layer = layer;
+}
+
 /** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer; master: its id. */
 function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master, faults) {
   const glyphs = new Map();
@@ -825,12 +836,16 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, /** @type {strin
   }
   const asListed = { ...(drawing[0] && drawing[0] !== DEFAULT_NAME ? { defaultLayer: drawing[0] } : {}), ...(rows && others.length && rows.some(([, folder]) => folder === DEFAULT_FOLDER) ? { layerOrder: [...new Set(rows.map(([, folder]) => folder))] } : {}) };
   // Smart layers, in layer order: glyph name -> [layer].
-  const smart = new Map();
+  const smart = new Map(), smartPlaces = /** @type {Map<object, import('./openingReport.js').ReadPlace[]>} */ (new Map());
   for (const [n, dir] of others.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
     for (const [name, file] of Object.entries(contentsAt(tree, join(ufo, dir), report, parsed, undefined, faults))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed, faults);
       if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name }] }); continue; }
-      if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable, join(ufo, dir, file)));
+      if (g.unreadable) {
+        const problem = unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable, join(ufo, dir, file));
+        report.problems.push(problem);
+        smartPlaces.set(g.layer, problem.places ?? []);
+      }
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
   }
@@ -850,7 +865,7 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, /** @type {strin
   const groups = rawGroups && sound(rawGroups, 'the group ', 'groups.plist');
   const rawKerning = typed('kerning.plist', (v, wrong) => Object.fromEntries(Object.entries(rightTypes(dictAtTop(v, wrong), () => DICT, wrong)).map(([l, row]) => [l, rightTypes(row, () => NUMBER, wrong, [l])])));
   const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `, 'kerning.plist', [l])]));
-  return { info, unitsPerEm, lib, layers, asListed, contents, glyphs, smart, groups, kerning, misnamed };
+  return { info, unitsPerEm, lib, layers, asListed, contents, glyphs, smart, smartPlaces, groups, kerning, misnamed };
 }
 
 /**

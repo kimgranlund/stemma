@@ -1,0 +1,310 @@
+// triage: what opening a font found, how each place is now, and the step that mends one (docs/design/triage.md, step 3 of #872).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { readAs } from '../src/store/triagePlaces.js';
+import { setup } from './support/files.js';
+import { BOLD, LIGHT, N, PLIST, SMART, listing, openBroken, richFont } from './support/problemKinds.js';
+
+/** @typedef {Awaited<ReturnType<typeof openBroken>>} Opened */
+/** @typedef {{ id: string, state: string, what: string, was?: string, used?: unknown, original?: string, saved?: boolean, run?: string, repair?: any[], suggests?: number, ask?: string, otherMasters?: Record<string, number>, with?: string, note?: string }} Listed */
+
+const BAD = '1OO';
+/** The number of one attribute of the point with an id, as text that is no number. */
+const badPoint = (/** @type {string} */ id, key = 'x', text = BAD) => (/** @type {string} */ t) => t.replace(new RegExp(`(<point [^>]*?${key}=")[^"]*("[^>]*identifier="${id}")`), `$1${text}$2`);
+const badWidth = (/** @type {string} */ t) => t.replace(/<advance width="[^"]*"/, '<advance width="wide"');
+const smartN = (k = 1) => `${LIGHT}glyphs.com.stemma.smart.${k}/n.glif`, MIDDLE = `${LIGHT}glyphs.wght500/n.glif`;
+
+/** The states triage gives, by what each place is. @param {{ run: (line: string) => Promise<any> }} s @returns {Promise<Record<string, string>>} */
+const states = async (s) => Object.fromEntries((await s.run('triage')).places.map((/** @type {Listed} */ p) => [p.what, p.state]));
+/** One place, by its words. @param {{ run: (line: string) => Promise<any> }} s @param {string} what @returns {Promise<Listed>} */
+async function place(s, what) {
+  const hit = (await s.run('triage')).places.find((/** @type {Listed} */ p) => p.what === what);
+  assert.ok(hit, `${what} is not listed`);
+  return s.run(`triage ${hit.id}`);
+}
+/** Save, open another project and open this one again, so that only the records know. @param {Opened} s */
+async function again(s) { await s.run('save'); await s.run('new Between --discard'); await s.open(); }
+/** Run the step a place offers. @param {{ run: (line: string) => Promise<any> }} s @param {string} what */
+async function mend(s, what) { const { run } = await place(s, what); assert.ok(run, `${what} has a step`); await s.run(run); }
+const edit = (/** @type {object} */ step, why = 'Draw') => `edit ${JSON.stringify([step])} -- ${why}`;
+const move = (/** @type {string} */ id, master = 'Light', dx = 7) => edit({ op: 'moveNodes', glyph: 'n', master, args: { ids: [id], dx, dy: 0, keepHandles: false } });
+/** The files of a font as another program writes them. @param {Opened} s @param {string} path @param {(text: string) => string} change */
+async function outside(s, path, change) {
+  const text = new TextDecoder().decode(/** @type {any} */ (await s.rootFS.read(s.base + path))), now = change(text);
+  assert.notEqual(now, text);
+  await s.rootFS.write(s.base + path, now);
+}
+
+const X = 'the x of n/Light/n2';
+
+test('a bad number is open, its step mends it in that master alone, and undo opens it again', async () => {
+  const s = await openBroken({ [N]: badPoint('n2') });
+  const bold = JSON.stringify(s.session.font.glyphs.n.layers['m-bold']);
+  assert.deepEqual(await states(s), { [X]: 'open' });
+  const one = await place(s, X);
+  assert.deepEqual([one.was, one.used, one.saved, one.suggests], [BAD, 0, false, 100]);
+  assert.deepEqual(one.repair, [{ op: 'moveNodes', glyph: 'n', master: 'Light', args: { ids: ['n2'], dx: 100, dy: 0, keepHandles: false } }]);
+  await mend(s, X);
+  assert.equal(s.session.font.glyphs.n.layers['m-light'].paths[0].points.find((/** @type {any} */ p) => p.id === 'n2').x, 100);
+  assert.equal(JSON.stringify(s.session.font.glyphs.n.layers['m-bold']), bold);
+  assert.deepEqual(await states(s), { [X]: 'mended' });
+  await s.run('undo');
+  assert.deepEqual(await states(s), { [X]: 'open' });
+});
+
+test('after a save the record knows it, with the original: open, then mended, in the master\'s own layer, a smart one and an intermediate one', async () => {
+  // A point with no id and one of a quadratic are read again from the original just as the open read them.
+  const more = (/** @type {string} */ t) => badPoint('n2')(t).replace(/ identifier="n3"/, '').replace('type="curve"', 'type="qcurve"');
+  const s = await openBroken({ [N]: more, [smartN()]: more, [MIDDLE]: more }, richFont());
+  const SM = 'the x of n/Light~s1/n2', IM = 'the x of n/Light~i1/n2', all = { [X]: 'open', [SM]: 'open', [IM]: 'open' };
+  assert.deepEqual(await states(s), all);
+  await again(s);
+  assert.equal(s.files.dirty(), false);
+  assert.deepEqual(await states(s), all);
+  const { original } = await place(s, X);
+  const [[, text]] = await s.store.readFiles({ projectId: s.id, paths: [original] });
+  assert.match(text, /x="1OO"/);
+  for (const what of [X, SM, IM]) await mend(s, what);
+  // Nothing names an intermediate layer in a record but its folder, which another can have by now.
+  assert.deepEqual(await states(s), { [X]: 'mended', [SM]: 'mended', [IM]: 'not known' });
+  await again(s);
+  assert.deepEqual(await states(s), { [X]: 'mended', [SM]: 'mended', [IM]: 'not known' });
+  const { layers, smartLayers, intermediates } = s.session.font.glyphs.n;
+  for (const l of [layers['m-light'], smartLayers['m-light'][0], intermediates.i1]) assert.equal(l.paths[0].points.find((/** @type {any} */ p) => p.id === 'n2').x, 100);
+});
+
+test('an edit of another contour leaves a place open; one of its own contour leaves it not known, with no step', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(/(<point x=")[^"]*/, `$1${BAD}`) });
+  const [{ what }] = (await s.run('triage')).places;
+  const [bad, other] = s.session.font.glyphs.o.layers['m-light'].paths;
+  const nudge = (/** @type {string} */ id) => edit({ op: 'moveNodes', glyph: 'o', master: 'Light', args: { ids: [id], dx: 3, dy: 0 } });
+  await s.run(nudge(other.points[0].id));
+  assert.deepEqual(await states(s), { [what]: 'open' });
+  await s.run(nudge(bad.points.at(-1).id));
+  assert.deepEqual(await states(s), { [what]: 'not known' });
+  const one = await place(s, what);
+  assert.deepEqual([one.run, one.repair, one.ask], [undefined, undefined, undefined]);
+  await again(s);
+  assert.deepEqual(await states(s), { [what]: 'not known' });
+});
+
+test('two points that change ids: not known, in this open and from the record', async () => {
+  const s = await openBroken({ [N]: badPoint('n2') });
+  const r = await s.run(edit({ op: 'renamePoints', glyph: 'n', args: { map: { n2: 'n3', n3: 'n2' } } }));
+  if (r.proposal) await s.run(`accept ${r.proposal}`);
+  assert.deepEqual(await states(s), { [X]: 'not known' });
+  await again(s);
+  assert.deepEqual(await states(s), { [X]: 'not known' });
+});
+
+test('a drawing another program wrote again is not known, and a restore of the font as read is open once more', async () => {
+  const s = await openBroken({ [N]: badPoint('n2') });
+  await s.run('checkpoint AsRead');
+  await s.run('new Between --discard');
+  await outside(s, N, (t) => t.replace(/(<point x=")[^"]*("[^>]*identifier="n3")/, '$1333$2'));
+  await s.open();
+  assert.deepEqual(await states(s), { [X]: 'not known' });
+  const r = await s.run('restore AsRead');
+  if (r.proposal) await s.run(`accept ${r.proposal}`);
+  assert.deepEqual(await states(s), { [X]: 'open' });
+});
+
+test('of a point with neither coordinate, each is mended apart', async () => {
+  const s = await openBroken({ [N]: (t) => badPoint('n2')(badPoint('n2', 'y', '2O')(t)) }), Y = 'the y of n/Light/n2';
+  await again(s);
+  assert.deepEqual(await states(s), { [X]: 'open', [Y]: 'open' });
+  await mend(s, X);
+  assert.deepEqual(await states(s), { [X]: 'mended', [Y]: 'open' });
+  await mend(s, Y);
+  assert.deepEqual(await states(s), { [X]: 'mended', [Y]: 'mended' });
+});
+
+/** richFont with this many smart layers on n, all alike. */
+function alike(count = 2) {
+  const font = richFont(), { n } = font.glyphs, [one] = n.smartLayers['m-light'];
+  n.smartLayers['m-light'] = Array.from({ length: count }, (_, i) => ({ ...structuredClone(one), smartId: `s${i + 1}`, location: { Height: i } }));
+  return font;
+}
+
+test('smart layers that are alike: a place stays with its own layer when that is drawn on, and when an earlier one goes', async () => {
+  const s = await openBroken({ [smartN(2)]: badPoint('n2') }, alike(2)), S2 = 'the x of n/Light~s2/n2';
+  assert.deepEqual(await states(s), { [S2]: 'open' });
+  await s.run(move('n13', 'Light~s2'));
+  assert.deepEqual(await states(s), { [S2]: 'not known' }); // and never mended, as its sound twin would have it
+  await s.run('undo');
+  await mend(s, S2);
+  assert.deepEqual(await states(s), { [S2]: 'mended' });
+
+  const t = await openBroken({ [smartN(2)]: badPoint('n2') }, alike(3));
+  await t.run('save');
+  await t.run(edit({ op: 'deleteSmartLayer', args: { glyph: 'n', id: 's1' } }));
+  assert.deepEqual(await states(t), { [S2]: 'open' });
+  await again(t); // the folders are numbered again, so s2 is in the first
+  assert.deepEqual(await states(t), { [S2]: 'open' });
+  await mend(t, S2);
+  assert.deepEqual(await states(t), { [S2]: 'mended' });
+});
+
+test('a smart layer whose file held no id goes by its folder, and is never called mended from a record', async () => {
+  const noId = (/** @type {string} */ t) => badPoint('n2')(t).replace(/<key>com\.stemma\.smartLayerId<\/key>\s*<string>[^<]*<\/string>/, '');
+  const s = await openBroken({ [smartN()]: noId }, richFont()), S1 = 'the x of n/Light~s1/n2';
+  assert.deepEqual(await states(s), { [S1]: 'open' });
+  await again(s);
+  assert.deepEqual(await states(s), { [S1]: 'open' });
+  await mend(s, S1);
+  assert.deepEqual(await states(s), { [S1]: 'not known' });
+});
+
+test('a width goes by its layer: another layer\'s sound width does not mend it', async () => {
+  const s = await openBroken({ [smartN()]: badWidth, [MIDDLE]: badWidth }, richFont());
+  const open = { 'the width of n in Light~s1': 'open', 'the width of n in Light~i1': 'open' };
+  assert.deepEqual(await states(s), open);
+  await again(s);
+  assert.deepEqual(await states(s), open);
+  const one = await place(s, 'the width of n in Light~s1');
+  assert.match(one.ask ?? '', /What should the width of n in Light~s1 be\? The file had "wide"/);
+  assert.deepEqual([one.run, one.with, Object.keys(one.otherMasters ?? {})], [undefined, 'setWidth', ['Medium', 'Bold']]);
+  await s.run(edit({ op: 'setWidth', glyph: 'n', master: 'Light~s1', args: { width: 540 } }));
+  assert.deepEqual(await states(s), { ...open, 'the width of n in Light~s1': 'mended' });
+});
+
+test('a place follows its glyph to a new name, also when another glyph takes the old one', async () => {
+  const s = await openBroken({ [N]: badPoint('n2') });
+  for (const [from, to] of [['n', 'eng'], ['o', 'n']]) {
+    const r = await s.run(edit({ op: 'renameGlyph', args: { glyph: from, to } }));
+    if (r.proposal) await s.run(`accept ${r.proposal}`);
+  }
+  assert.deepEqual(await states(s), { 'the x of eng/Light/n2': 'open' });
+  await again(s);
+  assert.deepEqual(await states(s), { 'the x of eng/Light/n2': 'open' });
+  assert.equal((await place(s, 'the x of eng/Light/n2')).repair?.[0].glyph, 'eng');
+});
+
+test('an anchor and a component go by their own names and values, and have their steps', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/nn.glif`]: (t) => t.replace(/(<anchor[^>]* x=")[^"]*/, '$12OO').replace(/(<component [^>]*xOffset=")[^"]*/, '$155O') }, richFont());
+  const before = await states(s);
+  assert.deepEqual(Object.values(before), ['open', 'open']);
+  await again(s);
+  assert.deepEqual(await states(s), before);
+  for (const what of Object.keys(before)) await mend(s, what);
+  assert.deepEqual(Object.values(await states(s)), ['mended', 'mended']);
+  const { anchors, components } = s.session.font.glyphs.nn.layers['m-light'];
+  assert.ok(anchors[0].x === 200 && components.some((/** @type {any} */ c) => c.transform[4] === 550));
+});
+
+test('a layer taken from another master mends what is a value of its own name, and leaves a point not known', async () => {
+  const nn = `${LIGHT}glyphs/nn.glif`;
+  const s = await openBroken({ [`${LIGHT}glyphs/o.glif`]: badPoint('n2'), [nn]: (t) => t.replace(/(<anchor[^>]* x=")[^"]*/, '$12OO') }, richFont());
+  const anchor = Object.keys(await states(s)).find((w) => w.includes('anchor')) ?? '';
+  for (const glyph of ['o', 'nn']) {
+    const r = await s.run(edit({ op: 'setLayerFrom', glyph, args: { from: 'Bold', to: 'Light', take: 'layer', mode: 'replace' } }));
+    if (r.proposal) await s.run(`accept ${r.proposal}`);
+  }
+  assert.deepEqual(await states(s), { 'the x of o/Light/n2': 'not known', [anchor]: 'mended' });
+});
+
+test('kerning, a code point and a lib entry', async () => {
+  const s = await openBroken({
+    [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><string>-3O</string></dict>'),
+    [N]: (t) => t.replace('hex="006E"', 'hex="OO6E"').replace(/<lib>\s*<dict>/, '$&<key>x.y</key><real>1e999</real>'),
+  });
+  const list = await states(s);
+  assert.deepEqual(new Set(Object.values(list)), new Set(['open']));
+  assert.equal(Object.keys(list).length, 3);
+  await mend(s, 'the kerning of n and o in Light');
+  assert.equal(s.session.font.masters[0].kerning.n.o, -30);
+  assert.equal((await states(s))['the kerning of n and o in Light'], 'mended');
+  await s.run(edit({ op: 'setUnicodes', args: { glyph: 'n', unicodes: ['006E'] } }));
+  assert.equal((await states(s))['a code point of n in Light'], 'mended');
+});
+
+test('a glyph whose file is missing is open until the glyph is drawn, and what no step mends is kept', async () => {
+  const s = await openBroken({ [`${LIGHT}glyphs/contents.plist`]: (t) => listing(t, ['lost']), 'proof/samples.json': () => '{bad' });
+  assert.deepEqual(await states(s), { 'the file of lost in Light': 'open', 'samples.json': 'kept' });
+  assert.match((await place(s, 'the file of lost in Light')).note ?? '', /Put the file back/);
+  await s.run(edit({ op: 'createGlyph', args: { name: 'lost' } }));
+  assert.equal((await states(s))['the file of lost in Light'], 'mended');
+});
+
+test('what no save loses is only counted', async () => {
+  const s = await openBroken({ [`${BOLD}glyphs/o.glif`]: (t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '') });
+  const r = await s.run('triage');
+  assert.deepEqual([r.problems, r.places, r.listedOnly], [0, [], [{ kind: 'masters-differ', count: 1, see: 'check' }]]);
+});
+
+test('a long list is cut, and --from shows the rest', async () => {
+  let k = 0;
+  const s = await openBroken({ [N]: (t) => t.replace(/ (x|y)="[^"]*"/g, (_, key) => ` ${key}="${k++}O"`) });
+  const first = await s.run('triage');
+  assert.ok(first.problems > 25 && first.places.length === 20);
+  assert.equal(first.more, `${first.problems - 20} more: triage --from 21`);
+  const rest = await s.run('triage --from 21');
+  const ids = [...first.places, ...rest.places].map((/** @type {Listed} */ p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  await assert.rejects(() => s.run(`triage --from ${first.problems + 1}`), /1 to \d+, such as triage --from 21/);
+  await assert.rejects(() => s.run('triage --from x'), /--from is the number of a place/);
+  await assert.rejects(() => s.run('triage xffffffffffff'), /no problem xffffffffffff\. triage lists them with their ids, such as x/);
+  await assert.rejects(() => s.run('triage x1 x2'), /one id/);
+  const start = ids.map((id) => id.slice(0, 2)).find((d, i, all) => all.indexOf(d) !== i);
+  await assert.rejects(() => s.run(`triage ${start}`), /is the beginning of \d+ ids/);
+});
+
+/** Change what a saved project's record says. @param {Opened} s @param {(record: any) => unknown} change */
+async function changeRecord(s, change) {
+  const path = (await s.rootFS.list(s.base)).find((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)) ?? '';
+  const record = JSON.parse(new TextDecoder().decode(/** @type {any} */ (await s.rootFS.read(path))));
+  await s.rootFS.write(path, JSON.stringify(change(record) ?? record));
+  return record;
+}
+
+test('a record: no copy, a damaged copy, a settle, one that was emptied and one of another shape', async () => {
+  const broken = async () => { const s = await openBroken({ [N]: badPoint('n2') }); await again(s); return s; };
+  const bare = await broken();
+  await changeRecord(bare, (r) => { for (const f of r.files) f.kept = false; });
+  assert.deepEqual(await states(bare), { [X]: 'not known' });
+
+  const damaged = await broken(), { original } = await place(damaged, X);
+  await damaged.rootFS.write(damaged.base + original, '<glyph');
+  assert.deepEqual(await states(damaged), { [X]: 'not known' });
+
+  const settled = await broken(), { problemIds } = await import('../src/core/problemIds.js');
+  const [id] = await problemIds((await changeRecord(settled, () => undefined)).places);
+  await changeRecord(settled, (r) => { r.settled = [{ id, t: '2027-01-01T00:00:00Z', settled: true }]; });
+  assert.deepEqual(await states(settled), { [X]: 'settled' });
+  await changeRecord(settled, (r) => { r.settled.push({ id, t: '2027-01-02T00:00:00Z', settled: false }); });
+  assert.deepEqual(await states(settled), { [X]: 'open' });
+
+  const gone = await broken(), record = await changeRecord(gone, () => undefined);
+  await gone.rootFS.write(`${gone.base}originals/emptied.json`, JSON.stringify({ version: 1, ids: [record.id] }));
+  assert.equal((await gone.run('triage')).problems, 0);
+
+  const odd = await broken();
+  await changeRecord(odd, () => ({ version: 9, places: 'later' }));
+  const said = await odd.run('triage');
+  assert.deepEqual([said.problems, said.notes.some((/** @type {string} */ n) => n.startsWith('1 record in originals/ could not be read'))], [0, true]);
+});
+
+test('triage changes nothing, a CI run may ask it, and an answer for another project is refused', async () => {
+  const s = await openBroken({ [N]: badPoint('n2') });
+  const font = s.session.font, files = [...s.rootFS.files].map(([p, d]) => [p, String(d)]), { undoStack } = s.session.state;
+  await s.run('triage');
+  await place(s, X);
+  assert.ok(s.session.font === font && s.session.state.undoStack === undoStack && !undoStack.length);
+  assert.deepEqual([...s.rootFS.files].map(([p, d]) => [p, String(d)]), files);
+
+  const { readFiles } = s.store;
+  s.store.readFiles = async (/** @type {any} */ ask) => { const r = await readFiles(ask); await s.run('new Between --discard'); return r; };
+  await assert.rejects(() => s.run('triage'), /another project was opened meanwhile/);
+});
+
+test('a font that was never opened from files has nothing to list', async () => {
+  const s = setup({ font: createSampleFont() });
+  assert.deepEqual(await s.run('triage'), { problems: 0, places: [], notes: ['Opening found nothing that a save would lose, and no record does.'] });
+});
+
+test('only a text that can mean one number is read as it', () => {
+  const value = (/** @type {string | undefined} */ was) => readAs(was)?.value ?? null;
+  assert.deepEqual(['1OO', '-3o', 'l2', '\u221240', '12,5', ' 5O '].map(value), [100, -30, 12, -40, 12.5, 50]);
+  assert.deepEqual([undefined, '', 'O', 'wide', '1e999', '1,000', '100', '1OOOOO', '12px', 'nan', '1.2.3O'].map(value), Array(11).fill(null));
+});

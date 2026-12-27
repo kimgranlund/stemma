@@ -683,6 +683,23 @@ export function assertOne(a, ctx) {
 }
 
 /**
+ * Start from the font as it opens from files that something is wrong in: save it, change the files and open it again.
+ * @param {any} session @param {any} fs @param {{ file: string, from: string, to: string }[]} changes file: from the project's folder; from: text that is there once
+ */
+async function openBroken(session, fs, changes) {
+  await runCommand(session, 'save', { record: false });
+  const id = session.files.projectId;
+  const folder = (await fs.list()).find((/** @type {string} */ p) => p.includes(id) && p.endsWith('/stemma.json')).slice(0, -'stemma.json'.length);
+  for (const { file, from, to } of changes) {
+    const parts = new TextDecoder().decode(await fs.read(folder + file) ?? new Uint8Array()).split(from);
+    if (parts.length !== 2) throw new Error(`broken: ${JSON.stringify(from)} is in ${file} ${parts.length - 1} times, not once`);
+    await fs.write(folder + file, parts.join(to));
+  }
+  await runCommand(session, 'new Other --discard', { record: false });
+  await runCommand(session, `open ${id} --discard`, { record: false });
+}
+
+/**
  * @param {any} c
  * @param {{ beforeCall?: (session: any) => void, afterCall?: (session: any) => void, afterCase?: (session: any) => void }} [hooks]
  *   beforeCall and afterCall run around each scored call (not the setup); afterCase once the calls are done
@@ -710,8 +727,9 @@ export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
     for (const f of c.images) shelf.keep(await makeAttachment({ bytes: new Uint8Array(readFileSync(here(`./${f}`))), width: 0, height: 0, name: f }));
   }
   // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
-  const store = createProjectStore(createMemoryFS());
+  const fs = createMemoryFS(), store = createProjectStore(fs);
   createFileService({ store, session, download: () => {} });
+  if (c.broken) await openBroken(session, fs, c.broken);
   if (c.lookupFixture === true) await setupLookup(session, store);
   // Setup the request assumes has happened (an intermediate layer to put in view), run before the master is set and not scored.
   for (const line of c.setup ?? []) await runCall(session, line);

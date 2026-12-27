@@ -45,6 +45,8 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeLinked.js` | A linked folder on disk kept in step with the project in the store (Chromium's File System Access): only changed files are written, and a file changed on disk since the last sync … |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
+| `triage.js` | triage: what opening the font found, in this open and in the records that saves left in originals/, each place with how it is now, and for one place the step that mends it … |
+| `triagePlaces.js` | Where a problem's place is in the font as it is now, and what its value has become (docs/design/triage.md, the decision of 26 December 2026): open, mended, or not known when what … |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
 | `ufoLayers.js` | Which of a UFO's layers is the drawing, the order its list of them is written in, and what is said of a source whose layer is not read (#965, #989, … |
 | `unreadable.js` | What of a font's files cannot be read, in words, and what a CI run refuses to export. |
