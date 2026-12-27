@@ -433,6 +433,17 @@ test('the newest record emptied, or of another shape', async () => {
   assert.deepEqual((await records(later))[0].record.settled, [], 'nor does a save remember');
 });
 
+test('the words of a long record are looked up, not searched for each place', async () => {
+  const count = 30000, s = await openBroken({ [N]: bad('n2') });
+  await again(s);
+  const [{ path, record }] = await records(s), many = Array.from({ length: count }, (_, i) => ({ kind: 'unread', file: N, at: ['lib', `x.${i}`], was: '1OO', used: 0, glyph: 'gone', master: 'm-light' }));
+  const ids = await problemIds(/** @type {any} */ (many));
+  await s.rootFS.write(path, JSON.stringify({ ...record, places: many, settled: ids.map((id) => ({ id, t: '2027-01-01T00:00:00Z', settled: true })) }));
+  const start = performance.now(), r = await s.run('triage'), ms = performance.now() - start;
+  assert.equal(r.settled, count);
+  assert.ok(ms < 3000, `${count} places took ${ms.toFixed(0)} ms: more than their number accounts for`);
+});
+
 test('in the binary a settle is in the folder at once, and counts at the next open', async () => {
   const dir = await tempDir('stemma-settle-'), at = join(dir, 'Test.stemma'), bin = new URL('../bin/stemma.mjs', import.meta.url).pathname;
   const s = await openBroken({ [N]: bad('n2') });

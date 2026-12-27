@@ -18,7 +18,7 @@ import { stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfReco
 /** @typedef {import('./triagePlaces.js').Found} Found */
 /** @typedef {import('./triageWords.js').Word} Word */
 /** What an open found, as the save state holds it: font: as it was read; saved: whether a save has landed since; seen: the numbers a triage saw mended, by the place's id; said: the words this open wrote, by wordKey. @typedef {{ problems: OpeningProblem[], font: Font | null, saved: boolean, seen: Map<string, number>, said: Set<string> }} Opened */
-/** name: of its file, without the ending. @typedef {{ name: string, id: string, places: ReadPlace[], files: { file: string, sha256: string, kept: boolean }[], settled: Word[], morePlaces?: number }} OriginalsRecord */
+/** name: of its file, without the ending; said: its words by the place's id. @typedef {{ name: string, said: Map<string, Word[]>, id: string, places: ReadPlace[], files: { file: string, sha256: string, kept: boolean }[], settled: Word[], morePlaces?: number }} OriginalsRecord */
 /** 'kept': nothing in Stemma mends it. @typedef {import('./triagePlaces.js').PlaceState | 'kept' | 'settled'} State */
 /** One place to list. original: its file as it was, in the project's folder; lists: the records that list it, the newest first, each with the place as it has it. @typedef {{ id: string, place: ReadPlace, here: boolean, lists: { record: OriginalsRecord, place: ReadPlace }[], original?: string }} Entry */
 /** place: the entry's, by the names the font has now, gone when a name is; drawn: its state by the font alone, before any word; value: as a word would hold it; heard: what the words on it come to. @typedef {{ state: State, drawn: State, place: ReadPlace, gone: boolean, glyph?: Glyph, found: Found, value?: import('./triageWords.js').WordValue, heard?: ReturnType<typeof heardOf> }} Judged */
@@ -36,7 +36,7 @@ function isWhole(r) {
   if (!isRecord(r)) return false;
   const { files, places } = /** @type {{ files?: unknown, places: ReadPlace[] }} */ (r);
   return Array.isArray(files) && files.every((f) => typeof f?.file === 'string' && typeof f.sha256 === 'string')
-    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.layer, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string'));
+    && places.every((p) => p.at.every((x) => typeof x === 'string') && [p.glyph, p.master, p.layer, p.point, p.anchor, p.component].every((x) => x === undefined || typeof x === 'string') && ['undefined', 'number', 'string'].includes(typeof p.used));
 }
 
 /**
@@ -46,7 +46,7 @@ function isWhole(r) {
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
   const read = files.filter(([p]) => RECORD.test(p) && !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
-  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name }] : [])), newest = read.find(({ r }) => r !== undefined);
+  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
   return { records, unread: read.length - records.length, later: !!newest && !isRecord(newest.r) };
 }
 
@@ -162,7 +162,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
     return lists.filter((l) => l.place.used === place.used && (!here || spotOf(l.place) === spotOf(place)));
   }
   /** @param {Entry} e */
-  const wordsOn = (e) => recordsFor(e).flatMap(({ record }) => record.settled.filter((s) => s.id === e.id));
+  const wordsOn = (e) => recordsFor(e).flatMap(({ record }) => record.said.get(e.id) ?? []);
 
   /** Put what was said of each place into how it is. @param {Map<Entry, Judged>} judged @param {Opened} open @param {Font} font */
   async function hear(judged, open, font) {
