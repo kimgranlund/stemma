@@ -18,6 +18,9 @@ async function browser(action, input) {
       const url = new URL(route.request().url());
       if (url.origin === origin) {
         if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' });
+        if (url.pathname === '/src/ui/stemma.svg') {
+          return route.fulfill({ body: await readFile(new URL('../src/ui/stemma.svg', import.meta.url)), contentType: 'image/svg+xml' });
+        }
         if (/^\/src\/[a-z0-9./_-]+\.(js|json)$/i.test(url.pathname)) {
           const body = await readFile(new URL('..' + url.pathname, import.meta.url));
           return route.fulfill({ body, contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'application/json' });

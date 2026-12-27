@@ -240,19 +240,27 @@ async function run(browser, scheme) {
   if (verdict === 'fail') fail(`${scheme} 1280 px: ${says}`);
   else console.log(`${verdict === 'skip' ? 'skipped' : 'ok'} ${scheme} 1280 px: ${says}`);
 
-  // Narrow windows: the panes float, and the right pane opens from its rail and closes with Escape.
+  // Folding from a focused input must leave focus on the visible tab.
+  await page.evaluate(() => stemma.layout.selectTab('chat'));
+  await page.focus('#chat textarea');
   await page.setViewportSize({ width: 720, height: 800 });
   await page.waitForTimeout(80);
   const shown = () => page.evaluate(() => !!document.querySelector('#right-pane [role=tabpanel]:not([hidden])'));
-  const folded = !(await shown()) && await page.isVisible('#tab-chat');
+  const chatFocused = () => page.evaluate(() => document.activeElement.id === 'tab-chat');
+  const edgeVisible = () => page.isVisible('[data-resize="right"]');
+  const folded = !(await shown()) && await chatFocused();
+  if (await edgeVisible()) fail(scheme + ': folded rail still has a resize target');
+  await page.focus('#fit');
+  await page.keyboard.press('Tab');
+  if (!(await chatFocused())) fail(scheme + ': Tab from Fit must reach Chat without a resize stop');
   await page.click('.tabs [tabindex="0"]');
   await page.waitForTimeout(80);
-  const opened = await shown();
+  const opened = await shown() && await edgeVisible();
   const paneW = await page.evaluate(() => Math.round(document.getElementById('right-pane').getBoundingClientRect().width));
-  await page.focus('#tab-chat');
+  await page.focus('#chat textarea');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(80);
-  const closedAgain = !(await shown()) && await page.isVisible('#tab-problems');
+  const closedAgain = !(await shown()) && await chatFocused() && !(await edgeVisible()) && await page.isVisible('#tab-problems');
   await page.evaluate(() => stemma.layout.selectTab('problems'));
   const byTab = await shown();
   await page.click('.tabs [tabindex="0"]');
@@ -645,7 +653,7 @@ async function coveredControls(browser, scheme) {
   await page.keyboard.press('Escape');
   check(await selected() === 0 && (await panes()).right, 'Escape on a rail button that shows should deselect and fold nothing', { selected: await selected(), p: await panes() });
   // In the right pane it closes the pane and goes to Chat.
-  await page.focus('#tab-chat');
+  await page.focus('#chat textarea');
   await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })));
   p = await panes();
   check(p.right, 'Escape while composing in the right pane should change nothing', p);

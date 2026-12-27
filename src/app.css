@@ -1088,7 +1088,7 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); max-width: calc(100% - 2 * var(--rail-w)); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
 .layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
 .layout.narrow:not(.agent-open) > .right-pane { width: var(--rail-w); border: 0; box-shadow: none; }
-.layout.narrow:not(.agent-open) > .right-pane > .tab-panel { display: none; }
+.layout.narrow:not(.agent-open) > .right-pane > :is(.tab-panel, .resizer) { display: none; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding-inline: var(--inset); font-size: var(--text-ui); } .bar { gap: var(--inset); } }
 }
