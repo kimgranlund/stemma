@@ -1020,7 +1020,8 @@ export function commitTools(shared) {
         const to = action === 'undo' ? s.redoStack : s.undoStack;
         // Every step first, then the events: no listener runs while an answer is half undone.
         const count = turn == null ? Math.min(1, from.length) : turnStepCount(s, action, turn);
-        // A gesture must end even when neither stack changes. Refused calls never reach here.
+        // An agent with nothing to redo leaves the person's gesture alone (#754).
+        if (!count && action === 'redo' && who === 'agent') return { redo: null };
         s.historyEpoch++;
         if (!count) { emit('history'); return { [action]: null }; }
         const events = new Set(['history']);

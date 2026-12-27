@@ -156,7 +156,7 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
-- **26 December 2026. Canvas gestures and empty history (#754).** An authorized Undo or Redo ends a pending edit even with no step to move. A list request leaves the gesture alone. After Undo or Redo, repeats of the held slider key cannot start another edit until release. In Chromium a second press over a pane can arrive at the old capture without a hover. Finish the lost drag once unless it was cancelled, and keep that press out of the canvas tools. When a pane is waiting, a click on its own rail button opens it once. This resolves the two exceptions in the 25 December slider entry.
+- **26 December 2026. Canvas gestures and empty history (#754).** Kim decided that when the agent has nothing to redo, the person’s drag continues. Undo still ends the edit even with nothing to undo. Redo ends it when a step moves or when the person invokes it. A list request leaves the gesture alone. After a command ends the edit, repeats of the held slider key cannot start another edit until release. In Chromium a second press over a pane can arrive at the old capture without a hover. Finish the lost drag once unless it was cancelled, and keep that press out of the canvas tools. When a pane is waiting, a click on its own rail button opens it once. This resolves the two exceptions in the 25 December slider entry.
 
 - **2026-12-26.** **Split label clearance.** Grid, Table and Proof reserve the label height and gap in the split half even when the tools fit in the other half. With shared tools the label still sits above them.
 

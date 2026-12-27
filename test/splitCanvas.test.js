@@ -892,7 +892,23 @@ test('a second button that comes and goes leaves a drag going, and a release the
   }
 });
 
-test('an empty Undo or Redo cancels a preview even when the release was lost (#754)', () => {
+test('an agent with nothing to redo leaves a drag open, but Undo cancels it (#754)', () => {
+  for (const action of ['redo', 'undo']) {
+    const { s, send, at, node, select, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      assert.ok(select.dragging && s.state.preview);
+      assert.equal(s.asCaller('agent', () => s.tools.history(action))[action], null);
+      assert.equal(select.dragging, action === 'redo');
+      assert.equal(!!s.state.preview, action === 'redo');
+      send('pointermove', x + 40, y); send('pointerup', x + 40, y, 1, { buttons: 0 });
+      assert.deepEqual([...node('n16'), s.state.undoStack.length], action === 'redo' ? [370, 505, 1] : [290, 505, 0]);
+    } finally { dispose(); }
+  }
+});
+
+test('a person’s empty Undo or Redo cancels a preview even when the release was lost (#754)', () => {
   for (const action of ['undo', 'redo']) {
     const { s, send, at, node, select, dispose } = pressRig();
     try {
