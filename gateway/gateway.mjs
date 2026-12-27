@@ -263,7 +263,7 @@ export function createGateway(cfg, {
         if (chunk.done) break;
         if (Date.now() - started > lim.totalTimeoutMs) throw new Error(`The answer took longer than ${lim.totalTimeoutMs / 1000} s.`);
         file?.write(chunk.value);
-        if (!res.write(chunk.value)) await new Promise((r) => res.once('drain', r));
+        if (!res.write(chunk.value) && !res.destroyed) await roomOrGone(res);
       }
     } catch (err) {
       if (!signal?.aborted) {
@@ -279,6 +279,15 @@ export function createGateway(cfg, {
   }
 
   return { status, messages, body, checkPick, mode };
+}
+
+/** Wait until an answer takes more, or its page has gone away: such an answer never drains. @param {import('node:http').ServerResponse} res @returns {Promise<void>} */
+function roomOrGone(res) {
+  return new Promise((ok) => {
+    const done = () => { res.off('drain', done); res.off('close', done); ok(); };
+    res.on('drain', done);
+    res.on('close', done);
+  });
 }
 
 /**
@@ -303,11 +312,13 @@ export function apiHandler(gw, { allowedHosts, maxRequestBytes }) {
     if (declared > maxRequestBytes) return json(res, 413, { error: `The request is ${declared} bytes; the limit is ${maxRequestBytes}.` });
     const chunks = [];
     let size = 0;
-    for await (const c of req) {
-      size += c.length;
-      if (size > maxRequestBytes) return json(res, 413, { error: `The request is over ${maxRequestBytes} bytes.` });
-      chunks.push(c);
-    }
+    try {
+      for await (const c of req) {
+        size += c.length;
+        if (size > maxRequestBytes) return json(res, 413, { error: `The request is over ${maxRequestBytes} bytes.` });
+        chunks.push(c);
+      }
+    } catch { res.destroy(); return; } // the page went away before all of the request was here, so nobody waits for an answer
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'); } catch { return json(res, 400, { error: 'The body is not JSON.' }); }
     const ac = new AbortController();
