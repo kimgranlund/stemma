@@ -116,6 +116,9 @@ test('⌘K offers the pictures when a picture is asked for', () => {
   const values = (/** @type {string} */ q) => cmdkItems(q, { font: createSampleFont() }).map((i) => `${i.kind}:${i.value}`);
   assert.deepEqual(values('picture of the chat').slice(0, 1), ['run:export image chat']);
   assert.equal(values('screenshot')[0], 'run:export image window');
+  for (const q of ['picture n', 'picture n --size 256', 'picture --text nnoo --pixels 10']) assert.deepEqual(values(q), [`run:${q}`], 'a glyph or a word is the command\'s');
+  assert.deepEqual(values('picture of the chat'), ['run:export image chat'], 'no line that would be refused');
+  assert.deepEqual([values('picture')[0], values('picture').at(-1)], ['run:export image chat', 'run:picture']);
   for (const q of ['screen', 'pic', 'ima', 'split screen']) assert.ok(!values(q).some((v) => v.includes('export image')), q);
   assert.deepEqual(values('export image chat'), ['run:export image chat'], 'the typed line, once');
   assert.ok(values('export picture canvas').includes('run:export image canvas'));

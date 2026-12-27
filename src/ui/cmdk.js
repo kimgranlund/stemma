@@ -51,6 +51,11 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
   if (isCommand) out.push({ kind: 'run', label: `Run ${q.replace(/^[/>]\s*/, '')}`, hint: 'command', value: q.replace(/^[/>]\s*/, '') });
 
   if (isCommand && first === 'export') out.push(...pictures(lower.split(/\s+/)).filter((p) => p.value !== out[0].value));
+  // picture draws a glyph, so "picture n" is the command's; "picture of the chat" asks for a part of the app.
+  if (isCommand && first === 'picture' && !q.split(/\s+/).slice(1).some((w) => Object.hasOwn(font?.glyphs ?? {}, w))) {
+    const parts = pictures(lower.split(/\s+/));
+    if (parts.length) out.splice(0, lower === 'picture' ? 0 : 1, ...parts);
+  }
 
   if (q && !isCommand) {
     const glyphs = Object.entries(font?.glyphs ?? {});
