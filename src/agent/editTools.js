@@ -57,13 +57,16 @@ function anchorsBack(font, g, drawn, others) {
   });
 }
 
+/** Whether the act that runs finishes such layers: a replayed one does only after BETWEEN_MARK. @param {{ whoNow: () => { replay?: boolean }, script: { drawsBetween: () => boolean } }} shared */
+export const readsBetween = (shared) => !shared.whoNow().replay || shared.script.drawsBetween();
+
 /**
  * Whether drawing over this letter finishes its intermediate and smart layers too, noted for the script unless it is a plan. A saved
  * script from before they were finished says nothing, and may go on to mend them by hand (BETWEEN_MARK).
  * @param {{ whoNow: () => { replay?: boolean }, script: { drawsBetween: () => boolean, noteBetween: () => void } }} shared @param {Glyph | null | undefined} g @param {boolean} [plan]
  */
-export function finishesBetween(shared, g, plan) {
-  const does = !!g && layersOfItsOwn(g) && (!shared.whoNow().replay || shared.script.drawsBetween());
+function finishesBetween(shared, g, plan) {
+  const does = !!g && layersOfItsOwn(g) && readsBetween(shared);
   if (does && !plan) shared.script.noteBetween();
   return does;
 }

@@ -180,6 +180,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `redrawInPlace.test.js` | system redraw moves the points of a letter nobody edited (src/agent/redrawInPlace.js; docs/design/glyph-creation.md, 25 December 2026): the outline is the one a fresh drawing … |
+| `redrawLetter.test.js` | What a redraw would do to one letter, by ids and with nothing changed (#875; src/agent/redrawLetter.js). |
 | `redrawRecord.test.js` | What is kept with a drawn letter so a redraw can keep hand work after a master is added or the curve is set twice, and what a script saved before that still does … |
 | `redrawShown.test.js` | What a held redraw does besides drawing, in the lines of its card (#875; src/core/redrawShown.js). |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
