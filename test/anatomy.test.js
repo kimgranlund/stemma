@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { counters, stems, anatomyOf, leanOfMaster } from '../src/measure/anatomy.js';
+import { readSources, writeSources } from '../src/store/ufo.js';
 import { pathRoles } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { loadFixture, layerFromContours } from './support/prototype.js';
@@ -179,9 +180,13 @@ test('the stems of an italic are read along the slant its font info gives, so it
   const font = (/** @type {unknown[]} */ ...angles) => /** @type {any} */ ({ defaultMaster: 'a', masters: angles.map((italicAngle, k) => ({ id: 'ab'[k], ufo: { fontinfo: { italicAngle } } })) });
   assert.deepEqual([font(-9, 0), font(-9), font(0, -9), font('9', -9), { defaultMaster: 'a', masters: [{ id: 'a' }] }].map((f) => [leanOfMaster(f, 'a'), leanOfMaster(f, 'b')]),
     [[-9, 0], [-9, -9], [0, -9], [0, -9], [0, 0]], 'a master that says nothing leans as the default master does');
-  // The endings that are tagged do not go by the slant. Only a slant near 90 degrees shows it: a wide bar is then a stem, and its sides ends.
+  // By way of a UFO's own files too, which is where the font info of a project comes from.
+  const { files, designspace } = writeSources(italic.font, 'S'), reread = readSources(files, designspace).font;
+  assert.deepEqual(reread.masters.map((m) => leanOfMaster(reread, m.id)), [-lean, -lean].map((x) => Number(x.toFixed(9))));
+  // The endings that are tagged do not go by the slant. Only a slant near 90 degrees shows it: a wide bar is then a stem, and its sides would be ends.
   const flat = await open({ italicAngle: -89 });
   await runCommand(flat, 'edit createGlyph glyph=dash width=900 -- New dash');
   await runCommand(flat, 'edit [{"op":"addPath","glyph":"dash","args":{"points":[[100,0],[800,0],[800,200],[100,200]],"closed":true},"allMasters":true}] -- A wide bar');
-  assert.deepEqual([flat.tools.anatomy('dash').perMaster.Light.endings.length, /** @type {any} */ (flat.tools.anatomy('dash', { tag: true })).endings], [2, []]);
+  const dash = flat.tools.anatomy('dash');
+  assert.deepEqual([dash.perMaster.Light.stems.length, dash.perMaster.Light.endings, /** @type {any} */ (flat.tools.anatomy('dash', { tag: true })).endings], [1, [], []], 'what is listed is what is tagged');
 });
