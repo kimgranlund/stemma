@@ -160,3 +160,23 @@ test('settling the agent\'s own proposal tells the agent what happened; the pers
   const waits = ['edit', 'skill', 'export'].flatMap((kind) => [['accept'], ['reject'], ['reject', 'gone']].filter(([action, error]) => hearsLater({ kind }, /** @type {any} */ (action), error)).map((a) => [kind, ...a]));
   assert.deepEqual(waits, [['export', 'reject']]);
 });
+
+test('a client\'s proposal of the font\'s system is told value by value on its card, and accepted as an edit is, not confirmed as tags are (#875)', async () => {
+  const { session, t } = fresh();
+  const { proposal } = await runCommand(session, 'system set stem=90 --case upper --master Light -- Lighter capitals', { by: 'mcp' });
+  const tags = await runCommand(session, 'anatomy n --tag -- Endings');
+  t.sync();
+  const card = t.view(proposal);
+  assert.equal(card.confirm, false);
+  assert.equal(t.view(tags.proposal).confirm, true);
+  assert.equal(card.fields.length, 1);
+  assert.match(card.fields[0], /Light/);
+  assert.match(card.fields[0], /stem/);
+  assert.match(card.fields[0], /90/);
+  assert.doesNotMatch(card.fields[0], /[{}]/, 'no JSON');
+  // A skeleton is no project field: the lines of the fields alone would leave the card empty.
+  await runCommand(session, 'draw H -- H');
+  const forgets = await runCommand(session, 'edit setSkeleton glyph=H skeleton=null -- Forget', { by: 'mcp' });
+  t.sync();
+  assert.equal(t.view(forgets.proposal).fields[0], 'H forgets its skeleton');
+});

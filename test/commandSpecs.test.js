@@ -9,7 +9,7 @@ import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as nodeModule from 'node:module';
-import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
+import { COMMAND_SPECS, commandSpec, unknownFlags, guestPart } from '../src/agent/commandSpecs.js';
 import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { CALLER_KINDS } from '../src/core/policy.js';
@@ -54,7 +54,8 @@ test('describe("commands") lists every command once, with what it does and whose
     else assert.equal(/designer's step/.test(mine[0]), whose === 'designer' || !!(designers || guests), cmd);
     if (designers) assert.ok(mine[0].includes(designers), cmd);
     if (refusedNamed) assert.ok(mine[0].includes(refusedNamed), cmd);
-    if (guests) assert.ok(mine[0].includes(`for an MCP client or a web page, ${guests}`), cmd);
+    if (typeof guests === 'string') assert.ok(mine[0].includes(`for an MCP client or a web page, ${guests}`), cmd);
+    else if (guests) for (const [by, who] of /** @type {const} */ ([['mcp', 'an MCP client'], ['web', 'a web page']])) assert.equal(mine[0].includes(`for ${who}, ${guests[by]}`), !!guests[by], `${cmd}, ${by}`);
     assert.ok(!spec.alias || spec.alias === mine[0].split(/[,:]/)[0], cmd);
   }
   assert.equal(s.words.open().length, words, 'commands is no unknown word');
@@ -85,7 +86,11 @@ test('the pages of commands give each caller its own notes: the chat none that i
     const note = (/** @type {string} */ by) => { const page = as(by, cmd); return String((page.command ? page : page.commandLine).whose); };
     if (whose !== 'anyone' || spec.refusedNamed) continue;
     assert.equal(note('agent'), designers ? `anyone's, but the designer's step: ${designers}` : "anyone's", cmd);
-    for (const by of ['mcp', 'web']) for (const part of [guests, guests === 'every form' ? undefined : designers].filter((x) => x !== undefined)) assert.ok(note(by).includes(`the designer's step: `) && note(by).includes(part), `${cmd}, ${by}`);
+    for (const by of ['mcp', 'web']) {
+      const own = guestPart(guests, by), parts = [own, own === 'every form' ? undefined : designers].filter((x) => x !== undefined);
+      for (const part of parts) assert.ok(note(by).includes(`the designer's step: `) && note(by).includes(part), `${cmd}, ${by}`);
+      if (!parts.length) assert.equal(note(by), "anyone's", `${cmd}, ${by}`);
+    }
   }
 });
 

@@ -7,7 +7,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
 import { replayScript, HELD_MARK } from '../src/agent/scriptFile.js';
-import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
+import { COMMAND_SPECS, guestPart } from '../src/agent/commandSpecs.js';
 import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
 import { createModelTools } from '../src/tools/modelTools.js';
@@ -96,12 +96,11 @@ async function overMcp(session, line) {
   return { isError: result.isError, text: String(result.content[0].text) };
 }
 
-test('over MCP each designer\'s step is refused in a command line, and so is the font\'s system; nothing changes', async () => {
+test('over MCP each designer\'s step is refused in a command line, and so is a redraw from the font\'s system; nothing changes', async () => {
   // The designer runs each of these; where a line is no line of a tool at all, the text says so.
   const DRAWN = ['draw H -- H', 'system set stem=100 --case upper -- Stem 100'];
   const others = /** @type {[string, RegExp, string[]?][]} */ ([
-    ['system set stem=90 --case upper -- Stem', /an MCP client may not/], ['system name wide=2*stem --case upper -- Wide', /an MCP client may not/],
-    ['system redraw H -- Again', /would be held as a proposal.*The designer can run it/, DRAWN], ['edit setSystem case=upper values={"stem":90} -- Stem', /as a step of its own/], ['propose [{"op":"setSkeleton","args":{"glyph":"n","skeleton":null}}] -- Forget', /as a step of its own/],
+    ['system redraw H -- Again', /would be held as a proposal.*The designer can run it/, DRAWN],
     ['accept $p1', /an MCP client proposes; the designer accepts/], ['undo', /may list the history but not undo/], ['new Zed', /designer's step/], ['save --as Copy', /designer's step/],
     ['metrics n ; undo', /Give one command/], ['edit setWidth width=640 -- a\nundo', /Give one command/], ['# a note', /Give a command/],
     ['find lookupReference', /lookupReference does not run in this tool/], ['render n', /render does not run in this tool/], ['explain inkTrap', /explain does not run in this tool/], ['command status', /command does not run in this tool/],
@@ -115,7 +114,7 @@ test('over MCP each designer\'s step is refused in a command line, and so is the
     assert.equal(seen(), was, `${line}: nothing changed`);
   }
   // What the client is refused as a guest, the designer may do, so it is the caller that is refused and not the line.
-  for (const [line, , drawn = []] of others.filter(([l]) => /^(system |edit setSystem .*Stem$|propose|accept|undo$|new|save)/.test(l))) {
+  for (const [line, , drawn = []] of others.filter(([l]) => /^(system |accept|undo$|new|save)/.test(l))) {
     const { session, line: spelt } = await ready({ before: ['propose setWidth width=650 -- b', ...drawn, ...(line === 'undo' ? ['edit setWidth width=655 -- c'] : [])], line });
     assert.equal(await errorOf(() => heldAs(session, 'person', line === 'new Zed' ? 'new Zed --discard' : spelt)), null, line);
   }
@@ -235,18 +234,18 @@ test('each designer\'s step has an eval case that runs it as the agent and expec
 test('the command table says what is the designer\'s step for an MCP client and a web page alone', async () => {
   const WIDER = 'propose setWidth width=640 -- w', EDIT = 'edit setWidth width=640 -- w', TWO = ['save', 'save --as Spare'];
   const TREATED = "apply inkTrap 'n / all >> corner[concave][sharp]' --depth 20 -- t";
-  /** Lines of every command that is anyone's; true: only an MCP client and a web page are refused it. @type {[string[], string, boolean?][]} */
+  /** Lines of every command that is anyone's; true: only an MCP client and a web page are refused it; 'web': only a web page. @type {[string[], string, (boolean | 'web')?][]} */
   const LINES = [
     [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
-    [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', true], [[], 'edit setSkeleton glyph=n skeleton=null -- f', true], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
+    [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', 'web'], [[], 'edit setSkeleton glyph=n skeleton=null -- f', 'web'], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
-    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', true], [[], 'system show'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', 'web'], [[], 'system name wide=2*stem --case upper -- s', 'web'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', true], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [[], 'triage'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'export image chat', true], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
     [[], 'ticket {"kind":"feature","title":"Tx","fields":{"problem":"p","proposal":"q"}}'], [[], 'view --glyph o'], [[], 'scene proof'],
   ];
-  /** By command: whether each of its lines is refused to them. @type {Record<string, { line: string, refused: boolean }[]>} */
+  /** By command: whom each of its lines is refused to. @type {Record<string, { line: string, refused: boolean | 'web' }[]>} */
   const seen = {};
   for (const [before, line, refused = false] of LINES) {
     (seen[line.split(' ')[0].toLowerCase()] ??= []).push({ line, refused });
@@ -257,20 +256,22 @@ test('the command table says what is the designer\'s step for an MCP client and 
       if (own) for (const l of before.slice(1)) await runCommand(session, l, { by });
       const said = await errorOf(() => runCommand(session, spelt, { by }));
       if (by === 'web' && line === 'export otf') assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
-      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own|offer only your own as variants|as a step of its own/, `${by}: ${line}`);
+      else if (refused === true ? by !== 'agent' : refused === by) assert.match(String(said), /designer|may reject only its own|offer only your own as variants|as a step of its own/, `${by}: ${line}`);
       else assert.equal(said, null, `${by}: ${line}`);
     }
   }
   for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
     if (spec.alias || spec.whose !== 'anyone') continue;
-    const lines = seen[cmd] ?? [], no = lines.filter((l) => l.refused);
-    assert.ok(lines.length, `${cmd}: add a line of it here`);
-    assert.equal(!!spec.guests, no.length > 0, `${cmd}: say what an MCP client and a web page are refused (guests)`);
-    assert.equal(spec.guests === 'every form', no.length > 0 && no.length === lines.length, `${cmd}: every form, or a part`);
-    if (!spec.guests || spec.guests === 'every form' || cmd === 'reject' || cmd === 'ask') continue; // those two name whose proposal it is, not a word of the line
-    const parts = spec.guests.split(', ');
-    for (const { line } of no) assert.ok(parts.some((p) => line.includes(p)), `${line}: named in guests`);
-    for (const p of parts) assert.ok(no.some((l) => l.line.includes(p)), `${cmd}: nothing here refuses ${p}, which guests names`);
+    for (const by of /** @type {const} */ (['mcp', 'web'])) {
+      const lines = seen[cmd] ?? [], no = lines.filter((l) => l.refused === true || l.refused === by), guests = guestPart(spec.guests, by);
+      assert.ok(lines.length, `${cmd}: add a line of it here`);
+      assert.equal(!!guests, no.length > 0, `${cmd}, ${by}: say what it is refused (guests)`);
+      assert.equal(guests === 'every form', no.length > 0 && no.length === lines.length, `${cmd}, ${by}: every form, or a part`);
+      if (!guests || guests === 'every form' || cmd === 'reject' || cmd === 'ask') continue; // those two name whose proposal it is, not a word of the line
+      const parts = guests.split(', ');
+      for (const { line } of no) assert.ok(parts.some((p) => line.includes(p)), `${line}: named in guests, ${by}`);
+      for (const p of parts) assert.ok(no.some((l) => l.line.includes(p)), `${cmd}: nothing here refuses ${p}, which guests names, ${by}`);
+    }
   }
 });
 
@@ -347,7 +348,7 @@ test('a script of the agent\'s lines replays as the shell to the same font, with
   assert.equal(again.downloads.length, 0);
 });
 
-test('an operation for a line only: refused as a step of the edit tool and to an MCP client and a web page, and there for the tools that use it', async () => {
+test('an operation for a line only: refused as a step of the edit tool and to a web page, held for an MCP client, and there for the tools that use it', async () => {
   // setDrawnOutline is no line's either, so it says what to run in its place.
   for (const op of registry.names().filter((/** @type {string} */ n) => registry.get(n).agent)) {
     for (const by of GUESTS) {
@@ -363,7 +364,14 @@ test('an operation for a line only: refused as a step of the edit tool and to an
     const one = fresh();
     await runToolLine(one, 'draw K -- A K', { by: 'agent' });
     assert.equal(!!(await runToolLine(one, line, { by: 'agent' })).applied, cmd === 'edit', line);
-    for (const by of /** @type {const} */ (['mcp', 'web'])) assert.match(String(await errorOf(() => runToolLine(fresh(), line, { by }))), /as a step of its own/, `${line}, ${by}`);
+    assert.match(String(await errorOf(() => runToolLine(fresh(), line, { by: 'web' }))), /as a step of its own/, line);
+    assert.match(String(await errorOf(() => runToolLine(one, line, { by: 'ci' }))), /CI may not/, line);
+    for (const set of ['system set stem=90 --case upper -- s', 'system name wide=2*stem --case upper -- s']) assert.match(String(await errorOf(() => runToolLine(fresh(), set, { by: 'ci' }))), /CI may not/, set);
+    const two = fresh();
+    await runToolLine(two, 'draw K -- A K', { by: 'agent' });
+    const { font } = two;
+    assert.ok((await runToolLine(two, line, { by: 'mcp' })).proposal, line);
+    assert.equal(two.font, font, `${line}: held`);
   }
   // One an MCP client proposed and the project kept opens again as the client's, held.
   const kept = setup();
@@ -372,6 +380,106 @@ test('an operation for a line only: refused as a step of the edit tool and to an
   const [{ name }] = await kept.run('projects');
   const opened = await kept.run(`open ${JSON.stringify(name)}`);
   assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['A K', 'mcp']], JSON.stringify(opened));
+});
+
+test('only the designer accepts what an MCP client proposes of the font\'s system or a letter\'s skeleton (#875)', async () => {
+  const SK = JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] });
+  const step = (/** @type {string} */ op, /** @type {string} */ args) => `propose [{"op":"${op}","args":${args}}] -- Waits`;
+  const LINES = [
+    'system set stem=90 --case upper -- Stem', 'system name wide=2*stem --case upper -- Wide', 'edit setSystem case=upper values={"stem":90} -- Stem', step('setSkeleton', '{"glyph":"H","skeleton":null}'),
+    step('setSkeleton', `{"glyph":"n","skeleton":${SK}}`), step('setSkeleton', `{"glyph":"n","skeleton":${SK},"drawn":false}`),
+    // A restore changes them too: the checkpoint is from before the system was set and H was drawn as it is.
+    'restore Start',
+  ];
+  for (const line of LINES) for (const reopened of [false, true]) {
+    const { session, run } = setup(), at = `${line}${reopened ? ', opened again' : ''}`;
+    await run('draw H -- H'); await run('checkpoint Start'); await run('system set stem=100 --case upper -- Stem 100'); await run('edit setSkeleton glyph=H skeleton=null -- Forget'); await run('system redraw -- Again').catch(() => null); await run('draw H --replace -- H at 100');
+    // A restore keeps a checkpoint of the font first, so what is drawn is compared and not the font itself.
+    const holds = () => JSON.stringify([session.font.glyphs, session.font.settings, session.font.masters]), then = holds();
+    assert.ok((await runToolLine(session, line, { by: 'mcp' })).proposal, `${at}: answers with a proposal`);
+    assert.equal(holds(), then, `${at}: held`);
+    if (reopened) { await run('save'); await run(`open ${JSON.stringify((await run('projects'))[0].name)}`); }
+    const [p] = [...session.state.proposals.values()], was = session.font;
+    assert.match(String(await errorOf(() => runToolLine(session, `accept ${p.id}`, { by: 'agent' }))), /by an MCP client and changes the font's system, or the skeleton of a letter, which only the designer accepts/, at);
+    assert.match(String(await errorOf(async () => session.asCaller('agent', () => session.tools.commit(p.id)))), /which only the designer accepts/, at);
+    assert.equal(session.font, was, `${at}: nothing changed`);
+    assert.ok(session.state.proposals.has(p.id), `${at}: it stays open`);
+    await run(`accept ${p.id}`);
+    assert.notEqual(session.font, was, `${at}: the designer's accept lands`);
+  }
+});
+
+test('the agent may still accept a client\'s drawing, its own proposal of the system, and a restore that changes neither (#875)', async () => {
+  for (const [line, by] of /** @type {const} */ ([['draw K -- K', 'mcp'], ['draw H --replace -- H at the new stem', 'mcp'], ['system set stem=90 --case upper --propose -- Stem', 'agent'], ['restore Start', 'mcp'], ['edit setWidth width=640 -- Wider', 'mcp']])) {
+    const { session, run } = setup();
+    await run('draw H -- H'); if (line.startsWith('draw H')) await run('system set stem=100 --case upper -- s');
+    await run('checkpoint Start'); await run('edit setWidth width=700 -- Mine');
+    const { proposal } = await runToolLine(session, line, { by });
+    assert.ok(proposal, line);
+    assert.equal(await errorOf(() => runToolLine(session, `accept ${proposal}`, { by: 'agent' })), null, line);
+  }
+});
+
+test('a client\'s restore is the designer\'s to accept where it changes the system or a letter\'s skeleton, and only there (#875)', async () => {
+  const CASES = /** @type {[string, string | string[], boolean][]} */ ([
+    ['the system alone', 'system set stem=100 --case upper -- Stem 100', true], ['a skeleton alone', 'edit setSkeleton glyph=H skeleton=null -- Forget', true],
+    ['a letter drawn since under the old name', ['edit renameGlyph glyph=H to=H.alt -- Rename', 'system set stem=100 --case upper -- s', 'draw H -- Another H', 'system set stem=null --case upper -- s'], true],
+    ['another name, the same skeleton', 'edit renameGlyph glyph=H to=H.alt -- Rename', false], ['a family name', 'edit setFamilyName familyName=Other -- Name', false],
+  ]);
+  for (const [name, change, designers] of CASES) {
+    const { session, run } = setup();
+    await run('draw H -- H'); await run('checkpoint Start'); for (const line of [change].flat()) await run(line);
+    const { proposal } = await runToolLine(session, 'restore Start', { by: 'mcp' });
+    assert.ok(proposal, name);
+    const said = await errorOf(() => runToolLine(session, `accept ${proposal}`, { by: 'agent' }));
+    if (designers) assert.match(String(said), /which only the designer accepts/, name);
+    else assert.equal(said, null, name);
+  }
+});
+
+test('a client\'s change of a skeleton is the designer\'s to accept however it comes about, and the card says it (#875)', async () => {
+  /** @typedef {(glyphs: Record<string, any>) => any[]} Steps */
+  const put = (/** @type {string} */ name, /** @type {any} */ g) => ({ op: 'restoreGlyphs', args: { glyphs: { [name]: g } } });
+  const bare = (/** @type {any} */ g) => { const { skeleton: _s, ...rest } = structuredClone(g); return rest; };
+  const ren = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const CASES = /** @type {[string, Steps, boolean][]} */ ([
+    ['a record with the id of a letter that has no skeleton', (g) => [put('H', { ...bare(g.H), id: g.n.id })], true],
+    ['a record with the id and the skeleton of another letter', (g) => [put('H', { ...bare(g.H), id: g.I.id, skeleton: g.I.skeleton })], true],
+    ['renamed, put back bare, and renamed back', (g) => { const { id: _i, ...h } = bare(g.H); return [ren('H', 'Hq'), put('Hq', h), ren('Hq', 'H')]; }, true],
+    ['deleted and made again', (g) => [{ op: 'deleteGlyph', args: { glyph: 'I' } }, { op: 'createGlyph', args: { glyph: 'I' } }, ...Object.values(g.I.layers).slice(0, 1).flatMap((l) => l.paths.map((/** @type {any} */ p) => ({ op: 'addPath', glyph: 'I', args: { closed: true, points: p.points.map((/** @type {any} */ q) => [q.x, q.y]) } })))], true],
+    ['another drawing with its own skeleton', (g) => [put('H', { ...structuredClone(g.I), id: g.H.id })], true],
+    ['a new letter with a record that says it was drawn', (g) => [put('Hq', { ...bare(g.H), id: undefined, skeleton: { ...g.H.skeleton, skeleton: g.I.skeleton.skeleton } })], true],
+    ['the names of two letters swapped', () => [ren('H', 'Tmp'), ren('I', 'H'), ren('Tmp', 'I')], true],
+    ['renamed, and put back as another drawing', (g) => [ren('H', 'Hq'), put('Hq', { ...structuredClone(g.I), id: g.H.id })], true],
+    ['the same record', (g) => [put('H', { ...structuredClone(g.H), note: 'x' }), { op: 'setWidth', glyph: 'n', args: { width: 640 } }], false],
+    ['a letter without a skeleton in the place of another', () => [ren('n', 'n.old'), ren('o', 'n')], false],
+    ['a rename alone', () => [ren('H', 'H.alt')], false],
+    ['a letter with a skeleton deleted', () => [{ op: 'deleteGlyph', args: { glyph: 'I' } }], false],
+    ['tags beside the system', () => [{ op: 'tagEndings', args: { glyph: 'n', endings: [{ segment: 's3' }] } }, { op: 'setSystem', args: { case: 'upper', values: { stem: 90 } } }], true],
+  ]);
+  for (const [name, steps, designers] of CASES) for (const reopened of [false, true]) {
+    const { session, run } = setup(), at = `${name}${reopened ? ', opened again' : ''}`;
+    await run('draw H -- H'); await run('draw I -- I');
+    const made = await runToolLine(session, `propose ${JSON.stringify(steps(session.font.glyphs))} -- Tidy`, { by: 'mcp' });
+    assert.ok(made.proposal, at);
+    if (reopened) { await run('save'); await run(`open ${JSON.stringify((await run('projects'))[0].name)}`); }
+    const [p] = [...session.state.proposals.values()];
+    assert.equal(p.personOnly === 'system', designers, at);
+    const said = await errorOf(() => runToolLine(session, `accept ${p.id}`, { by: 'agent' }));
+    if (designers) assert.match(String(said), /which only the designer accepts/, at);
+    else assert.equal(said, null, at);
+  }
+});
+
+test('a client\'s proposals of the system as the variants of a question: the designer\'s answer lands one, and the agent\'s does not (#875)', async () => {
+  const { session, run } = setup();
+  for (const stem of [90, 100]) await runToolLine(session, `system set stem=${stem} --case upper -- Stem ${stem}`, { by: 'mcp' });
+  await runToolLine(session, 'ask {"question":"Which?","variants":["$p1","$p2"]}', { by: 'mcp' });
+  assert.match(String(await errorOf(() => runToolLine(session, 'answer $q1 2', { by: 'agent' }))), /designer's step/);
+  assert.equal(session.font.settings.font.system, undefined);
+  await run('answer $q1 2');
+  assert.equal(session.font.settings.font.system.masters['m-light'].upper.stem, 100);
+  assert.equal(session.state.proposals.size, 0);
 });
 
 test('both spellings of a why count, and a plan needs none', async () => {

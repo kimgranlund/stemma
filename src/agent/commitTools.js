@@ -4,7 +4,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
-import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
+import { readField, fieldChanges, fieldLabel, labelledFields, changesSkeleton } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer, newlyBrokenComponents } from '../core/model.js';
 import { POLICY, callerLabel, decide } from '../core/policy.js';
@@ -21,7 +21,7 @@ import { takenBases } from './takenBases.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
-/** @import { Glyph } from '../core/types.js' */
+/** @import { Font, Glyph } from '../core/types.js' */
 
 
 /**
@@ -419,6 +419,26 @@ export function landsChanges(caller) {
 }
 
 /**
+ * Whether a line of this caller may set the font's system or a letter's skeleton: one that lands changes, or one whose row
+ * holds an operation that always asks for review, as an MCP client's does and a web page's does not. What such a caller
+ * proposes only the designer accepts (changesSystem). Read from the table, as landsChanges is.
+ * @param {import('../core/policy.js').CallerKind} caller
+ */
+export function maySetSystem(caller) {
+  return landsChanges(caller) || (Object.hasOwn(POLICY, caller) && POLICY[caller].listed === 'propose');
+}
+
+/**
+ * Whether a proposal changes the font's system, by a step for it or a restore, or a letter's skeleton other than by drawing
+ * the letter. Adding or removing a master changes the system's record of it too, and does not count. It reads what is
+ * proposed and the font it was made on, so a proposal opened again gives the same answer.
+ * @param {Parameters<typeof changesSkeleton>[1] & { fields?: { key: string }[] }} p @param {Font} font the font it was made on
+ */
+export function changesSystem(p, font) {
+  return p.steps.some(({ op }) => op === 'setSystem' || (op === 'restoreProject' && !!p.fields?.some((f) => f.key === 'system'))) || changesSkeleton(font, p);
+}
+
+/**
  * Whether a caller is refused every change to the font: its row refuses even a small edit (a CI run).
  * Such a caller has no proposals either, so it may not accept or reject one, undo, redo, save, or open,
  * start, copy, delete, checkpoint or restore a project, whoever's spelling the line uses. Read from the
@@ -635,6 +655,9 @@ export function commitTools(shared) {
       if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
         const why = group?.reason ?? 'a part of it would leave glyphs without a layer in a master';
         throw Object.assign(new Error(`${p.id} changes ${group ? group.fields.map((k) => fieldLabel(s.font, k)).join(', ') : 'the masters'} together with its glyphs; accept or reject it whole, since ${why}`), { code: 'atomic-group', proposal: p.id });
+      }
+      if (p.personOnly === 'system' && !reject && !byPerson) {
+        throw new Error(`${p.id} was proposed by ${callerLabel(p.by)} and changes the font's system, or the skeleton of a letter, which only the designer accepts, in Stemma or with the command "accept ${p.id}"; commit cannot. Leave it open and ask them to look at it.`);
       }
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
