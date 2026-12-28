@@ -1,13 +1,14 @@
 // How system redraw moves the points of a letter nobody edited instead of drawing it afresh, so point ids, live
 // treatments and what names them stay (docs/design/glyph-creation.md, decision of 25 December 2026).
 //
-//   redrawInPlace(font, g, sk, fresh)       -> { steps, warnings } | { lost } | null
+//   redrawInPlace(font, g, sk, fresh)       -> { steps, warnings } | { lost, treatments } | null
 //   redrawKeepingHand(font, g, sk, fresh)   -> { steps, warnings, small, straight } | { cannot, would }
 //                                              the same for a letter edited by hand, its corrections kept on it (handKept.js)
 //     sk      the skeleton the letter would be drawn from now
 //     fresh   what drawSteps gives for it: the steps of today's redraw, and its compiled strokes
 //     steps   setDrawnOutline, the anchors, setSkeleton; none when the letter is already as they would leave it
-//     lost    why a live treatment would stop drawing
+//     lost    why a live treatment would stop drawing, and treatments: their ids by master id
+//     small, straight   node ids by master id
 //     null    the letter is to be drawn afresh, because its ids would not name the same places
 //
 // The ids name the same places when the letter comes from the same strokes in the same order, with only their values
@@ -79,11 +80,11 @@ function same(a, b) {
   return keys.every((k) => same(a[k], b[k]));
 }
 
-/** The treatments of a glyph that do not draw, by master and id, each with why. @param {any} font @param {any} g @returns {Map<string, { id: string, master: string, reason: string }>} */
+/** The treatments of a glyph that do not draw, by master and id, each with why. @param {any} font @param {any} g @returns {Map<string, { id: string, mid: string, master: string, reason: string }>} */
 function notDrawn(font, g) {
   const f = { ...font, glyphs: { ...font.glyphs, [g.name]: g } };
   return new Map(font.masters.flatMap((/** @type {any} */ m) => liveLayer(g.layers[m.id], treatmentEnv(f, m.id)).skipped
-    .map((/** @type {any} */ t) => [`${m.id} ${t.id}`, { id: t.id, master: m.name, reason: t.reason }])));
+    .map((/** @type {any} */ t) => [`${m.id} ${t.id}`, { id: t.id, mid: m.id, master: m.name, reason: t.reason }])));
 }
 
 /** The step that puts a glyph's points where another drawing of it has them, in every master. @param {any} font @param {any} g @param {any} next */
@@ -102,15 +103,19 @@ function outlineStep(font, g, next) {
 /** A letter's record without what says no more than how it came by its values: an unmoved letter is unchanged whatever they are. @param {any} rec */
 const withoutLabels = ({ system: _s, copied: _c, ...rec }) => rec;
 
-/** What the steps would leave of a letter: nothing to do where it is already so, or the treatments that would stop drawing. @param {any} font @param {any} g @param {any[]} steps @returns {{ steps: any[] } | { lost: string }} */
+/** What the steps would leave of a letter: nothing to do where it is already so, or the treatments that would stop drawing. @param {any} font @param {any} g @param {any[]} steps @returns {{ steps: any[] } | { lost: string, treatments: Record<string, string[]> }} */
 function checked(font, g, steps) {
   const { masters } = font;
   const moved = landed(font, g, runStepsOnFont(registry, font, masters[0].id, steps, { defaultGlyph: g.name }).font.glyphs[g.name]);
   const plain = (/** @type {any} */ x) => [masters.map((/** @type {any} */ m) => [x.layers[m.id].width, x.layers[m.id].paths, x.layers[m.id].anchors]), withoutLabels(x.skeleton)];
   if (same(plain(moved), plain(g))) return { steps: [] };
   const before = notDrawn(font, g);
-  const lost = [...notDrawn(font, moved)].filter(([k]) => !before.has(k)).map(([, t]) => `${t.id} in ${t.master} (${t.reason})`);
-  return lost.length ? { lost: lost.join(', ') } : { steps };
+  const lost = [...notDrawn(font, moved)].filter(([k]) => !before.has(k)).map(([, t]) => t);
+  if (!lost.length) return { steps };
+  /** @type {Record<string, string[]>} */
+  const treatments = {};
+  for (const t of lost) (treatments[t.mid] ??= []).push(t.id);
+  return { lost: lost.map((t) => `${t.id} in ${t.master} (${t.reason})`).join(', '), treatments };
 }
 
 /** The new drawing as it lands, and what drawing it said. Masters that do not match halfway through the strokes are no warning: edit looks for those in the result. @param {any} font @param {any} g @param {{ steps: any[] }} fresh */
@@ -130,7 +135,7 @@ const alike = (font, a, b) => font.masters.every((/** @type {any} */ m) => shape
 /**
  * The steps that redraw a letter by moving its points, or why it cannot be (the header above). The letter is as drawn in every master.
  * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh
- * @returns {{ steps: any[], warnings: any[] } | { lost: string } | null}
+ * @returns {{ steps: any[], warnings: any[] } | { lost: string, treatments: Record<string, string[]> } | null}
  */
 export function redrawInPlace(font, g, sk, fresh) {
   if (otherLayers(font, g)) return null;

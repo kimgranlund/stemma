@@ -25,16 +25,17 @@
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
-import { settingsOf, glyphNamed, everyLayer, masterById, targetSpelling } from '../core/model.js';
+import { settingsOf, glyphNamed, masterById, targetSpelling } from '../core/model.js';
 import { respacedIn, respacedLine } from '../core/redrawShown.js';
 import { measureFont } from '../draw/measure.js';
-import { editedSinceDrawn, copiedMasters, olderRecord } from '../core/skeleton.js';
-import { drawSteps, finishesBetween } from './editTools.js';
-import { redrawInPlace, redrawKeepingHand, keepsOtherSystem, layersOfItsOwn, LAYERS_OF_ITS_OWN } from './redrawInPlace.js';
+import { copiedMasters } from '../core/skeleton.js';
+import { readsBetween } from './editTools.js';
+import { keepsOtherSystem, layersOfItsOwn } from './redrawInPlace.js';
+import { workOutLetter } from './redrawLetter.js';
 import { maySetSystem, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
-import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
+import { recipesOf, recipeMatrix } from '../core/letterRecipes.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
@@ -298,74 +299,40 @@ export function systemTools(shared) {
     const redrawn = [], unchanged = [], corrected = [], drawnOver = [];
     /** Letters whose corrections the redraw cannot follow, each with why; the corrections too small to show now, and the nodes whose bend is. @type {string[]} */
     const cannot = [], small = [], straight = [];
-    // A saved script from before corrections were kept drew over them, and says nothing (KEEP_MARK).
-    const draws = over || (shared.whoNow().replay && !shared.script.keeps());
     /** Masters added as a copy, whose letters get the spec's sidebearings again. @type {Set<string>} */
     const respaced = new Set();
     const steps = [];
-    // What the letters moved in place would run if they were drawn afresh: a font that asks for review of such an
-    // operation asks for it here too. And what drawing them had to say.
+    // What the letters moved in place would run if they were drawn afresh, and what drawing them had to say.
     const impliedOps = new Set(), said = [];
     // Every letter whose draw fails, for any reason, so one refusal names them all (a heavier spec value can break a part's limits in many).
     // A recipe that does not compile still refuses at its letter, before this.
     /** @type {string[]} */
     const refused = [];
+    // A saved script from before corrections were kept drew over them, and says nothing (KEEP_MARK).
+    const read = { older, overHand: Boolean(shared.whoNow().replay) && !shared.script.keeps(), between: readsBetween(shared) };
+    const masterNamed = (/** @type {string} */ id) => s.font.masters.find((/** @type {{ id: string }} */ m) => m.id === id)?.name ?? id;
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
-      const now = glyphNamed(s.font, name), g = older ? { ...now, skeleton: olderRecord(now.skeleton) } : now;
-      const rec = /** @type {any} */ (g.skeleton);
-      // Live treatments target this outline's nodes and junctions, which stay only where the letter's points move in place.
-      const treated = everyLayer(g).filter(([, l]) => l.treatments?.length).map(([target]) => targetSpelling(s.font, target));
-      const loses = (/** @type {string} */ why, reason = 'live treatments') => {
-        if (named.includes(name)) throw new Error(`system redraw: ${name} has live treatments in ${treated.join(', ')}, ${why}; bake or detach them first`);
-        skipped.push({ glyph: name, masters: treated, reason });
-      };
-      const edited = editedSinceDrawn(g, s.font) ?? [];
-      const keeps = edited.length > 0 && named.includes(name) && !draws;
-      if (edited.length && treated.length && !keeps) { loses('which a redraw would leave without their targets'); continue; }
-      // A glyph edited by hand keeps the edit unless the person names it.
-      if (edited.length && !named.includes(name)) { skipped.push({ glyph: name, masters: edited, reason: 'edited since drawn' }); continue; }
-      // A fresh drawing clears every layer, and what a hand did in one that is no master's shows in no hash.
-      if (!older && !over && layersOfItsOwn(g)) {
-        if (treated.length && !keeps) { loses('which a redraw would leave without their targets'); continue; }
-        if (named.includes(name)) { if (keeps && !plan) shared.script.noteKeep(); cannot.push(`${name}: ${LAYERS_OF_ITS_OWN}. ${wouldGo()}`); } else {
-          const own = everyLayer(g).filter(([target]) => !(target in g.layers)).map(([target]) => targetSpelling(s.font, target));
-          skipped.push({ glyph: name, masters: own, reason: ONLY_FRESH });
-        }
-        continue;
+      const isNamed = named.includes(name), r = workOutLetter(s.font, name, { named: isNamed, read, fresh: over });
+      if (r.keeps && !plan) shared.script.noteKeep();
+      if (r.finishes && !plan) shared.script.noteBetween();
+      if (r.kind === 'refused') refused.push(`${name}: ${r.error}`);
+      else if (r.kind === 'cannot') cannot.push(`${name}: ${r.why}. ${wouldGo(r.would)}`);
+      else if (r.kind === 'unchanged') unchanged.push(name);
+      else if (r.kind === 'leftOut') {
+        const masters = r.layers.map((t) => (r.reason === 'edited' ? masterNamed(t) : targetSpelling(s.font, t)));
+        if (isNamed) throw new Error(`system redraw: ${name} has live treatments in ${masters.join(', ')}, ${r.reason === 'stops' ? `of which the redraw would stop ${r.lost} from drawing` : 'which a redraw would leave without their targets'}; bake or detach them first`);
+        const reason = r.reason === 'stops' ? `the redraw would stop ${r.lost} from drawing` : { edited: 'edited since drawn', treatments: 'live treatments', layers: ONLY_FRESH }[r.reason];
+        skipped.push({ glyph: name, masters, reason });
+      } else {
+        for (const op of r.opsAfresh) impliedOps.add(op);
+        said.push(...r.warnings.map((w) => `${w.code}: ${w.message}`));
+        const listed = (/** @type {Record<string, string[]>} */ by) => Object.entries(by).map(([id, ids]) => `${name} ${ids.join(', ')} in ${masterNamed(id)}`);
+        small.push(...listed(r.small)); straight.push(...listed(r.slight));
+        if (r.corrections) (r.corrections === 'kept' ? corrected : drawnOver).push(name);
+        steps.push(...r.steps);
+        redrawn.push(name);
+        for (const id of r.copied) { const m = masterById(s.font, id); if (m) respaced.add(m.name); }
       }
-      // The values it was drawn with are kept; only what the spec sets now replaces them. So the order
-      // glyphs are redrawn in does not matter, and a redraw with no spec change changes nothing.
-      // A letter drawn from a recipe is compiled from the recipe as it is now, so a change to the letter
-      // it is like, or to its own recipe, reaches it here.
-      const recipes = recipesOf(s.font);
-      const from = rec.skeleton.recipe;
-      let sk = rec.skeleton;
-      if (from && recipes[from]) {
-        try { sk = compileRecipe(from, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
-      }
-      if (keeps && !plan) shared.script.noteKeep();
-      let fresh, inPlace;
-      try {
-        fresh = drawSteps(s.font, name, sk, { held: rec.values, between: finishesBetween(shared, g, plan) });
-        if (keeps) {
-          const r = redrawKeepingHand(s.font, g, sk, fresh);
-          if ('cannot' in r) { cannot.push(`${name}: ${r.cannot}. ${wouldGo(r.would)}`); continue; }
-          inPlace = r;
-          const listed = (/** @type {Record<string, string[]>} */ by) => Object.entries(by).map(([m, ids]) => `${name} ${ids.join(', ')} in ${m}`);
-          small.push(...listed(r.small)); straight.push(...listed(r.straight));
-        } else inPlace = edited.length ? null : redrawInPlace(s.font, g, sk, fresh);
-      } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
-      if (inPlace && 'lost' in inPlace) { loses(`of which the redraw would stop ${inPlace.lost} from drawing`, `the redraw would stop ${inPlace.lost} from drawing`); continue; }
-      if (!inPlace && treated.length) { loses('which a redraw would leave without their targets'); continue; }
-      if (inPlace && !inPlace.steps.length) { unchanged.push(name); continue; }
-      if (inPlace) {
-        for (const st of fresh.steps) if (st.op !== 'detachTreatment') impliedOps.add(st.op);
-        said.push(...inPlace.warnings.map((/** @type {any} */ w) => `${w.code}: ${w.message}`));
-      }
-      if (edited.length) (keeps ? corrected : drawnOver).push(name);
-      steps.push(...(inPlace ? inPlace.steps : fresh.steps));
-      redrawn.push(name);
-      for (const id of copiedMasters(rec)) { const m = masterById(s.font, id); if (m) respaced.add(m.name); }
     }
     if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);
     if (cannot.length && plan) shared.script.noteKeep(); // a plan leaves no mark unless it is refused: its line is then replayed to be refused again
