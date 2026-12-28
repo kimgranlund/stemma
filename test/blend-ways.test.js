@@ -131,17 +131,19 @@ test('a static font names a glyph that a master lacks, a caller that wants whole
   const build = (/** @type {string} */ only, whole = false) => compileFonts(font, { format: 'otf', only, whole, keepOverlaps: true });
   const said = async (/** @type {string} */ only) => (await build(only)).notes.filter((n) => n.startsWith(only));
   assert.deepEqual(await said('Mid'), ['Mid: 1 glyph has no drawing in a master this place draws from: o (Bold), so it is blended from the masters that do, as fontmake builds it. Draw it there too.']);
-  assert.match((await said('Far'))[1], /^Far sits past the last master on wght, where every glyph goes back to the default master's drawing, reached at the end of the axis, .*, except one with an intermediate layer further out\. Draw a master at the end, or end the axis at the last one\.$/);
+  assert.match((await said('Far'))[1], /^Far sits past the last master on wght, where every glyph goes back to what it is at the default of the axis, reached at the end of it, .*, except one with an intermediate layer further out\. Draw a master at the end, or end the axis at the last one\.$/);
+  assert.match((await said('End')).join(), /^End sits past the last master on wght/, 'at the end every glyph is Light again, so no drawing of o is wanted');
   assert.deepEqual(await said('Low'), []);
   const strict = await build('Mid', true);
   assert.deepEqual([strict.fonts.length, strict.failed], [0, [{ font: 'Mid', reason: 'Mid: 1 glyph has no drawing in a master this place draws from: o (Bold). Draw it there' }]]);
   assert.match((await build('Far', true)).failed[0].reason, /o \(Bold\)/, 'past the last master too');
   assert.equal((await build('Low', true)).failed.length, 0);
-  // An italic made from such an instance is built and says the same.
-  font.settings = { ...font.settings, font: { ...font.settings?.font, derivedStyles: { 'instance:inst0': { angle: 9 } } } };
-  const italic = (await compileFonts(font, { format: 'otf', keepOverlaps: true }));
-  assert.deepEqual(italic.failed, []);
-  assert.ok(italic.notes.filter((n) => /o \(Bold\)/.test(n)).length > (await build('Mid')).notes.filter((n) => /o \(Bold\)/.test(n)).length, italic.notes.join('\n'));
+  // An italic made from such an instance is built, says the same under its own name, and is refused where a whole font is wanted.
+  font.settings = { ...font.settings, font: { ...font.settings?.font, derivedStyles: { 'instance:Mid': { angle: 9 } } } };
+  const italic = await build('Mid Italic');
+  assert.deepEqual([italic.failed, italic.fonts.map((f) => f.fileName)], [[], ['Short-MidItalic.otf']]);
+  assert.deepEqual(italic.notes.filter((n) => /o \(Bold\)/.test(n)).map((n) => n.split(':')[0]), ['Mid Italic']);
+  assert.match((await build('Mid Italic', true)).failed.map((f) => f.reason).join(), /^Mid Italic: 1 glyph has no drawing .*o \(Bold\)\. Draw it there$/);
   // Where the default master lacks the glyph there is nothing to go back to: refused, as before.
   const none = shortFont();
   none.glyphs.o.layers = { Semi: none.glyphs.o.layers.Semi };
@@ -184,6 +186,34 @@ test('a line of text has the kerning of the masters, less and less past the last
   const s = createSession({ font, glyph: 'n' });
   const { places } = await s.tools.interpolate(undefined, { text: 'nn', at: [600, 700, 800, 900].map((wght) => ({ wght })) });
   assert.deepEqual(places.map((/** @type {any} */ p) => p.kerning[0]?.value ?? 0), [-60, -80, -40, 0]);
+});
+
+test('a static font has the kerning and metrics of the font blend past the last master, and past means on the side away from the default', () => {
+  const font = shortFont(), at = (/** @type {number} */ wght) => resolveExportTarget(font, { kind: 'instance', location: { wght } });
+  font.masters[2].kerning = { n: { n: -80 } };
+  font.masters[2].metrics = { ...metrics, xHeight: 600 };
+  assert.deepEqual([700, 800, 900].map((w) => [[...at(w).kerning.values()].map(Math.round), Math.round(at(w).metrics.xHeight)]), [[[-80], 600], [[-40], 550], [[], 500]]);
+  font.designspace.axes[0].minimum = 100;
+  assert.deepEqual(at(200).past, [], 'below the first master, which is the default, every glyph stays as it is');
+  // The default on Bold, so the axis has a side below: Light is its last master there, and nothing is past Bold.
+  font.designspace.axes[0].default = 700;
+  font.defaultMaster = 'Bold';
+  assert.deepEqual([200, 300, 500, 700, 800].map((w) => at(w).past), [['wght'], [], [], [], []]);
+});
+
+test('a worker blends from the default master wherever it stands in the list', async () => {
+  const font = shortFont();
+  font.masters.reverse(); // Bold, which has no o, comes first
+  const place = async (/** @type {any} */ pool) => (await createSession({ font: structuredClone(font), glyph: 'o', ...(pool && { pool }) }).tools.interpolate('o', { at: { wght: 600 } })).places[0];
+  const [here, there] = [await place(null), await place({ size: 1, run: async (/** @type {any} */ task) => handleTask(structuredClone(task)) })];
+  assert.deepEqual([there.width, there.bounds, there.weights], [here.width, here.bounds, here.weights]);
+  assert.equal(here.problem, undefined);
+});
+
+test('a base that cannot be blended at a master is no problem of the master, only of an intermediate layer', () => {
+  const font = shortFont(), problems = (/** @type {string} */ target, /** @type {Layer} */ layer) => componentsAt(font, target, layer, 'font').problems.length;
+  font.glyphs.o.layers = { Semi: font.glyphs.o.layers.Semi }; // not in the default master, so there is no blend
+  assert.deepEqual([problems('Bold', font.glyphs.c.layers.Bold), problems('Semi~i1', font.glyphs.c.intermediates.i1)], [0, 1]);
 });
 
 test('a variable font cut off where no master stands goes back to the default by its own end, and says so', async () => {

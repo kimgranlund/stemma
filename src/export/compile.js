@@ -374,7 +374,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   if (whole && lacking.length) throw new Error(`${target.styleName}: ${lackingNote(lacking)}. Draw ${lacking.length === 1 ? 'it' : 'them'} there`);
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
   if (lacking.length) notes.add(`${target.styleName}: ${lackingNote(lacking)}, so ${lacking.length === 1 ? 'it is' : 'they are'} blended from the masters that do, as fontmake builds it. Draw ${lacking.length === 1 ? 'it' : 'them'} there too.`);
-  if (past.length) notes.add(`${target.styleName} sits past the last master on ${past.join(' and ')}, where every glyph goes back to the default master's drawing, reached at the end of the axis, as fontmake builds it, except one with an intermediate layer further out. Draw a master at the end, or end the axis at the last one.`);
+  if (past.length) notes.add(`${target.styleName} sits past the last master on ${past.join(' and ')}, where every glyph goes back to what it is at the default of the axis, reached at the end of it, as fontmake builds it, except one with an intermediate layer further out. Draw a master at the end, or end the axis at the last one.`);
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   checkInfoValues(resolved.info);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
