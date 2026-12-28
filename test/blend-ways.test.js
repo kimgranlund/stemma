@@ -1,0 +1,173 @@
+// The two ways a glyph is blended (#1215): the font blend, which interpolate shows and an export builds, as fontmake does, and the
+// edit blend, which the operations write. The font blend is held to static fonts of fontmake 3.12.2 (`instances` in
+// test/fixtures/export/expected-variable.json, written by scripts/make-variable-fixture.py); the edit blend to the
+// numbers the operations gave at 658baa5c, before there were two.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { readSources, designAxes } from '../src/store/ufo.js';
+import { glyphAt } from '../src/core/interpolate.js';
+import { layerBounds, makeLayer } from '../src/core/model.js';
+import { resolveExportTarget } from '../src/export/sources.js';
+import { compileFonts } from '../src/export/compile.js';
+import { compileVariable } from '../src/export/variable.js';
+import { createSession } from '../src/agent/session.js';
+import { handleTask } from '../src/workers/tasks.js';
+import { designspacePreview } from '../src/agent/designspacePreview.js';
+import { endsShort, SHORT } from './support/variableFont.js';
+/** @import { Layer } from '../src/core/types.js' */
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
+const tree = new Map(readdirSync(FIXTURE, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => [`src/${join(e.parentPath, e.name).slice(FIXTURE.length)}`, new Uint8Array(readFileSync(join(e.parentPath, e.name)))]));
+const EXPECTED = JSON.parse(readFileSync(join(FIXTURE, 'expected-variable.json'), 'utf8'));
+const fixtureFont = () => readSources(tree, 'src/Exp.designspace').font;
+const DESIGN = /** @type {Record<number, number>} */ ({ 400: 80, 600: 140, 750: 170, 900: 200, 950: 220, 1000: 240 });
+
+/** Advance and bounds. @param {Layer | undefined} layer @returns {number[]} */
+const sizeOf = (layer) => { assert.ok(layer); const b = layerBounds(layer); assert.ok(b); return [layer.width, b.xMin, b.yMin, b.xMax, b.yMax]; };
+/** @param {number[]} a @param {number[]} b @param {number} within @param {string} what */
+const alike = (a, b, within, what) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= within, `${what}: ${a} is not ${b}`));
+
+for (const which of Object.keys(SHORT)) test(`a glyph that a master lacks is blended as fontmake's instances have it, shown and exported alike: ${which}`, async () => {
+  const font = endsShort(fixtureFont(), which), axes = designAxes(font), s = createSession({ font: structuredClone(font), glyph: 'O' });
+  const pooled = createSession({ font: structuredClone(font), glyph: 'O', pool: /** @type {any} */ ({ size: 1, run: async (/** @type {any} */ task) => handleTask(structuredClone(task)) }) });
+  for (const want of EXPECTED.instances[which]) {
+    const location = { wght: DESIGN[want.location.wght], wdth: want.location.wdth }, where = JSON.stringify(want.location);
+    const r = resolveExportTarget(font, { kind: 'instance', location });
+    assert.deepEqual(r.problems, [], where);
+    for (const g of ['O', 'H']) {
+      const shown = sizeOf(glyphAt(font, g, location, { axes }).layer);
+      alike(shown, want[g], 1.01, `${g} ${where} by fontmake`); // fontmake rounds each point
+      alike(sizeOf(r.layers[g]), shown, 1e-6, `${g} ${where} exported`);
+      for (const x of [s, pooled]) {
+        const [place] = (await x.tools.interpolate(g, { at: want.location })).places;
+        alike([place.width, place.bounds.xMin, place.bounds.yMin, place.bounds.xMax, place.bounds.yMax], shown, 0.01, `${g} ${where} by interpolate`);
+      }
+    }
+  }
+});
+
+/** @param {number} x @param {number} w */
+const box = (x, w) => ({ closed: true, points: [[x, 0], [x + w, 0], [x + w, 500], [x, 500]] });
+const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+/**
+ * Light 300 (default), Semi 500 and Bold 700 on an axis to 900. o has no Bold; c places o, and both c and h have an intermediate
+ * layer: c's at 600, between o's last drawing and the last master, and h's at 800, past it.
+ * @returns {any}
+ */
+function shortFont() {
+  const widths = /** @type {Record<string, number>} */ ({ Light: 60, Semi: 100, Bold: 160 });
+  const at = (/** @type {string} */ name, /** @type {string[]} */ ids) => Object.fromEntries(ids.map((id) => [id, makeLayer(name, id, 400 + widths[id], [box(50, widths[id])])]));
+  const placed = (/** @type {string} */ id, /** @type {number} */ dx) => ({ ...makeLayer('c', id, 500 + dx, []), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, dx, 0] }] });
+  const all = ['Light', 'Semi', 'Bold'];
+  return {
+    familyName: 'Short', unitsPerEm: 1000, rev: 0, defaultMaster: 'Light',
+    masters: [['Light', 300], ['Semi', 500], ['Bold', 700]].map(([id, wght]) => ({ id, name: id, location: { wght }, metrics: { ...metrics } })),
+    designspace: {
+      axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 900, inner: '' }], instances: [], extra: [], extraSources: [],
+      intermediates: [{ id: 'i1', name: '{600}', master: 'Semi', location: { wght: 600 } }, { id: 'i2', name: '{800}', master: 'Bold', location: { wght: 800 } }],
+    },
+    glyphs: {
+      h: { name: 'h', unicodes: [0x68], layers: at('h', all), intermediates: { i2: makeLayer('h', 'Bold', 700, [box(50, 300)]) } },
+      o: { name: 'o', unicodes: [0x6f], layers: at('o', ['Light', 'Semi']) },
+      n: { name: 'n', unicodes: [0x6e], layers: at('n', all) },
+      c: { name: 'c', unicodes: [0x63], layers: Object.fromEntries(all.map((id, i) => [id, placed(id, i * 10)])), intermediates: { i1: placed('Semi', 15) } },
+    },
+  };
+}
+const xs = (/** @type {Layer | undefined} */ layer) => (layer?.paths ?? []).flatMap((p) => [p.points[0].x, p.points[1].x]).map((x) => Math.round(x * 1000) / 1000);
+
+test('the operations give what they gave past the last drawing and where a master lacks it', () => {
+  const out = /** @type {Record<string, any>} */ ({});
+  const run = (/** @type {string} */ what, /** @type {any[]} */ steps, /** @type {(f: any) => any} */ read) => {
+    const s = createSession({ font: shortFont(), glyph: 'o' });
+    try { const r = /** @type {any} */ (s.tools.edit(steps, { why: what, allMasters: true })); if (r.proposal) s.tools.commit(r.proposal); out[what] = read(s.font); } catch (err) { out[what] = /** @type {Error} */ (err).message.split('\n')[0]; }
+  };
+  const between = (/** @type {string} */ g) => (/** @type {any} */ f) => Object.values(f.glyphs[g].intermediates ?? {}).map((l) => [l.width, xs(l)]);
+  for (const wght of [600, 700, 800, 900]) {
+    run(`addMaster ${wght}`, [{ op: 'addMaster', args: { name: 'New', id: 'New', location: { wght: wght === 700 ? 650 : wght }, copy: 'interpolate' } }], (f) => ['h', 'o', 'n'].map((g) => [f.glyphs[g].layers.New?.width, xs(f.glyphs[g].layers.New)]));
+    for (const g of ['o', 'n']) run(`addIntermediate ${g} ${wght}`, [{ op: 'addIntermediate', args: { glyph: g, master: 'Semi', location: { wght } } }], between(g));
+  }
+  run('addIntermediate h 850', [{ op: 'addIntermediate', args: { glyph: 'h', master: 'Bold', location: { wght: 850 } } }], between('h'));
+  for (const orMaster of [false, true]) run(`setIntermediate blend, orMaster ${orMaster}`, [
+    { op: 'addIntermediate', args: { glyph: 'o', master: 'Semi', location: { wght: 600 }, copy: 'master' } },
+    { op: 'setIntermediate', args: { id: 'i1', blend: 'o', orMaster } },
+  ], between('o'));
+  run('decomposeComponents c~i1', [{ op: 'decomposeComponents', glyph: 'c', master: 'Semi~i1', args: {} }], between('c'));
+  run('setSidebearings c~i1', [{ op: 'setSidebearings', glyph: 'c', master: 'Semi~i1', args: { left: 20 } }], (f) => [f.glyphs.c.intermediates.i1.width, f.glyphs.c.intermediates.i1.components[0].transform]);
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), EDIT_BLEND);
+});
+
+test('the proof heights an edit waits for are measured in the edit blend, and an operation asks for it by name', () => {
+  // o is 500 high in Light, 700 in Semi and missing in Bold. Tall moves past Bold: 500 high in the edit blend, 550 in the font blend, and Medium is 520.
+  const before = shortFont();
+  Object.assign(before.designspace.axes[0], { tag: 'HGHT', name: 'Height' });
+  for (const m of before.masters) m.location = { HGHT: m.location.wght };
+  before.designspace.intermediates = [];
+  before.glyphs = { o: before.glyphs.o };
+  for (const p of before.glyphs.o.layers.Semi.paths[0].points) if (p.y === 500) p.y = 700;
+  before.designspace.instances = [['Medium', 320], ['Tall', 400]].map(([styleName, user], i) => ({ id: `inst${i}`, styleName, location: { HGHT: { user } } }));
+  const after = structuredClone(before);
+  after.designspace.instances[1].location.HGHT.user = 800;
+  assert.match(designspacePreview(before, after, 'o')?.held.join('\n') ?? '', /^Tall .* measures 500 on o, shorter than Medium .* at 520/);
+  // A call with no way gets the font blend, so in src/ops each one says which.
+  const ops = fileURLToPath(new URL('../src/ops/', import.meta.url));
+  const calls = readdirSync(ops).filter((f) => f.endsWith('.js')).flatMap((f) => readFileSync(join(ops, f), 'utf8').split('\n').filter((l) => /\b(glyphAt|sourcesAt|weightedSources|mastersAt)\(/.test(l)));
+  assert.equal(calls.length, 4);
+  for (const l of calls) assert.match(l, /'edit'\)/);
+});
+
+test('a static font names a glyph that a master lacks, a caller that wants whole fonts gets none, and one past the last master says so', async () => {
+  const font = shortFont();
+  font.designspace.instances = [['Mid', 600], ['Far', 800], ['End', 900], ['Low', 400]].map(([styleName, user], i) => ({ id: `inst${i}`, styleName, location: { wght: { user } } }));
+  const build = (/** @type {string} */ only, whole = false) => compileFonts(font, { format: 'otf', only, whole, keepOverlaps: true });
+  const said = async (/** @type {string} */ only) => (await build(only)).notes.filter((n) => n.startsWith(only));
+  assert.deepEqual(await said('Mid'), ['Mid: 1 glyph has no drawing in a master this place draws from: o (Bold), so it is blended from the masters that do, as fontmake builds it. Draw it there too.']);
+  assert.match((await said('Far'))[1], /^Far sits past the last master on wght, where every glyph goes back to the default master's drawing, reached at the end of the axis, .*, except one with an intermediate layer further out\. Draw a master at the end, or end the axis at the last one\.$/);
+  assert.deepEqual(await said('Low'), []);
+  const strict = await build('Mid', true);
+  assert.deepEqual([strict.fonts.length, strict.failed], [0, [{ font: 'Mid', reason: 'Mid: 1 glyph has no drawing in a master this place draws from: o (Bold). Draw it there' }]]);
+  assert.match((await build('Far', true)).failed[0].reason, /o \(Bold\)/, 'past the last master too');
+  assert.equal((await build('Low', true)).failed.length, 0);
+  // An italic made from such an instance is built and says the same.
+  font.settings = { ...font.settings, font: { ...font.settings?.font, derivedStyles: { 'instance:inst0': { angle: 9 } } } };
+  const italic = (await compileFonts(font, { format: 'otf', keepOverlaps: true }));
+  assert.deepEqual(italic.failed, []);
+  assert.ok(italic.notes.filter((n) => /o \(Bold\)/.test(n)).length > (await build('Mid')).notes.filter((n) => /o \(Bold\)/.test(n)).length, italic.notes.join('\n'));
+  // Where the default master lacks the glyph there is nothing to go back to: refused, as before.
+  const none = shortFont();
+  none.glyphs.o.layers = { Semi: none.glyphs.o.layers.Semi };
+  assert.equal(glyphAt(none, 'o', { wght: 400 }, { axes: designAxes(none) }).problem, 'missing in a master this location needs');
+});
+
+test('a composite with an intermediate layer is shown as an instance has it, and where a master lacks its base', async () => {
+  const font = shortFont(), s = createSession({ font: structuredClone(font), glyph: 'c' });
+  for (const wght of [550, 600, 650, 700, 800]) {
+    const r = resolveExportTarget(font, { kind: 'instance', location: { wght } });
+    assert.deepEqual(r.problems, []);
+    const [dx] = [r.layers.c.components?.[0].transform[4] ?? 0], [x0, x1] = xs(r.layers.o);
+    const [place] = (await s.tools.interpolate('c', { at: { wght } })).places;
+    alike([place.width, place.bounds.xMin, place.bounds.xMax], [r.layers.c.width, x0 + dx, x1 + dx], 0.5, `c at ${wght}`);
+  }
+});
+
+test('a rule swap and the variable font take such a glyph, and a path of one that collapses at an instance stops the variable font', async () => {
+  const font = shortFont();
+  font.designspace.instances = [{ id: 'inst1', styleName: 'Far', location: { wght: { user: 600 } } }];
+  const r = await compileVariable(font, {});
+  assert.ok(r.notes.some((n) => n.includes('1 glyph is missing from some masters and varies only between the masters that have it: o (Bold).')), r.notes.join('\n'));
+  // The path runs the other way round in Semi, so between it and Light it has no area.
+  const turned = shortFont();
+  turned.designspace.instances = [{ id: 'inst1', styleName: 'Near', location: { wght: { user: 400 } } }];
+  turned.glyphs.o.layers.Semi.paths = structuredClone(turned.glyphs.o.layers.Light.paths);
+  const pts = turned.glyphs.o.layers.Semi.paths[0].points, [a, b, c, d] = pts.map((/** @type {any} */ p) => ({ x: p.x, y: p.y }));
+  [c, d, a, b].forEach((p, i) => Object.assign(pts[i], p));
+  await assert.rejects(compileVariable(turned, {}), /collapse between the masters .*o Near/);
+});
+
+/** What the operations gave at 658baa5c. */
+const EDIT_BLEND = {};

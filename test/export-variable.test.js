@@ -166,7 +166,7 @@ test('variable export: past its last drawing a glyph goes back to the default ma
   }
   const said = [...r.notes].join('\n');
   assert.match(said, /1 glyph has no drawing at the end of an axis, so from the last one on it goes back .*: O\. Draw it there too\./);
-  assert.match(said, /No master stands at the end of the axis wght, so from the last master on every glyph goes back .* Add a master there, or end the axis at the last one\./);
+  assert.match(said, /No master stands at the end of the axis wght, so from the last master on every glyph goes back .* Draw a master there, or end the axis at the last one\./);
   assert.doesNotMatch([...built.notes].join('\n'), /end of (an|the) ax/);
 });
 
@@ -203,7 +203,7 @@ test('variable export: a glyph missing from one master varies between the master
   const semi = f2.masters.find((m) => m.name === 'SemiBold');
   delete f2.glyphs.O.layers[semi.id];
   const r = await compileVariable(f2, { tree, srcDir: 'src', now: NOW });
-  assert.ok(r.notes.some((n) => /1 glyph is missing from some masters/.test(n)));
+  assert.ok(r.notes.some((n) => /1 glyph is missing from some masters and varies only between the masters that have it: O \(SemiBold\)\./.test(n)));
   // O at SemiBold's location now comes from Regular and Black alone, so it differs from the full font's O there.
   const full = describeAt((await loadFixture()).built.font.bytes, { wght: 600, wdth: 100 });
   const sparse = describeAt(r.font.bytes, { wght: 600, wdth: 100 });

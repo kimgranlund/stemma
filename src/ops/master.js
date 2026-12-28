@@ -128,7 +128,7 @@ function blendAt(font, location, from, id, ctx) {
   }
   const at = Object.fromEntries(axes.map((a) => [a.tag, location[a.tag] ?? a.default]));
   /** @type {{ m: any, w: number }[]} */
-  const used = mastersAt(font, at, axes);
+  const used = mastersAt(font, at, axes, 'edit');
   // The donor of everything that does not blend: the named master, else the one with the most weight.
   const donor = from != null ? mustMaster(font, from, ctx) : used.reduce((b, u) => (u.w > b.w ? u : b)).m;
   const ws = used.map((u) => u.w);
@@ -140,7 +140,7 @@ function blendAt(font, location, from, id, ctx) {
   const notBlended = [], treatmentsDiffer = [], anchorsDropped = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     // A glyph with intermediate layers blends through them, as export draws it here (src/core/interpolate.js).
-    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used);
+    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used, 'edit');
     // Layers of the glyph at one place leave it nothing to blend, so it starts as the donor's drawing and is named; for any other cause nothing is made (#934).
     if (problem && !meetings(font, name, axes).length) return ctx.fail(problem);
     const src = here.map((x) => x.layer);

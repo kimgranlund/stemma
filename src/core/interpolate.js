@@ -3,23 +3,26 @@
 // agent, the workers and export all draw a location the same way. Axes, instances
 // and place names come from src/formats/designspace.js.
 //
-//   mastersAt(font, location, axes)       -> [{ m, w }] the masters a location draws from
+//   mastersAt(font, location, axes, way)  -> [{ m, w }] the masters a location draws from
+//   way, in each of these: 'font', the font blend, as fontmake builds the font (what interpolate shows and an export builds), or 'edit',
+//                          the edit blend, as an operation writes it into the font (docs/design/masters-and-axes.md, #1215)
 //   glyphSources(font, glyph)            -> the masters and intermediate layers a glyph is drawn from
-//   weightedSources(font, g, loc, axes, used) -> those a glyph at a location draws from, with weights
-//   sourcesAt(font, g, loc, axes, used)   -> { src } from the two above, or { problem, kind: 'noModel' } when nothing blends
+//   weightedSources(font, g, loc, axes, used, way) -> those a glyph at a location draws from, with weights
+//   sourcesAt(font, g, loc, axes, used, way) -> { src } from the two above, or { problem, kind: 'noModel' } when nothing blends
+//   lackingAt(font, g, loc, axes, used)   -> the names of the masters a glyph at a location lacks a drawing in, though it draws from them
 //   meetings, notNumbers, layersMeet      -> why nothing blends: sources at one place, or a value that is not a number
 //   strayLayers                           -> which intermediate layers of a glyph sit at a place that is not a number, or null
 //   layersUnplaced                        -> why a glyph with intermediate layers does not blend for their places, or null
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
-//   componentsAt(font, target, layer)     -> { font, problems }: the font a layer's components draw from there
+//   componentsAt(font, target, layer, way) -> { font, problems }: the font a layer's components draw from there
 //   componentsToEdit(font, target, layer, fail) -> that font, for an edit, which never keeps a stand-in
 //   unplaced, standIns                    -> what a caller of componentsAt says: why it refuses, or what it drew
 
 import { designModel, normalizeValue } from './variation.js';
 import { drawOutSmart, isSmart } from './smart.js';
-import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure, glyphNamed } from './model.js';
+import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure, glyphNamed, defaultMasterOf } from './model.js';
 import { designAxesOf } from './designspace.js';
 /** @import { Layer, Glyph, Master, Font, Path } from './types.js' */
 /** @import { DesignAxis } from './variation.js' */
@@ -27,6 +30,12 @@ import { designAxesOf } from './designspace.js';
 /** A layer a glyph is drawn from, and where. @typedef {{ layer: Layer, masterId: string, label: string, location: Record<string, number>, target?: string }} GlyphSource target: an intermediate layer's address, 'm1~i1' */
 /** Turns a source layer into what the binary draws; target names an intermediate layer ('m1~i1'). @typedef {(layer: Layer, masterId: string, target?: string) => Layer} DrawLayer */
 
+/**
+ * How a glyph is blended. 'font': as fontmake builds the font. A drawing counts up to the end of the axis, less and less past the last
+ * one, and a glyph that some masters lack is blended from the sources that have it. 'edit': as the operations write it. A drawing counts up to
+ * the furthest source, and one that a master lacks is a problem. The operations keep this one, so a saved script gives the font it gave (#1215).
+ * @typedef {'font' | 'edit'} BlendWay
+ */
 /** The variation model could not be made: two sources sit at one place, or a value is not a number. @typedef {'noModel'} NoModel */
 /** A master or an intermediate layer, as a message names it; layer: how a layer is named in a list of them. @typedef {{ id: string, name: string, layer?: string }} Source */
 /** A base that a layer's components could not draw at its place. @typedef {{ glyph: string, text: string, kind?: NoModel }} BaseProblem */
@@ -169,9 +178,10 @@ export const strayLayers = (font, g, axes) => (g?.intermediates ? strayPlaces(fo
  * only once the model has refused, so a sound font pays nothing for it; a layer at a place that is not a number is looked for before (strayLayers).
  * @param {Record<string, number>[]} locations @param {DesignAxis[]} axes
  * @param {() => string | null} why the cause, where the model's own words do not name it
+ * @param {BlendWay} way
  */
-function modelOf(locations, axes, why) {
-  try { return designModel(locations, axes); } catch (err) {
+function modelOf(locations, axes, why, way) {
+  try { return designModel(locations, axes, { toLast: way === 'edit' }); } catch (err) {
     if (!(err instanceof Error) || err.name !== 'Error') throw err; // a fault of the code, not of the font
     throw Object.assign(new Error(why() || err.message), { kind: /** @type {NoModel} */ ('noModel') });
   }
@@ -183,10 +193,11 @@ function modelOf(locations, axes, why) {
  * @param {Font} font
  * @param {Record<string, number>} location
  * @param {DesignAxis[]} axes
+ * @param {BlendWay} [way]
  * @returns {{ m: Master, w: number }[]}
  */
-export function mastersAt(font, location, axes) {
-  const model = modelOf(font.masters.map((m) => m.location ?? {}), axes, () => notNumbers(font, 'is', axes));
+export function mastersAt(font, location, axes, way = 'font') {
+  const model = modelOf(font.masters.map((m) => m.location ?? {}), axes, () => notNumbers(font, 'is', axes), way);
   const all = model.weights(location);
   return font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
 }
@@ -212,31 +223,35 @@ export function glyphSources(font, g) {
 /**
  * The sources a glyph at `location` draws from, with their weights: the masters `used` gives, or,
  * for a glyph with intermediate layers, a variation model of the masters and those intermediates,
- * as fontmake treats a sparse source (one model per glyph over the sources that have it).
+ * as fontmake treats a sparse source (one model per glyph over the sources that have it). In the font blend a glyph that a
+ * master lacks has such a model too, where the default master draws it; else its missing layer is in the list, undefined.
  * Throws an error of kind noModel, which names the layers, when two of these sit at one place or one at a place that is not a number.
  * @param {Font} font
  * @param {Glyph} g
  * @param {Record<string, number>} location
  * @param {DesignAxis[]} axes
- * @param {{ m: Master, w: number }[]} used
+ * @param {{ m: Master, w: number }[]} used blended the same way
+ * @param {BlendWay} [way]
  * @returns {(Omit<GlyphSource, 'location'> & { w: number })[]}
  */
-export function weightedSources(font, g, location, axes, used) {
-  if (!g.intermediates || !Object.keys(g.intermediates).length) return used.map(({ m, w }) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, w }));
-  const all = glyphSources(font, g), stray = strayLayers(font, g, axes); // before the model is made: it can give weights that leave such a layer out unsaid
+export function weightedSources(font, g, location, axes, used, way = 'font') {
+  const between = way === 'font' && !!g.layers[defaultMasterOf(font).id] && font.masters.some((m) => !g.layers[m.id]);
+  if (!between && (!g.intermediates || !Object.keys(g.intermediates).length)) return used.map(({ m, w }) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, w }));
+  const all = glyphSources(font, g).filter((s) => s.layer || !between), stray = strayLayers(font, g, axes); // before the model is made: it can give weights that leave such a layer out unsaid
   if (stray) throw Object.assign(new Error(stray), { kind: /** @type {NoModel} */ ('noModel') });
-  const ws = modelOf(all.map((s) => s.location), axes, () => layersMeet(font, g.name, axes) ?? notNumbers(font, 'is', axes)).weights(location);
+  const ws = modelOf(all.map((s) => s.location), axes, () => layersMeet(font, g.name, axes) ?? notNumbers(font, 'is', axes), way).weights(location);
   return all.map((s, i) => ({ ...s, w: ws[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
 }
 
 /**
  * weightedSources, where a model that could not be made is an answer and not an error.
  * @param {Font} font @param {Glyph} g @param {Record<string, number>} location @param {DesignAxis[]} axes
- * @param {{ m: Master, w: number }[]} [used] the masters at the location, when the caller has them
+ * @param {{ m: Master, w: number }[]} [used] the masters at the location, blended the same way, when the caller has them
+ * @param {BlendWay} [way]
  * @returns {{ src: ReturnType<typeof weightedSources>, problem?: undefined, kind?: undefined } | { src?: undefined, problem: string, kind: NoModel }}
  */
-export function sourcesAt(font, g, location, axes, used) {
-  try { return { src: weightedSources(font, g, location, axes, used ?? mastersAt(font, location, axes)) }; } catch (err) {
+export function sourcesAt(font, g, location, axes, used, way = 'font') {
+  try { return { src: weightedSources(font, g, location, axes, used ?? mastersAt(font, location, axes, way), way) }; } catch (err) {
     const e = /** @type {Error & { kind?: string }} */ (err);
     if (e?.kind !== 'noModel') throw err;
     return { problem: e.message, kind: e.kind };
@@ -253,13 +268,13 @@ export function sourcesAt(font, g, location, axes, used) {
  * @param {Font} font
  * @param {string} glyph
  * @param {Record<string, number>} location
- * @param {{ axes?: DesignAxis[], used?: { m: Master, w: number }[], draw?: DrawLayer }} [options]
+ * @param {{ axes?: DesignAxis[], used?: { m: Master, w: number }[], draw?: DrawLayer, way?: BlendWay }} [options]
  * @returns {{ layer: Layer, weights: Record<string, number>, sources: { label: string, w: number }[], problem?: undefined, kind?: undefined } | { problem: string, kind?: NoModel, layer?: undefined, weights?: undefined, sources?: undefined }}
  */
-export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]} */ ([]), used, draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
+export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]} */ ([]), used, way = 'font', draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
   const g = glyphNamed(font, glyph);
   if (!g) return { problem: `no glyph ${glyph}` };
-  const { src, problem, kind } = sourcesAt(font, g, location, axes, used);
+  const { src, problem, kind } = sourcesAt(font, g, location, axes, used, way);
   if (!src) return { problem: problem ?? '', kind };
   if (src.some((s) => !s.layer)) return { problem: 'missing in a master this location needs' };
   const r = blendLayers(src.map((s) => draw(s.layer, s.masterId, s.target)), src.map((s) => s.w), glyph);
@@ -307,6 +322,20 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
   });
 }
 
+/**
+ * The masters that have no drawing of a glyph and that it would draw from at a location if they had one, by name, in the font blend.
+ * @param {Font} font @param {Glyph} g @param {Record<string, number>} location @param {DesignAxis[]} axes
+ * @param {{ m: Master, w: number }[]} used the masters at the location
+ * @returns {string[]}
+ */
+export function lackingAt(font, g, location, axes, used) {
+  if (font.masters.every((m) => g.layers[m.id])) return [];
+  const all = glyphSources(font, g);
+  if (all.length === font.masters.length) return used.filter(({ m }) => !g.layers[m.id]).map(({ m }) => m.name);
+  const ws = designModel(all.map((s) => s.location), axes).weights(location);
+  return all.filter((s, i) => !s.layer && Math.abs(ws[i]) > 1e-9).map((s) => s.label);
+}
+
 /** Per font, the component views componentsAt built, by target and the layer's direct bases. @type {WeakMap<object, Map<string, { font: any, problems: BaseProblem[] }>>} */
 const componentViews = new WeakMap();
 
@@ -317,22 +346,24 @@ const componentViews = new WeakMap();
  * what export does with a composite at a brace layer, so the canvas, the metrics, the Sidebearings
  * pane and the metric ops agree with the font (#251 follow-up, decided 13 December 2026). The view
  * replaces, in every base the layer reaches, the layer of the intermediate's master; any other target
- * gets the font itself. A base that cannot be blended there keeps its master drawing and is named in
+ * gets the font itself. In the font blend a master's layer gets a view too: a base that the master lacks is blended there, as in the font (#1215). A base that cannot be blended there keeps its master drawing and is named in
  * problems, so a caller can say so (standIns). Of kind noModel, only a picture may draw it so: a file, a grade and an
- * edit never hold a stand-in for a base that could not be placed (unplaced, componentsToEdit; #934). Cached per font, target and direct bases.
+ * edit never hold a stand-in for a base that could not be placed (unplaced, componentsToEdit; #934). A base is blended there the edit way, since
+ * the panes and the metric operations measure alike; interpolate asks for the font's. Cached per font, way, target and direct bases.
  * @param {any} font
  * @param {string | null | undefined} target
  * @param {{ components?: { base: string }[] } | null | undefined} layer
+ * @param {BlendWay} [way]
  * @returns {{ font: any, problems: BaseProblem[] }}
  */
-export function componentsAt(font, target, layer) {
+export function componentsAt(font, target, layer, way = 'edit') {
   const same = { font, problems: [] };
   if (!font || !layer?.components?.length || target == null) return same;
   const [mid, sid] = splitTarget(target);
-  if (!sid) return same;
-  const im = (font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid);
+  if (!sid && way === 'edit') return same;
+  const im = sid ? (font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid) : masterById(font, mid);
   if (!im) return same;
-  const key = `${target}|${[...new Set(layer.components.map((c) => c.base))].sort().join(',')}`;
+  const key = `${way}|${target}|${[...new Set(layer.components.map((c) => c.base))].sort().join(',')}`;
   let views = componentViews.get(font);
   if (!views) { views = new Map(); componentViews.set(font, views); }
   const hit = views.get(key);
@@ -341,7 +372,7 @@ export function componentsAt(font, target, layer) {
   for (const c of layer.components) { names.add(c.base); componentClosure(font, c.base, names); }
   const axes = designAxesOf(font);
   const location = { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...masterById(font, mid)?.location, ...im.location };
-  const glyphs = { ...font.glyphs }, stray = strayPlaces(font, [im], axes); // no base can be drawn at a place that is not a number (#983)
+  const glyphs = { ...font.glyphs }, stray = sid ? strayPlaces(font, [im], axes) : null; // no base can be drawn at a place that is not a number (#983)
   /** @type {BaseProblem[]} */
   const problems = [];
   // A worklist, not the closure alone: componentClosure walks master layers, and a base's drawing at this
@@ -354,12 +385,12 @@ export function componentsAt(font, target, layer) {
   while (queue.length) {
     const name = /** @type {string} */ (queue.shift());
     const g = glyphNamed(font, name);
-    if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
-    const r = stray ? { problem: stray, kind: /** @type {NoModel} */ ('noModel'), layer: undefined } : glyphAt(font, name, location, { axes });
+    if (!g || isSmart(g) || (!sid && g.layers[mid])) continue; // a smart part keeps its own drawing at the placement's values
+    const r = stray ? { problem: stray, kind: /** @type {NoModel} */ ('noModel'), layer: undefined } : glyphAt(font, name, location, { axes, way });
     if (r.layer) {
       glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
       for (const c of r.layer.components ?? []) reach(c.base);
-    } else problems.push({ glyph: name, text: `${name} cannot be blended at ${im.name ?? sid} (${(r.problem ?? '').replace(/\.$/, '')})`, ...(r.kind ? { kind: r.kind } : {}) });
+    } else if (sid) problems.push({ glyph: name, text: `${name} cannot be blended at ${im.name ?? sid} (${(r.problem ?? '').replace(/\.$/, '')})`, ...(r.kind ? { kind: r.kind } : {}) });
   }
   const view = { font: { ...font, glyphs }, problems };
   views.set(key, view);

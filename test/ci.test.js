@@ -303,6 +303,19 @@ test('stemma FOLDER --ci runs every line as ci: status 1 on a refused edit, expo
   assert.deepEqual(await readdir(repo).then((l) => l.sort()), ['StemmaTest.stemma', 'dist']);
 });
 
+test('stemma --ci refuses an instance with a glyph that one of its masters lacks, by name, and the shell builds it and says so', async () => {
+  const repo = await tempDir('stemma-ci-'), font = createSampleFont(), [light, bold] = font.masters;
+  delete font.glyphs.o.layers[bold.id];
+  await saveProject(createNodeFS(repo), font);
+  assert.ok(font.glyphs.o.layers[light.id]);
+  const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, join(repo, 'StemmaTest.stemma'), ...args, '--json', '--out', join(repo, 'dist'), '-e', 'export otf'], { encoding: 'utf8' });
+  const ci = run('--ci'), shell = run();
+  assert.equal(ci.status, 1);
+  assert.match(ci.stdout + ci.stderr, /1 glyph has no drawing in a master this place draws from: o \(Bold\)/);
+  assert.equal(shell.status, 0, shell.stderr);
+  assert.match(shell.stdout, /o \(Bold\), so it is blended from the masters that do/);
+});
+
 test('stemma init --ci writes a workflow with the check, eval, export and proof steps for each font found', async () => {
   const { repo, folder } = await sampleRepo();
   const files = await snapshot(folder);

@@ -73,7 +73,7 @@ function startingLayer(font, g, master, loc, copy, ctx) {
   if (!own) return ctx.fail(`${g.name} has no layer in ${master.name}, so it has nothing to start the intermediate from`);
   if (copy === 'master') return clone(own);
   const axes = designAxesOf(font);
-  const { src, problem } = sourcesAt(font, g, loc, axes);
+  const { src, problem } = sourcesAt(font, g, loc, axes, undefined, 'edit');
   if (!src) return ctx.fail(problem ?? '');
   if (src.some((s) => !s.layer)) return ctx.fail(`${g.name} is missing in a master this location needs; use copy "master" to start from ${master.name}'s drawing`);
   const r = blendLayers(src.map((s) => s.layer), src.map((s) => s.w), g.name);
@@ -114,7 +114,7 @@ function drawAgain(font, im, glyph, orMaster, ctx) {
   if (!g.intermediates?.[im.id]) return ctx.fail(`${glyph} has no layer in the intermediate ${im.name} (${im.id}). Its intermediate layers: ${Object.keys(g.intermediates ?? {}).join(', ') || 'none'}`);
   const { intermediates, ...own } = g, { rounding } = settingsOf(font).font;
   const layers = rounding.enabled ? Object.fromEntries(Object.entries(own.layers).map(([mid, l]) => [mid, roundLayer(l, rounding.grid)])) : own.layers;
-  const from = { ...own, layers }, { src, problem } = sourcesAt(font, from, im.location, designAxesOf(font));
+  const from = { ...own, layers }, { src, problem } = sourcesAt(font, from, im.location, designAxesOf(font), undefined, 'edit');
   const reason = !src ? problem : !src.every((s) => s.layer) ? 'a master has no layer of it' : blendLayers(src.map((s) => s.layer), src.map((s) => s.w), glyph).reason;
   if (reason && !orMaster) return ctx.fail(`${glyph} can't be blended at ${im.name} (${reason}); use orMaster true to draw the layer as ${m.name}`);
   const master = !!reason;
