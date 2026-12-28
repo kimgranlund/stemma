@@ -146,7 +146,7 @@ const { join } = require('node:path');
   for (const r of vf.rows) {
     // WebKit on a Mac draws text about 1.5% heavier than the same outline, a plain font as much as a packed one.
     if (vf.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`${format} ${r.master}: ${vf.status}, "nov" ${r.width} wide, want ${r.want}`);
-    else console.log(`ok Chromium loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
+    else console.log(`ok ${process.env.SMOKE_BROWSER ?? 'chromium'} loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
     if (!r.drawn || Math.abs(r.ink - r.drawn) > r.drawn * (process.env.SMOKE_BROWSER === 'webkit' ? 0.03 : 0.005)) fail(`${format} ${r.master}: an "n" has ${r.ink} px of ink, its outline ${r.drawn}`);
     else console.log(`ok ${vf.file} at wght ${r.wght}: an "n" has ${r.ink} px of ink, ${r.master}'s outline ${r.drawn}`);
   }

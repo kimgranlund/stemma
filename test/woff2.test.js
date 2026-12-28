@@ -117,6 +117,11 @@ test('a font that cannot be packed is left out and named, the others are handed 
   const r = await handOver([{ fileName: 'Broken.ttf', bytes: new Uint8Array(5_000_001), target }, { fileName: 'Good.ttf', bytes, target: { ...target, styleName: 'Good' } }], { format: 'ttf', woff2: true, name: 'T', failed: [{ font: 'Bad', reason: 'its filename "Ba:Good.ttf" cannot be stored' }], notes: ['Good.ttf: a note of the build'] });
   assert.deepEqual([r.fileName, isWoff2(r.bytes), r.failed.map((f) => f.font)], ['Good.woff2', true, ['Bad', 'Broken']]);
   assert.match(r.notes.join('\n'), /^Not built: Bad: its filename "Ba:Good\.ttf" cannot be stored\nNot built: Broken: .*could not pack it.*\nGood\.woff2: a note of the build\nBroken\.woff2 is 5\.0 MB before it is packed, and packing a font that large takes many seconds\.$/);
+  // Variable fonts of one export all have the default master as their target, so each is named by its file.
+  const master = { kind: 'master', id: 'm-light', styleName: 'Light' }, bad = ['Web.ttf', 'Long-Web.ttf'].map((fileName) => ({ fileName, bytes: new Uint8Array(9), target: master }));
+  const vf = await handOver([...bad, { fileName: 'Good-VF.ttf', bytes, target: master }], { format: 'variable', woff2: true, name: 'T', failed: [], notes: [] });
+  assert.deepEqual([vf.fileName, vf.failed.map((f) => f.font)], ['Good-VF.woff2', ['Web.woff2', 'Long-Web.woff2']]);
+  await assert.rejects(handOver(bad, { format: 'variable-otf', woff2: true, name: 'T', failed: [], notes: [] }), /no font was built\. Web\.woff2: .* Long-Web\.woff2: /);
 });
 
 test('the agent\'s command line is held, and accepting it gives the web font', async () => {

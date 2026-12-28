@@ -38,7 +38,8 @@ const LARGE = 5_000_000;
 
 /**
  * What an export hands over of the fonts it built: packed first when they are for a website (woff2), then a receipt for
- * each, and a zip when there is more than one. A font that cannot be packed counts as one that was not built.
+ * each, and a zip when there is more than one. A font that cannot be packed counts as one that was not built,
+ * named by its style, and a variable font, whose target is the default master, by its file.
  * @param {BuiltFont[]} built @param {{ format: string, woff2: boolean, name: string, failed: { font: string, reason?: string }[], notes: string[] }} parts
  */
 export async function handOver(built, { format, woff2, name, failed, notes }) {
@@ -48,7 +49,7 @@ export async function handOver(built, { format, woff2, name, failed, notes }) {
     [failed, notes] = [[...failed], [...notes, ...large]];
     for (const f of built) {
       try { packed.push({ ...f, fileName: woff2Name(f.fileName), bytes: await packWoff2(f.bytes) }); }
-      catch (err) { failed.push({ font: f.target?.styleName ?? f.fileName, reason: /** @type {Error} */ (err).message }); }
+      catch (err) { failed.push({ font: (EXPORT_FORMATS[format].variable ? null : f.target?.styleName) ?? woff2Name(f.fileName), reason: /** @type {Error} */ (err).message }); }
     }
     if (!packed.length) throw new Error(`export ${format}: no font was built. ${failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
     [built, notes] = [packed, webNames(notes, names)];
