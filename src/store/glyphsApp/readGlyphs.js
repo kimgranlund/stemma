@@ -161,6 +161,9 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     else skip(`font property ${p.key}`);
   }
 
+  // The angle each master has for its italic metric. One upright beside an italic says 0: with nothing said, an export gives it the default master's.
+  const angleOf = (/** @type {GlyphsMaster} */ m) => numberOrText((m.metricValues ?? []).find((_, k) => metricTypes[k] === 'italicAngle')?.pos);
+  const mixed = src.fontMaster.some((m) => leans(angleOf(m)));
   const masters = src.fontMaster.map((m, i) => {
     /** @type {Record<string, unknown>} */
     const metrics = {};
@@ -171,7 +174,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...familyInfo };
     const mapped = infoFromParams(m.customParameters, masterInfo);
     for (const p of m.customParameters ?? []) if (!mapped.has(p.name) && p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);
-    return { id: String(m.id), name, metrics: lines, location, info: { ...slantInfo(family, name, lean),  ...GLYPHS_DEFAULT_INFO, ...familyInfo, ...typed(masterInfo, name, ['master', String(m.id)], String(m.id)) }, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
+    return { id: String(m.id), name, metrics: lines, location, info: { ...slantInfo(family, name, lean ?? (mixed ? 0 : undefined), mixed), ...GLYPHS_DEFAULT_INFO, ...familyInfo, ...typed(masterInfo, name, ['master', String(m.id)], String(m.id)) }, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
   });
   const taken = new Set();
   for (const m of masters) { while (taken.has(m.dir.toLowerCase())) m.dir = m.dir.replace(/\.ufo$/, '-2.ufo'); taken.add(m.dir.toLowerCase()); }
@@ -533,14 +536,21 @@ export const ORIGINAL_WIDTH_KEY = 'com.schriftgestaltung.Glyphs.originalWidth';
  * What an italic master's font info says of its slant (#1228), as glyphsLib 6.17.2 writes it (builder/masters.py, names.py, read
  * 28 December 2026): the angle with its sign turned, since a lean to the right is above 0 in Glyphs and below 0 in a UFO, and the
  * names that link it to its upright: Light Italic is the Italic of "Family Light". A master is italic by its angle or by its name.
- * An upright gets neither, so its files are what they were.
- * @param {string} family @param {string} name @param {unknown} lean the angle in Glyphs, text when it cannot be read @returns {Record<string, unknown>}
+ * An angle that cannot be read is passed on to be named and left out, and makes no italic. An upright gets no names, and its angle
+ * of 0 only in a file where another master leans, so the files of an upright family are what they were.
+ * @param {string} family @param {string} name @param {unknown} lean the angle in Glyphs, text when it cannot be read
+ * @param {boolean} mixed whether some master of the file leans @returns {Record<string, unknown>}
  */
-function slantInfo(family, name, lean) {
-  const angle = typeof lean === 'number' ? -lean : lean, slanted = angle != null && angle !== 0;
-  if (!slanted && !/(^|\s)(Italic|Oblique)(\s|$)/.test(name)) return {};
-  return { ...(slanted ? { italicAngle: angle } : {}), ...stylemapNames(family, name, /^Bold( Italic| Oblique)?$/.test(name), true, undefined) };
+function slantInfo(family, name, lean, mixed) {
+  const angle = typeof lean === 'number' ? 0 - lean : lean, italic = leans(lean) || /(^|\s)(Italic|Oblique)(\s|$)/.test(name);
+  return {
+    ...(angle != null && (angle !== 0 || mixed) ? { italicAngle: angle } : {}),
+    ...(italic ? stylemapNames(family, name, /^Bold( Italic| Oblique)?$/.test(name), true, undefined) : {}),
+  };
 }
+
+/** Whether an italic angle is a number that leans. @param {unknown} lean */
+const leans = (lean) => typeof lean === 'number' && Number.isFinite(lean) && lean !== 0;
 
 /** Names Glyphs' glyph data files as nonspacing marks (src/vendor/glyphdata), looked up as glyphsLib's glyphdata does: name, then alternative name. */
 const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
