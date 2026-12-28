@@ -78,7 +78,7 @@ Every tool call ran through the registry dispatcher, no call returned an error, 
 
 ## Static previews
 
-Main and every open pull request are published as browser previews on GitHub Pages: main at `https://kimgranlund.github.io/stemma-project/`, pull request N at `.../pr/N/`. A preview has no gateway and never a key. Its chat runs the gateway's replay mode in the page instead.
+Main and every open pull request are published as browser previews on GitHub Pages: main at `https://kimgranlund.github.io/stemma/`, pull request N at `.../pr/N/`. A preview has no gateway and never a key. Its chat runs the gateway's replay mode in the page instead.
 
 - **Build.** `scripts/build-preview.mjs` copies a tree's `index.html` and `src/` and the recordings in `gateway/replay/` (to `replay/`), writes `preview.json` (label, link, branch, commit, model, turn files) and adds two meta tags to `index.html`: `stemma-preview` names the manifest and `stemma-storage-scope` names the preview's storage folder. It copies regular files only, refusing symlinks, and fails if any output file holds something shaped like an Anthropic key (`sk-ant-`). Gateway code, `gateway/config.json`, dotfiles and tests are never copied.
 - **In the page.** `src/preview.js` reads the meta tags. With them, `app.js` loads the manifest and hands the chat `replayTransport` (`src/agent/chat.js`), which serves the recorded streams in order whatever is typed, as `--replay` does. Like the gateway, each model call uses up one recording, even one that fails or is stopped, and an exhausted recording says to reload. The chat header shows the preview's label and commit and never asks `/api/status`. Without the meta tags (`npm start`) nothing changes.

@@ -123,4 +123,4 @@ Checked 14 December 2026.
 - Alistair Cockburn, [Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture/), 4 September 2005: the intent statement quoted above.
 - [Pipeline (Unix)](<https://en.wikipedia.org/wiki/Pipeline_(Unix)>): McIlroy's 1964 memo and pipes in Version 3 Unix, 1973. The memo itself could not be opened when checked.
 - [WebMCP, Draft Community Group Report](https://webmachinelearning.github.io/webmcp/), 10 December 2026: a draft, not a W3C Standard; which browsers ship it is unverified.
-- Stemma: `kimgranlund/stemma-project` main at `6a25da6` (README, `docs/design/agent-tool-api.md`), and the explainer [Stemma as a CLI](https://claude.ai/artifact/SNcQL4JDbx2KDVSQVFHxqQ).
+- Stemma: `kimgranlund/stemma` main at `6a25da6` (README, `docs/design/agent-tool-api.md`), and the explainer [Stemma as a CLI](https://claude.ai/artifact/SNcQL4JDbx2KDVSQVFHxqQ).

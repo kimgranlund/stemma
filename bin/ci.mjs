@@ -22,7 +22,7 @@ import { openHost } from './host.mjs';
 export const WORKFLOW_PATH = '.github/workflows/stemma-font.yml';
 
 /** The repository the workflow checks Stemma out of: it is run from source, since it has no package to install. */
-const STEMMA_REPOSITORY = 'kimgranlund/stemma-project';
+const STEMMA_REPOSITORY = 'kimgranlund/stemma';
 
 /** Whether a path exists. @param {string} p */
 async function exists(p) {

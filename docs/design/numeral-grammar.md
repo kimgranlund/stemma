@@ -3,7 +3,7 @@
 Status: spec.
 Purpose: Translate a designer’s words into a small, inspectable request for evidence on the right numeral and the right part.
 
-[Track implementation in #814](https://github.com/kimgranlund/stemma-project/issues/814). This extends [ornamental numeral lookup](ornamental-numerals.md) with an optional English input. Typed requests remain available. The examples below specify proposed behaviour.
+[Track implementation in #814](https://github.com/kimgranlund/stemma/issues/814). This extends [ornamental numeral lookup](ornamental-numerals.md) with an optional English input. Typed requests remain available. The examples below specify proposed behaviour.
 
 ## The question a designer can settle
 
@@ -99,7 +99,7 @@ Typed `character-request/2` and `character-answer/2` replace `digits` with `subj
 - `{"kind":"sequence","value":"A\u0301"}` preserves two or more scalars in order, without folding case or normalizing. Detail evidence must also carry `shaping` with script, language, direction, feature settings and ordered output `glyphs` from a single file, face and axis setting.
 - A `glyph` carries `fileDigest`, `faceIndex`, `glyphId` and explicit `axes`. Glyph zero is reserved for inventory. Each glyph id and any private-use meaning stays local to its source.
 
-The additional `coverage` intent takes one scalar or scoped glyph in `subjects`. Its hits carry only `subject`, `sourceId`, `locatorId`, a scoped glyph `mapping` and an `empty` flag. Aliases retain separate subjects even if they share a mapping. Neither a mapping nor an empty outline proves a visible detail. Runtime shaping, observation versioning and character lookup remain in [#836](https://github.com/kimgranlund/stemma-project/issues/836). The current observation format and English grammar still cover digits.
+The additional `coverage` intent takes one scalar or scoped glyph in `subjects`. Its hits carry only `subject`, `sourceId`, `locatorId`, a scoped glyph `mapping` and an `empty` flag. Aliases retain separate subjects even if they share a mapping. Neither a mapping nor an empty outline proves a visible detail. Runtime shaping, observation versioning and character lookup remain in [#836](https://github.com/kimgranlund/stemma/issues/836). The current observation format and English grammar still cover digits.
 
 ## How to prove a match
 
@@ -235,7 +235,7 @@ Find and compare use the predicate worker and the confirmed pages of `numeral-an
 
 Run `node evals/references/verify-interpret.mjs --dev` while developing. Omit `--dev` only on a clean integrated revision to include the held-out cases. This verifier opens the frozen keys outside the session. Live model evaluations use independent synthetic measurements.
 
-The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
+The [workflow tracker](https://github.com/kimgranlund/stemma/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
 

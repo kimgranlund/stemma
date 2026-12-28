@@ -2,7 +2,7 @@
 
 The 22 December 2026 pilot contains **720 reviewed digit identities**, 660 shaped occurrences and 60 rendered crops. The two paths share designs. Count each style once. Only selected parts of 2, 3 and 5 have reviewed ornament evidence. **No automatic ornament detector qualifies.** Real ball-to-stroke ratio accuracy remains open.
 
-[Issue #793](https://github.com/kimgranlund/stemma-project/issues/793) · [Verification targets](../../docs/design/ornamental-numerals.md#verification) · [Source permissions](numeral-sources.csv) · [Visual review](numeral-review.md)
+[Issue #793](https://github.com/kimgranlund/stemma/issues/793) · [Verification targets](../../docs/design/ornamental-numerals.md#verification) · [Source permissions](numeral-sources.csv) · [Visual review](numeral-review.md)
 
 ## Reproduce
 

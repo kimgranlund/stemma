@@ -1,5 +1,5 @@
 {
- "$comment": "The ticket kinds (docs/design/problems-and-diagnostics.md, \"Ticket kinds\"): the one home of each kind's fields and labels. The agent's ticket tool and the Report form fill these fields; scripts/build-issue-forms.mjs writes .github/ISSUE_TEMPLATE/<kind>.yml from them, so a ticket filed by hand on GitHub has the same fields. labels: the repository's labels a ticket may carry besides its kind's own (kimgranlund/stemma-project, read 14 December 2026); a field with person: true is the person's to fill (the agent may not).",
+ "$comment": "The ticket kinds (docs/design/problems-and-diagnostics.md, \"Ticket kinds\"): the one home of each kind's fields and labels. The agent's ticket tool and the Report form fill these fields; scripts/build-issue-forms.mjs writes .github/ISSUE_TEMPLATE/<kind>.yml from them, so a ticket filed by hand on GitHub has the same fields. labels: the repository's labels a ticket may carry besides its kind's own (kimgranlund/stemma, read 14 December 2026); a field with person: true is the person's to fill (the agent may not).",
  "schema": "stemma.ticketKinds/1",
  "labels": [
   "area:components",
