@@ -90,6 +90,8 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     for (const name of members) if (!isBracket(name)) (kernSide[name] ??= {})[m[1] === '1' ? 'kernRight' : 'kernLeft'] = m[2];
   }
 
+  // The italic angle, with Glyphs' sign: a lean to the right is above 0 there and below 0 in a UFO. A font without one has no such metric.
+  const leanOf = (/** @type {Master} */ m) => -(Number(plainNumbers(m.ufo?.fontinfo ?? {}).italicAngle) || 0), slanted = font.masters.some(leanOf);
   const fontMaster = font.masters.map((m) => {
     const mm = m.metrics ?? {};
     const params = paramsFromInfo(plainNumbers(m.ufo?.fontinfo ?? {}));
@@ -97,7 +99,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       axesValues: axes.length ? axes.map((a) => r5(m.location?.[a.tag] ?? 0)) : undefined,
       customParameters: params.length ? params : undefined,
       id: m.id,
-      metricValues: [{ pos: mm.ascender ?? 800 }, { pos: mm.capHeight ?? 700 }, { pos: mm.xHeight ?? 500 }, {}, { pos: mm.descender ?? -200 }],
+      metricValues: [{ pos: mm.ascender ?? 800 }, { pos: mm.capHeight ?? 700 }, { pos: mm.xHeight ?? 500 }, {}, { pos: mm.descender ?? -200 }, ...(slanted ? [leanOf(m) ? { pos: leanOf(m) } : {}] : [])],
       name: m.name,
     };
   });
@@ -202,7 +204,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     glyphs,
     instances,
     kerningLTR: Object.keys(kerningLTR).length ? kerningLTR : undefined,
-    metrics: [{ type: 'ascender' }, { type: 'cap height' }, { type: 'x-height' }, { type: 'baseline' }, { type: 'descender' }],
+    metrics: [{ type: 'ascender' }, { type: 'cap height' }, { type: 'x-height' }, { type: 'baseline' }, { type: 'descender' }, ...(slanted ? [{ type: 'italic angle' }] : [])],
     properties: properties.length ? properties : undefined,
     unitsPerEm: font.unitsPerEm,
     versionMajor: info.versionMajor ?? 1,
