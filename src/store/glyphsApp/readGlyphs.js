@@ -360,7 +360,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
     // An upright whose angle cannot be read beside an italic gets 0, as a blank one does. No command sets an angle, so it is mended in Glyphs.
-    const upright = mixed && !m.info.styleMapFamilyName;
+    const upright = mixed && !m.info.styleMapStyleName;
     const sound = soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => {
       const angle = key === 'italicAngle';
       unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, [{ at: ['master', m.id, key], was, said: v, master: m.id, ...(angle && upright ? { used: 0 } : {}) }], undefined, false, angle);
