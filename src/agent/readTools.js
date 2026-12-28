@@ -7,7 +7,7 @@ import { registry } from '../kernel/index.js';
 import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
-import { fieldLines } from '../core/projectFields.js';
+import { proposalLines } from '../core/projectFields.js';
 import { measureLayer, measures, compareHandles, selectedCurves } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
@@ -20,6 +20,9 @@ import { activeSurface, SURFACES } from '../surfaces/index.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
+
+/** How many lines of one proposal context gives: a whole system is some 23 for each master. */
+const MOST_LINES = 20;
 
 /** A name find keeps a set under: one word, with or without its $. */
 const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
@@ -123,7 +126,7 @@ export function readTools(shared) {
         referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
         proposals: [
-          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after), ...(p.meta || p.masters ? { changes: [...(p.masters ? ['masters'] : []), ...(p.meta?.keys ?? [])] } : {}), ...(p.fields?.length ? { fields: fieldLines(s.font, p.fields) } : {}) })),
+          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after), ...(p.meta || p.masters ? { changes: [...(p.masters ? ['masters'] : []), ...(p.meta?.keys ?? [])] } : {}), ...((lines) => (lines.length ? { fields: lines.length > MOST_LINES ? [...lines.slice(0, MOST_LINES), `${lines.length - MOST_LINES} more`] : lines } : {}))(proposalLines(s.font, p)) })),
           ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
         ],
         canUndo: s.undoStack.length > 0,

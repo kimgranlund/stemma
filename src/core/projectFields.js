@@ -16,8 +16,12 @@
 //           A missing before or after means absent, so absent, null, [] and 0 stay apart in JSON.
 //
 // Keys are made here from the font, never taken from a caller: there are no raw property paths.
+//
+// For a card or a list, fieldLines says each changed leaf in words (the system value by value), and proposalLines adds what
+// becomes of the skeletons.
 
-/** @import { Font, Master } from './types.js' */
+import { editedSinceDrawn } from './skeleton.js';
+/** @import { Font, Glyph, Master } from './types.js' */
 /** A whole-value field: how to read it from a font and write it into a copy. @typedef {{ get: (f: Font) => any, set: (f: Font, v: any) => Font }} ProjectField */
 /** One changed leaf; before or after is left out when absent. @typedef {{ key: string, before?: any, after?: any }} FieldChange */
 
@@ -251,12 +255,84 @@ function cyrb53(str) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
 }
 
-/** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'.
+/**
+ * One value of the system spec in words, by where it is in the spec: 'Light upper stem in the system spec'.
+ * @param {Font} font @param {string[]} at such as ['masters', 'm-light', 'upper', 'stem'], ['names', 'upper', 'bar'] or ['letters', 'n']
+ */
+export function systemValueLabel(font, [part, id, ...rest]) {
+  const words = id === undefined ? [part] : part === 'masters' ? [font.masters.find((m) => m.id === id)?.name ?? id, ...rest]
+    : part === 'names' ? [id, 'named value', ...rest] : part === 'parts' ? ['part', id, ...rest] : part === 'letters' ? ['recipe of', id, ...rest] : [part, id, ...rest];
+  return [...words, 'in the system spec'].join(' ');
+}
+
+/** How deep a value of the system spec lies, by the part it is in: masters/<id>/<case>/<value>, names/<case>/<name>, parts/<name> and letters/<glyph>; any other is one value. */
+const SYSTEM_DEPTH = new Map([['masters', 4], ['names', 3], ['parts', 2], ['letters', 2]]);
+
+/** An object of values, or null: a damaged file can hold a word or a number there. @param {unknown} v @returns {Record<string, unknown> | null} */
+const valuesIn = (v) => (v === undefined ? {} : v && typeof v === 'object' && !Array.isArray(v) ? /** @type {Record<string, unknown>} */ (v) : null);
+
+/** The values of the system spec that differ, each with where it is. A part and a recipe are one value each. @param {unknown} a @param {unknown} b @param {string[]} [at] @returns {{ at: string[], before: unknown, after: unknown }[]} */
+function systemValues(a, b, at = []) {
+  if (same(a, b)) return [];
+  const p = valuesIn(a), q = valuesIn(b);
+  if (!p || !q || (at.length && at.length >= (SYSTEM_DEPTH.get(at[0]) ?? 1))) return [{ at, before: a, after: b }];
+  const own = (/** @type {Record<string, unknown>} */ o, /** @type {string} */ k) => (Object.hasOwn(o, k) ? o[k] : undefined);
+  return [...new Set([...Object.keys(p), ...Object.keys(q)])].flatMap((k) => systemValues(own(p, k), own(q, k), [...at, k]));
+}
+
+/** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'. The system spec is one leaf of many values, and has a line for each that changes.
  * @param {Font} font
  * @param {FieldChange[] | undefined} fields
  */
 export function fieldLines(font, fields) {
   /** @param {any} v */
   const show = (v) => (v === undefined ? 'none' : JSON.stringify(v));
-  return labelledFields(font, fields).map((f) => (f.key.startsWith('designspace') || f.key.endsWith(`/${SKIP_KEY}`) ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
+  return labelledFields(font, fields).flatMap((f) => {
+    if (f.key.startsWith('designspace') || f.key.endsWith(`/${SKIP_KEY}`)) return [`${f.label} changed`];
+    if (f.key === 'system') return systemValues(f.before, f.after).map((v) => `${v.at.length ? systemValueLabel(font, v.at) : f.label}: ${show(v.before)} → ${show(v.after)}`);
+    return [`${f.label}: ${show(f.before)} → ${show(f.after)}`];
+  });
+}
+
+/** The numbers a letter's record holds, by master and name: what is no number is left out, since a restore can hold a record of any shape. @param {Glyph | undefined} g @returns {Map<string, { mid: string, name: string, value: number }>} */
+const heldNumbers = (g) => new Map(Object.entries(valuesIn(g?.skeleton?.values) ?? {}).flatMap(([mid, v]) => Object.entries(valuesIn(v) ?? {})
+  .flatMap(([name, value]) => (typeof value === 'number' ? [[JSON.stringify([mid, name]), { mid, name, value }]] : []))));
+
+/** Whether the letter is as it was drawn from a skeleton, by its record alone. @param {Glyph} g */
+const isDrawn = (g) => Object.keys(valuesIn(g.skeleton?.drawn) ?? {}).length > 0;
+
+/** What a proposal changes about a letter's skeleton, in lines: nothing where the letter is drawn anew, since a drawing shows itself.
+ * @param {Font} font @param {string} name @param {Glyph | undefined} was the same letter before, whatever its name was @param {Glyph} next
+ */
+function skeletonLines(font, name, was, next) {
+  const a = was?.skeleton, b = next.skeleton;
+  // A master that the proposal adds or deletes takes its values along; only the others are compared.
+  const both = Object.keys(next.layers ?? {}).filter((mid) => !was || was.layers[mid]);
+  const kept = !!was && both.every((mid) => same(was.layers[mid].paths, next.layers[mid]?.paths) && same(was.layers[mid].components ?? [], next.layers[mid]?.components ?? []));
+  if ((!a && !b) || (b && isDrawn(next) && !kept)) return [];
+  const had = heldNumbers(was), has = heldNumbers(next);
+  const held = [...has].filter(([key, v]) => (!a || both.includes(v.mid)) && had.get(key)?.value !== v.value)
+    .map(([key, v]) => `skeleton of ${name}, ${font.masters.find((m) => m.id === v.mid)?.name ?? v.mid} ${v.name}: ${had.get(key)?.value ?? 'none'} → ${v.value}`);
+  const gone = b ? [...had].filter(([key, v]) => both.includes(v.mid) && !has.has(key)).length : 0;
+  const lost = gone ? [`skeleton of ${name}: without ${gone === had.size ? 'the' : `${gone} of the`} values it had`] : [];
+  // As drawn, it goes with the system, until its record says no more that it is.
+  const leaves = !!was && isDrawn(was) && !(b && isDrawn(next)) && editedSinceDrawn(was, font)?.length === 0;
+  const other = !a || !b || !same(a.skeleton, b.skeleton);
+  if (!other && !held.length && !lost.length && !leaves) return [];
+  return [!b ? `${name} forgets its skeleton` : !a ? `${name} gets a skeleton` : other ? `${name} gets another skeleton` : `${name} keeps its skeleton`, ...held, ...lost,
+    ...(leaves ? [`${kept ? `${name} keeps its drawing. ` : ''}The system does not change ${kept ? 'this letter' : name} from now on${b ? `; \`system redraw ${name} --fresh\` draws it from this skeleton` : ''}.`] : [])];
+}
+
+/** What a proposal changes besides outlines, in lines for a card or a list: the project fields, and what a letter's skeleton becomes where the letter is not drawn anew.
+ * A letter is compared with itself by its id, since the same proposal can give it another name, or give its name to another letter.
+ * @param {Font} font
+ * @param {{ fields?: FieldChange[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p
+ */
+export function proposalLines(font, p) {
+  const byId = new Map(Object.values(p.before).flatMap((g) => (g?.id ? [[g.id, g]] : [])));
+  const was = (/** @type {string} */ name, /** @type {Glyph} */ next) => {
+    const named = Object.hasOwn(p.before, name) ? p.before[name] : undefined;
+    return !next.id || named?.id === next.id ? named : byId.get(next.id);
+  };
+  return [...fieldLines(font, p.fields), ...Object.entries(p.after).flatMap(([name, next]) => (next ? skeletonLines(font, name, was(name, next), next) : []))];
 }
