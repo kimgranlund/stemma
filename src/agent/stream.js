@@ -56,11 +56,13 @@ export class SSEParser {
 }
 
 export class StreamError extends Error {
-  constructor(message, { status = null, retryable = false } = {}) {
+  /** detail: the body of a refusal of our own server's. @param {string} message @param {{ status?: number | null, retryable?: boolean, detail?: import('./publicChat.js').Refusal | null }} [how] */
+  constructor(message, { status = null, retryable = false, detail = null } = {}) {
     super(message);
     this.name = 'StreamError';
     this.status = status;
     this.retryable = retryable;
+    this.detail = detail;
   }
 }
 

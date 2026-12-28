@@ -50,6 +50,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `pictureTools.js` | The session's picture tool: a PNG of a glyph as the font draws it, of a proposal's before, after and difference, or of a glyph or a word at a small size with each pixel enlarged … |
 | `pipeline.js` | Pipes, sequences and set algebra on the command line (docs/design/cli-ideas.md, section 2). |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |
+| `publicChat.js` | The public page's chat asks Claude through our own Worker (gateway/public/), which holds the key; the page holds only its address, from the preview's manifest. |
 | `questionTools.js` | The session's question tools: ask and answer. |
 | `readTools.js` | The session's read-only and view tools: context, find, inspect, measure, uses, metrics, render, check and describe. |
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |

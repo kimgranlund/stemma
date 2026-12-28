@@ -18,9 +18,10 @@ The local model gateway: holds the API key, adds the model, the system prompt an
 | File | What it is |
 |---|---|
 | `build.mjs` | Writes built.mjs, which the Worker carries: its settings, the instructions, the tools and the part of the gateway's config that a call needs. |
-| `built.mjs` | Written by gateway/public/build.mjs. |
 | `config.json` |  |
 | `entry.mjs` | The Worker's entry (wrangler.toml, main). |
+| `package-lock.json` |  |
+| `package.json` | Wrangler, which puts the public chat's Worker on Cloudflare. |
 | `usage.mjs` | The count of the public chat's calls: one Durable Object for the whole chat, which keeps one day (UTC) in its storage. |
 | `worker.mjs` | The server of the public page's chat: a Cloudflare Worker that holds the API key, which a public page cannot. |
 | `wrangler.toml` |  |

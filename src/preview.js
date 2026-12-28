@@ -16,7 +16,7 @@ export function previewConfig(doc = globalThis.document) {
 }
 
 /**
- * Load the manifest: { label, href, ref, sha, model, turns: [url, ...] }.
+ * Load the manifest: { label, href, ref, sha, model, chat, turns: [url, ...] }; chat, the public chat's address, is on main's page alone.
  * Turn urls are relative to the manifest. Throws with a plain message on failure.
  */
 export async function loadPreview(config, fetchImpl = globalThis.fetch, base = globalThis.location?.href) {

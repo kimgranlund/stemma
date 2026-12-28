@@ -16,6 +16,7 @@ import { changedDrawings, beforeAfterHtml } from './glyphThumbs.js';
 import { createCarried } from './carried.js';
 import { turnLine, turnState } from './turnSteps.js';
 import { createWorkingRow } from './workingRow.js';
+import { NOTICE, NO_IMAGES, RECORDED, refusalWords } from './publicChat.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -39,6 +40,8 @@ export function traceSummary(c) {
  * transport: how the model is reached (default: the local gateway).
  * status: a known { mode, model, label } instead of asking the gateway, as the
  * static previews do (they have no gateway).
+ * publicChat: whether our Worker answers on the public page (src/agent/publicChat.js); until it has said so a message waits, and when it
+ * does not, transport and status hold.
  * storage: where the model and effort pick is kept (default: this page's localStorage).
  */
 /** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
@@ -48,9 +51,9 @@ export function traceSummary(c) {
  * (src/ui/chatImages.js fills it), and each one sent is kept on the shelf so a save writes it.
  */
 /**
- * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any, references?: { show: (phrase:string) => void, close: () => void } }} options
+ * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any, references?: { show: (phrase:string) => void, close: () => void }, publicChat?: Promise<import('./publicChat.js').PublicChat | null> | null }} options
  */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null, references = null }) {
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null, references = null, publicChat = null }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
@@ -63,6 +66,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
   let turnPick = {};
+  /** The public page's Worker, once it has said that it is ready. @type {import('./publicChat.js').PublicChat | null} */
+  let live = null;
+  let opening = publicChat !== null, lastError = '';
 
   // Lines in the log stay until the log is emptied, so they take no listener of their own: one
   // listener on the log runs the handler of the nearest line or button that has one.
@@ -155,9 +161,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   function endTrace() { if (traceNow) turnFont = traceNow.font; traceNow = null; }
 
   const working = createWorkingRow({ row: root.querySelector('[data-chat-working]'), log, signal });
+  const local = transport ?? httpTransport(undefined, undefined, () => turnPick);
   const chat = createChat({
     session,
-    transport: transport ?? httpTransport(undefined, undefined, () => turnPick),
+    transport: (messages, options) => (live ? httpTransport(live.url, fetchImpl, () => turnPick, refusalWords) : local)(messages, options),
+    serverLimits: () => live?.limits ?? null,
     onEvent(ev) {
       working.event(ev);
       if (ev.type === 'delta') {
@@ -176,11 +184,13 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') {
         reply = null; line('error', ev.message);
+        lastError = ev.code ?? '';
+        if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
         diagnostics?.chat.error(ev.message);
         if (ev.type === 'error' && ev.code !== 'stopped') refreshGateway();
-        // Stop is the person's own act, and a refusal is the model's answer: neither is a fault.
+        // Stop is the person's own act, a refusal is the model's answer, and a limit is ours: none is a fault.
         if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
-        else if (ev.code !== 'stopped') diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
+        else if (!['stopped', 'limit', 'size'].includes(ev.code)) diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
       }
       else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; endTrace(); turnFont = null; }
     },
@@ -368,6 +378,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const thread = tag ? session.questionContext?.(`$${tag[1].toLowerCase()}`) ?? null : null;
     const word = thread ? null : text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
     const command = !thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))));
+    // For a few seconds after the page opens it is not known who answers. The words stay where they are meanwhile.
+    if (!command && opening) { publicChat?.then(() => (delivered ? deliver(delivered, { typed }) : submit(null, { typed, starter }))); return; }
     // Commands run on their own; waiting images stay for the next message to the agent, and so
     // does the composer's draft when a card sends.
     const sent = command || delivered ? [] : images?.draft.take() ?? [];
@@ -413,6 +425,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // The images are the agent's to use while the turn runs (reference calibrate, addImage);
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
+    if (settings.status?.mode === 'replay') line('attached sent', RECORDED);
+    lastError = '';
     let kept = false, turn = null;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed }); turn = chat.turn; }
     catch (err) { line('error', err.message); }
@@ -426,7 +440,21 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // Shown however the answer ended: a stopped or failed one keeps its edits.
     addTurnRow(turn);
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
+    // On the public page a message that was not answered (a limit, a full chat, no connection) goes back in the box, ahead of a draft typed meanwhile.
+    if (!kept && live && lastError && lastError !== 'stopped') putBack(text);
     sendWaiting(kept);
+  }
+
+  /** @param {string} text */
+  function putBack(text) { if (input) input.value = [text, input.value.trim()].filter(Boolean).join('\n'); }
+
+  /** An empty chat with the same font. A message put back in the box stays there. */
+  function startOver() {
+    if (chat.busy) return;
+    chat.reset();
+    turnRows.length = 0;
+    log.replaceChildren();
+    line('attached', NOTICE);
   }
 
   /**
@@ -592,7 +620,19 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       checking = false;
     }
   }
-  if (status) useStatus(status);
+  if (publicChat) {
+    mode.textContent = 'Looking for the agent…';
+    publicChat.then((found) => {
+      opening = false;
+      if (signal.aborted) return;
+      live = found;
+      if (!live) { useStatus(status); return; }
+      images?.draft.close(NO_IMAGES);
+      root.querySelector('[data-chat-image]')?.remove();
+      useStatus({ ...live.status, label: status?.label });
+      line('attached', NOTICE);
+    });
+  } else if (status) useStatus(status);
   else {
     refreshGateway();
     input.addEventListener('focus', refreshGateway, { signal });
@@ -601,5 +641,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { offer, deliver, dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, deliver, mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
 }

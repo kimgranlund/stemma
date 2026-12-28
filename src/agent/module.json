@@ -34,6 +34,7 @@
     "glyphThumbs.js",
     "images.js",
     "markdown.js",
+    "publicChat.js",
     "recipes.js",
     "session.js",
     "turnSteps.js"

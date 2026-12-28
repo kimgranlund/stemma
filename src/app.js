@@ -32,6 +32,7 @@ import { mountTheme } from './ui/theme.js';
 import { mountLinkRoute } from './ui/linkRoute.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
+import { connectPublicChat } from './agent/publicChat.js';
 import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
 import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
@@ -807,7 +808,7 @@ problems = mountProblems({
   download: files.download,
   status(msg) { statusMsg = msg; updateStatus(); },
   isDragging: () => Boolean(session.state.preview),
-  inputs: () => reportInputs(chatOptions.status?.mode),
+  inputs: () => reportInputs(chat.mode()),
 });
 const cmdk = mountCmdk({
   font: () => session.font,
@@ -879,14 +880,14 @@ function reportInputs(chatMode) {
   };
 }
 
-/** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. */
+/** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. Main's page has the address of our Worker, and asks it instead when it is ready. */
 async function previewChat() {
   if (!preview) return {};
   try {
     const m = await loadPreview(preview);
     previewLabel = m.label ?? '';
     updateTitle();
-    return { transport: replayTransport(m.turns), status: { mode: 'replay', model: m.model ?? 'recorded', label: m.label } };
+    return { publicChat: m.chat ? connectPublicChat(m.chat) : null, transport: replayTransport(m.turns), status: { mode: 'replay', model: m.model ?? 'recorded', label: m.label } };
   } catch (err) {
     console.warn(err);
     return { transport: replayTransport([]), status: { mode: 'preview: recording unavailable, commands only' } };
