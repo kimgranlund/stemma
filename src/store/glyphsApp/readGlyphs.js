@@ -54,7 +54,7 @@ import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY } from '../ufo.js';
 import { SMART_LAYER } from '../ufoLayers.js';
 
-/** @import { GlyphsDoc, GlyphsGlyph, GlyphsKerning, GlyphsLayer, GlyphsNumber, GlyphsParam, GlyphsShape } from './types.js' */
+/** @import { GlyphsMaster, GlyphsDoc, GlyphsGlyph, GlyphsKerning, GlyphsLayer, GlyphsNumber, GlyphsParam, GlyphsShape } from './types.js' */
 /** @typedef {(what: string, k?: number) => void} Skip */
 /** A glyph's or layer's lib on its way to the glif, by key. @typedef {Record<string, unknown>} Lib */
 /** The last id given in a layer, and the kinds of node the smooth flag cannot say, by id. @typedef {{ k: number, nodeTypes: Record<string, string> }} Ids */
@@ -177,7 +177,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   const defaultMaster = regularMaster(src.customParameters, masters);
   // User-space axes and instances, as glyphsLib builds them (axes.js).
   const srcMasters = src.fontMaster.map((m) => ({ ...m, id: String(m.id) }));
-  const { axes: dsAxes, unmapped } = designspaceAxes(src, axes, srcMasters, srcMasters.find((m) => m.id === defaultMaster.id));
+  const { axes: dsAxes, unmapped } = designspaceAxes(src, axes, srcMasters, /** @type {GlyphsMaster} */ (srcMasters.find((m) => m.id === defaultMaster.id)));
   // An axis with no map has the masters' own values in the font, so those are read again by what a font can hold.
   const tooFar = dsAxes.filter((a) => !asUser.has(a.tag) && !(fitsAxis(a.min) && fitsAxis(a.max)));
   if (tooFar.length) return readGlyphsData(doc, { fileName, asUser: new Set([...asUser, ...tooFar.map((a) => a.tag)]) });

@@ -9,6 +9,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createSession } from '../src/agent/session.js';
 import { componentPaths, everyLayer, masterById } from '../src/core/model.js';
 import { smartProblems } from '../src/core/smart.js';
+import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
 
 const FIX = fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url));
 
@@ -532,4 +533,26 @@ test('a stale rename of an axis offers no accept that would part it from its val
   assert.throws(() => t.tools.commit(waits, { glyphs }), /in A change together, .*Accept the whole proposal, or revise your selection/);
   t.tools.commit(waits);
   assert.deepEqual(smartProblems(t.font), []);
+});
+
+test('a part whose smart axis is gone but not its smart layers is refused by name in a .glyphs export, and both ways out that it names work', async () => {
+  const part = '_part.stem', s = await session();
+  const written = (/** @type {any} */ font) => writeGlyphs(font, new Map(), 'sources').doc.glyphs.find((/** @type {any} */ g) => g.glyphname === part).layers;
+  const poles = () => written(s.font).filter((/** @type {any} */ l) => l.associatedMasterId).map((/** @type {any} */ l) => l.partSelection);
+  const edit = (/** @type {string} */ op, /** @type {any} */ args) => s.tools.edit([{ op, args: { glyph: part, ...args } }], { allMasters: true, why: op });
+  const id = s.font.glyphs[part].smartLayers[s.font.masters[0].id][0].smartId, before = poles();
+  assert.ok(before.length && before.every(Boolean));
+  // The layer sits where the master does, so its last axis can be deleted.
+  edit('setSmartLayerLocation', { id, location: { height: 0 } });
+  edit('deleteGlyphAxis', { name: 'height' });
+  const refused = /^Error: _part\.stem has smart layers but no smart axis, .*addGlyphAxis.*setSmartLayerLocation.*deleteSmartLayer/;
+  assert.throws(poles, refused);
+  assert.throws(() => written({ ...s.font, glyphs: { ...s.font.glyphs, [part]: { ...s.font.glyphs[part], axes: [] } } }), refused);
+  edit('addGlyphAxis', { name: 'height', min: 0, max: 100 });
+  edit('setSmartLayerLocation', { id, location: { height: 100 } });
+  assert.deepEqual(poles(), before);
+  s.tools.history('undo'); s.tools.history('undo');
+  assert.throws(poles, refused);
+  edit('deleteSmartLayer', { id });
+  assert.deepEqual(poles(), []);
 });

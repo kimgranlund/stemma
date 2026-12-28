@@ -16,27 +16,36 @@ import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
 
+/** @import { GlyphsAxis, GlyphsDoc, GlyphsInstance, GlyphsMaster, GlyphsParam, GlyphsProperty } from './types.js' */
+/** An axis and its place among the file's axes. @typedef {GlyphsAxis & { index: number }} PlacedAxis */
+/** A master or an instance, with what axisNumbers.js found of it. @typedef {Pick<GlyphsMaster, 'axesValues' | 'customParameters'> & { weight?: unknown, width?: unknown, weightClass?: unknown, widthClass?: unknown, isInstance?: boolean, [REPLACED]?: number[], [NO_LOCATION]?: string[] }} Place */
+/** User location -> design location. @typedef {Record<string, number>} Mapping */
+/** An axis as the designspace has it, in user space. @typedef {{ name: string, tag: string, hidden?: unknown, min: number, max: number, default: number, map: [number, number][] | null }} BuiltAxis */
+
+/** @type {Record<string, number>} */
 const WEIGHT_CODES = { Thin: 100, ExtraLight: 200, UltraLight: 200, Light: 300, Normal: 400, Regular: 400, Medium: 500, DemiBold: 600, SemiBold: 600, Bold: 700, UltraBold: 800, ExtraBold: 800, Black: 900, Heavy: 900 };
+/** @type {Record<string, number>} */
 const WIDTH_CODES = { 'Ultra Condensed': 1, 'Extra Condensed': 2, Condensed: 3, SemiCondensed: 4, 'Medium (normal)': 5, 'Semi Expanded': 6, Expanded: 7, 'Extra Expanded': 8, 'Ultra Expanded': 9 };
+/** @type {Record<string, number>} */
 const WIDTH_CLASS_TO_VALUE = { 1: 50, 2: 62.5, 3: 75, 4: 87.5, 5: 100, 6: 112.5, 7: 125, 8: 150, 9: 200 };
 
-/** An enabled custom parameter's value, or undefined. */
+/** An enabled custom parameter's value, or undefined. @param {GlyphsParam[] | undefined} list @param {string} name */
 function param(list, name) {
   const p = (list ?? []).find((x) => x.name === name && String(x.disabled ?? '0') !== '1');
   return p?.value;
 }
 
-/** fontTools' floatToFixedToFloat(v, 16): the value as fvar can hold it. */
+/** fontTools' floatToFixedToFloat(v, 16): the value as fvar can hold it. @param {number} v */
 const fixed16 = (v) => Math.round(v * 65536) / 65536;
 
 /** What axisNumbers.js found: on an instance, the axes, by number, whose map it makes no point of; on a master, the axes it has no Axis Location for; on the font, the axes read without any Axis Location and without the Axis Mappings. */
 export const REPLACED = Symbol('replaced'), NO_LOCATION = Symbol('no location'), NO_LOCATIONS = Symbol('no locations'), NO_MAPPING = Symbol('no mapping');
 
-/** fontTools.varLib.models.piecewiseLinearMap. */
+/** fontTools.varLib.models.piecewiseLinearMap. @param {number} v @param {Mapping} mapping */
 export function piecewiseLinearMap(v, mapping) {
   const keys = Object.keys(mapping).map(Number).sort((a, b) => a - b);
   if (!keys.length) return v;
-  const at = (k) => mapping[k] ?? mapping[String(k)];
+  const at = (/** @type {number} */ k) => mapping[k] ?? mapping[String(k)];
   if (keys.includes(v)) return at(v);
   const k0 = keys[0], k1 = keys[keys.length - 1];
   if (v < k0) return v + at(k0) - k0;
@@ -45,12 +54,12 @@ export function piecewiseLinearMap(v, mapping) {
   return at(a) + ((at(b) - at(a)) * (v - a)) / (b - a);
 }
 
-/** A Glyphs weight or width string (or number) -> user location; null when the string is not one of Glyphs'. */
+/** A Glyphs weight or width string (or number) -> user location; null when the string is not one of Glyphs'. @param {string} tag @param {unknown} value @returns {number | null} */
 function userLocFromCode(tag, value) {
-  const lookup = (codes, v) => codes[v] ?? codes[String(v).split(/\s+/).join('')] ?? Object.entries(codes).find(([k]) => k.replace(/\s+/g, '') === String(v).replace(/\s+/g, ''))?.[1];
+  const lookup = (/** @type {Record<string, number>} */ codes, /** @type {unknown} */ v) => codes[/** @type {string} */ (v)] ?? codes[String(v).split(/\s+/).join('')] ?? Object.entries(codes).find(([k]) => k.replace(/\s+/g, '') === String(v).replace(/\s+/g, ''))?.[1];
   if (tag === 'wght') {
     const n = value === undefined || value === null ? 400 : /^-?\d+(\.\d+)?$/.test(String(value)) ? Math.trunc(Number(value)) : lookup(WEIGHT_CODES, value);
-    return Number.isFinite(n) ? n : null;
+    return Number.isFinite(n) ? /** @type {number} */ (n) : null;
   }
   const c = value === undefined || value === null ? 5 : /^\d+$/.test(String(value)) ? Number(value) : lookup(WIDTH_CODES, value);
   return c == null ? null : WIDTH_CLASS_TO_VALUE[c] ?? null;
@@ -59,12 +68,14 @@ function userLocFromCode(tag, value) {
 /**
  * glyphsLib's AxisDefinition for each axis: { name, tag, index }. A master or instance is
  * { axesValues, customParameters, weightClass?, widthClass?, isInstance }.
+ * @param {Place} obj @param {PlacedAxis} axis
  */
 export function designLoc(obj, axis) {
   const v = obj.axesValues?.[axis.index];
   return v === undefined ? (axis.index < 2 ? 100 : 0) : numberOr(v, 0);
 }
 
+/** @param {Place} obj @param {PlacedAxis} axis */
 function axisLocationCP(obj, axis) {
   const loc = param(obj.customParameters, 'Axis Location');
   if (!Array.isArray(loc)) return null;
@@ -72,7 +83,7 @@ function axisLocationCP(obj, axis) {
   return e && e.Location !== undefined ? numberOr(e.Location) : null;
 }
 
-/** AxisDefinition.get_user_loc. Masters carry Glyphs' default weight and width names ("Regular", normal). */
+/** AxisDefinition.get_user_loc. Masters carry Glyphs' default weight and width names ("Regular", normal). @param {Place} obj @param {PlacedAxis} axis */
 function userLoc(obj, axis) {
   let u = axis.tag === 'wght' ? 400 : designLoc(obj, axis);
   if (axis.tag === 'wght' || axis.tag === 'wdth') {
@@ -86,17 +97,18 @@ function userLoc(obj, axis) {
   return al == null ? u : al;
 }
 
-const isIdentity = (m) => Object.entries(m).every(([u, d]) => Number(u) === d);
+const isIdentity = (/** @type {Mapping} */ m) => Object.entries(m).every(([u, d]) => Number(u) === d);
 /** Whether design values reach from the lowest location to the highest. @param {number[]} design @param {number[]} locs */
 export const covers = (design, locs) => design.length > 0 && Math.min(...design) <= Math.min(...locs) && Math.max(...locs) <= Math.max(...design);
-const reverse = (m) => Object.fromEntries(Object.entries(m).sort((a, b) => Number(a[0]) - Number(b[0])).map(([u, d]) => [d, Number(u)]));
-const interpolatedUserLoc = (m, d) => fixed16(piecewiseLinearMap(d, reverse(m)));
+const reverse = (/** @type {Mapping} */ m) => Object.fromEntries(Object.entries(m).sort((a, b) => Number(a[0]) - Number(b[0])).map(([u, d]) => [d, Number(u)]));
+const interpolatedUserLoc = (/** @type {Mapping} */ m, /** @type {number} */ d) => fixed16(piecewiseLinearMap(d, reverse(m)));
 
+/** @param {string} tag @param {Mapping} mapping @param {number[]} masterLocs */
 function extendToMasters(tag, mapping, masterLocs) {
   const points = Object.entries(mapping).map(([u, d]) => [d, Number(u)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const first = Math.min(...masterLocs), last = Math.max(...masterLocs);
   if (points.length < 2 || !points.some(([d]) => first <= d && d <= last)) return null;
-  const valid = tag === 'wght' ? (v) => v >= 1 && v <= 1000 : tag === 'wdth' ? (v) => v > 0 : () => true;
+  const valid = tag === 'wght' ? (/** @type {number} */ v) => v >= 1 && v <= 1000 : tag === 'wdth' ? (/** @type {number} */ v) => v > 0 : () => true;
   const out = { ...mapping };
   for (const d of [first, last]) {
     let seg;
@@ -112,6 +124,7 @@ function extendToMasters(tag, mapping, masterLocs) {
   return out;
 }
 
+/** @param {Mapping} mapping @param {number[]} masterLocs @returns {Mapping} */
 function trimToMasters(mapping, masterLocs) {
   const first = Math.min(...masterLocs), last = Math.max(...masterLocs);
   const trimmed = Object.fromEntries(Object.entries(mapping).filter(([, d]) => first <= d && d <= last));
@@ -120,9 +133,9 @@ function trimToMasters(mapping, masterLocs) {
   return trimmed;
 }
 
-const sameMapping = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([u, d]) => b[u] === d);
+const sameMapping = (/** @type {Mapping} */ a, /** @type {Mapping} */ b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([u, d]) => b[u] === d);
 
-/** Is an instance built? Glyphs reads both exports = 0 and active = 0 as off; variable-font settings are not instances. */
+/** Is an instance built? Glyphs reads both exports = 0 and active = 0 as off; variable-font settings are not instances. @param {GlyphsInstance} inst */
 export function instanceActive(inst) {
   return String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0' && inst.type !== 'variable';
 }
@@ -131,19 +144,23 @@ export function instanceActive(inst) {
  * The designspace axes: [{ name, tag, min, max, default, map: [[user, design]] | null }] in user
  * space, and the tags whose instances' user locations the map does not give back.
  * masters: [{ ...Glyphs master, location: { axisName: design } }], def: the default master.
+ * @param {GlyphsDoc & { [NO_MAPPING]?: Set<string>, [NO_LOCATIONS]?: Set<string> }} src
+ * @param {GlyphsAxis[]} axes
+ * @param {Place[]} masters
+ * @param {Place} def
  */
 export function designspaceAxes(src, axes, masters, def) {
-  const custom = param(src.customParameters, 'Axis Mappings');
-  const active = (src.instances ?? []).filter(instanceActive).map((i) => ({ ...i, isInstance: true }));
+  const custom = /** @type {Record<string, Record<string, unknown>> | undefined} */ (param(src.customParameters, 'Axis Mappings'));
+  const active = (src.instances ?? []).filter(instanceActive).map((i) => /** @type {Place} */ ({ ...i, isInstance: true }));
   const usesAxisLocation = axes.length > 0 && masters.every((m) => Array.isArray(param(m.customParameters, 'Axis Location')));
-  const out = [];
-  const unmapped = new Set();
+  const out = /** @type {BuiltAxis[]} */ ([]);
+  const unmapped = /** @type {Set<string>} */ (new Set());
   axes.forEach((a, index) => {
     const axis = { ...a, index };
     const instances = active.filter((i) => !i[REPLACED]?.includes(index)); // a value put in for one that cannot be read maps nothing
     const masterLocs = masters.map((m) => designLoc(m, axis));
     const regularDesign = designLoc(def, axis);
-    let mapping, regularUser, wanted = false;
+    let mapping = /** @type {Mapping} */ ({}), regularUser, wanted = false;
     const mapped = custom && typeof custom === 'object';
     if (mapped && !custom[axis.tag]) return; // glyphsLib skips an axis the Axis Mappings leave out
     if (mapped && !src[NO_MAPPING]?.has(axis.tag) && Object.keys(custom[axis.tag]).length) {
@@ -158,9 +175,9 @@ export function designspaceAxes(src, axes, masters, def) {
       mapping = trimmed;
       regularUser = def[NO_LOCATION]?.includes(axis.name) ? piecewiseLinearMap(regularDesign, reverse(mapping)) : userLoc(def, axis);
     } else {
-      const fromInstances = {};
+      const fromInstances = /** @type {Mapping} */ ({});
       for (const i of instances) { const u = userLoc(i, axis); if (u != null) fromInstances[u] = designLoc(i, axis); }
-      const fromMasters = Object.fromEntries(masterLocs.map((d) => [d, d]));
+      const fromMasters = /** @type {Mapping} */ (Object.fromEntries(masterLocs.map((d) => [d, d])));
       let unm = false;
       if (!Object.keys(fromInstances).length) mapping = fromMasters;
       else if (isIdentity(fromInstances)) { mapping = fromMasters; unm = !covers(Object.values(fromMasters), Object.values(fromInstances)); }
@@ -186,14 +203,14 @@ export function designspaceAxes(src, axes, masters, def) {
     // with their default user location): one is kept when it spans a range, sits off that location,
     // has a map, or its instances map it in a way the masters do not give back.
     if (axis.implicit != null && min === max && min === Number(axis.implicit) && identity && !wanted) return;
-    out.push({ name: axis.name, tag: axis.tag, hidden: axis.hidden, min, max, default: Math.min(max, Math.max(min, regularUser)), map: identity ? null : Object.entries(mapping).map(([u, d]) => [Number(u), d]).sort((x, y) => x[0] - y[0]) });
+    out.push({ name: axis.name, tag: axis.tag, hidden: axis.hidden, min, max, default: Math.min(max, Math.max(min, regularUser)), map: identity ? null : Object.entries(mapping).map(([u, d]) => /** @type {[number, number]} */ ([Number(u), d])).sort((x, y) => x[0] - y[0]) });
   });
   // No axis left: glyphsLib's last resort, a Weight axis at 400 that does nothing (fontmake issue 644).
   if (!out.length && axes.length) { const w = axes.find((a) => a.tag === 'wght') ?? axes[0]; out.push({ name: w.name, tag: w.tag, hidden: w.hidden, min: 400, max: 400, default: 400, map: null }); }
   return { axes: out, unmapped };
 }
 
-/** glyphsLib's _get_linked_style and build_stylemap_names. */
+/** glyphsLib's _get_linked_style and build_stylemap_names. @param {string | undefined} familyName @param {string} styleName @param {boolean} isBold @param {boolean} isItalic @param {string | undefined} linkStyle */
 function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
   const styleMapStyleName = [isBold ? 'bold' : '', isItalic ? 'italic' : ''].filter(Boolean).join(' ') || 'regular';
   let linked = linkStyle;
@@ -211,21 +228,26 @@ function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
   return { styleMapFamilyName: linked ? `${familyName ?? ''} ${linked}` : familyName, styleMapStyleName };
 }
 
-/** A localised property's value (dflt or ENG first), or a plain one. */
+/** A localised property's value (dflt or ENG first), or a plain one. @param {GlyphsProperty[] | undefined} list @param {string} key @returns {string | undefined} */
 function property(list, key) {
-  return propertyValue(list, key);
+  return /** @type {string | undefined} */ (propertyValue(list, key));
 }
 
 /**
  * The active instances as designspace instances: { familyName, styleName, postscriptFontName,
  * styleMapFamilyName, styleMapStyleName, location: { axisName: design } }, on the axes kept.
+ * @param {GlyphsDoc} src
+ * @param {GlyphsAxis[]} axes
+ * @param {BuiltAxis[]} kept
+ * @param {Set<string>} unmapped
+ * @param {string} family
  */
 export function designspaceInstances(src, axes, kept, unmapped, family) {
   const tags = new Map(kept.map((a) => [a.tag, a]));
   return (src.instances ?? []).filter(instanceActive).map((inst) => {
-    const familyName = property(inst.properties, 'familyNames') ?? param(inst.customParameters, 'familyName') ?? family;
+    const familyName = /** @type {string} */ (property(inst.properties, 'familyNames') ?? param(inst.customParameters, 'familyName') ?? family);
     const styleName = String(inst.name ?? 'Regular');
-    const location = {};
+    const location = /** @type {Record<string, number>} */ ({});
     axes.forEach((a, index) => {
       const k = tags.get(a.tag);
       if (!k) return;
@@ -253,7 +275,7 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
  * active setting, named after it, over every designspace axis in full, with the file name of its fileName
  * parameter, else the family name, "-" and the setting's name unless it is Regular, and "VF", spaces taken out
  * (Rubik's Regular gives RubikVF). Its parameters and properties become its public.fontInfo.
- * @param {any} src the .glyphs document
+ * @param {GlyphsDoc} src the .glyphs document
  * @param {{ name: string }[]} kept the designspace axes
  * @param {string} family the font's family name
  * @returns {{ name: string, number: number, filename: string, axes: string[], info: Record<string, any>, mapped: Set<string> }[]} number: which instance of the file it is, from 1
