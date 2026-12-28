@@ -76,7 +76,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1004,6 +1004,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isWholeMark(text)) { session.queueWhole?.(); return null; }
   // And for a letter drawn over whose intermediate and smart layers were finished with it.
   if (running.replay && isBetweenMark(text)) { session.queueBetween?.(); return null; }
+  // An answer whose variant could not land left the others open; without the line a replayed one rejects them, as it did when it was saved.
+  if (running.replay && isAnswerMark(text)) { session.queueAnswer?.(); return null; }
   // That a redraw waited says nothing to a replay, which holds it again by its caller; it must not end the marks before it.
   if (running.replay && isHoldsMark(text)) return null;
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it

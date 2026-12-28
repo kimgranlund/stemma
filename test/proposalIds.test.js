@@ -251,7 +251,7 @@ test('an edit that would give its points other numbers than its preview did is r
   }
 });
 
-test('an edit that waits for another proposal\'s numbers names it, and lands once that one is rejected', async () => {
+test('an edit that waits for another proposal\'s numbers names it, and lands once an answer rejects that one', async () => {
   const s = /** @type {Any} */ (setup({}).session);
   const id = propose(s, [ins(0.3), move('n9')]);
   edit(s, [ins(0.7)]);
@@ -260,8 +260,12 @@ test('an edit that waits for another proposal\'s numbers names it, and lands onc
   edit(s, [{ op: 'setWidth', glyph: 'v', args: { width: 700 } }]);
   refused(s, id);
   assert.throws(() => s.tools.commit(id), new RegExp(`\\${holder} holds the numbers it would give them. Accept or reject \\${holder} first`));
-  await runCommand(s, `reject ${holder}`);
-  assert.equal(accept(s, id), 'landed');
+  // As variants of one question: the answer rejects the holder, so its pick lands.
+  s.tools.ask({ question: 'Which?', variants: [holder, id] });
+  const was = s.font.glyphs.v;
+  assert.equal(s.tools.answer('$q1', { choice: 2 }).accepted, id);
+  assert.ok(s.font.glyphs.v !== was, 'it landed');
+  assert.equal(s.state.proposals.size, 0);
 });
 
 test('a step on the font keeps a counter up too, and another glyph\'s ids are not read as this one\'s', async () => {
