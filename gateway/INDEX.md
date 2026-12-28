@@ -13,4 +13,16 @@ The local model gateway: holds the API key, adds the model, the system prompt an
 | `system.md` | You are the agent in Stemma, a type design editor. |
 | `upstream.mjs` | Where the local gateway finds the API key, and what it reads of a recorded answer. |
 
+### `public/`
+
+| File | What it is |
+|---|---|
+| `build.mjs` | Writes built.mjs, which the Worker carries: its settings, the instructions, the tools and the part of the gateway's config that a call needs. |
+| `built.mjs` | Written by gateway/public/build.mjs. |
+| `config.json` |  |
+| `entry.mjs` | The Worker's entry (wrangler.toml, main). |
+| `usage.mjs` | The count of the public chat's calls: one Durable Object for the whole chat, which keeps one day (UTC) in its storage. |
+| `worker.mjs` | The server of the public page's chat: a Cloudflare Worker that holds the API key, which a public page cannot. |
+| `wrangler.toml` |  |
+
 <!-- end of generated part -->

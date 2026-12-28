@@ -20,10 +20,10 @@ export const FILES = ['config.json', 'entry.mjs', 'usage.mjs', 'worker.mjs', 'wr
 export function build() {
   const cfg = loadConfig(), settings = JSON.parse(readFileSync(at('config.json'), 'utf8'));
   if (!settingsHold(settings, cfg)) throw new Error('gateway/public/config.json: a setting is missing, misspelt or no whole number above 0, or names a model or an effort that gateway/config.json does not');
-  const ids = Object.values(settings.models), { fallbacks, ...request } = cfg.request;
-  // No fallbacks and not their beta: another model would be asked again, at its own price.
+  const ids = Object.values(settings.models);
+  // Without the beta for fallbacks, which the Worker takes out of every call.
   const gateway = {
-    anthropicVersion: cfg.anthropicVersion, betas: cfg.betas.filter((/** @type {string} */ b) => !b.startsWith('server-side-fallback-')), request, system: cfg.system,
+    anthropicVersion: cfg.anthropicVersion, betas: cfg.betas.filter((/** @type {string} */ b) => !b.startsWith('server-side-fallback-')), request: cfg.request, system: cfg.system,
     choices: { models: cfg.choices.models.filter((/** @type {any} */ m) => ids.includes(m.id)), efforts: cfg.choices.efforts }, connectTimeoutMs: cfg.limits.connectTimeoutMs,
   };
   const tools = createModelTools(registry).definitions(), hash = createHash('sha256').update(JSON.stringify({ settings, gateway, tools }));

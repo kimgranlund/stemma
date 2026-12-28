@@ -127,7 +127,7 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
     try {
       const res = await env.USAGE.get(env.USAGE.idFromName('all')).fetch('https://usage/', { method: 'POST', body: JSON.stringify({ day, visitor: await visitorName(ip, key), perVisitor: limits.callsPerVisitor, perDay: limits.callsPerDay }) });
       count = await res.json();
-      if (!res.ok || !Number.isSafeInteger(count?.all) || ![null, 'visitor', 'day'].includes(count.over)) throw new Error('no count');
+      if (!res.ok || !Number.isSafeInteger(count?.own) || ![null, 'visitor', 'day'].includes(count.over)) throw new Error('no count');
     } catch {
       log('the count failed');
       return say(503, { code: 'count', error: 'This request could not be counted, so it was not sent.' });
@@ -136,10 +136,11 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
       const again = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
       return say(429, { code: 'limit', whose: count.over, again, error: `${count.over === 'visitor' ? 'You have used' : 'The visitors of this page have used'} all of today's answers in this chat.` });
     }
-    // Read by whoever looks after the chat, to see that the count is right.
-    const counted = { 'x-calls-today': `${count.all}/${limits.callsPerDay}` };
+    // The visitor's own count, to see by hand that it is right. No page reads it, and the day's total is told to nobody.
+    const counted = { 'x-your-calls-today': String(count.own) };
 
-    const call = requestBody({ ...gateway, request: { ...gateway.request, max_tokens: limits.answerTokens } }, {
+    // No fallbacks, whoever set them: another model would be asked again, at its own price.
+    const { fallbacks, ...call } = requestBody({ ...gateway, request: { ...gateway.request, max_tokens: limits.answerTokens } }, {
       model: settings.models[body.model ?? Object.keys(settings.models)[0]], effort: body.effort ?? settings.effort, tools, messages: body.messages,
     });
     try {
