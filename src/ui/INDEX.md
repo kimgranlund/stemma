@@ -18,7 +18,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `dialogUndo.js` | Undo and redo in the text fields of an open dialog, done by the app (issue #1132; docs/design/bezier-editor-spec.md, 26 December 2026). |
 | `favicon.svg` |  |
-| `fileMenu.js` | File controls in the top bar: one menu under the Stemma icon (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
+| `fileMenu.js` | File controls in the top bar: one menu under the Stemma icon (Kim's pick in the round 3 screens exploration) holding Save, Open… and Export…, a window for each of the last two … |
 | `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |
 | `glyphCells.js` | The glyph cells of the left pane's Glyphs list and of the Grid scene, drawn only where they can be seen (docs/design/ui-components.md, "Glyph cells", decision of 16 December 2026). |
 | `gridPrepare.js` | The Grid's glyph-set bar (#78): add the glyphs of a character set to the open family, with a preview of what would be created, what is already there and what clashes, before … |

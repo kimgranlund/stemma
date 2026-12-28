@@ -112,7 +112,7 @@ test('a saved project that the browser cannot read keeps the browser\'s own reas
   row.dataset.project = 'some-project';
   t.mock.method(session.tools, 'project', async () => { throw new DOMException('The file could not be read.', 'NotReadableError'); });
   await row.onclick(); await settled();
-  const reason = 'The file could not be read. The Stemma menu now has Download Stemma Test, which hands over its files as they are';
+  const reason = 'The file could not be read. Open… in the Stemma menu now has Download Stemma Test, which hands over its files as they are';
   assert.equal(said.at(-1), reason);
   assert.deepEqual([failed[0].error.message, failed[0].error.name, failed[0].error.cause.name], [reason, 'NotReadableError', 'NotReadableError']);
 });
@@ -139,7 +139,7 @@ test('a saved project that does not open can be downloaded as it is, and one tha
   await settled();
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test'], 'nothing to download before an open fails');
   await made[0].onclick(); await settled();
-  assert.match(failed[0].error.message, /n\.glif: holds more than one glyph.*as it is\. The Stemma menu now has Download Stemma Test, which/);
+  assert.match(failed[0].error.message, /n\.glif: holds more than one glyph.*as it is\. Open… in the Stemma menu now has Download Stemma Test, which/);
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test', 'Download Stemma Test']);
   await made[1].onclick(); await settled();
   assert.equal(said.at(-1), 'Downloaded StemmaTest.stemma.zip');

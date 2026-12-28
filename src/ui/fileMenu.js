@@ -1,16 +1,17 @@
 // File controls in the top bar: one menu under the Stemma icon (Kim's pick in
-// the round 3 screens exploration) holding Save, Open and Export, and the save
-// state beside it. Everything here calls
+// the round 3 screens exploration) holding Save, Open… and Export…, a window
+// for each of the last two (Kim, 28 December 2026, #1219), and the save state
+// beside it. Everything here calls
 // the files service (src/store/files.js), the same one the CLI and the agent
 // use, so a header Save and a typed "save" share their history.
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
-//   Open            projects saved in this browser (one that does not open can then be downloaded as it is, #1093), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
+//   Open…           a window: projects saved in this browser (one that does not open can then be downloaded as it is, #1093), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font, (Chromium) link a folder
-//   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
+//                   Also there: delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
-//   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf; a click here is the person's own act, so it downloads now
+//   Export…         a window: .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf, SVG images; a click here is the person's own act, so it downloads now
 //   Theme           System, Light or Dark (src/ui/theme.js): a view setting of this browser, never an undo step
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
@@ -67,25 +68,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <div class="menu-items" role="menu">
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>${keyText('⌘S')}</kbd></button>
         <button type="button" role="menuitem" data-act="save-as" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">Save as a copy…</button>
-        <hr>
-        <div class="menu-label muted small">Saved in this browser</div>
-        <div data-act="projects" class="menu-group"></div>
-        <hr>
-        <div class="menu-label muted small">Files on this computer</div>
-        <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button>
-        <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button>
-        <button type="button" role="menuitem" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button>
-        <button type="button" role="menuitem" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button>
         ${canLink ? '<button type="button" role="menuitem" data-act="link" title="Keep a copy of the project in a folder on disk; every save updates it">Link a folder for saving…</button>' : ''}
         <hr>
-        <div class="menu-label muted small">Browser storage</div>
-        <div data-act="delete-projects" class="menu-group"></div>
-        <button type="button" role="menuitem" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button>
-        <hr>
-        <div class="menu-label muted small">Export</div>
-        <div data-act="formats" class="menu-group"></div>
-        <button type="button" role="menuitem" data-act="svg-one" title="The glyph in view as an SVG image, in the layer in view, live treatments and components drawn in">SVG of the glyph in view</button>
-        <button type="button" role="menuitem" data-act="svg-all" title="Every glyph as an SVG image, one file each in a zip, as the Grid shows them: the glyph in view in the layer in view, the others in its master">SVG of every glyph (zip)</button>
+        <button type="button" role="menuitem" data-act="show-open" title="Open a font saved in this browser or a file on this computer; delete saved fonts">Open…</button>
+        <button type="button" role="menuitem" data-act="show-export" title="Export the font as a project, font files or images">Export…</button>
         ${theme ? `<hr>
         <div class="menu-label muted small" id="theme-label">Theme</div>
         <div data-act="theme" class="menu-group" role="group" aria-labelledby="theme-label">${THEMES.map((t) => `<label class="menu-check" data-title="${themeTitle(t)}" title="${themeTitle(t)}"><input type="radio" name="stemma-theme" role="menuitemradio" value="${t}"> ${THEME_LABELS[t]}</label>`).join('')}</div>` : ''}
@@ -103,6 +89,30 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
       </form>
     </dialog>
+    <dialog class="report-dialog file-dialog" data-act="open-dialog" aria-labelledby="open-title">
+      <form data-act="open-form">
+        <header><h2 id="open-title">Open</h2></header>
+        <div class="file-choices">
+          <h3 id="open-saved">Saved in this browser</h3>
+          <div data-act="projects" role="group" aria-labelledby="open-saved"></div>
+          <h3 id="open-files">Files on this computer</h3>
+          <div role="group" aria-labelledby="open-files">
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button></div>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button></div>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button></div>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button></div>
+          </div>
+        </div>
+        <footer><p class="muted small" data-act="open-said" role="status"></p><button type="button" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button><button type="button" data-act="open-cancel">Cancel</button></footer>
+      </form>
+    </dialog>
+    <dialog class="report-dialog file-dialog" data-act="export-dialog" aria-labelledby="export-title">
+      <form data-act="export-form">
+        <header><h2 id="export-title">Export</h2></header>
+        <div class="file-choices" data-act="formats" role="radiogroup" aria-labelledby="export-title"></div>
+        <footer><button type="button" data-act="export-cancel">Cancel</button><button type="submit" class="primary">Export</button></footer>
+      </form>
+    </dialog>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"><span data-save-label></span></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
@@ -115,7 +125,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
    */
   const q = (act) => el.querySelector(`[data-act="${act}"]`);
   const closeMenus = () => { for (const d of /** @type {NodeListOf<HTMLDetailsElement>} */ (el.querySelectorAll('details.menu'))) d.open = false; };
-  const status = (msg) => onStatus(msg);
+  const openDialog = q('open-dialog'), exportDialog = q('export-dialog');
+  /** The status line, and the Open window's own line while it is open: the page behind a dialog is dimmed. @param {string} msg */
+  const status = (msg) => { onStatus(msg); if (openDialog.open) q('open-said').textContent = msg; };
 
   function download(bytes, fileName) {
     const url = URL.createObjectURL(new Blob([bytes], { type: fileName.endsWith('.zip') ? 'application/zip' : fileName.endsWith('.json') ? 'application/json' : fileName.endsWith('.svg') ? 'image/svg+xml' : 'application/octet-stream' }));
@@ -135,9 +147,26 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return { exported: fileName, ...said };
   };
 
+  /** The images of glyphs the Export window offers after the formats: each one's label, what it holds, and whether it is every glyph. */
+  const IMAGES = Object.freeze({
+    'svg-one': { label: 'SVG of the glyph in view', summary: 'the glyph in view as an image, in the layer in view, live treatments and components drawn in', every: false },
+    'svg-all': { label: 'SVG of every glyph (zip)', summary: 'one image per glyph, as the Grid shows them: the glyph in view in the layer in view, the others in its master', every: true },
+  });
+  /** What was exported last on this page, which the window opens on. */
+  let format = 'otf';
+
   function fillFormats() {
-    q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
-    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[b.dataset.format].label));
+    const on = exportDialog.querySelector('input:checked')?.value ?? format;
+    q('formats').innerHTML = Object.entries({ ...files.formats, ...IMAGES }).map(([k, f]) => `<label class="file-choice"><input type="radio" name="stemma-format" value="${k}"${k === on ? ' checked' : ''}><span>${escapeHtml(f.label)} <small class="muted">${escapeHtml(f.summary)}</small></span></label>`).join('');
+  }
+
+  /** Export what the window has chosen: the person's own click, so it downloads now. @param {string} key */
+  function exportAs(key) {
+    if (Object.hasOwn(IMAGES, key)) {
+      const { label, every } = IMAGES[/** @type {keyof typeof IMAGES} */ (key)];
+      return exportImages(every).catch((error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(label.replace(' (zip)', '')), error }); });
+    }
+    return run(() => noted(project({ action: 'export', format: key, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[key].label));
   }
 
   /**
@@ -161,7 +190,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     status([`Exported ${file.count === 1 ? file.fileName : `${file.count} glyphs as SVG in ${file.fileName}`}${notes.length ? '.' : ''}`, ...notes].join(' '));
   }
 
-  /** Saved projects that did not open in this session: each has a row under its own that downloads its files as they are. @type {Set<string>} */
+  /** Saved projects that did not open in this session: each has a row under its own, in the Open window, that downloads its files as they are. @type {Set<string>} */
   const refused = new Set();
 
   /** Open a saved project. One that does not open can still be got out of this browser. @param {string} id @param {string} name */
@@ -171,7 +200,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       refreshProjects();
       // A browser's own error has a message that cannot be set, so this is a new one with all that run and the Problems entry read.
       const { name: kind, side, stage, folder, stack } = err;
-      throw Object.assign(new Error(`${String(err.message).replace(/\.$/, '')}. The Stemma menu now has Download ${name}, which hands over its files as they are`, { cause: err }), { name: kind, stack }, side && { side }, stage && { stage, folder });
+      throw Object.assign(new Error(`${String(err.message).replace(/\.$/, '')}. Open… in the Stemma menu now has Download ${name}, which hands over its files as they are`, { cause: err }), { name: kind, stack }, side && { side }, stage && { stage, folder });
     }
   }
 
@@ -186,16 +215,18 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   async function refreshProjects() {
     try {
       const list = await files.list();
+      // The rows are made again while the window is open, so the focus goes to the row it was on, or the one now in its place.
+      const buttons = () => /** @type {HTMLElement[]} */ ([...q('projects').querySelectorAll('button')]);
+      const was = document.activeElement, at = buttons().findIndex((b) => b === was), key = JSON.stringify({ .../** @type {HTMLElement | null} */ (was)?.dataset });
+      // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       q('projects').innerHTML = list.length
-        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${refused.has(p.id) ? `<button type="button" role="menuitem" data-download="${p.id}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button>` : ''}`).join('')
-        : '<button type="button" role="menuitem" disabled>None yet</button>';
+        ? list.map((p) => `<div class="pane-row"><button type="button" class="row-pick" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${p.current ? '' : `<button type="button" class="icon-btn" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" aria-label="Delete ${escapeHtml(p.name)}…" title="Move to the trash; Shift-click deletes it for good and frees its room now"><span class="icon icon-x" aria-hidden="true"></span></button>`}</div>${refused.has(p.id) ? `<div class="pane-row row-nested"><button type="button" class="row-pick" data-download="${p.id}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button></div>` : ''}`).join('')
+        : '<p class="muted">None yet</p>';
+      if (at >= 0) (buttons().find((b) => JSON.stringify({ ...b.dataset }) === key) ?? buttons()[Math.min(at, buttons().length - 1)] ?? q('open-folder')).focus();
       const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(openSaved(b.dataset.project, savedName(b)), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(savedName(b))); };
       for (const b of q('projects').querySelectorAll('[data-download]')) b.onclick = () => run(() => downloadSaved(b.dataset.download), (r) => `Downloaded ${r.fileName}`, exportOf(`${String(b.textContent).replace(/^Download /, '')} (.stemma.zip)`));
-      // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
-      const others = list.filter((p) => !p.current);
-      q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
-      for (const b of q('delete-projects').querySelectorAll('[data-delete]')) b.onclick = (e) => {
+      for (const b of q('projects').querySelectorAll('[data-delete]')) b.onclick = (e) => {
         const permanently = e.shiftKey;
         if (!window.confirm(permanently ? `Delete ${b.dataset.name} for good? This cannot be undone.` : `Move ${b.dataset.name} to the trash? Free storage empties the trash.`)) return;
         run(() => noted(project({ action: 'delete', project: b.dataset.delete, permanently }), () => `# deleted project ${b.dataset.name}${permanently ? ' for good' : ''} (not replayed)`), deletedMsg);
@@ -203,7 +234,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     } catch (err) { status(`Browser storage is unavailable: ${err.message}`); }
   }
 
-  /** Run a file action: close the menus, report the result or the error. */
   /**
    * A file step that cannot replay (it reads or writes the disk, or deletes): once it succeeds, the
    * session script gets a comment that says it happened.
@@ -215,25 +245,32 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return r;
   }
 
+  /** Actions under way. */
+  let running = 0;
   /**
    * Run one action and show its result in the status line. `failure` names the action and what it reads or writes
    * (the file, folder or project an open reads, the font a save writes, the copy Save as makes, the folder a link
    * keeps): an action that throws is passed to onFailed, which keeps it where it stays (the Problems UI, #486 and
-   * #491), and so is an export (#1090). A delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
+   * #491), and so is an export (#1090). The Open window stays while its action runs, takes no second one, and closes on
+   * a font that opened; a delete, a download or an open that failed leaves it there with what happened. A delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
    * @param {() => Promise<any>} fn @param {(r: any) => string} msg
    * @param {{ action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string | (() => string) }} [failure]
    */
   async function run(fn, msg, failure) {
     closeMenus();
+    if (openDialog.open) q('open-said').textContent = 'Working…';
+    running++;
     try {
       const r = await fn();
-      if (r) status(msg(r));
+      if (r?.opened) openDialog.close();
+      if (r) status(msg(r)); else if (openDialog.open) q('open-said').textContent = '';
       if (r?.opened) onOpened(session.font);
       refreshProjects();
       showState();
       return r;
     } catch (err) {
       // A cancelled picker is the page's AbortError; a worker's refusal named AbortError is still a failure.
+      if (openDialog.open) q('open-said').textContent = '';
       if (err.name !== 'AbortError' || err.side === 'worker') {
         status(err.message);
         if (failure) onFailed({ action: failure.action, file: typeof failure.file === 'function' ? failure.file() : failure.file, error: err });
@@ -241,7 +278,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       // A save that wrote the browser copy but not the folder, or a link rolled back, changes the save state too.
       showState();
       return null;
-    }
+    } finally { running--; }
   }
 
   // The status line is cut at its end, so what a save kept comes first; tell shows the whole notice, so it is not said here again.
@@ -286,24 +323,42 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     copyName.focus();
   }, { signal });
   copyName.addEventListener('input', () => { if (copyName.validity.valid) clearError(); }, { signal });
-  q('save-as').onclick = () => {
-    clearError();
-    // The dialog gives focus back to what had it, which has to be there still: the menu's button, not a row of the shut menu.
+  /** Show a dialog. It gives focus back to what had it, which has to be there still: the menu's button, not a row of the shut menu. @param {HTMLDialogElement} dialog */
+  const show = (dialog) => {
     closeMenus();
     /** @type {HTMLElement} */ (el.querySelector('[data-menu="app"] > summary')).focus();
-    copyDialog.showModal();
+    dialog.showModal();
+  };
+  q('save-as').onclick = () => { clearError(); show(copyDialog); };
+  q('show-open').onclick = () => { q('open-said').textContent = running ? 'Working…' : ''; show(openDialog); refreshProjects(); };
+  q('open-cancel').onclick = () => openDialog.close();
+  q('open-form').onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
+  openDialog.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+    if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-cancel"]')) { e.preventDefault(); e.stopPropagation(); }
+  }, { capture: true, signal });
+  q('show-export').onclick = () => {
+    for (const r of exportDialog.querySelectorAll('input')) r.checked = r.value === format;
+    show(exportDialog);
+    exportDialog.querySelector('input:checked')?.focus();
+  };
+  q('export-cancel').onclick = () => exportDialog.close();
+  q('export-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
+    e.preventDefault();
+    format = exportDialog.querySelector('input:checked')?.value ?? format;
+    exportDialog.close();
+    exportAs(format);
   };
   q('copy-cancel').onclick = () => copyDialog.close();
-  signal.addEventListener('abort', () => copyDialog.close());
-  // The page's own shortcuts would act behind the dialog.
-  copyDialog.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => e.stopPropagation(), { signal });
+  const dialogs = [copyDialog, openDialog, exportDialog];
+  signal.addEventListener('abort', () => { for (const d of dialogs) d.close(); });
+  // The page's own shortcuts would act behind a dialog.
+  for (const d of dialogs) d.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => e.stopPropagation(), { signal });
   q('copy-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
     copyDialog.close();
     const name = copyName.value;
     run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { copyName.value = ''; return `${r.kept ? `${keptMsg(r)} · ` : ''}Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
-  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.
   // It is derived from the files' state, which no view-state root carries, so it runs on every emit and
   // touches the DOM only when the text or the dot changes (P2).
@@ -339,9 +394,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg, opening(() => e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder'));
     e.target.value = '';
   };
-  const imagesFailed = (/** @type {string} */ file) => (/** @type {any} */ error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(file), error }); };
-  q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch(imagesFailed('SVG of the glyph in view')); };
-  q('svg-all').onclick = () => { closeMenus(); exportImages(true).catch(imagesFailed('SVG of every glyph')); };
   // The theme rows are radios (APG menuitemradio, as the View menu's rows are checkboxes): the one checked is the theme
   // in force, read again each time the menu opens, and a choice applies at once and leaves the menu open.
   /** Check the row of the theme chosen; the page calls it when the theme changes elsewhere (another tab). */
@@ -391,7 +443,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
 
   window.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!copyDialog.open) save(); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!dialogs.some((d) => d.open)) save(); }
   }, { capture: true, signal });
   document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); }, { signal });
 

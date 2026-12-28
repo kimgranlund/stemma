@@ -29,12 +29,13 @@ const { join } = require('node:path');
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.files);
 
-  // The header menu: Export > OpenType (.otf) is the person's click, so it downloads at once.
+  // The header menu: Export… opens on OpenType (.otf), and Export is the person's click, so it downloads at once.
   await page.click('summary.brand');
-  const labels = await page.$$eval('[data-act="formats"] [data-format]', (bs) => bs.map((b) => b.textContent));
+  await page.click('[data-act="show-export"]');
+  const labels = await page.$$eval('[data-act="formats"] label > span', (bs) => bs.map((b) => String(b.firstChild?.textContent).trim()));
   if (!labels.includes('OpenType (.otf)') || !labels.includes('TrueType (.ttf)')) fail(`menu: ${labels}`);
   else console.log(`ok menu: ${labels.join(', ')}`);
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-format="otf"]')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-form"] [type="submit"]')]);
   const zipPath = join(out, dl.suggestedFilename());
   await dl.saveAs(zipPath);
   console.log(`ok header export downloaded ${dl.suggestedFilename()}`);

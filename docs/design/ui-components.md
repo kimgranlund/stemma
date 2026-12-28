@@ -100,6 +100,11 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-28. Open… and Export… each have a window (#1219).** The File menu had 22 choices before any font was saved, and each saved font added a row to open it and another, in a different section, to delete it. Kim compared five ways to organise it and chose this one. The menu keeps Save, Save as a copy, Link a folder, Open…, Export…, the theme and the two problem commands, so its length no longer depends on the fonts saved or the formats offered. Accepted cost: an export takes four clicks where it took two.
+  - **Open.** Each saved font has its delete button beside it; Free storage is at the foot. The window stays while an action runs and takes no second one. It closes on a font that opened. After a delete, a cancelled file picker or an open that failed it stays and says what happened, since the page behind a dialog is dimmed; a saved font that did not open has its Download row there.
+  - **Export.** Each format shows the explanation that was only a tooltip. The window opens on the format exported last on this page, at first OpenType (.otf), so exporting again is Export… and Enter. A choice that was cancelled is not kept.
+  - **Both** are the page's own dialogs, beside the one for Save as a copy and outside the menu: plain buttons and native radio buttons, whose keys the browser gives. Not confirmed by Kim: the width (that of the other small dialog) and OpenType as the first choice.
+
 - **2026-12-27. Warning on a selected glyph (#1167).** A stand-in warning keeps its triangle and accessible explanation. On a filled selection it takes the cell’s text colour, including `HighlightText` in forced colours. The warning colour remains on unselected cells and on the Grid’s outline-only selection.
 
 - **26 December 2026. Glyph count and copy name (#754).** Keep the full filtered count together. When it cannot fit beside the heading, put it below the heading inside the same sticky header, leaving the list switch in place. Save as a copy keeps focus in an empty or whitespace-only field and describes the problem there until the name is valid.

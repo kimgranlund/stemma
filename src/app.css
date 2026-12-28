@@ -926,6 +926,18 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .name-dialog .report-fields { border-right: 0; }
 .name-dialog input[aria-invalid="true"] { border-color: var(--warn); }
 #copy-name-error { color: var(--warn); }
+/* The Open and Export windows of the File menu (#1219): the choices scroll, the title and the buttons stay. */
+.file-dialog { width: min(var(--dialog-w), calc(100vw - 2 * var(--page-inset))); white-space: normal; }
+.file-choices { min-block-size: 0; overflow: auto; padding: var(--gap-fields) var(--dialog-pad); }
+.file-choices h3 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--gap-label); }
+.file-choices [role="group"] + h3 { margin-block-start: var(--gap-fields); }
+.file-choices p, .file-dialog footer p { margin: 0; }
+.file-choices .pane-row > .row-pick { overflow-wrap: anywhere; }
+.file-choices .pane-row > .row-pick[aria-current] { font-weight: 600; }
+.file-dialog footer p:empty { display: none; }
+.file-choice { display: flex; align-items: start; gap: var(--gap-label); padding: var(--inset) 0; cursor: pointer; }
+.file-choice > input { flex: none; margin: 0; }
+.file-choice small { display: block; }
 .report-dialog::backdrop { background: var(--overlay-backdrop); }
 .report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 2 * var(--page-inset) - 2 * var(--border)); }
 .report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--gap-fields) var(--dialog-pad); }
