@@ -75,6 +75,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-tight-l.mjs` | Writes evals/images/tight-l.png: a monoline script l whose loop has a narrow eye (14 pixels inside a 20-pixel pen), with entry and exit strokes. |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
+| `make-woff2-fixture.py` | Writes test/fixtures/export/expected-woff2.json: the SHA-256 of each .woff2 that Stemma packs of the fixture's fonts (test/fixtures/woff2Fonts.mjs), once fontTools has unpacked it … |
 | `masters-axis-smoke.cjs` | Masters beyond two smoke test: the axis form and the order repair (docs/design/masters-and-axes.md, decisions of 16 December 2026). |
 | `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `near-tests.mjs` | The unit tests near a change, for scripts/land.mjs: those that import a changed file, by however many steps, those whose text names one, and SCANS. |
@@ -103,6 +104,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `timing-smokes.mjs` | The browser timing smokes, run against a dev server this script starts and stops: the 4 ms frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the … |
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
+| `vendor-woff2.mjs` | Write src/vendor/woff2-encoder/index.js from the published woff2-encoder 2.0.0, with Stemma's one change (issue #1197). |
 | `vocab-params.mjs` | The default of a treatment param in the vocabulary, checked on its own so a test can show it refuse (issue #520). |
 | `webkit-save-smoke.cjs` | A save in Safari's engine, read back from the browser's storage (docs/design/stemma-project-folder.md, decision of 25 December 2026). |
 | `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |

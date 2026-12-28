@@ -217,3 +217,34 @@ test('a saved project that does not open can be downloaded as it is, and one tha
   await made[0].onclick(); await settled();
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test (open)'], 'it opens again, and the row goes');
 });
+
+test('the Export window\'s check box packs the chosen font for a website, and counts for a font format alone (#1197)', async (t) => {
+  const store = createProjectStore(createMemoryFS());
+  const names = /** @type {string[]} */ ([]), blobs = /** @type {Blob[]} */ ([]), failed = /** @type {any[]} */ ([]);
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement(), createElement: () => ({ click() { names.push(this.download); } }) }), Worker: workerOf(store) });
+  t.mock.method(URL, 'createObjectURL', (/** @type {Blob} */ b) => { blobs.push(b); return 'blob:x'; });
+  t.mock.method(URL, 'revokeObjectURL', () => {});
+  const el = fakeElement(), choice = el.querySelector('[data-act="export-dialog"]').querySelector('[name="stemma-format"]:checked'), web = el.querySelector('[data-act="export-web"]');
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el, onFailed: (f) => failed.push(f) });
+  t.after(() => menu.dispose());
+  /** Choose a format, and export it. @param {string} format */
+  const exported = async (format) => {
+    choice.value = format;
+    el.querySelector('[data-act="formats"]').onchange();
+    const usable = !web.disabled, at = names.length;
+    el.querySelector('[data-act="export-form"]').onsubmit({ preventDefault() {} });
+    for (let i = 0; i < 2000 && names.length === at && !failed.length; i++) await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(failed, []);
+    return [usable, names.at(-1), Buffer.from(await blobs[blobs.length - 1].slice(0, 4).arrayBuffer()).toString('latin1')];
+  };
+  assert.deepEqual(await exported('variable'), [true, 'StemmaTest-VF.ttf', '\0\x01\0\0']);
+  web.checked = true;
+  assert.deepEqual(await exported('variable'), [true, 'StemmaTest-VF.woff2', 'wOF2']);
+  assert.deepEqual(await exported('ufo'), [false, 'StemmaTest-ufo.zip', 'PK\x03\x04'], 'a check left on does not count for the sources');
+  assert.deepEqual(await exported('variable-otf'), [true, 'StemmaTest-VF.woff2', 'wOF2'], 'and is there again for a font');
+  // The same request as a typed line gives the same font.
+  const { bytes } = await store.exportFile({ projectId: menu.files.projectId, format: 'variable-otf', options: { woff2: true } });
+  const { unpackWoff2 } = await import('../src/export/woff2.js');
+  assert.equal((await unpackWoff2(new Uint8Array(await blobs[blobs.length - 1].arrayBuffer()))).length, (await unpackWoff2(bytes)).length);
+});

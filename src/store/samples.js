@@ -27,7 +27,7 @@ export const BUILDS_FILE = 'proof/builds.json';
 const MAX_BUILDS = 200;
 
 /** A sample as a file has it: only its name is sure. @typedef {{ name: string, text: string, group: string | null, size: number, direction: string, language: string | null, features: Record<string, boolean>, from: { kind: string, digest?: string, targetId?: string }, occurrence: number | null }} Sample */
-/** A receipt as a file has it. @typedef {{ fileName: string, digest: string, rev: number, targetId: string | null, styleName: string | null, format: string, at: string }} BuildReceipt */
+/** A receipt as a file has it. @typedef {{ fileName: string, digest: string, rev: number, targetId: string | null, styleName: string | null, format: string, woff2?: boolean, at: string }} BuildReceipt */
 
 /**
  * What the book can hold of a parsed proof/samples.json (key samples) or proof/builds.json (key builds), and what it cannot, for the open to
@@ -156,7 +156,7 @@ export function createSampleBook({ samples = [], builds = [] } = {}) {
     get view() { return view; },
 
     addBuilds(list, { rev, at }) {
-      const added = list.map((b) => ({ fileName: b.fileName, digest: b.digest, rev, targetId: b.targetId ?? null, styleName: b.styleName ?? null, format: b.format, at }));
+      const added = list.map((b) => ({ fileName: b.fileName, digest: b.digest, rev, targetId: b.targetId ?? null, styleName: b.styleName ?? null, format: b.format, ...(b.woff2 ? { woff2: true } : {}), at }));
       receipts = [...receipts, ...added].slice(-MAX_BUILDS);
       return added;
     },

@@ -692,6 +692,7 @@ test('the italic\'s fonts and its .glyphs export have the angle (#1228)', async 
   const text = new TextDecoder().decode(bytes);
   assert.deepEqual(slantOf(text), slantOf(slantedFile(['9.5', '11'])), 'and back');
   assert.deepEqual([(await store.exportFile({ projectId: r.projectId, format: 'ttf' })).fileName, (await store.exportFile({ projectId: r.projectId, format: 'variable' })).fileName], ['Lean-Italic-ttf.zip', 'Lean-Italic-VF.ttf'], 'files that do not take the upright\'s names');
+  assert.deepEqual([(await store.exportFile({ projectId: r.projectId, format: 'ttf', options: { woff2: true } })).fileName, (await store.exportFile({ projectId: r.projectId, format: 'variable', options: { woff2: true } })).fileName], ['Lean-Italic-ttf-woff2.zip', 'Lean-Italic-VF.woff2'], 'nor do its web fonts');
   const zip = await store.exportFile({ projectId: r.projectId, format: 'zip' });
   const named = new Map([...await unzipTree(zip.bytes)].map(([p, b]) => [p.replace(/^[^/]+/, 'Lean-Italic.stemma'), b]));
   const again = await store.importZip({ bytes: await zipTree(named) });

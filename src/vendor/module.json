@@ -14,7 +14,8 @@
     "opentype/opentype.min.mjs",
     "solid/html/html.js",
     "solid/solid-js/solid.js",
-    "solid/web/web.js"
+    "solid/web/web.js",
+    "woff2-encoder/index.js"
   ],
   "note": "Third-party code: imports nothing from src."
 }
