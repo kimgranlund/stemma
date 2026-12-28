@@ -166,6 +166,17 @@ ${instance('Black Italic', { weight: 900, italic: 1 })}
   const [roman, italic] = r.fonts.map((f) => f.bytes);
   assert.deepEqual([shapeAt(roman, 'I', { wght: 100 }), shapeAt(roman, 'I', { wght: 900 })], [[['I', 300]], [['I', 500]]]);
   assert.deepEqual([shapeAt(italic, 'I', { wght: 100 }), shapeAt(italic, 'I', { wght: 900 })], [[['I', 280]], [['I', 460]]], 'built from the italic masters only');
+  assert.deepEqual([statAxisCount(roman), statAxisCount(italic)], [1, 1], 'and neither says ital in STAT, which has room for a pair only (#1228)');
+});
+
+/** @param {Uint8Array} bytes */
+const statAxisCount = (bytes) => { const t = readSfnt(bytes).tables.get('STAT'); return new DataView(t.buffer, t.byteOffset, t.byteLength).getUint16(6); };
+
+test('variable fonts: the fonts split off from a family drawn as an italic each say ital in STAT (#1228)', async () => {
+  const { tree, font } = mutatorLike();
+  const lean = { ...font, masters: font.masters.map((m) => ({ ...m, name: `${m.name} Italic` })), designspace: { ...font.designspace, instances: (font.designspace.instances ?? []).map((i) => ({ ...i, styleName: `${i.styleName} Italic` })) } };
+  const count = async (/** @type {any} */ f) => (await compileVariableFonts(f, { tree, srcDir: 'src' })).fonts.map((x) => statAxisCount(x.bytes));
+  assert.deepEqual([await count(font), await count(lean)], [[2, 1, 1], [3, 2, 2]]);
 });
 
 test('variable fonts: one that has no master at its default is reported as not built, and the others are still built', async () => {

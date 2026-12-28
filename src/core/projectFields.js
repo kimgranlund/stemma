@@ -102,7 +102,7 @@ const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names',
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
 /** Glyphs' words for the master metrics, for labels. */
 /** @type {Record<string, string>} */
-const METRIC_WORDS = { ascender: 'ascender', capHeight: 'cap height', xHeight: 'x-height', baseline: 'baseline', descender: 'descender', italicAngle: 'italic angle' };
+const METRIC_WORDS = { ascender: 'ascender', capHeight: 'cap height', xHeight: 'x-height', baseline: 'baseline', descender: 'descender' };
 
 /**
  * The leaves that differ between two fonts, in a fixed order: [{ key, before?, after? }], with
