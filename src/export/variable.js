@@ -41,7 +41,7 @@ import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { variableScalars } from './feaScalars.js';
-import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
+import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf, drawnItalicWord, uprightStyleName, italicFilePart } from './derive.js';
 /** @import { Master } from '../core/types.js' */
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
@@ -289,16 +289,17 @@ function followSwaps(font, sources, axes) {
 
 /**
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null, iup?: boolean, flavor?: 'ttf' | 'cff' }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, italicWord?: string | null, fontInfo?: Record<string, any> | null, iup?: boolean, flavor?: 'ttf' | 'cff' }} [opts]
  *   flavor: 'cff' writes the cubics as drawn (CFF2, an .otf), 'ttf' (default) quadratics fitted to them (glyf and gvar)
  *   iup: leave out the gvar deltas that interpolation restores within half a unit (default), as fontmake does;
  *     false writes every point's delta, as fontmake --disable-iup
  *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
  *   linkItalic: the upright's variable italic is built beside it, so its STAT names it Roman, linked to Italic
+ *   italicWord: how a font drawn as an italic says so (drawnItalicWord), for a font split off from a family: the family's
  *   fontInfo: the variable font's own font info (public.fontInfo), applied over the default master's; left out,
  *     the designspace's root <lib> gives it (variableFontInfo), and null applies none
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined, iup = true, flavor = 'ttf' } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, italicWord = drawnItalicWord(font), fontInfo = undefined, iup = true, flavor = 'ttf' } = {}) {
   const cubic = flavor === 'cff';
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const feaProblem = featureSyntaxProblem(font, tree, srcDir);
@@ -651,15 +652,18 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   // STAT axis values for the design axes, named from the upright named instances (see statValuesFromInstances).
   // The default master names the default too, when no instance sits there (a Light default with no instances is Light, not Regular).
   const atDefault = instances.some((i) => i.coords.every((c, k) => c === fAxes[k].default));
-  const named = statValuesFromInstances(fAxes, atDefault ? instances : [...instances, { upright: def.name, coords: fAxes.map((a) => a.default) }]);
+  const styles = atDefault ? instances : [...instances, { upright: def.name, coords: fAxes.map((a) => a.default) }];
+  const named = statValuesFromInstances(fAxes, italicWord ? styles.map((i) => ({ ...i, upright: uprightStyleName(i.upright) })) : styles);
   named.notes.forEach((n) => notes.add(n));
   // The pair (issue #85): both files carry an `ital` axis in STAT, after the design axes and not in fvar.
-  // The upright names ital 0 Roman, elidable and linked to 1; the italic names ital 1 by what its recipe adds.
-  const pair = slant || linkItalic;
+  // The upright names ital 0 Roman, elidable and linked to 1; the italic names ital 1 by what its recipe adds. An italic
+  // that is drawn (issue #1228) says ital 1 by the word its styles share. Its upright is another project, which cannot link to it.
+  const italic1 = slant ? suffix : italicWord;
+  const pair = italic1 || linkItalic;
   const statAxes = pair ? [...fAxes, { tag: 'ital', nameID: nameID('Italic') }] : fAxes;
   const statValues = [
     ...named.values.map(({ name, ...v }) => ({ ...v, nameID: nameID(name) })),
-    ...(slant ? [{ axisIndex: fAxes.length, nameID: nameID(suffix), value: 1 }]
+    ...(italic1 ? [{ axisIndex: fAxes.length, nameID: nameID(italic1), value: 1 }]
       : linkItalic ? [{ axisIndex: fAxes.length, nameID: nameID('Roman'), value: 0, flags: 2, linkedValue: 1 }] : []),
   ];
   // The elided fallback is "Regular": name ID 2 where it says so, as in the upright; else a record of its own
@@ -754,7 +758,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const familyName = font.familyName ?? info.familyName;
   return {
     font: {
-      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : ''}-VF.${cubic ? 'otf' : 'ttf'}`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
+      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : italicFilePart(familyName, italicWord)}-VF.${cubic ? 'otf' : 'ttf'}`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
       axes: fAxes.map(({ tag, min, default: d, max }) => ({ tag, min, default: d, max })),
       instances: instances.map((i) => i.styleName),
     },
