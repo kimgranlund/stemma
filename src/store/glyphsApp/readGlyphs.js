@@ -218,7 +218,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   /** Where a number is in the file: in an attribute, or in the name of a Glyphs 2 layer. @param {string[]} attribute */
   const inLayer = (...attribute) => (formatVersion > 2 ? attribute : ['name', ...attribute.slice(1, 2)]);
   const pre = preflightBrackets(src.glyphs ?? [], masterIds, formatVersion, (g, l, own) => placed(String(g.glyphname), l, `a limit of the ${own ? 'bracket layer' : 'range of the layer'}`,
-    l._rules.slice(0, dsAxes.length).flatMap((/** @type {any[]} */ r, /** @type {number} */ k) => ['min', 'max'].map((end, side) => ({ v: r[side], at: inLayer('axisRules', String(k + 1), end) }))),
+    (l._rules ?? []).slice(0, dsAxes.length).flatMap((r, k) => ['min', 'max'].map((end, side) => ({ v: r[side], at: inLayer('axisRules', String(k + 1), end) }))),
     own ? undefined : `glyphs that use ${g.glyphname} get no bracket layer from it. The number is still in the Glyphs file`));
   /** @type {{ glyph: string, layer: GlyphsLayer, master: string, exported: boolean }[]} */
   const brackets = [];
@@ -251,7 +251,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     // Glyphs 3 tags (glyphsLib classes.py GSGlyph) -> com.stemma.tags.
     const tags = [g.tags ?? []].flat().map(String).filter(Boolean);
     if (tags.length) glyphLib['com.stemma.tags'] = tags;
-    /** @type {{ name: string, min: number, max: number }[]} */
+    /** @type {{ name: string, min: number | UnreadNumber, max: number | UnreadNumber }[]} */
     const axes = (g.partsSettings ?? []).map((/** @type {{ name: string, bottomValue?: GlyphsNumber, topValue?: GlyphsNumber }} */ a) => ({ name: String(a.name), min: numberOrText(a.bottomValue), max: numberOrText(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
@@ -452,10 +452,11 @@ function convertKerning(k, master, unread) {
   /** @type {Record<string, Record<string, number>>} */
   const out = {};
   for (const [a, row] of Object.entries(k)) {
-    /** @type {Record<string, number>} */
+    /** @type {Record<string, number | UnreadNumber>} */
     const r = {};
     for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOrText(v);
-    out[side(a, true)] = soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, [{ at: ['kerning', master.id, side(a, true), b], was, said: v, master: master.id }]));
+    // soundEntries takes out each number that could not be read.
+    out[side(a, true)] = /** @type {Record<string, number>} */ (soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, [{ at: ['kerning', master.id, side(a, true), b], was, said: v, master: master.id }])));
   }
   return out;
 }
@@ -583,7 +584,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread, master)
   const outline = [];
   /** @type {Ids} */
   const ids = { k: 0, nodeTypes: {} };
-  /** @type {Record<string, Record<string, number>>} */
+  /** @type {Record<string, Record<string, number | UnreadNumber>>} */
   const values = {};
   for (const s of layer.shapes ?? []) {
     if (s.ref !== undefined) {
