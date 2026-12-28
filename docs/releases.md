@@ -9,10 +9,10 @@ Mostly about trust: your work is not lost or changed behind your back when you a
 **Export again,** from 0.2.0:
 
 - a variable font with intermediate layers, or with a composite that one of three or more masters does not draw. It could be wrong between its masters, or at that master, in glyphs with rules, composites or a derived italic (#1063, #1066);
-- a TrueType font whose font info asks for smoothing ranges (#1203);
+- a TrueType font whose font info asks for smoothing ranges (#1196);
 - a `.glyphs` file made from a font that came from a UFO (#1176).
 
-**Look at your ink traps.** One with no size of its own is now the same size in every weight, so in a font you already have it is drawn smaller in the heavier masters. Give it `0.6stem` to keep the old size.
+**Look at your ink traps.** One with no size of its own is now the same size in every weight, so in a font you already have it is drawn smaller in the heavier masters. Give it a depth of `0.6stem` and an aperture of `0.35stem` to keep the old size.
 
 ### New
 
