@@ -2,6 +2,55 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.3.0, 27 December 2026
+
+Mostly about trust: your work is not lost or changed behind your back when you accept, restore, save or export. The chat and other agents can also do more, and the editor has a new look.
+
+**Export again** a variable font made with 0.2.0 if it has intermediate layers. Between its masters, such a font could be wrong in the glyphs with rules, composites or a derived italic (#1063, #1066).
+
+### New
+
+- **Redrawing a letter by name keeps your hand corrections.** `system redraw n` puts them on the new drawing, and `--fresh` draws over them. Where they cannot be kept, the redraw is refused and says why.
+- **Other agents can use every command that is not yours alone.** `stemma mcp` offers Stemma's command line to Claude Code and other clients. Each edit and export waits for you to accept it. They can propose the font's system too, and the card lists each value that would change; only you can accept that.
+- **Save a picture of any part of the app.** `export image chat` gives the whole chat as one image. You can also ask the chat for it, and your click takes the picture.
+- **Find numerals by describing them.** "Find a 2 with a ball terminal curling inward" searches 33 examples of 2, 3 and 5, and you can compare them with your glyph on the canvas.
+- **`triage` follows damage until it is mended.** It lists every number an open could not read, gives the line that mends one, and remembers what you settled. `triage --strict` fails a CI run while a place is open, or when the list itself is known to be short.
+- **`measure handleBalance`** shows one curve's handles side by side in every master.
+- **The chat knows more about drawing.** It has new guides on letter systems and line fills, names for more letter parts, and what warm, crisp, elegant, friendly and newspaper ask for.
+- **The chat reads better.** Tables stay whole, headings have their own sizes, your own messages are blue bubbles, and a line says that the agent is working.
+- **A new look for the panes,** with position fields that Selection and the pinned Info share.
+
+### Mended
+
+- **Accepting a proposal keeps what you did since,** also to glyphs it does not show, to kerning and to the font's system, and also after a save and an open. Where both cannot stand, it is refused and says why.
+- **A checkpoint holds a glyph's intermediate and smart layers,** and a restore puts them back. One copy that cannot be read no longer stops the rest of the restore.
+- **In Safari each glyph is saved in its own file again.** A project already damaged by that fault does not open. It names the file and can be downloaded as it is.
+- **Kerning that you undo after a save stays undone.**
+- **A command-line save that is cut off by somebody else's edit** puts back what it had written.
+- **Copy and Paste** give each intermediate layer its own shape and take the selected anchors along.
+- **An open says what it leaves out:** a designspace source it could not read, and which folder a kept original came from.
+- **Font info that no font can hold** stops an export and is named.
+- **TrueType exports carry the smoothing ranges a font asks for,** static and variable, which Windows goes by. They were left out with nothing said. A TrueType export whose ranges no font can hold is now refused, and says which.
+- **Undo in a dialog or a text field stays there,** and no key reaches the canvas behind a dialog.
+- **Large fonts:** a nudge of a base with 100 accents in a font of 3,000 glyphs went from 98 ms to about 4.
+
+### Known to be wrong
+
+- Restoring a smart part whose axes had each other's names, and accepting only the glyph that places it, changes that glyph's shape (#1177). Rare.
+- The keyboard focus is hard to see on the selected cell of the Glyphs pane (#1171).
+- An inline can shrink to a dot half way between two masters whose paths run in opposite directions, with nothing said (#737).
+- The chat may accept another agent's proposal that deletes a master and adds it again, which can change that master's values in the font's system.
+- A smart part whose axis was renamed before this version can hold settings under the old name. This version stops that happening and does not mend it.
+- A `metainfo.plist` of the wrong type still passes `export --ci`. The open names it.
+- An inline is refused where it cannot follow an arm shorter than its stem is wide, as in Impact's 4, and can kink at the foot of a letter such as Comic Sans's b.
+- When a command-line save meets somebody else's edit, that session's edits are dropped, and named. A rename can be left half done if the disk fails in the same moment.
+- When a disk fills up during a save to a folder, the folder can hold part of that save. The next save of the same session finishes it.
+- In a font of thousands of glyphs, each edit still walks the whole font several times (#991).
+
+### Not tried
+
+VoiceOver, Voice Control, a real pen, Windows, and Firefox and Safari themselves. The browser checks run in Chromium, and some also in WebKit, the engine Safari uses.
+
 ## 0.2.0, 24 December 2026
 
 The first release. It holds everything built since 11 December; what follows is mostly the work of the last week. The [README](../README.md) describes the whole editor.
