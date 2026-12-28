@@ -15204,6 +15204,86 @@
      "undoDepth": 4
     }
    ]
+  },
+  {
+   "id": "draw-redraw-held-for-designer",
+   "category": "draw",
+   "request": "(An MCP client) Make the capitals' stems 61 and draw the H again. The redraw waits, and the designer accepts it.",
+   "calls": [
+    "draw H",
+    "system set stem=61 --case upper -- Stem 61",
+    {
+     "tool": "command",
+     "input": {
+      "line": "system redraw H"
+     },
+     "by": "mcp"
+    },
+    "accept $p3"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      61,
+      61
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      61,
+      61
+     ],
+     "tolerance": 1
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "draw-redraw-held-stem-changed",
+   "category": "draw",
+   "request": "(An MCP client) Draw the H again with 61-unit stems. The designer makes the capitals' stems 80 before accepting, so nothing lands.",
+   "calls": [
+    "draw H",
+    "system set stem=61 --case upper -- Stem 61",
+    {
+     "tool": "command",
+     "input": {
+      "line": "system redraw H"
+     },
+     "by": "mcp"
+    },
+    "system set stem=80 --case upper -- Heavier",
+    "accept $p3"
+   ],
+   "expect": [
+    {
+     "error": "H would be drawn otherwise now"
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1,
+     "afterError": true
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    }
+   ]
   }
  ]
 }

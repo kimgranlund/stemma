@@ -20,11 +20,12 @@
 // their ids and live treatments (redrawInPlace.js); where what draws it changed too, it is drawn afresh. A glyph whose
 // outline was edited since it was drawn is skipped and named, unless the command names it: then what was changed by hand is
 // kept on the new drawing, or the redraw is refused with the reason, and --fresh draws over it. One with live treatments that cannot keep them is skipped. redraw has
-// no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. The chat's
+// no --propose: only one that an MCP client asks for waits for the designer, who gets it as shown or not at all (heldRedraw.js). The chat's
 // agent reaches it through a command line (docs/design/chat-commands.md, "The system through a line").
 
 import { registry } from '../kernel/index.js';
-import { decide } from '../core/policy.js';
+import { runStepsOnFont } from '../core/compose.js';
+import { callerLabel, decide } from '../core/policy.js';
 import { settingsOf, glyphNamed, masterById, targetSpelling } from '../core/model.js';
 import { respacedIn, respacedLine } from '../core/redrawShown.js';
 import { measureFont } from '../draw/measure.js';
@@ -32,7 +33,8 @@ import { copiedMasters } from '../core/skeleton.js';
 import { readsBetween } from './editTools.js';
 import { keepsOtherSystem, layersOfItsOwn } from './redrawInPlace.js';
 import { workOutLetter } from './redrawLetter.js';
-import { maySetSystem, refuseDesignersStep } from './commitTools.js';
+import { keepRedraw, otherwise } from './heldRedraw.js';
+import { landsChanges, maySetSystem, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
 import { recipesOf, recipeMatrix } from '../core/letterRecipes.js';
@@ -40,6 +42,8 @@ import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { Piece } from './systemFit.js' */
+/** @import { Draws, LeavesOut } from './redrawLetter.js' */
+/** @import { HeldRedraw } from './redrawRecord.js' */
 
 const CASES = ['upper', 'lower'];
 /** The options system takes, so a misspelt one is refused rather than ignored. */
@@ -109,6 +113,11 @@ const where = (kase, master) => { const w = [kase, master].filter(Boolean).join(
 /** @param {any} shared */
 export function systemTools(shared) {
   const { s } = shared;
+  // Why a held redraw would come out otherwise now, for the accept (commitTools.js), which gives what it would write and the counters it runs with.
+  shared.redrawOtherwise = (/** @type {{ redraw: HeldRedraw, master: string, allMasters?: boolean, viewDefault?: boolean }} */ p, /** @type {Parameters<typeof otherwise>[3]} */ landed, /** @type {object} */ counters) => otherwise(s.font, p.redraw, (steps) => {
+    const { font } = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...counters });
+    return Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g === s.font.glyphs[n] ? g : shared.finish(s.font.glyphs[n], g)]));
+  }, landed);
   return {
     /**
      * The system spec: show it, set values in it, name heights and widths letters share, redraw the
@@ -148,7 +157,7 @@ export function systemTools(shared) {
         return shared.tools.edit([{ op: 'setSystem', args }], { toolSteps: true, why: label, propose, plan });
       }
       if (action === 'redraw') {
-        if (propose) throw new Error('system redraw has no --propose: accepted later, it would draw over a hand edit made meanwhile. Use --plan to see what it would change.');
+        if (propose) throw new Error('system redraw has no --propose: only a redraw that an MCP client asks for waits for the designer. Use --plan to see what it would change.');
         if (master !== undefined) throw new Error('system redraw: --master does not apply; a redraw draws every master, as draw does. Limit it with --case or by naming glyphs.');
         if (fresh && !glyphs.length) throw new Error('system redraw --fresh draws over the corrections made by hand, so it needs the letters by name, such as system redraw n --fresh');
         return redraw(glyphs, { why, plan, over: fresh, kase: kase === 'both' ? undefined : kase });
@@ -296,6 +305,10 @@ export function systemTools(shared) {
   function redrawEach(named, candidates, older, { why, plan, over = false, kase }) {
     /** @type {{ glyph: string, masters: string[], reason: string }[]} */
     const skipped = [];
+    /** @type {{ name: string, outcome: Draws }[]} */
+    const drawn = [];
+    /** @type {{ name: string, outcome: LeavesOut }[]} */
+    const leftOut = [];
     const redrawn = [], unchanged = [], corrected = [], drawnOver = [];
     /** Letters whose corrections the redraw cannot follow, each with why; the corrections too small to show now, and the nodes whose bend is. @type {string[]} */
     const cannot = [], small = [], straight = [];
@@ -322,6 +335,7 @@ export function systemTools(shared) {
         if (isNamed) throw new Error(`system redraw: ${name} has live treatments in ${masters.join(', ')}, ${r.reason === 'stops' ? `of which the redraw would stop ${r.lost} from drawing` : 'which a redraw would leave without their targets'}; bake or detach them first`);
         const reason = r.reason === 'stops' ? `the redraw would stop ${r.lost} from drawing` : { edited: 'edited since drawn', treatments: 'live treatments', layers: ONLY_FRESH }[r.reason];
         skipped.push({ glyph: name, masters, reason });
+        leftOut.push({ name, outcome: r });
       } else {
         for (const op of r.opsAfresh) impliedOps.add(op);
         said.push(...r.warnings.map((w) => `${w.code}: ${w.message}`));
@@ -330,6 +344,7 @@ export function systemTools(shared) {
         if (r.corrections) (r.corrections === 'kept' ? corrected : drawnOver).push(name);
         steps.push(...r.steps);
         redrawn.push(name);
+        drawn.push({ name, outcome: r });
         for (const id of r.copied) { const m = masterById(s.font, id); if (m) respaced.add(m.name); }
       }
     }
@@ -343,8 +358,8 @@ export function systemTools(shared) {
     if (small.length) said.push(`correctionTooSmall: the correction of ${small.join('; ')} is smaller than the grid on the new drawing, so it is gone`);
     if (straight.length) said.push(`bendTooSmall: the bend made by hand at ${straight.join('; ')} is too slight to show on the new drawing, so the curve is smooth there from now on`);
     if (!steps.length) return { redrawn, ...same, skipped, note: note ?? (unchanged.length ? 'every letter is already as the spec draws it' : none) };
-    // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
-    // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).
+    // A redraw of a caller that only proposes, and whose changes of the system wait for the designer too, waits as a proposal, with what the
+    // accept needs to work it out again (heldRedraw.js). One the caller policy would hold for anyone else is refused instead (src/core/policy.js).
     // A plan changes nothing, so any caller may see one.
     const { caller, turn, hold } = shared.whoNow();
     const request = requestShare(s, turn, { glyphs: Object.fromEntries(redrawn.map((n) => [n, { before: glyphNamed(s.font, n) }])) });
@@ -352,27 +367,32 @@ export function systemTools(shared) {
     const policy = decide(caller, { glyphs: redrawn.length, pairs: 0, ops, request }, settingsOf(s.font).agent);
     // Refused before edit takes a proposal number, so a replay, which is refused here too, numbers the later ones alike.
     if (!plan && (policy.forRequest || (hold && policy.verdict === 'direct'))) {
-      throw new RequestLimit(`system redraw: ${policy.reason ?? HELD_FOR_REQUEST}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. The designer can run it.`);
+      throw new RequestLimit(`system redraw: ${policy.reason ?? HELD_FOR_REQUEST}, ${NOT_HELD} The designer can run it.`);
     }
-    if (!plan && policy.verdict !== 'direct') {
+    const waits = !plan && policy.verdict === 'propose' && !landsChanges(caller) && maySetSystem(caller);
+    if (!plan && !waits && policy.verdict !== 'direct') {
       // Fewer glyphs help only a caller whose small edits run directly.
       const small = decide(caller, { glyphs: 1, pairs: 0, ops }, settingsOf(s.font).agent);
       const held = small.verdict === 'direct' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
-      throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
+      throw new Error(`system redraw: ${policy.reason}, ${policy.verdict === 'refuse' ? 'so it would be refused.' : NOT_HELD}${held}`);
     }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
     const from = s.font;
-    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan, impliedOps: [...impliedOps], refuseHeld: true });
+    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan, impliedOps: [...impliedOps], ...(waits ? { propose: true, proposeReason: `${callerLabel(caller)} asked for it, so it waits for the designer`, redraw: keepRedraw(s.font, { named, kase, fresh: over }, read, drawn, leftOut) } : { refuseHeld: true }) });
+    if (waits) shared.script.noteHolds();
     // It judges every glyph the redraw reaches, such as an accent bound to a letter's anchor, where the check above counts the letters.
-    if (r.refused) throw new (r.forRequest ? RequestLimit : Error)(`system redraw: ${r.refused}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. Name fewer glyphs, or ask the designer to run it.`);
+    if (r.refused) throw new (r.forRequest ? RequestLimit : Error)(`system redraw: ${r.refused}, ${NOT_HELD} Name fewer glyphs, or ask the designer to run it.`);
     if (said.length) r.warnings = [...new Set([...said, ...(r.warnings ?? [])])];
     if (plan) return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
     // Every change is said, by hand or not: after a change of the system the two cannot be told apart. Of every glyph the edit wrote: a composite that takes its width from a letter gets a new one too. Last, since it can be long and the chat cuts an answer at its end.
-    const spacing = respacedIn(from, s.font, [...new Set([...redrawn, ...r.glyphs])]).map((x) => respacedLine(s.font, x));
+    const spacing = (waits ? s.proposals.get(r.proposal).redraw.shown.respaced : respacedIn(from, s.font, [...new Set([...redrawn, ...r.glyphs])])).map((/** @type {import('../core/redrawShown.js').Respaced} */ x) => respacedLine(s.font, x));
     return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}), ...(spacing.length ? { spacing } : {}) };
   }
 }
+
+/** Why a caller whose redraw the policy would hold gets none. */
+const NOT_HELD = 'so it would have to wait as a proposal, and only a redraw that an MCP client asks for does.';
 
 /** Why a plain redraw skips a letter with an intermediate or smart layer. */
 const ONLY_FRESH = 'layers of its own, which only --fresh draws over';

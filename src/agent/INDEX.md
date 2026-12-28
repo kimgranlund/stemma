@@ -33,6 +33,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
 | `handKept.js` | What a hand changed on a letter that draw drew, put on its new drawing (docs/design/glyph-creation.md, decision of 26 December 2026). |
 | `hatchWarnings.js` | What an edit says of a hatch in a font with more than one master: it is drawn per master and does not blend. |
+| `heldRedraw.js` | A redraw that waits for the designer (docs/design/chat-commands.md, "An MCP client proposes a redraw"): what the proposal keeps, and what an accept holds it to. |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `interpretLookup.js` | Read-only English lookup (#824). |
@@ -54,6 +55,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
 | `redrawInPlace.js` | How system redraw moves the points of a letter nobody edited instead of drawing it afresh, so point ids, live treatments and what names them stay (docs/design/glyph-creation.md, … |
 | `redrawLetter.js` | What a redraw would do to one letter, worked out on a font alone (docs/design/chat-commands.md, "An MCP client proposes a redraw"). |
+| `redrawRecord.js` | What a proposal of a redraw keeps, in memory and in its saved record (heldRedraw.js has the rule an accept holds it to). |
 | `referenceTools.js` | The session's reference tool: draw from a reference image (docs/design/reference-images.md, issue #270). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |

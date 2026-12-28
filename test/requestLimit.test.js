@@ -273,8 +273,8 @@ test('a refused redraw is refused again, and takes no proposal number from the a
 test('a redraw held for the accents it reaches takes no proposal number either, live or in a replay (#1114)', async () => {
   // By size alone, then for what its request had changed. Each letter carries an accent, which moves with its anchor.
   for (const [limit, first, redraw, mark, why] of /** @type {[number, string[], string, string, RegExp][]} */ ([
-    [2, [], 'system redraw H E', '# by agent', /system redraw: touches 4 glyphs, more than 2, so it would be held as a proposal, .* Name fewer glyphs, or ask the designer to run it\./],
-    [3, ['n', 'o'], 'system redraw H', HELD_MARK, /system redraw: adds 2 glyphs to the 2 this request changed, more than 3, so it would be held/],
+    [2, [], 'system redraw H E', '# by agent', /system redraw: touches 4 glyphs, more than 2, so it would have to wait as a proposal, .* Name fewer glyphs, or ask the designer to run it\./],
+    [3, ['n', 'o'], 'system redraw H', HELD_MARK, /system redraw: adds 2 glyphs to the 2 this request changed, more than 3, so it would have to wait/],
   ])) {
     const font = fontWith(limit), c = chat(limit, createSession({ font, glyph: 'n' }));
     await runCommand(c.s, 'edit createGlyph glyph=acutecomb width=0 -- Accent');

@@ -105,6 +105,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `handleBalance.test.js` | One curve's handles in two weights, side by side (#1138): measure handleBalance (src/measure/index.js). |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |
 | `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
+| `heldRedraw.test.js` | A redraw an MCP client asks for waits for the designer, and lands as it was shown or not at all (#875; src/agent/heldRedraw.js; docs/design/chat-commands.md, "An MCP client … |
 | `helpers.js` |  |
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
 | `idEpoch.test.js` | The mark of renamed point ids is saved with the layer and with an open proposal (#1034, src/core/idEpoch.js), so an accept after a reopen or a restore is refused where the … |
