@@ -6,15 +6,21 @@ What each version of Stemma brought, in a designer's words, the newest first. Wh
 
 Mostly about trust: your work is not lost or changed behind your back when you accept, restore, save or export. The chat and other agents can also do more, and the editor has a new look.
 
-**Export again** a variable font made with 0.2.0 if it has intermediate layers. Between its masters, such a font could be wrong in the glyphs with rules, composites or a derived italic (#1063, #1066).
+**Export again,** from 0.2.0:
+
+- a variable font with intermediate layers, or with a composite that one of three or more masters does not draw. It could be wrong between its masters, or at that master, in glyphs with rules, composites or a derived italic (#1063, #1066);
+- a TrueType font whose font info asks for smoothing ranges (#1203);
+- a `.glyphs` file made from a font that came from a UFO (#1176).
+
+**Look at your ink traps.** One with no size of its own is now the same size in every weight, so in a font you already have it is drawn smaller in the heavier masters. Give it `0.6stem` to keep the old size.
 
 ### New
 
-- **Redrawing a letter by name keeps your hand corrections.** `system redraw n` puts them on the new drawing, and `--fresh` draws over them. Where they cannot be kept, the redraw is refused and says why.
-- **Other agents can use every command that is not yours alone.** `stemma mcp` offers Stemma's command line to Claude Code and other clients. Each edit and export waits for you to accept it. They can propose the font's system too, and the card lists each value that would change; only you can accept that.
+- **Redrawing a letter by name keeps your hand corrections.** `system redraw n` puts them on the new drawing, and `--fresh` draws over them. Where a correction to the outline cannot be kept, the redraw is refused and says why. Sidebearings are the exception, as told below.
+- **Other agents can use almost every command.** `stemma mcp` offers Stemma's command line to Claude Code and other clients, except for a redraw from the system, a picture of the app and the steps that are yours alone. Each edit and export waits for you to accept it. They can propose the font's system too, and the card lists each value that would change; only you can accept that.
 - **Save a picture of any part of the app.** `export image chat` gives the whole chat as one image. You can also ask the chat for it, and your click takes the picture.
 - **Find numerals by describing them.** "Find a 2 with a ball terminal curling inward" searches 33 examples of 2, 3 and 5, and you can compare them with your glyph on the canvas.
-- **`triage` follows damage until it is mended.** It lists every number an open could not read, gives the line that mends one, and remembers what you settled. `triage --strict` fails a CI run while a place is open, or when the list itself is known to be short.
+- **`triage` follows damage until it is mended.** It lists every number an open could not read, gives the line that mends one, and remembers what you settled. `triage --strict` fails a run while a place is open, or when the list itself is known to be short.
 - **`measure handleBalance`** shows one curve's handles side by side in every master.
 - **The chat knows more about drawing.** It has new guides on letter systems and line fills, names for more letter parts, and what warm, crisp, elegant, friendly and newspaper ask for.
 - **The chat reads better.** Tables stay whole, headings have their own sizes, your own messages are blue bubbles, and a line says that the agent is working.
@@ -22,20 +28,29 @@ Mostly about trust: your work is not lost or changed behind your back when you a
 
 ### Mended
 
-- **Accepting a proposal keeps what you did since,** also to glyphs it does not show, to kerning and to the font's system, and also after a save and an open. Where both cannot stand, it is refused and says why.
+- **Accepting a proposal keeps what you did since,** also to glyphs it does not show, to kerning and to the font's system. After a save and an open it keeps what you did to the glyphs it shows, to kerning and to the system. Where both cannot stand, it is refused and says why.
 - **A checkpoint holds a glyph's intermediate and smart layers,** and a restore puts them back. One copy that cannot be read no longer stops the rest of the restore.
 - **In Safari each glyph is saved in its own file again.** A project already damaged by that fault does not open. It names the file and can be downloaded as it is.
-- **Kerning that you undo after a save stays undone.**
+- **Kerning that you undo after a save stays undone,** and renaming a glyph keeps its own kerning where the new name already has some.
+- **A UFO keeps its master** when two of its layers share a name.
+- **`export glyphs` writes whole numbers as numbers.** From a UFO, 0.2.0 could write kerning and font info in a form that Glyphs does not read, and lose Use Typo Metrics, with nothing said.
+- **A glyph made by a name past Latin-1,** such as `quoteright`, gets its code point. One made with 0.2.0 still has none.
 - **A command-line save that is cut off by somebody else's edit** puts back what it had written.
 - **Copy and Paste** give each intermediate layer its own shape and take the selected anchors along.
 - **An open says what it leaves out:** a designspace source it could not read, and which folder a kept original came from.
 - **Font info that no font can hold** stops an export and is named.
 - **TrueType exports carry the smoothing ranges a font asks for,** static and variable, which Windows goes by. They were left out with nothing said. A TrueType export whose ranges no font can hold is now refused, and says which.
-- **Undo in a dialog or a text field stays there,** and no key reaches the canvas behind a dialog.
+- **⌘Z in a dialog's text field stays in that field,** and no key reaches the canvas behind a dialog.
 - **Large fonts:** a nudge of a base with 100 accents in a font of 3,000 glyphs went from 98 ms to about 4.
 
 ### Known to be wrong
 
+- After a save and an open, an accept can still take back what you did before that save to a glyph the proposal did not show, such as an intermediate layer. The opened proposal lists that glyph, and one undo brings it back.
+- A redraw from the system sets the sidebearings again, also those you set by hand, and does not say so.
+- In a font with two axes and several intermediate layers inside their corner, a variable italic can differ from the slanted upright, with nothing said.
+- In a few cases an accept under a waiting sidebearing is refused though nothing would be lost.
+- A letter whose drawing took in a part added by hand, before this version, loses that part on a plain `system redraw`.
+- A line fill can leave out a side of a heavy letter without a word, as in Impact's Q.
 - Restoring a smart part whose axes had each other's names, and accepting only the glyph that places it, changes that glyph's shape (#1177). Rare.
 - The keyboard focus is hard to see on the selected cell of the Glyphs pane (#1171).
 - An inline can shrink to a dot half way between two masters whose paths run in opposite directions, with nothing said (#737).
