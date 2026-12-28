@@ -108,7 +108,7 @@ export const asF2Dot14 = (v) => Math.round(v * 16384) / 16384;
 /** Rounds away float noise of the extrema maths (an extremum of 63.99999999 on a curve between integer points is 64). */
 const clean = (v) => Math.round(v * 1e6) / 1e6;
 
-function boundsOfCubic(contours) {
+export function boundsOfCubic(contours) {
   let b = null;
   for (const c of contours) for (const s of c) {
     const bb = s.type === 'cubic' ? cubicBBox(s.pts) : { xMin: Math.min(s.pts[0].x, s.pts[1].x), xMax: Math.max(s.pts[0].x, s.pts[1].x), yMin: Math.min(s.pts[0].y, s.pts[1].y), yMax: Math.max(s.pts[0].y, s.pts[1].y) };

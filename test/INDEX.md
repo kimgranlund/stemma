@@ -73,6 +73,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-iup.test.js` | IUP optimisation of gvar deltas (src/export/iup.js), against fontTools 4.69.1: for the variable fonts of the export fixture, the sample font and GlyphsUnitTestSans3, and for … |
 | `export-real-fonts.test.js` | Export cases that real families hit and the fixtures did not (GitHub #182 to #185, from the hands-on test of 12 December 2026 with Work Sans, Intel One Mono and Playfair 2): a … |
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
+| `export-variable-otf.test.js` | The variable font with cubic outlines (src/export/cff2Write.js; "A variable font with cubic curves" in docs/design/stemma-project-folder.md, #1198). |
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
 | `expr.test.js` | The skeleton expression language (src/core/expr.js; docs/design/glyph-creation.md, "Fill the skeleton"): numbers, names, + - * /, parentheses, and max and min. |
@@ -293,5 +294,6 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |
 | `tempDirs.js` | Temporary folders that a test removes when it ends, also when it fails: `const dir = await tempDir('stemma-ci-')`. |
+| `variableFont.js` | Readers of a variable font for the tests, of their own and through the vendored opentype.js: its outlines, advances, kerning and metrics at a location, and the comparison with … |
 
 <!-- end of generated part -->

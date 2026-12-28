@@ -54,16 +54,15 @@ export function readIndex(b, at) {
   return { items, end: data + offs[count] };
 }
 
-/** An INDEX of the items, offsets in the smallest size that holds them (#5176, section 5). @param {Uint8Array[]} items */
-export function writeIndex(items) {
-  if (!items.length) return Uint8Array.of(0, 0);
+/** An INDEX of the items, offsets in the smallest size that holds them (#5176, section 5). CFF2 counts them in 4 bytes. @param {Uint8Array[]} items @param {{ countBytes?: 2 | 4 }} [options] */
+export function writeIndex(items, { countBytes = 2 } = {}) {
+  if (!items.length) return new Uint8Array(countBytes);
   const total = items.reduce((s, x) => s + x.length, 0) + 1;
   const offSize = total < 0x100 ? 1 : total < 0x10000 ? 2 : total < 0x1000000 ? 3 : 4;
-  const out = new Uint8Array(3 + (items.length + 1) * offSize + total - 1);
-  out[0] = items.length >> 8; out[1] = items.length & 255; out[2] = offSize;
-  let off = 1, p = 3;
-  const put = (v) => { for (let k = offSize - 1; k >= 0; k--) out[p++] = Math.floor(v / 256 ** k) & 255; };
-  put(off);
+  const out = new Uint8Array(countBytes + 1 + (items.length + 1) * offSize + total - 1);
+  let off = 1, p = 0;
+  const put = (/** @type {number} */ v, size = offSize) => { for (let k = size - 1; k >= 0; k--) out[p++] = Math.floor(v / 256 ** k) & 255; };
+  put(items.length, countBytes); put(offSize, 1); put(off);
   for (const x of items) { off += x.length; put(off); }
   for (const x of items) { out.set(x, p); p += x.length; }
   return out;
@@ -433,12 +432,18 @@ export function decodeCharString(b) {
   return out;
 }
 
-/** @param {(number | { op: number })[]} tokens */
+/** What a number in a charstring can be: 16 bits before the point. */
+export const CHARSTRING_RANGE = '-32768 to 32767';
+/** @param {number} v */
+export const fitsCharString = (v) => v >= -32768 && v <= 32767;
+
+/** A number that does not fit is refused, never written as another one: a caller that knows the glyph refuses it first. @param {(number | { op: number })[]} tokens */
 export function encodeCharString(tokens) {
   const out = [];
   for (const t of tokens) {
     if (typeof t === 'number') {
-      if (Number.isInteger(t) && t >= -32768 && t <= 32767) out.push(...(t >= -1131 && t <= 1131 ? encodeInt(t) : [28, (t >> 8) & 255, t & 255]));
+      if (!fitsCharString(t)) throw new RangeError(`CFF: a charstring holds ${CHARSTRING_RANGE}, not ${t}`);
+      if (Number.isInteger(t)) out.push(...(t >= -1131 && t <= 1131 ? encodeInt(t) : [28, (t >> 8) & 255, t & 255]));
       else { const f = Math.round(t * 65536); out.push(255, (f >>> 24) & 255, (f >>> 16) & 255, (f >>> 8) & 255, f & 255); }
     } else out.push(...(t.op >= 1200 ? [12, t.op - 1200] : [t.op]));
   }
