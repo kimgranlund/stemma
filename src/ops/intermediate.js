@@ -8,12 +8,13 @@
 // them too. Locations are design coordinates by axis tag; an axis left out sits where the
 // intermediate's master sits, as glyphsLib fills a brace layer's missing coordinates.
 
-import { clone } from '../core/model.js';
+import { clone, roundLayer, settingsOf } from '../core/model.js';
 import { sameLoc } from '../core/intermediateList.js';
 import { blendLayers, sourcesAt } from '../core/interpolate.js';
 import { mustGlyph } from './util.js';
 import { mustMaster, designAxesOf, sameTreatments } from './master.js';
 /** @import { Registry } from '../core/registry.js' */
+/** @import { Font } from '../core/types.js' */
 
 const glyphName = { type: 'string', format: 'glyph-name', description: 'The glyph, such as s' };
 const location = { type: 'object', additionalProperties: { type: 'number' }, description: 'Design coordinates by axis tag, such as { "wght": 155 }; an axis left out sits where the master sits' };
@@ -100,6 +101,30 @@ function mustIntermediate(font, ref, ctx) {
   return im;
 }
 
+/**
+ * A glyph's layer in this intermediate drawn again as its masters blend there: from the masters alone, since the glyph's other
+ * intermediate layers may hold an older drawing, and from the masters as a commit rounds them, since they can be drawn in this same edit
+ * and the blend of what is not rounded yet is a little off.
+ * @param {Font} font @param {{ id: string, name: string, master: string, location: Record<string, number> }} im @param {string} glyph
+ * @param {boolean} orMaster take the master's drawing where the masters do not blend
+ * @param {{ warn: (code: string, message: string) => void, fail: (message: string) => never }} ctx
+ */
+function drawAgain(font, im, glyph, orMaster, ctx) {
+  const g = mustGlyph(font, glyph, ctx), m = mustMaster(font, im.master, ctx);
+  if (!g.intermediates?.[im.id]) return ctx.fail(`${glyph} has no layer in the intermediate ${im.name} (${im.id}). Its intermediate layers: ${Object.keys(g.intermediates ?? {}).join(', ') || 'none'}`);
+  const { intermediates, ...own } = g, { rounding } = settingsOf(font).font;
+  const layers = rounding.enabled ? Object.fromEntries(Object.entries(own.layers).map(([mid, l]) => [mid, roundLayer(l, rounding.grid)])) : own.layers;
+  const from = { ...own, layers }, { src, problem } = sourcesAt(font, from, im.location, designAxesOf(font));
+  const reason = !src ? problem : !src.every((s) => s.layer) ? 'a master has no layer of it' : blendLayers(src.map((s) => s.layer), src.map((s) => s.w), glyph).reason;
+  if (reason && !orMaster) return ctx.fail(`${glyph} can't be blended at ${im.name} (${reason}); use orMaster true to draw the layer as ${m.name}`);
+  const master = !!reason;
+  const layer = startingLayer(font, from, m, im.location, master ? 'master' : 'interpolate', ctx);
+  // A blend has the anchors that all its masters have; startingLayer keeps its own master's where the first master has none.
+  if (!master && layer.anchors) layer.anchors = layer.anchors.filter((/** @type {{ name: string }} */ a) => src?.every((s) => s.layer.anchors?.some((b) => b.name === a.name)));
+  font.glyphs[glyph] = { ...g, intermediates: { ...intermediates, [im.id]: { ...layer, masterId: m.id } } };
+  ctx.warn('intermediateRedrawn', `${glyph}'s intermediate layer ${im.name} is drawn again ${master ? `as ${m.name}, since the masters do not blend there` : 'as the masters blend there'}; what was changed in it is gone`);
+}
+
 /** @param {Registry} registry */
 export function register(registry) {
   registry.define({
@@ -144,16 +169,18 @@ export function register(registry) {
     name: 'setIntermediate',
     namespace: 'master',
     scope: 'font',
-    summary: 'Move an intermediate layer to another location, or rename it, in every glyph that has it; no outline changes.',
-    args: { type: 'object', properties: { id, location, name: { type: 'string', description: 'Its name, such as {155}' } }, required: ['id'], additionalProperties: false },
+    summary: 'Move an intermediate layer to another location, or rename it, in every glyph that has it, with no outline changed; or, with blend, draw one glyph\'s layer again.',
+    args: { type: 'object', properties: { id, location, name: { type: 'string', description: 'Its name, such as {155}' }, blend: { ...glyphName, description: 'A glyph whose layer there is drawn again as its masters blend there; what was changed in that layer goes' }, orMaster: { type: 'boolean', description: 'With blend: take the drawing of the layer\'s master where the masters do not blend, instead of refusing' } }, required: ['id'], additionalProperties: false },
     effects: { structural: true, idempotent: true },
     masters: 'all',
     example: { id: 'i1', location: { wght: 160 } },
-    run(font, { id: ref, location: given, name }, ctx) {
+    run(font, { id: ref, location: given, name, blend, orMaster = false }, ctx) {
+      if (orMaster && blend === undefined) return ctx.fail('orMaster goes with blend, the glyph whose layer is drawn again');
       const im = mustIntermediate(font, ref, ctx);
       const axes = designAxesOf(font), wrong = name === undefined ? null : layerNameProblem(name);
       if (wrong) return ctx.fail(`${wrong}; the usual name is its place, ${braceName(axes, im.location)}`);
       const m = mustMaster(font, im.master, ctx);
+      if (blend !== undefined && given === undefined && name === undefined) { drawAgain(font, im, blend, orMaster, ctx); return { intermediate: im.id, name: im.name }; }
       const loc = given ? placeOf(font, m, { ...im.location, ...given }, ctx) : im.location;
       if (given) {
         const holders = Object.values(font.glyphs).filter((/** @type {any} */ g) => g.intermediates?.[im.id]);
@@ -165,6 +192,7 @@ export function register(registry) {
       }
       const renamed = name ?? (given && im.name === braceName(axes, im.location) ? braceName(axes, loc) : im.name);
       font.designspace = { ...font.designspace, intermediates: (font.designspace?.intermediates ?? []).map((/** @type {any} */ x) => (x.id === im.id ? { ...x, location: loc, name: renamed } : x)) };
+      if (blend !== undefined) drawAgain(font, { ...im, location: loc, name: renamed }, blend, orMaster, ctx);
       return { intermediate: im.id, name: renamed };
     },
   });

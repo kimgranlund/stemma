@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, NEWEST_FORMAT, KEEP_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, WHOLE_FORMAT, KEEP_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { SKELETONS } from '../src/draw/skeletons.js';
 import { createMemoryFS } from '../src/store/fs.js';
@@ -204,9 +204,9 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
     await run(s, 'draw T');
     const file = await s.scriptFile();
     assert.ok(file.text.includes(`${WHOLE_MARK}\n`), name);
-    assert.equal(readScriptHeader(file.text)?.format, NEWEST_FORMAT, name);
+    assert.equal(readScriptHeader(file.text)?.format, WHOLE_FORMAT, name);
     // The committed copy never runs a refused act again, so its line goes too.
-    assert.equal(readScriptHeader(file.committed)?.format === NEWEST_FORMAT, !refused, name);
+    assert.equal(readScriptHeader(file.committed)?.format === WHOLE_FORMAT, !refused, name);
     for (const text of [file.text, file.committed]) {
       const t = await replay(text);
       assert.equal(outlines(t), outlines(s), name);

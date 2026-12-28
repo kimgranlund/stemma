@@ -418,7 +418,7 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 
 **In the project's folder.** The record gets the kind `redraw`, with what was asked, how the letters' records were read and what was shown, and no `steps` of its own at the top. An older Stemma opens a record it can run without the rule, so it must not be able to run this one: tried, it lists the file as a proposal that no longer applies, opens the project, and keeps the file.
 
-**In a saved script.** A file that holds a client's held redraw is written in a new format, 8 in `src/agent/scriptFile.js`. 0.3.0 refuses such a file and applies nothing, where it would go on past the line with the later numbers shifted. 0.2.0 does not read the format and goes on, as with formats 4 to 7; after the failed line its `--save` writes nothing. Every other file is written as before, one with a held change of the system too, since 0.3.0 replays it rightly.
+**In a saved script.** A file that holds a client's held redraw is written in a new format, 9 in `src/agent/scriptFile.js` (8 was taken on 28 December 2026, by [the layers between masters](foundation-gaps.md#decisions)). 0.3.0 refuses such a file and applies nothing, where it would go on past the line with the later numbers shifted. 0.2.0 does not read the format and goes on, as with formats 4 to 8; after the failed line its `--save` writes nothing. Every other file is written as before, one with a held change of the system too, since 0.3.0 replays it rightly.
 
 **Who else.** A web page stays refused, as for `system set`. The chat's agent keeps what it has: its small redraws land, and one over its limit is refused, not held. `--propose` stays refused. The reason they give, that an accept could draw over a hand edit, is no longer true of an MCP client, so the words say that such a redraw is held for an MCP client alone. After `# by mcp` the agent gets a proposal where it is refused today; the designer still decides.
 
@@ -433,7 +433,7 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 - Corrections kept, drawn over with `--fresh`, and too small to show: the lines of the card, and a refusal where another correction was made meanwhile.
 - The agent's accept, and a pick, are refused, also after the project was opened again and where the agent offers the proposal as one answer of a question. A web page and CI are refused as today.
 - A record of the kind `redraw` read by an older Stemma is listed as a problem and its file stays. Tried by hand with main as it is before the build; the test in the tree holds that the record has no `steps` at the top, which is what the older reader goes by.
-- A script with a held redraw is of format 8, and one with a held `system set` is not. The test gives the reader a header one above its newest, as today's test of a newer format does; that 0.3.0 refuses the first file is tried by hand.
+- A script with a held redraw is of format 9, and one with a held `system set` is not. The test gives the reader a header one above its newest, as today's test of a newer format does; that 0.3.0 refuses the first file is tried by hand.
 - A saved script with the held line and the designer's accept ends as the session did.
 - Two geometric evals: as an MCP client, `system redraw` is held and the designer's accept draws the letter with the system's stem; and with the stem changed before the accept, it is refused.
 - `evals/modelView.mjs` gives the same hashes, so no paid run is needed.

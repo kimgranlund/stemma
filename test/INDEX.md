@@ -64,6 +64,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
+| `drawnBetween.test.js` | Drawing a letter again reaches its intermediate and smart layers (#1206; docs/design/glyph-creation.md, 28 December 2026): an intermediate layer comes out as the masters blend … |
 | `editPlace.test.js` | The place an edit belongs, which the canvas and the panels keep while a drag or a typed value is open (#969). |
 | `evalSpend.test.js` |  |
 | `evals.test.js` |  |

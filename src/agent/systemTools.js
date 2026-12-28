@@ -28,7 +28,7 @@ import { decide } from '../core/policy.js';
 import { settingsOf, glyphNamed, everyLayer, masterById, targetSpelling, layerMetrics } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn, copiedMasters, olderRecord } from '../core/skeleton.js';
-import { drawSteps } from './editTools.js';
+import { drawSteps, finishesBetween } from './editTools.js';
 import { redrawInPlace, redrawKeepingHand, keepsOtherSystem, layersOfItsOwn, LAYERS_OF_ITS_OWN } from './redrawInPlace.js';
 import { maySetSystem, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
@@ -346,7 +346,7 @@ export function systemTools(shared) {
       if (keeps && !plan) shared.script.noteKeep();
       let fresh, inPlace;
       try {
-        fresh = drawSteps(s.font, name, sk, { held: rec.values });
+        fresh = drawSteps(s.font, name, sk, { held: rec.values, between: finishesBetween(shared, g, plan) });
         if (keeps) {
           const r = redrawKeepingHand(s.font, g, sk, fresh);
           if ('cannot' in r) { cannot.push(`${name}: ${r.cannot}. ${wouldGo(r.would)}`); continue; }
