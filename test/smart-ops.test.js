@@ -9,6 +9,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createSession } from '../src/agent/session.js';
 import { componentPaths, everyLayer, masterById } from '../src/core/model.js';
 import { smartProblems } from '../src/core/smart.js';
+import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
 
 const FIX = fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url));
 
@@ -532,4 +533,16 @@ test('a stale rename of an axis offers no accept that would part it from its val
   assert.throws(() => t.tools.commit(waits, { glyphs }), /in A change together, .*Accept the whole proposal, or revise your selection/);
   t.tools.commit(waits);
   assert.deepEqual(smartProblems(t.font), []);
+});
+
+test('a part whose smart axis is gone but not its smart layers is refused by name in a .glyphs export, not written as plain layers', async () => {
+  const { font } = await session(), part = '_part.stem', { axes, ...bare } = font.glyphs[part];
+  const layers = () => writeGlyphs(font, new Map(), 'sources').doc.glyphs.find((/** @type {any} */ g) => g.glyphname === part).layers;
+  assert.ok(axes?.length && layers().some((/** @type {any} */ l) => l.partSelection));
+  for (const gone of [bare, { ...bare, axes: [] }]) {
+    font.glyphs[part] = gone;
+    assert.throws(layers, /^Error: _part\.stem has smart layers but no smart axis, .*addGlyphAxis.*deleteSmartLayer/);
+  }
+  delete font.glyphs[part].smartLayers;
+  assert.ok(layers().every((/** @type {any} */ l) => !l.partSelection), 'with the layers gone it is a plain glyph');
 });

@@ -16,7 +16,7 @@ import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
 
-/** @import { GlyphsAxis, GlyphsDoc, GlyphsInstance, GlyphsMaster, GlyphsNumber, GlyphsParam, GlyphsProperty } from './types.js' */
+/** @import { GlyphsAxis, GlyphsDoc, GlyphsInstance, GlyphsMaster, GlyphsParam, GlyphsProperty } from './types.js' */
 /** An axis and its place among the file's axes. @typedef {GlyphsAxis & { index: number }} PlacedAxis */
 /** A master or an instance, with what axisNumbers.js found of it. @typedef {Pick<GlyphsMaster, 'axesValues' | 'customParameters'> & { weight?: unknown, width?: unknown, weightClass?: unknown, widthClass?: unknown, isInstance?: boolean, [REPLACED]?: number[], [NO_LOCATION]?: string[] }} Place */
 /** User location -> design location. @typedef {Record<string, number>} Mapping */
