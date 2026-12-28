@@ -399,7 +399,7 @@ The second part of #875. **Lane:** Deep. It follows "Why a redraw waits for its 
 | a live treatment on a letter whose points move in place, as in most redraws | lands, and the treatment still draws | lands, the same |
 | a live treatment on a letter that is drawn afresh, or one that would stop drawing | lands, and the treatment stays where the new drawing cannot carry it | refused |
 | a node moved, a width changed, a component added | refused | refused |
-| an intermediate layer added | the proposal is stale and closes | the same |
+| an intermediate layer added | the proposal is stale and closes (in the trial of 27 December; today a held drawing whose letter got a layer is refused and stays open) | the same |
 | the same redraw held twice and one accepted | the second lands and changes nothing | refused, since the letter is as the system draws it already |
 | the letter got another name | lands under the new name | the rough form did not find it; so the letters are kept by id |
 | the project was saved and opened again, then a value changed | lands with the old value | the rough form lost what was asked; so it is saved |
@@ -422,7 +422,7 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 
 **Who else.** A web page stays refused, as for `system set`. The chat's agent keeps what it has: its small redraws land, and one over its limit is refused, not held. `--propose` stays refused. The reason they give, that an accept could draw over a hand edit, is no longer true of an MCP client, so the words say that such a redraw is held for an MCP client alone. After `# by mcp` the agent gets a proposal where it is refused today; the designer still decides.
 
-**Order.** First a small pull request in `src/core/projectFields.js` with the lines, since that is a shared contract. Then, in one pull request, since the refusal may only be lifted together with the rule and the record: `system` in `src/agent/systemTools.js`, `commit` in `src/agent/commitTools.js`, the record in `src/store/checkpoints.js` and `src/store/savedProposals.js`, the format in `src/agent/scriptFile.js`, and the notes for guests in `src/agent/commandSpecs.js`. An MCP client's `system redraw --plan` says today that the line becomes a proposal, which is true from then on.
+**Order.** First a small pull request in `src/core/` with the lines, since that is a shared contract (done on 28 December 2026: `redrawLines` in `src/core/redrawShown.js`, which `proposalLines` gives for a proposal that holds `redraw.shown`; nothing makes such a proposal yet). Then, in one pull request, since the refusal may only be lifted together with the rule and the record: `system` in `src/agent/systemTools.js`, `commit` in `src/agent/commitTools.js`, the record in `src/store/checkpoints.js` and `src/store/savedProposals.js`, the format in `src/agent/scriptFile.js`, and the notes for guests in `src/agent/commandSpecs.js`. An MCP client's `system redraw --plan` says today that the line becomes a proposal, which is true from then on.
 
 **How it is checked.**
 
@@ -474,7 +474,7 @@ The five questions asked on 22 December 2026 are answered; see Decisions. A sixt
 - **2026-12-27. A redraw that an MCP client asks for is worked out again when the designer accepts it (#875).** Planned in "An MCP client proposes a redraw", not built. It follows Kim's answer of the same day for the font's system: a client proposes, and it is always held. What the plan settles:
   - *What was asked is kept beside what was drawn.* The accept makes the drawing again and refuses unless each letter comes out as the designer was shown it, hand work included. The alternative was to compare everything a redraw reads (the values, parts, recipes, heights and marks). That is a list to keep right with each new thing a redraw reads, and one that was missed would land with nothing said.
   - *It is accepted whole, and only by the designer.*
-  - *The designer is told of spacing too.* A redraw sets the width and sidebearings from the system again. It said so to nobody; its answer does now, and the card is to.
+  - *The designer is told of spacing too.* A redraw sets the width and sidebearings from the system again. It said so to nobody; its answer does now, and the card will: its line is made (`src/core/redrawShown.js`).
   - *An older Stemma cannot run the saved record,* since it does not know the rule: it lists the file as one that no longer applies, and keeps it. A script with a held redraw gets a new format, which 0.3.0 refuses and 0.2.0 does not read.
 - **2026-12-27. The chat's agent may ask for a picture of the app, and the person's click takes it (Kim, 25 December 2026, #1091).** "Export an image of the whole chat" becomes the line `export image chat`, which waits as a card, as a font export does. The card is in a tab of the right pane, so for a picture of another tab there (Changes, Problems) the click shows that tab while the picture is taken, and goes back. This replaces the refusal of 26 December for the agent; an MCP client and a web page are still refused, and so is every caller where there is no screen.
   - *It always waits,* also in a font whose `alwaysPropose` leaves out `export`: that setting speaks of font files, and a picture can show the whole chat.

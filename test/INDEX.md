@@ -181,6 +181,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `redrawInPlace.test.js` | system redraw moves the points of a letter nobody edited (src/agent/redrawInPlace.js; docs/design/glyph-creation.md, 25 December 2026): the outline is the one a fresh drawing … |
 | `redrawRecord.test.js` | What is kept with a drawn letter so a redraw can keep hand work after a master is added or the curve is set twice, and what a script saved before that still does … |
+| `redrawShown.test.js` | What a held redraw does besides drawing, in the lines of its card (#875; src/core/redrawShown.js). |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
 | `referenceContracts.test.js` | Wire contracts (#818). |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |

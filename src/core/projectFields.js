@@ -18,10 +18,12 @@
 // Keys are made here from the font, never taken from a caller: there are no raw property paths.
 //
 // For a card or a list, fieldLines says each changed leaf in words (the system value by value), and proposalLines adds what
-// becomes of the skeletons.
+// becomes of the skeletons and, for a held redraw, what it does besides drawing.
 
 import { editedSinceDrawn } from './skeleton.js';
+import { redrawLines } from './redrawShown.js';
 /** @import { Font, Glyph, Master } from './types.js' */
+/** @import { RedrawShown } from './redrawShown.js' */
 /** A whole-value field: how to read it from a font and write it into a copy. @typedef {{ get: (f: Font) => any, set: (f: Font, v: any) => Font }} ProjectField */
 /** One changed leaf; before or after is left out when absent. @typedef {{ key: string, before?: any, after?: any }} FieldChange */
 
@@ -324,13 +326,14 @@ function skeletonLines(font, name, was, next) {
     ...(leaves ? [`${kept ? `${name} keeps its drawing. ` : ''}The system does not change ${kept ? 'this letter' : name} from now on${b ? `; \`system redraw ${name} --fresh\` draws it from this skeleton` : ''}.`] : [])];
 }
 
-/** What a proposal changes besides outlines, in lines for a card or a list: the project fields, and what a letter's skeleton becomes where the letter is not drawn anew.
+/** What a proposal changes besides outlines, in lines for a card or a list: the project fields, and what a letter's skeleton becomes where the letter is not drawn anew,
+ * and what a redraw does besides drawing (redraw.shown, kept with it by ids).
  * A letter is compared with itself by its id, since the same proposal can give it another name, or give its name to another letter.
  * @param {Font} font
- * @param {{ steps?: { op: string }[], fields?: FieldChange[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p
+ * @param {{ steps?: { op: string }[], fields?: FieldChange[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined>, redraw?: { shown: RedrawShown } }} p
  */
 export function proposalLines(font, p) {
-  return [...fieldLines(font, p.fields), ...skeletonPairs(p).flatMap((pair) => pairLines(font, p, pair))];
+  return [...fieldLines(font, p.fields), ...skeletonPairs(p).flatMap((pair) => pairLines(font, p, pair)), ...(p.redraw ? redrawLines(font, p.redraw.shown) : [])];
 }
 
 /** @typedef {{ name: string, was: Glyph | undefined, named: Glyph | undefined, next: Glyph }} SkeletonPair a letter a proposal leaves in the font: its name then, itself before, the letter that had the name before, and itself after */
