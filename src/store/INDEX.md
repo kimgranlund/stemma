@@ -64,6 +64,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `axisNumbers.js` | The numbers of a .glyphs file that say where a master or an instance is on an axis, made sound before anything reads them: the locations, the axes' ranges and their maps are each … |
 | `brackets.js` | Glyphs bracket (alternate) layers -> free-standing glyphs named <glyph>.BRACKET.varAltNN plus designspace rules that swap them in by location, as glyphsLib 6.17.2 builds them … |
 | `customParams.js` | Font and master custom parameters of a .glyphs file -> UFO font info, as glyphsLib 6.17.2 maps them (builder/custom_params.py, read 13 December 2026): the parameters with a … |
+| `featureLabels.js` | The names a .glyphs file gives its stylistic sets and character variants, as feature code (issue #1229). |
 | `glyphs2.js` | A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key), parsed, -> the Glyphs 3 shape that readGlyphs.js reads. |
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parseOpenStep() keeps … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |

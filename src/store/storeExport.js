@@ -21,10 +21,13 @@ import { variableFontPlan, compileVariableFonts } from '../export/variableFonts.
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
-import { derivedTargets } from '../export/derive.js';
+import { derivedTargets, drawnItalicWord, italicFilePart } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { ProjectFS } from './project.js' */
+
+/** What the name of a zip of fonts, and of the folder in it, starts with: a family drawn as an italic says so, as its upright is another project of the same family; not where the family or the project's folder (name) says it. @param {Font} font @param {string} name */
+const fontSetName = (font, name) => `${name}${italicFilePart(`${font.familyName} ${name}`, drawnItalicWord(font))}`;
 
 /** A font as the builders in src/export/ return it. @typedef {{ bytes: Uint8Array<ArrayBuffer>, fileName: string, target?: { id?: string, styleName?: string }, hinted?: boolean }} BuiltFont */
 
@@ -142,7 +145,7 @@ async function buildFile(fs, projectId, { format = 'zip', options = {}, strict =
     check();
     const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped, autohint: !!options.autohint, whole: strict });
     if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
-    return handOver(r.fonts, { format, woff2: !!options.woff2, name, failed: r.failed, notes: r.notes });
+    return handOver(r.fonts, { format, woff2: !!options.woff2, name: fontSetName(font, name), failed: r.failed, notes: r.notes });
   }
   if (EXPORT_FORMATS[format]?.variable) {
     const { font, check } = await read();
@@ -171,7 +174,7 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
       const m = font.masters.find((x) => x.id === f.defaultMaster);
       return { ...f, target: f.derived ? { kind: 'derived', id: `derived:${f.defaultMaster}`, styleName: f.styleName } : { kind: 'master', id: f.defaultMaster, styleName: m?.name ?? f.styleName } };
     });
-    return handOver(built, { format, woff2, name, failed: r.failed, notes: r.notes });
+    return handOver(built, { format, woff2, name: fontSetName(font, name), failed: r.failed, notes: r.notes });
   }
   const def = defaultMasterOf(font);
   // The variable italic, when the default master has a derived italic recipe (issue #85). It never
@@ -187,7 +190,7 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
     { ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } },
   ];
   const notes = [...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
-  return handOver(built, { format, woff2, name, failed, notes });
+  return handOver(built, { format, woff2, name: fontSetName(font, name), failed, notes });
 }
 
 /**

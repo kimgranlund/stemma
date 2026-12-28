@@ -4,7 +4,7 @@
 //
 // The mapping follows glyphsLib 6.17 (builder/*.py), checked on 11 December 2026:
 //   fontMaster            -> one UFO; axesValues -> its designspace location; master id kept in com.stemma.masterId
-//   metrics/metricValues  -> ascender, capHeight, xHeight, descender (the first entry of each type)
+//   metrics/metricValues  -> ascender, capHeight, xHeight, descender, and the italic angle with its sign turned (the first entry of each type)
 //   glyph                 -> .glif; unicode (decimal in Glyphs 3), category and subCategory (com.stemma.*),
 //                            color -> public.markColor and note -> <note> (builder/glyph.py, read 16 December 2026),
 //                            tags -> com.stemma.tags (classes.py GSGlyph, read 16 December 2026),
@@ -34,12 +34,13 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parseOpenStep } from './openstep.js';
-import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
+import { designspaceAxes, designspaceInstances, stylemapNames, variableFontSettings } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
+import { featureLabels } from './featureLabels.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { fitsAxis } from '../../formats/designspace.js';
 import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
@@ -61,7 +62,7 @@ import { SMART_LAYER } from '../ufoLayers.js';
 /** Glyph name -> its .glif text. @typedef {Map<string, string>} Glifs */
 
 /** @type {Record<string, string>} */
-const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender' };
+const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender', 'italic angle': 'italicAngle' };
 /** @type {Record<string, string | null>} */
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
 /** @type {Record<string, string>} */
@@ -71,7 +72,7 @@ const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCatego
 /** The glyph's note on its way to the default master's glif: taken out by layerGlif and written as <note>, never as a lib key. */
 const NOTE = 'com.stemma.glyphNote';
 /** What a person calls a master's metric or a glyph's setting, for a number that cannot be read. @type {Record<string, string>} */
-const METRIC_WORDS = { ascender: 'the ascender', capHeight: 'the cap height', xHeight: 'the x-height', descender: 'the descender', unitsPerEm: 'the units per em' };
+const METRIC_WORDS = { ascender: 'the ascender', capHeight: 'the cap height', xHeight: 'the x-height', descender: 'the descender', unitsPerEm: 'the units per em', italicAngle: 'the italic angle' };
 /** @type {Record<string, string>} */
 const SETTING_WORDS = { 'com.stemma.glyphAxes': 'its smart component axes', 'com.stemma.glyphLocation': 'its place on the smart component axes', 'com.stemma.componentValues': 'the settings of its smart components', 'com.stemma.bracketLayer': 'the range of its bracket layer' };
 const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]\.(.*)$/, 'the group $1');
@@ -161,16 +162,20 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     else skip(`font property ${p.key}`);
   }
 
+  // The angle each master has for its italic metric. One upright beside an italic says 0: with nothing said, an export gives it the default master's.
+  const angleOf = (/** @type {GlyphsMaster} */ m) => numberOrText((m.metricValues ?? []).find((_, k) => metricTypes[k] === 'italicAngle')?.pos);
+  const mixed = src.fontMaster.some((m) => leans(angleOf(m)));
   const masters = src.fontMaster.map((m, i) => {
     /** @type {Record<string, unknown>} */
     const metrics = {};
     (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOrText(v.pos); });
+    const { italicAngle: lean, ...lines } = metrics, name = m.name ?? `Master ${i + 1}`;
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
     for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
     const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...familyInfo };
     const mapped = infoFromParams(m.customParameters, masterInfo);
     for (const p of m.customParameters ?? []) if (!mapped.has(p.name) && p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);
-    return { id: String(m.id), name: m.name ?? `Master ${i + 1}`, metrics, location, info: { ...GLYPHS_DEFAULT_INFO, ...familyInfo, ...typed(masterInfo, m.name ?? `Master ${i + 1}`, ['master', String(m.id)], String(m.id)) }, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
+    return { id: String(m.id), name, metrics: lines, location, info: { ...slantInfo(family, name, lean ?? (mixed ? 0 : undefined), mixed), ...GLYPHS_DEFAULT_INFO, ...familyInfo, ...typed(masterInfo, name, ['master', String(m.id)], String(m.id)) }, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
   });
   const taken = new Set();
   for (const m of masters) { while (taken.has(m.dir.toLowerCase())) m.dir = m.dir.replace(/\.ufo$/, '-2.ufo'); taken.add(m.dir.toLowerCase()); }
@@ -324,7 +329,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const f of src.features ?? []) {
     const tag = f.tag ?? f.name;
     if (f.automatic === '1') skip('automatic features (kept as their last generated code)');
-    fea.push(commentIf(f.disabled, `feature ${tag} {\n${f.automatic === '1' ? '# automatic\n' : ''}${f.code ?? ''}\n} ${tag};`));
+    fea.push(commentIf(f.disabled, `feature ${tag} {\n${featureLabels(f, String(tag), skip)}${f.automatic === '1' ? '# automatic\n' : ''}${f.code ?? ''}\n} ${tag};`));
   }
   // Glyphs' variable syntax (condition, #ifdef VARIABLE, (wght:900) values) in feaLib's, as glyphsLib writes it.
   // Code the converter refuses stays as written, and the report says why: the export names the line.
@@ -528,16 +533,36 @@ function variableFontsXML(settings) {
 /** Where glyphsLib keeps a nonspacing mark's width from Glyphs when it writes the mark with none (builder/glyph.py ORIGINAL_WIDTH_KEY). */
 export const ORIGINAL_WIDTH_KEY = 'com.schriftgestaltung.Glyphs.originalWidth';
 
+/**
+ * What an italic master's font info says of its slant (#1228), as glyphsLib 6.17.2 writes it (builder/masters.py, names.py, read
+ * 28 December 2026): the angle with its sign turned, since a lean to the right is above 0 in Glyphs and below 0 in a UFO, and the
+ * names that link it to its upright: Light Italic is the Italic of "Family Light". A master is italic by its angle or by its name.
+ * An angle that cannot be read is passed on to be named and left out, and makes no italic. An upright gets no names, and its angle
+ * of 0 only in a file where another master leans, so the files of an upright family are what they were.
+ * @param {string} family @param {string} name @param {unknown} lean the angle in Glyphs, text when it cannot be read
+ * @param {boolean} mixed whether some master of the file leans @returns {Record<string, unknown>}
+ */
+function slantInfo(family, name, lean, mixed) {
+  const angle = typeof lean === 'number' ? 0 - lean : lean, italic = leans(lean) || /(^|\s)(Italic|Oblique)(\s|$)/.test(name);
+  return {
+    ...(angle != null && (angle !== 0 || mixed) ? { italicAngle: angle } : {}),
+    ...(italic ? stylemapNames(family, name, /^Bold( Italic| Oblique)?$/.test(name), true, undefined) : {}),
+  };
+}
+
+/** Whether an italic angle is a number that leans. @param {unknown} lean */
+const leans = (lean) => typeof lean === 'number' && Number.isFinite(lean) && lean !== 0;
+
 /** Names Glyphs' glyph data files as nonspacing marks (src/vendor/glyphdata), looked up as glyphsLib's glyphdata does: name, then alternative name. */
 const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
 
 /**
  * Whether Glyphs exports a glyph as a nonspacing mark, with no advance width (glyphsLib 6.17.2 builder/glyph.py,
  * read 13 December 2026: category "Mark" and subcategory "Nonspacing", from the glyph or from Glyphs' glyph data).
- * Stemma has no copy of the glyph data, so a glyph without its own subcategory is read from Unicode: a nonspacing
+ * src/vendor/glyphdata has the names that Glyphs' data calls nonspacing marks; any other glyph is read from Unicode: a nonspacing
  * mark (Mn) by its own code point, else by the code point of the glyph its name starts with (acutecomb.case reads
  * acutecomb, brevecomb-cy reads brevecomb), and a ligature of marks (dieresiscomb_acutecomb) when every part is one.
- * Marks with no code point anywhere in the font (dotabove-ar) keep their width.
+ * A name that neither knows (dot-xx) keeps its width.
  * @param {string} name
  * @param {GlyphsGlyph} g
  * @param {Map<string, number[]>} codePoints glyph name -> its code points, for the whole font
@@ -545,10 +570,11 @@ const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
 function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
   if (g.subCategory != null) return String(g.subCategory) === 'Nonspacing';
-  // glyphsLib looks the name up first, without its suffix (dotabove-ar.ss01 reads dotabove-ar);
+  // glyphsLib looks the whole name up first (ka-khmer.below is a mark, ka-khmer a letter), then the name without its suffix
+  // (dotabove-ar.ss01 reads dotabove-ar);
   // a ligature whose first part is a mark is a mark (Glyphs 2.6, glyphsLib _construct_category).
   const base = name.split('.')[0];
-  if (MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
+  if (MARK_NAMES.has(name) || MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));
   const own = codePoints.get(name);
   if (own?.length) return own.every(isMn);

@@ -20,7 +20,9 @@ import { flatPaths, reversed } from './outlines.js';
 import { pathOps } from '../pathops/index.js';
 import { isSmart } from '../core/smart.js';
 import { resolveBindings } from '../core/bindings.js';
-import { componentPaths } from '../core/model.js';
+import { componentPaths, defaultMasterOf } from '../core/model.js';
+import { exportTargets } from './sources.js';
+/** @import { Font } from '../core/types.js' */
 
 /** The four style-map names of a family's RIBBI styles, as the name table and fontinfo spell them. */
 export const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
@@ -135,6 +137,30 @@ export function italicSuffix(uprightStyle, styleName) {
   const added = name.split(/\s+/).filter((w) => !own.has(w.toLowerCase())).join(' ');
   return added || name;
 }
+
+const ITALIC_WORD = /(?<![\p{L}\p{N}])(italic|oblique)(?![\p{L}\p{N}])/iu;
+
+/**
+ * How a font that is drawn as an italic says so: the word that the default master and every instance have in their name
+ * ("Italic" of "Light Italic" and "Italic"), as the default master has it; without instances, every master (issue #1228).
+ * Null when one lacks it, so an upright family with a few italic styles is none; when an axis says it, `ital` or `slnt`; and
+ * when the font has a derived italic, whose upright it is then. A family that is split into several fonts is asked whole.
+ * @param {Font} font @returns {string | null}
+ */
+export function drawnItalicWord(font) {
+  const def = defaultMasterOf(font), { axes, targets } = exportTargets(font), instances = targets.filter((t) => t.kind === 'instance');
+  if (axes.some((a) => a.tag === 'ital' || a.tag === 'slnt')) return null;
+  const recipe = font.settings?.font?.derivedStyles?.[def.id];
+  if (recipe && recipe.enabled !== false) return null;
+  const names = [def.name, ...(instances.length ? instances : targets).map((t) => String(t.styleName ?? ''))];
+  return names.every((n) => ITALIC_WORD.test(n)) ? ITALIC_WORD.exec(names[0])?.[1] ?? null : null;
+}
+
+/** An italic style's name without the word: "Light" for "Light Italic", "Regular" for "Italic". @param {string} styleName */
+export const uprightStyleName = (styleName) => styleName.replace(ITALIC_WORD, ' ').trim().replace(/\s+/g, ' ') || 'Regular';
+
+/** What a drawn italic adds to a file's name, so it does not take its upright's; nothing where the name says it already. @param {string} familyName the family's name, for a zip with its project's name @param {string | null} word */
+export const italicFilePart = (familyName, word) => (word && !ITALIC_WORD.test(familyName) ? `-${word}` : '');
 
 /** A recipe as stored. angle is the slant in degrees, positive leaning right (Glyphs' "Italic Angle"). */
 export function normalizeDerived(input, target) {

@@ -211,7 +211,7 @@ export function designspaceAxes(src, axes, masters, def) {
 }
 
 /** glyphsLib's _get_linked_style and build_stylemap_names. @param {string | undefined} familyName @param {string} styleName @param {boolean} isBold @param {boolean} isItalic @param {string | undefined} linkStyle */
-function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
+export function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
   const styleMapStyleName = [isBold ? 'bold' : '', isItalic ? 'italic' : ''].filter(Boolean).join(' ') || 'regular';
   let linked = linkStyle;
   if (!linked || linked === 'Regular') {
@@ -220,7 +220,7 @@ function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
     for (const part of String(styleName).split(/\s+/).filter(Boolean).reverse()) {
       if (part === 'Regular' && isRegular) isRegular = false;
       else if (part === 'Bold' && bold) bold = false;
-      else if (part === 'Italic' && italic) italic = false;
+      else if ((part === 'Italic' || part === 'Oblique') && italic) italic = false;
       else parts.unshift(part);
     }
     linked = parts.join(' ');

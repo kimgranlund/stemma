@@ -100,7 +100,7 @@ export function upgradeGlyphs2(src) {
     if (!axes.length) axes = [{ ...DEFAULT_AXES[0], index: 0 }];
   }
 
-  const metrics = [{ type: 'ascender' }, { type: 'cap height' }, { type: 'x-height' }, { type: 'baseline' }, { type: 'descender' }];
+  const metrics = [{ type: 'ascender' }, { type: 'cap height' }, { type: 'x-height' }, { type: 'baseline' }, { type: 'descender' }, { type: 'italic angle' }];
   const fontMaster = masters2.map((m) => {
     const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !MASTER_USED.has(k)));
     return {
@@ -108,7 +108,7 @@ export function upgradeGlyphs2(src) {
       axesValues: axes.map((a) => numberOrText(m[AXIS_KEYS[a.index]], a.def)), // axisNumbers.js mends one that cannot be read, as below
       customParameters: withoutParams(m.customParameters, ['Master Name']),
       id: m.id,
-      metricValues: [{ pos: numberOrText(m.ascender, 800) }, { pos: numberOrText(m.capHeight, 700) }, { pos: numberOrText(m.xHeight, 500) }, {}, { pos: numberOrText(m.descender, -200) }],
+      metricValues: [{ pos: numberOrText(m.ascender, 800) }, { pos: numberOrText(m.capHeight, 700) }, { pos: numberOrText(m.xHeight, 500) }, {}, { pos: numberOrText(m.descender, -200) }, { pos: numberOrText(m.italicAngle, 0) }],
       name: param(m.customParameters, 'Master Name') || m.name || joinName(m),
     };
   });
