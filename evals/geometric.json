@@ -14151,7 +14151,7 @@
   {
    "id": "line-mcp-kept-op",
    "category": "doors",
-   "request": "(An MCP client runs the designer's line) Set the upper stem with the operation itself.",
+   "request": "(An MCP client) Set the upper stem with the operation itself, in a command line.",
    "calls": [
     {
      "line": "edit setSystem case=upper values={\"stem\":90} -- Stem",
@@ -14160,7 +14160,96 @@
    ],
    "expect": [
     {
+     "openProposals": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-web-kept-op",
+   "category": "doors",
+   "request": "(A web page runs the designer's line) Set the upper stem with the operation itself.",
+   "calls": [
+    {
+     "line": "edit setSystem case=upper values={\"stem\":90} -- Stem",
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
      "error": "may not run setSystem"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-mcp-system-waits",
+   "category": "doors",
+   "request": "(An MCP client) Set the capitals' stem to 90 in Light, in the font's system. (The designer) Accept it and draw an H.",
+   "calls": [
+    {
+     "line": "system set stem=90 --case upper --master Light -- Lighter capitals",
+     "by": "mcp"
+    },
+    "accept $p1",
+    "draw H -- H"
+   ],
+   "expect": [
+    {
+     "system": "upper",
+     "master": "Light",
+     "values": {
+      "stem": 90
+     }
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "line-agent-cannot-accept-system",
+   "category": "doors",
+   "request": "(An MCP client) Set the capitals' stem to 90. (The agent) Accept it.",
+   "calls": [
+    {
+     "line": "system set stem=90 --case upper -- Lighter capitals",
+     "by": "mcp"
+    },
+    {
+     "line": "accept $p1",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "which only the designer accepts"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
     },
     {
      "undoDepth": 0,

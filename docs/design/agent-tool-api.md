@@ -258,6 +258,7 @@ Every model tool has a CLI line, but not every CLI line has a model tool. A few 
 | Delete a saved proof sample | `sample delete NAME` | The set is the designer's; the agent may save a sample and use one. |
 | A canvas drag | `gesture` | It is how the script writes a drag. The agent makes the same change with `edit`. |
 | Confirm anatomy tags | `accept $p` on an `anatomy --tag` proposal | Kim confirms tags once per glyph; the model's `commit` cannot confirm them. |
+| Accept a change of the font's system that an MCP client proposed | `accept $p` on its `system set`, `system name` or `setSystem`, on its restore that changes the system, or on any of its proposals that changes a letter's skeleton other than by drawing the letter | Kim lets a client propose the system, held until the designer accepts. The agent may set the system itself, and may accept a client's drawing. |
 | File a ticket on GitHub | the Report form's Open GitHub issue | It speaks for the designer outside the editor. The agent's `ticket` only drafts. |
 | Open files from disk | File menu (open folder, zip, .glyphs; link a folder) | Needs the browser's file picker, which only a person's click can open. |
 | Export glyphs as SVG images | File menu (SVG of the glyph in view; SVG of every glyph, zipped) | Hands files out of the editor at once, with no proposal; the agent sees drawings through the images the chat attaches (and `picture` on an MCP host). |

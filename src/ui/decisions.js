@@ -18,7 +18,7 @@
 // was opened). A decided card whose undo step was undone reads undone, and
 // decided again after a redo.
 
-import { fieldLines } from '../core/projectFields.js';
+import { proposalLines } from '../core/projectFields.js';
 import { firstNames } from '../core/intermediateList.js';
 import { warnedText } from '../agent/acceptWarnings.js';
 
@@ -42,7 +42,7 @@ export function createDecisionTracker(session) {
 
   function describe(id) {
     const p = s().proposals.get(id);
-    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), fields: fieldLines(session.font, p.fields), steps: p.steps.length, confirm: !!p.personOnly, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
+    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), fields: proposalLines(session.font, p), steps: p.steps.length, confirm: p.personOnly === 'anatomy', warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
     const x = s().exports.get(id);
     if (x.kind === 'skill') return { kind: 'skill', why: x.why, action: x.action, name: x.name, glyphs: [], skill: x, warnings: x.notes ?? [] };
     return { kind: 'export', why: x.why, format: x.format, glyphs: [], summary: x.summary, warnings: x.summary?.notes ?? [] };
@@ -165,7 +165,7 @@ export function agentProposal(session, id) {
   const byAgent = s.log.some((e) => e.proposal === id && e.tool !== 'commit' && e.by === 'agent');
   if (!byAgent) return null;
   const p = s.proposals.get(id);
-  if (p) return { id, why: p.why, kind: 'edit', confirm: !!p.personOnly };
+  if (p) return { id, why: p.why, kind: 'edit', confirm: p.personOnly === 'anatomy' };
   const x = s.exports.get(id);
   return x ? { id, why: x.why, kind: x.kind === 'skill' ? 'skill' : 'export', confirm: false } : null;
 }

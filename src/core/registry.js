@@ -30,7 +30,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @property {string} [inverse]
  * @property {(string | { name: string, args?: Record<string, string> })[]} [aliases]
  * @property {Record<string, string>} [formerArgs] old argument names of this op that still work for one release: old -> new
- * @property {'line'} [agent] 'line' keeps the op out of the edit tool's list: the chat's agent runs it in a command line, and an MCP client or a web page not at all (edit in src/agent/editTools.js refuses by caller)
+ * @property {'line'} [agent] 'line' keeps the op out of the edit tool's list: the chat's agent runs it in a command line, an MCP client's line waits for the designer, and a web page may not run it (edit in src/agent/editTools.js refuses by caller)
  */
 
 /**

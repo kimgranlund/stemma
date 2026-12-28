@@ -306,10 +306,11 @@ const isDrawn = (g) => Object.keys(valuesIn(g.skeleton?.drawn) ?? {}).length > 0
  */
 function skeletonLines(font, name, was, next) {
   const a = was?.skeleton, b = next.skeleton;
+  if (!a && !b) return [];
   // A master that the proposal adds or deletes takes its values along; only the others are compared.
   const both = Object.keys(next.layers ?? {}).filter((mid) => !was || was.layers[mid]);
   const kept = !!was && both.every((mid) => same(was.layers[mid].paths, next.layers[mid]?.paths) && same(was.layers[mid].components ?? [], next.layers[mid]?.components ?? []));
-  if ((!a && !b) || (b && isDrawn(next) && !kept)) return [];
+  if (b && isDrawn(next) && !kept) return [];
   const had = heldNumbers(was), has = heldNumbers(next);
   const held = [...has].filter(([key, v]) => (!a || both.includes(v.mid)) && had.get(key)?.value !== v.value)
     .map(([key, v]) => `skeleton of ${name}, ${font.masters.find((m) => m.id === v.mid)?.name ?? v.mid} ${v.name}: ${had.get(key)?.value ?? 'none'} → ${v.value}`);
@@ -326,13 +327,39 @@ function skeletonLines(font, name, was, next) {
 /** What a proposal changes besides outlines, in lines for a card or a list: the project fields, and what a letter's skeleton becomes where the letter is not drawn anew.
  * A letter is compared with itself by its id, since the same proposal can give it another name, or give its name to another letter.
  * @param {Font} font
- * @param {{ fields?: FieldChange[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p
+ * @param {{ steps?: { op: string }[], fields?: FieldChange[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p
  */
 export function proposalLines(font, p) {
+  return [...fieldLines(font, p.fields), ...skeletonPairs(p).flatMap((pair) => pairLines(font, p, pair))];
+}
+
+/** @typedef {{ name: string, was: Glyph | undefined, named: Glyph | undefined, next: Glyph }} SkeletonPair a letter a proposal leaves in the font: its name then, itself before, the letter that had the name before, and itself after */
+
+/** @param {{ before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p @returns {SkeletonPair[]} */
+function skeletonPairs(p) {
   const byId = new Map(Object.values(p.before).flatMap((g) => (g?.id ? [[g.id, g]] : [])));
-  const was = (/** @type {string} */ name, /** @type {Glyph} */ next) => {
+  return Object.entries(p.after).flatMap(([name, next]) => {
+    if (!next) return [];
     const named = Object.hasOwn(p.before, name) ? p.before[name] : undefined;
-    return !next.id || named?.id === next.id ? named : byId.get(next.id);
-  };
-  return [...fieldLines(font, p.fields), ...Object.entries(p.after).flatMap(([name, next]) => (next ? skeletonLines(font, name, was(name, next), next) : []))];
+    return [{ name, named, was: !next.id || named?.id === next.id ? named : byId.get(next.id), next }];
+  });
+}
+
+const restores = (/** @type {{ steps?: { op: string }[] }} */ p) => !!p.steps?.some((st) => st.op === 'restoreGlyphs');
+
+/** The lines of one letter. A record can say that it was drawn without having been, so a letter that a restore brings in is told by its skeleton; and one that takes the name of another tells that the skeleton under the name is another. @param {Font} font @param {{ steps?: { op: string }[] }} p @param {SkeletonPair} pair */
+function pairLines(font, p, { name, was, named, next }) {
+  const own = skeletonLines(font, name, was, next);
+  if (own.length) return own;
+  if (!was && next.skeleton && restores(p)) return [`${name} comes with a skeleton`];
+  return named && named !== was && !same(named.skeleton, next.skeleton) ? [`${name} is another letter now, ${!next.skeleton ? 'without a skeleton' : named.skeleton ? 'with another skeleton' : 'with a skeleton'}`] : [];
+}
+
+/** Whether a proposal changes a letter's skeleton other than by drawing the letter: where its card has a line for it, and where a restore puts another record in the place of the letter's own.
+ * It compares the letters before and after, since another id, a rename or a glyph made again can bring the change about without a step that names a skeleton.
+ * @param {Font} font
+ * @param {{ steps: { op: string }[], before: Record<string, Glyph | undefined>, after: Record<string, Glyph | null | undefined> }} p
+ */
+export function changesSkeleton(font, p) {
+  return skeletonPairs(p).some((pair) => pairLines(font, p, pair).length > 0 || (restores(p) && !!pair.was && !same(pair.was.skeleton, pair.next.skeleton)));
 }
