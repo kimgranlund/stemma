@@ -92,7 +92,7 @@ Every property is either stored (written to the file) or derived (computed from 
 |---|---|
 | Font | familyName, unitsPerEm, versionMajor and minor, designer, date, customParameters, lib |
 | Axis | name, tag (4 letters), minimum, default, maximum or discrete values, map (user to design), hidden |
-| Master | name, location (axis to design value), metric values (ascender, capHeight, xHeight, baseline, descender, italicAngle), alignment zones, stem values |
+| Master | name, location (axis to design value), metric values (ascender, capHeight, xHeight, baseline, descender), italic angle (in the font info), alignment zones, stem values |
 | Instance | name, familyName, styleName, location, exports (static and/or variable), naming fields |
 | Glyph | name, unicodes, category, subCategory, case, script, export flag, leftKerningGroup, rightKerningGroup, glyph axes (for smart components), tags |
 | Layer | id, kind, masterId, coordinates (brace) or axis range (bracket), width, vertWidth, shapes, anchors, guides, hints, background |

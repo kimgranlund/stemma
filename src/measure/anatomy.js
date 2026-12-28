@@ -3,6 +3,7 @@
 //
 //   counters(layer) -> { found: [{ path, enclosing, area }], reports: [{ path, reason }] }
 //   stems(layer, { italicAngle, upm, horizontal, taper }) -> [{ a, b, direction, width, overlap, pieces, taper? }]
+//   leanOfMaster(font, masterId) -> the italicAngle of a master
 //
 // Ported from geom.counters and geom.stems in kimgranlund/stemma-prototype (tools/svg/geom.py,
 // specified in docs/guides/anatomy-detectors.md, commit 505cec7 of 11 December 2026), and
@@ -15,9 +16,9 @@
 // filled (nonzero rule), at least as long as they are wide. Curved stems are not found;
 // tapered stems are found only with the taper option (degrees), which is off by default.
 
-import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds } from '../core/model.js';
+import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds, masterById, defaultMasterOf } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
-/** @import { Layer, Vec } from '../core/types.js' */
+/** @import { Font, Layer, Vec } from '../core/types.js' */
 
 const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l }; };
 const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
@@ -220,12 +221,24 @@ export function stems(layer, opts = {}) {
   });
 }
 
+/**
+ * How far a master leans, for the italicAngle option, in UFO's sign: "counter-clockwise degrees from the
+ * vertical" (unifiedfontobject.org, fontinfo.plist, checked 28 December 2026), so below 0 leans right. It is in the master's font
+ * info as its file has it, not among the metrics (issue #1232). A master that says nothing leans as the default master
+ * does, as in an exported font; 0 for an upright.
+ * @param {Font} font @param {string} id the master's id @returns {number}
+ */
+export function leanOfMaster(font, id) {
+  const [own, base] = [masterById(font, id), defaultMasterOf(font)].map((m) => m?.ufo?.fontinfo?.italicAngle), angle = own ?? base;
+  return typeof angle === 'number' ? angle : 0;
+}
+
 const cache = new WeakMap();
 
 /**
  * Counters and stems of a layer, cached per layer object (layers are immutable). Endings are
- * read against the stems the default taper and flatTol find, so those two options change which
- * stems are listed but never which endings are (review of PR 337).
+ * read against the stems of an upright at the default taper and flatTol, so those three options change
+ * which stems are listed but never which endings are (review of PR 337, issue #1232).
  * @param {any} layer
  * @param {{ upm?: number, italicAngle?: number, horizontal?: boolean, taper?: number, flatTol?: number }} [opts]
  */
@@ -235,8 +248,8 @@ export function anatomyOf(layer, opts = {}) {
   if (!per) cache.set(layer, (per = new Map()));
   if (!per.has(key)) {
     const st = stems(layer, opts);
-    const { taper, flatTol, ...base } = opts;
-    const plain = taper === undefined && flatTol === undefined ? st : stems(layer, base);
+    const { taper, flatTol, italicAngle, ...base } = opts;
+    const plain = taper === undefined && flatTol === undefined && !italicAngle ? st : stems(layer, base);
     per.set(key, { counters: counters(layer), stems: st, endings: endings(layer, { ...base, stems: plain }) });
   }
   return per.get(key);
@@ -250,8 +263,8 @@ export function anatomyOf(layer, opts = {}) {
  * "ending" reads; flared, round and angled endings are not found.
  *   endings(layer, { stems, upm }) -> [{ path, segment, from, to, length, direction }]
  */
-function endings(layer, { stems: st = null, upm = 1000, italicAngle = 0 } = {}) {
-  const found = st ?? stems(layer, { upm, italicAngle });
+function endings(layer, { stems: st = null, upm = 1000 } = {}) {
+  const found = st ?? stems(layer, { upm });
   const widest = Math.max(0, ...found.map((s) => s.width));
   const limit = widest > 0 ? 1.5 * widest : 0.15 * upm;
   const out = [];

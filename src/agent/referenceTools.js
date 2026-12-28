@@ -13,6 +13,7 @@ import { vocab } from '../vocab/index.js';
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf, glyphNamed } from '../core/model.js';
+import { leanOfMaster } from '../measure/anatomy.js';
 import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
@@ -431,7 +432,7 @@ export function referenceTools(shared) {
       // Type quality first, fidelity second (#339): the drawing's own outline is judged as type before
       // it is compared with the image. The quality rows read the glyph's own paths, so their ids are the glyph's.
       const { stem } = systemStem(glyph, master.id);
-      const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: master.metrics?.italicAngle ?? 0, stem });
+      const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: leanOfMaster(s.font, master.id), stem });
       const fidelity = m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match`;
       const skipped = quality.rows.filter((q) => q.pass === null).map((q) => `${q.check} not judged: ${q.note}`);
       const inlineLine = m.off.length ? missingInline(layer, m.inline) : null;
