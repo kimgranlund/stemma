@@ -2,6 +2,57 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.4.0, 28 December 2026
+
+Fonts can go further: onto a website, into a variable font with the curves you drew, and out as an italic beside its upright. Opening a `.glyphs` file and exporting from one lose much less.
+
+**Open again,** if you first opened the project from a `.glyphs` file. What an earlier version left out is not in the project, so only the original brings it in:
+
+- an italic's slant angle and its link to the upright (#1228);
+- the names of stylistic sets (#1229);
+- marks below the base, which should have no width, and forms that stand alone, which should keep theirs (#1231, #1235).
+
+**Export again,** from any earlier version:
+
+- a font with an italic, or with marks or letters that carry an incoming anchor (#1227, #1228);
+- a variable font where a glyph is not drawn at the end of an axis, or a letter with an intermediate layer was drawn again (#1215, #1206). Such a letter must be drawn again first.
+
+### New
+
+- **Export for a website.** Export… has a check box that packs OpenType, TrueType and variable fonts as `.woff2`, and the command line has `--woff2`. In the sample font the variable font goes from 79,936 bytes to 29,380.
+- **A variable font with cubic curves.** `export variable-otf` keeps the curves you drew, beside the TrueType one. Not every app and browser draws such a font yet; ship the TrueType one where one does not.
+- **An italic is exported as an italic.** A family drawn as an italic has files of its own names, `Family-Italic-VF.ttf` and `Family-Italic-ttf.zip`, beside its upright's, and its weights are named as the upright's are.
+- **An italic's stems are read along its slant,** so `anatomy` and `reference score` call them vertical. They came out as diagonals, or were not judged.
+- **Another agent's redraw waits for you.** `system redraw` from an MCP client is a card that shows each letter as it would land, and what becomes of your hand corrections. It lands only if it still comes out as it was shown.
+- **Open… and Export… each have a window,** and the File menu is short.
+
+### Mended
+
+- **Letters keep their width in exported fonts.** A letter with an incoming anchor was written as a combining mark, which text apps give no width.
+- **An intermediate layer survives a redraw.** `system redraw --fresh` and `draw --replace` gave it its master's strokes in the wrong place, and a variable font was wrong between its masters.
+- **Past its last drawing a glyph goes back little by little,** in the app and in both variable fonts. It jumped to the default master's shape.
+- **A glyph that one master lacks can be shown and exported** where the other masters draw it. The export names it. `export --ci` still refuses it.
+- **A redraw says which letters it spaced again.**
+- **Choosing a variant that can no longer land leaves the others open,** and says why. The others were rejected.
+- **An upright whose slant angle cannot be read stays upright** beside an italic.
+- **A smart part with no axis is refused by name** in a `.glyphs` export.
+
+### Known to be wrong
+
+What 0.3.0 lists still holds, but for the redraw that did not say what it spaced again. Also:
+
+- In Firefox a save or an export waits until you answer the browser's question about keeping data (#1242).
+- In a `.glyphs` file a few marks get a wrong width: names with two suffixes, and some Khmer, Telugu and Kannada signs (#1241).
+- When you rename a family opened from a `.glyphs` file, its static fonts keep the old name in the place many Windows apps read (#1230).
+- Some below-base forms, among them about 18 Kannada ones, are no longer attached to their base in exported fonts; the export names each (#1233).
+- A smart part whose layers lost their places on the axis goes into a `.glyphs` file as plain layers, with nothing said (#1222).
+- An OpenType font (`.otf`) with a distance or advance width beyond 32,767 units is refused.
+- A saved script or chat with a redraw, or with a choice between variants that was refused, is not read by an earlier version.
+
+### Not tried
+
+As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself. The exported web fonts were loaded in Chromium, WebKit and Firefox.
+
 ## 0.3.0, 27 December 2026
 
 Mostly about trust: there are far fewer ways for your work to be lost or changed behind your back when you accept, restore, save or export. What is left is listed below. The chat and other agents can also do more, and the editor has a new look.
