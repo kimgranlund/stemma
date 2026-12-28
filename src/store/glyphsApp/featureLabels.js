@@ -56,7 +56,7 @@ export function featureLabels(f, tag, skip) {
   }
   if (!stylistic && !/^cv(0[1-9]|[1-9]\d)$/.test(tag)) { skip(`name of ${tag}, which a font has no place for`); return ''; }
   if (/\b(featureNames|cvParameters)\b/.test(String(f.code ?? '').replace(/#.*/g, ''))) { skip(`name of ${tag}, whose code has its own`); return ''; }
-  if (stylistic) return names.length ? `featureNames {\n${names.map((n) => `  ${n}\n`).join('')}};\n` : `${block?.replace(/"[^"]*"/g, (name) => name.replace(/#/g, '\\0023'))}\n`;
+  if (stylistic) return names.length ? `featureNames {\n${names.map((n) => `  ${n}\n`).join('')}};\n` : `${block}\n`;
   if (!names.length) { skip(`name of ${tag}, whose notes name it as a stylistic set`); return ''; }
   return `cvParameters {\n  FeatUILabelNameID {\n${names.map((n) => `    ${n}\n`).join('')}  };\n};\n`;
 }
