@@ -250,14 +250,18 @@ function rebuildContext(root, folder) {
   return { path, text, hand, next: `${hand}\n\n${BEGIN}\n\n${contextListing(root, folder)}\n\n${END}\n` };
 }
 
-/** Every CONTEXT.md in the tree outside node_modules, .git and the fixtures, as a path from the root. */
+/**
+ * Every CONTEXT.md in the tree outside node_modules, .git and the fixtures, as a path from the root. Another checkout
+ * inside this one (.worktrees/, or a folder with a .git of its own) has its own check, and a link is not followed.
+ */
 function contextFiles(root, dir = '') {
   const out = [];
-  for (const name of readdirSync(join(root, dir))) {
-    if (['node_modules', '.git', 'fixtures', 'runs', 'replay'].includes(name)) continue;
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const { name } = entry;
+    if (['node_modules', '.git', '.worktrees', 'fixtures', 'runs', 'replay'].includes(name)) continue;
     const p = dir ? `${dir}/${name}` : name;
     if (name === 'CONTEXT.md') out.push(p);
-    else if (statSync(join(root, p)).isDirectory()) out.push(...contextFiles(root, p));
+    else if (entry.isDirectory() && !existsSync(join(root, p, '.git'))) out.push(...contextFiles(root, p));
   }
   return out;
 }

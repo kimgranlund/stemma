@@ -6,7 +6,7 @@
 // Each case has a negative control, so the check can fail.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { check, ruleRoutes, keyFolders, claudeProblems, contextListing, globRegex, entryDate, ruleIds, rootContextProblems, FACTS_MAX } from '../scripts/build-indexes.mjs';
@@ -189,6 +189,21 @@ test('globRegex reads the rules\' globs', () => {
   assert.ok(globRegex('src/store/storeWorker.js').test('src/store/storeWorker.js'));
   assert.ok(!globRegex('src/store/storeWorker.js').test('src/store/storeWorkerXjs'));
   assert.ok(!globRegex('src/*.js').test('src/core/model.js'));
+});
+
+test('another checkout inside this one is not read, nor a link, and a plain folder is', () => {
+  const root = fixture((r) => `\n${BEGIN}\n\n${ruleRoutes(r)}\n\n${END}\n`);
+  try {
+    const place = (...parts) => { mkdirSync(join(root, ...parts), { recursive: true }); writeFileSync(join(root, ...parts, 'CONTEXT.md'), '# Elsewhere\n'); };
+    const found = () => check(root).filter((p) => p.includes('belongs in a key folder'));
+    place('.worktrees', 'a-draft', 'src'); // a plain folder beside the worktrees has no .git
+    place('clone'); writeFileSync(join(root, 'clone', '.git'), 'gitdir: elsewhere\n');
+    mkdirSync(join(root, 'links')); symlinkSync(join(root, 'gone'), join(root, 'links', 'dangling')); // it leads nowhere
+    symlinkSync(join(root, '.worktrees', 'a-draft'), join(root, 'links', 'live'));
+    assert.deepEqual(found(), []);
+    place('plain');
+    assert.equal(found().length, 1);
+  } finally { rmSync(root, { recursive: true }); }
 });
 
 test('the root CONTEXT.md ends with a Facts list of dated, sourced lines, at most FACTS_MAX, and AGENTS.md links it', () => {
