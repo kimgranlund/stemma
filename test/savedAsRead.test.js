@@ -214,6 +214,22 @@ test('it stands before the browser\'s own notice', async () => {
   assert.match((await run('save')).notice, /^1 thing changed or left out on opening is now saved that way\. 1 file is kept .* does not\. The browser has not agreed/);
 });
 
+test('a save does not wait for a person who has not answered the browser\'s question, and a no is said by a later one (#1242)', async () => {
+  const { run, store } = await openedWith(['lost0']);
+  /** @type {(yes: boolean) => void} */
+  let say = () => {};
+  const question = new Promise((ok) => { say = ok; });
+  store.persisted = () => question;
+  assert.doesNotMatch((await run('save')).notice, /has not agreed/);
+  const from = performance.now();
+  await run('save');
+  assert.ok(performance.now() - from < 250, 'only the first save waits');
+  say(false);
+  assert.match((await run('save')).notice, /^The browser has not agreed to keep this data/);
+  store.persisted = async () => true;
+  assert.equal((await run('save')).notice, undefined);
+});
+
 test('with a linked folder it waits for the save that writes the folder', async () => {
   const { run, store, files } = await openedWith(['lost0', 'lost1']);
   const disk = createMemoryFS();
