@@ -3,13 +3,14 @@
 // layers being exported, the same anchors the editor's live composites follow.
 //
 // A glyph with an incoming anchor (_top, _bottom ...) is a mark, unless its
-// character is a letter or a spacing accent (spacingByCharacter). For each
+// character takes room of its own (spacingByCharacter). For each
 // anchor name X that some mark takes as _X:
 //   mark  (MarkBasePos)  marks with _X onto non-mark glyphs with X
 //   mkmk  (MarkMarkPos)  marks with _X onto marks with X, so stacks build up
 // Names that are not attachment chains are left out with a note: ligature
 // anchors (top_1), carets (caret_1) and cursive entry/exit.
 
+import glyphData from '../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
@@ -23,35 +24,40 @@ function anchorRow(gid, glyph, a) {
 const PRIVATE = /\p{Co}/u;
 const MARK = /\p{M}/u;
 
+/** Names that Glyphs' glyph data files as nonspacing marks, among them the below-base forms of Khmer and other scripts (ka-khmer.below). */
+const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
+
 /**
- * Whether a glyph stands for a character that takes room of its own, such as ï or the spacing ring, so it is no mark whatever
- * anchors it carries: a text engine gives a mark no width (issue #1227). An alternate with no character of its own
- * (Idieresis.ss02) goes by the glyph it is an alternate of. A private-use character says nothing, nor does a glyph with none.
- * @param {string} name @param {Map<string, number[]>} unicodes
+ * Whether a glyph takes room of its own by its character, such as ï or the spacing ring, so it is no mark whatever anchors it
+ * carries: a text engine gives a mark no width (issue #1227). An alternate with no character of its own (Idieresis.ss02) goes
+ * by the glyph it is an alternate of, unless something says it is a mark: its category, its name in Glyphs' glyph data, or a
+ * width of 0, as the below-base form ka-khmer.below has. A private-use character says nothing, nor does a glyph with none.
+ * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null }>} glyphs @param {number} [width]
  */
-export function spacingByCharacter(name, unicodes) {
-  const at = name.indexOf('.', 1), own = unicodes.get(name) ?? [];
-  const chars = (own.length || at < 0 ? own : unicodes.get(name.slice(0, at)) ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
+export function spacingByCharacter(name, glyphs, width) {
+  const at = name.indexOf('.', 1), own = glyphs[name]?.unicodes ?? [];
+  if (!own.length && (at < 0 || width === 0 || glyphs[name]?.category === 'Mark' || MARK_NAMES.has(name))) return false;
+  const chars = (own.length ? own : glyphs[name.slice(0, at)]?.unicodes ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
   return chars.length > 0 && !chars.some((c) => MARK.test(c));
 }
 
 /**
  * marks: { base: [{ name, marks, bases }], mark: [{ name, marks, bases }] } with
  * rows [gid, x, y]; classes: Map(gid -> 1 base | 3 mark); notes: strings.
- * unicodes gives each glyph's characters (unicodesByName).
- * @param {string[]} names @param {Record<string, { anchors?: { name: string, x: number, y: number }[] }>} layers @param {Map<string, number>} gidOf @param {Map<string, number[]>} unicodes
+ * glyphs is the font's glyphs, for each one's characters and category.
+ * @param {string[]} names @param {Record<string, { width?: number, anchors?: { name: string, x: number, y: number }[] }>} layers @param {Map<string, number>} gidOf @param {Record<string, { unicodes?: number[], category?: string | null }>} glyphs
  */
-export function markAttachment(names, layers, gidOf, unicodes) {
+export function markAttachment(names, layers, gidOf, glyphs) {
   const notes = new Set();
   /** @param {string} n */
   const anchorsOf = (n) => layers[n]?.anchors ?? [];
   const incomingOn = names.filter((n) => anchorsOf(n).some((a) => a.name.startsWith('_')));
-  const isMark = new Set(incomingOn.filter((n) => !spacingByCharacter(n, unicodes))), letters = incomingOn.filter((n) => !isMark.has(n));
+  const isMark = new Set(incomingOn.filter((n) => !spacingByCharacter(n, glyphs, layers[n]?.width))), letters = incomingOn.filter((n) => !isMark.has(n));
   if (letters.length) {
     const list = `${letters.slice(0, 5).join(', ')}${letters.length > 5 ? ` and ${letters.length - 5} more` : ''}`;
     notes.add(letters.length === 1
-      ? `${list} has an incoming anchor but is a letter or an accent with a width of its own, so it is not a combining mark in the font.`
-      : `${list} have an incoming anchor but are letters or accents with a width of their own, so they are not combining marks in the font.`);
+      ? `${list} has an incoming anchor, but its character takes room of its own, so its anchor does not make it a combining mark.`
+      : `${list} have an incoming anchor, but their characters take room of their own, so their anchors do not make them combining marks.`);
   }
   const chains = new Set();
   const skipped = new Set();
@@ -104,8 +110,8 @@ export function markAttachment(names, layers, gidOf, unicodes) {
  * fills with a device { outer, inner } once the item variation store is built.
  * Returns markAttachment's result plus refs: [{ row, device? }] in store order.
  */
-export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, unicodes, deltas) {
-  const attach = markAttachment(names, masterLayers[defIdx], gidOf, unicodes);
+export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, glyphs, deltas) {
+  const attach = markAttachment(names, masterLayers[defIdx], gidOf, glyphs);
   const refs = [];
   const missing = new Set();
   const seen = new Set();

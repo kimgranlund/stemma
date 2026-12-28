@@ -169,12 +169,39 @@ test('a letter or a spacing accent with an incoming anchor keeps its width, and 
     // ï still takes a mark on its own top anchor, as any letter does.
     const [, i, a] = f.shape('n\u00EF\u0301');
     assert.deepEqual([i.xAdvance, a.xAdvance, a.xOffset, a.yOffset], [230, 0, 70 - 230 - 40, 620]);
-    assert.ok(notes.some((n) => n.startsWith('idieresis, ring, idieresis.ss02 have an incoming anchor')), notes.join(' | '));
+    assert.ok(notes.some((n) => n.startsWith('idieresis, ring, idieresis.ss02 have an incoming anchor, but')), notes.join(' | '));
+  }
+});
+
+test('a below-base form named after its letter stays a mark, static and variable (#1227)', async () => {
+  const { session: s } = setup();
+  s.tools.edit([
+    { op: 'createGlyph', args: { glyph: 'ka-khmer', unicodes: ['U+1780'], width: 600 } },
+    { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 500 } }, { op: 'addAnchor', args: { name: 'bottom', x: 300, y: 0 } },
+    // As a UFO made by hand may have it: a width, and no category.
+    { op: 'createGlyph', args: { glyph: 'ka-khmer.below', width: 400 } },
+    { op: 'addRectangle', args: { x: 20, y: -200, width: 100, height: 180 } }, { op: 'addAnchor', args: { name: '_bottom', x: 70, y: 0 } },
+    { op: 'createGlyph', args: { glyph: 'coeng-khmer', unicodes: ['U+17D2'], category: 'Mark', width: 0 } },
+    { op: 'addRectangle', args: { x: 0, y: -100, width: 40, height: 80 } },
+  ], { why: 'Khmer' });
+  const master = s.font.masters.find((/** @type {any} */ m) => m.id === s.font.defaultMaster) ?? s.font.masters[0];
+  assert.equal(s.font.glyphs['ka-khmer.below'].category === 'Mark', false, 'only its name says so');
+  const vf = await compileVariable(s.font, { now: Date.UTC(2026, 11, 28) }), still = await light(s, 'ttf');
+  assert.equal(master.name, 'Light');
+  for (const [bytes, notes] of /** @type {const} */ ([[still.f.bytes, still.notes], [vf.font.bytes, vf.notes]])) {
+    const order = shaper(bytes).glyphOrder, { tables } = readSfnt(bytes), id = (/** @type {string} */ n) => order.indexOf(n);
+    assert.equal(readGDEFClasses(tables.get('GDEF')).get(id('ka-khmer.below')), 3);
+    const [k, below] = placeMarks(readGPOS(tables.get('GPOS')), readGDEFClasses(tables.get('GDEF')), ['ka-khmer', 'ka-khmer.below'].map(id), new Map([[id('ka-khmer'), 600], [id('ka-khmer.below'), 0]]));
+    assert.deepEqual([below.x - k.x, below.y - k.y], [230, 0]);
+    assert.ok(!notes.some((/** @type {string} */ n) => /incoming anchor/.test(n)));
   }
 });
 
 test('what a glyph\'s character says about it being a mark', () => {
-  const of = (/** @type {Record<string, number[]>} */ o) => new Map(Object.entries(o));
-  const font = of({ ring: [0x2DA], ringcomb: [0x30A], both: [0xB4, 0x301], pua: [0xF6C3], 'ring.case': [], 'ringcomb.case': [], 'pua.alt': [], hookcomb: [], '.notdef': [], 'both.x.y': [] });
-  assert.deepEqual([...font.keys()].filter((n) => spacingByCharacter(n, font)), ['ring', 'ring.case']);
+  const font = {
+    ring: { unicodes: [0x2DA] }, ringcomb: { unicodes: [0x30A] }, both: { unicodes: [0xB4, 0x301] }, pua: { unicodes: [0xF6C3] }, 'ka-khmer': { unicodes: [0x1780], category: 'Letter' },
+    'ring.case': {}, 'ringcomb.case': {}, 'pua.alt': {}, hookcomb: {}, '.notdef': {}, 'both.x.y': {}, 'ka-khmer.below': {}, 'ka-khmer.sub': { category: 'Mark' }, 'ka-khmer.ss01': { category: 'Letter' },
+  };
+  assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 400)), ['ring', 'ka-khmer', 'ring.case', 'ka-khmer.ss01']);
+  assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 0)), ['ring', 'ka-khmer'], 'an alternate with no width is a mark; an encoded glyph goes by its character');
 });
