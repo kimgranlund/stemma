@@ -70,7 +70,7 @@ Leave shared main to its maintainer. Paths below are relative to the parent of t
 | `stemma-project.wt/companion-drawing` | `codex/companion-drawing` | `36463671` | Clean | #869 merged. Keep for the study audits and editor demo until relocated. |
 | `stemma-project.wt/phrase-lookup` | `codex/phrase-lookup` | `d5bbe719` | Clean | #865 merged. Keep until the local English lookup walkthrough is relocated. |
 | `stemma-project.wt/numeral-vocabulary` | `codex/numeral-vocabulary` | `d0dfd554` | Two ignored logs | #800 merged. Preserve both logs before reconsidering cleanup. |
-| `stemma-project.wt/companion-handoff` | `codex/companion-handoff` | `git rev-parse origin/codex/companion-handoff` | This document only | Based on `ed833167`. Keep until the maintainer lands the PR and the checkout is inactive. |
+| `stemma-project/.worktrees/companion-handoff` | `codex/companion-handoff` | `e1b2c2e7` | Clean after the move | [#894](https://github.com/kimgranlund/stemma-project/pull/894) merged as `059b4ace`. |
 
 The three merged topic branches remain local. Their squash commits on main are `dc8c9064`, `feffe68b` and `4c3f76ce`.
 No branch was deleted. The primary and all unrelated checkouts were skipped. The local study note holds the detailed record.
