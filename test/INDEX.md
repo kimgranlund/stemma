@@ -241,6 +241,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `systemFitPieces.test.js` | system fit (src/agent/systemFit.js) on synthetic lettering pieces with known true values (docs/design/lettering-seeds.md, Decisions, "system fit on synthetic pieces"): what the … |
 | `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
 | `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
+| `takenBackSaved.test.js` | What an accept takes back once a project was saved and opened again with rounding off: a file keeps six decimals of a coordinate, and the digits it drops are no change of the … |
 | `takenBases.test.js` | An accept of part of a proposal in which glyphs change names does not leave a component on another glyph (src/agent/takenBases.js, #1177). |
 | `tensionControl.test.js` | The tension slider's drag (src/canvas/tensionControl.js): it writes in the glyph and master it began in, with the value it had when the slider, its curve or its glyph went (issue … |
 | `theme.test.js` | The theme chosen in the File menu (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
