@@ -20,7 +20,9 @@ import { designModel } from '../src/core/variation.js';
 import { curvesToQuadratic } from '../src/export/cu2qu.js';
 import { readSfnt, checksum } from '../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox } from '../src/core/geometry.js';
-import { P, u16, i16, u32, tagAt, readFvar, parse, describeAt, compareAt } from './support/variableFont.js';
+import { threeMasterFont } from './helpers.js';
+import { shaper } from './support/harfbuzz.js';
+import { P, u16, i16, u32, tagAt, readFvar, parse, describeAt, compareAt, endsShort } from './support/variableFont.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
 const NOW = Date.UTC(2026, 11, 11);
@@ -154,6 +156,32 @@ test('variable export: outlines, advances, kerning and metrics match fontmake at
   for (const want of expected.locations) compareAt(built.font.bytes, want);
 });
 
+test('variable export: past its last drawing a glyph goes back to the default master\'s by the end of the axis, as fontmake builds it (#1215)', async () => {
+  const { tree, font, expected, built } = await loadFixture();
+  const r = await compileVariable(endsShort(font), { tree, srcDir: 'src', now: NOW });
+  for (const want of expected.ends) {
+    compareAt(r.font.bytes, want, { bounds: 1.51 }); // opentype.js cuts each change to a whole number; HarfBuzz does not
+    const at = shaper(r.font.bytes, want.location);
+    for (const g of ['H', 'O']) assert.ok(Math.abs(Math.max(...at.points(g).map(([x]) => x)) - want.glyphs[g].bounds[2]) < 0.05, `${g} ${JSON.stringify(want.location)}`);
+  }
+  const said = [...r.notes].join('\n');
+  assert.match(said, /1 glyph has no drawing at the end of an axis, so from the last one on it goes back .*: O\. Draw it there too\./);
+  assert.match(said, /No master stands at the end of the axis wght, so from the last master on every glyph goes back .* Draw a master there, or end the axis at the last one\./);
+  assert.doesNotMatch([...built.notes].join('\n'), /end of (an|the) ax/);
+});
+
+test('variable export: an axis that ends past its masters is said at either end, whatever an intermediate layer draws there', async () => {
+  const said = async (/** @type {any} */ change) => { const f = threeMasterFont(); change(f.designspace.axes[0], f); return [...(await compileVariable(f, { now: NOW })).notes].filter((n) => /No master stands/.test(n)).length; };
+  assert.equal(await said(() => {}), 0);
+  assert.equal(await said((/** @type {any} */ a) => { a.minimum = 200; }), 1);
+  assert.equal(await said((/** @type {any} */ a, /** @type {any} */ f) => {
+    a.maximum = 900;
+    f.designspace.intermediates = [{ id: 'i1', name: '{900}', master: f.masters[1].id, location: { wght: 900 } }];
+    const g = Object.values(f.glyphs)[0];
+    g.intermediates = { i1: structuredClone(g.layers[f.masters[1].id]) };
+  }), 1);
+});
+
 test('variable export: a negative control: without the axis map, the Medium instance comes out wrong', async () => {
   const { tree, expected } = await loadFixture();
   // The same sources with the wght <map> taken out: masters stay where they are, but user 500 lands elsewhere.
@@ -175,7 +203,7 @@ test('variable export: a glyph missing from one master varies between the master
   const semi = f2.masters.find((m) => m.name === 'SemiBold');
   delete f2.glyphs.O.layers[semi.id];
   const r = await compileVariable(f2, { tree, srcDir: 'src', now: NOW });
-  assert.ok(r.notes.some((n) => /1 glyph is missing from some masters/.test(n)));
+  assert.ok(r.notes.some((n) => /1 glyph is missing from some masters and varies only between the masters that have it: O \(SemiBold\)\./.test(n)));
   // O at SemiBold's location now comes from Regular and Black alone, so it differs from the full font's O there.
   const full = describeAt((await loadFixture()).built.font.bytes, { wght: 600, wdth: 100 });
   const sparse = describeAt(r.font.bytes, { wght: 600, wdth: 100 });

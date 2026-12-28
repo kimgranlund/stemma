@@ -1618,8 +1618,8 @@ test('the variable italic follows the layers of what a swapped drawing was made 
   apart.glyphs.via = { name: 'via', unicodes: [0x76], layers: Object.fromEntries(['Light', 'Mid', 'Bold'].map((m) => [m, { ...makeLayer('via', m, 400, []), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] }])) };
   for (const l of Object.values(apart.glyphs.marked.layers)) l.components[0].base = 'via';
   assert.match(await said(apart), /Mid Italic.*1 live placement stays .*: marked/);
-  // A glyph with no drawing where an axis ends goes back to the default master's past its last one, and the export names it.
-  const short = structuredClone(live), ends = /1 glyph has no drawing at the end of an axis, and past the last one it has goes back to the default master's, as fontmake builds it: marked\. Draw it there too\./;
+  // A glyph with no drawing where an axis ends goes back to the default master's from its last one on, and the export names it.
+  const short = structuredClone(live), ends = /1 glyph has no drawing at the end of an axis, so from the last one on it goes back to the default master's, reached at the end, as fontmake builds it: marked\. Draw it there too\./;
   const notesOf = async (/** @type {any} */ font) => [.../** @type {any} */ (await compileVariable(font)).notes].join('\n');
   short.glyphs.marked.layers.Mid = { ...structuredClone(short.glyphs.marked.layers.Light), masterId: 'Mid' };
   assert.doesNotMatch(await notesOf(short), /end of an axis/);

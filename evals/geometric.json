@@ -8205,6 +8205,28 @@
    ]
   },
   {
+   "id": "variation-scrub-past-last-master",
+   "category": "variation",
+   "request": "Let the weight axis run on to 900, then show me the n at 800.",
+   "calls": [
+    "edit setAxis axis=wght maximum=900 -- Weight runs to 900",
+    "interpolate n wght=800"
+   ],
+   "expect": [
+    {
+     "result": "places.0.weights",
+     "equals": {
+      "Light": 0.5,
+      "Bold": 0.5
+     }
+    },
+    {
+     "result": "places.0.width",
+     "equals": 580
+    }
+   ]
+  },
+  {
    "id": "variation-scrub-outside",
    "category": "variation",
    "request": "Show the n at weight 900.",

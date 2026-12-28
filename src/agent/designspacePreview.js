@@ -63,7 +63,8 @@ function drawnOut(font, layer, masterId) {
 function measure(font, glyph, location, axes) {
   const bad = axes.find((a) => !Number.isFinite(location[a.tag]));
   if (bad) return { problem: `${bad.tag} is not a number` };
-  const r = glyphAt(font, glyph, location, { axes, draw: (l, mid) => drawnOut(font, l, mid) });
+  // The edit way: what is measured here decides whether an edit waits, so a saved script must measure what it did (#1215).
+  const r = glyphAt(font, glyph, location, { axes, way: 'edit', draw: (l, mid) => drawnOut(font, l, mid) });
   if (!r.layer) return { problem: r.problem };
   const box = layerBounds(r.layer, font);
   return box ? { height: round2(box.yMax), baseline: round2(box.yMin), advance: round2(r.layer.width) } : { problem: 'no ink' };
