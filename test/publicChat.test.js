@@ -251,7 +251,10 @@ test('the workflow deploys by hand and from main alone, in the environment that 
   const yml = readFileSync(new URL('../.github/workflows/public-chat.yml', import.meta.url), 'utf8'), [head, ...steps] = yml.split(/\n      - (?=name:)/);
   assert.match(head, /\non:\n  workflow_dispatch:\n\npermissions:\n  contents: read\n/);
   assert.match(head, /if: github\.ref == 'refs\/heads\/main'\n[\s\S]*environment: cloudflare\n/);
-  assert.match(head, /WRANGLER: wrangler@\d+\.\d+\.\d+ /);
+  assert.match(yml, /run: npm ci --ignore-scripts /);
+  assert.doesNotMatch(yml, /npx|npm (i|install)\b/, 'Wrangler comes from the lock file alone');
+  const lock = JSON.parse(readFileSync(new URL('../gateway/public/package-lock.json', import.meta.url), 'utf8')).packages;
+  assert.ok(Object.entries(lock).every(([name, p]) => !name || (/^https:\/\/registry\.npmjs\.org\//.test(p.resolved) && p.integrity)), 'every package has its hash');
   assert.ok([...yml.matchAll(/uses: (.+)/g)].every(([, u]) => /@[0-9a-f]{40} #/.test(u)), 'actions are pinned by hash');
   const holds = (/** @type {string} */ secret) => steps.filter((s) => s.includes(`: \${{ secrets.${secret} }}`)).map((s) => s.match(/name: (.+)/)?.[1]);
   assert.deepEqual([holds('CLOUDFLARE_API_TOKEN'), holds(KEY)], [['Deploy the Worker', 'Give the Worker its key'], ['Give the Worker its key']]);

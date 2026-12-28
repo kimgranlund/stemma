@@ -17,9 +17,6 @@ concurrency:
   group: public-chat
   cancel-in-progress: false
 
-env:
-  WRANGLER: wrangler@4.177.0 # one exact version: it sees the token and the key
-
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
@@ -54,12 +51,17 @@ jobs:
       - name: Write its instructions and tools
         run: node gateway/public/build.mjs
 
+      # From the lock file, each package checked by its hash, and none runs a script of its own on installing.
+      - name: Install Wrangler
+        working-directory: gateway/public
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Deploy the Worker
         working-directory: gateway/public
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes "$WRANGLER" deploy
+        run: ./node_modules/.bin/wrangler deploy
 
       # After the deploy, so that a first run has a Worker to hold it. Until then the Worker answers that it is not set up.
       - name: Give the Worker its key
@@ -68,4 +70,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STEMMA_ANTHROPIC_API_KEY: ${{ secrets.STEMMA_ANTHROPIC_API_KEY }}
-        run: printf '%s' "$STEMMA_ANTHROPIC_API_KEY" | npx --yes "$WRANGLER" secret put STEMMA_ANTHROPIC_API_KEY
+        run: printf '%s' "$STEMMA_ANTHROPIC_API_KEY" | ./node_modules/.bin/wrangler secret put STEMMA_ANTHROPIC_API_KEY
