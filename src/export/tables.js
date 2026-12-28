@@ -1,5 +1,5 @@
 // The OpenType tables Stemma writes itself: head, hhea, maxp, OS/2, hmtx,
-// cmap, name, post, glyf + loca and GPOS (kerning). The CFF table is written
+// cmap, name, post, gasp, glyf + loca and GPOS (kerning). The CFF table is written
 // by src/export/cffWrite.js. Each function takes plain data and
 // returns a Uint8Array.
 //
@@ -308,6 +308,16 @@ export function makePost(info, glyphs, withNames) {
     w.u8(bytes.length);
     for (const b of bytes) w.u8(b);
   }
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- gasp
+
+/** How a TrueType font is smoothed at each size: gaspRanges in infoLimits.js gives the ranges. Version 1 has the two ClearType flags. @param {{ max: number, flags: number }[]} ranges */
+export function makeGasp(ranges) {
+  const w = new BinWriter();
+  w.u16(ranges.some((r) => r.flags > 3) ? 1 : 0).u16(ranges.length);
+  for (const { max, flags } of ranges) w.u16(max).u16(flags);
   return w.toBytes();
 }
 

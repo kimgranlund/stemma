@@ -32,7 +32,7 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `readFont.js` | A compiled font read back into editable data: the first slice of opening compiled fonts (docs/design/opening-compiled-fonts.md), a static CFF-flavoured OpenType font (.otf). |
 | `sfnt.js` | Big-endian binary writing and the sfnt wrapper (the table directory every OpenType font starts with). |
 | `sources.js` | What each exported font is built from: one target per master and one per designspace instance, each resolved to plain layers (treatments drawn in), vertical metrics, font info and … |
-| `tables.js` | The OpenType tables Stemma writes itself: head, hhea, maxp, OS/2, hmtx, cmap, name, post, glyf + loca and GPOS (kerning). |
+| `tables.js` | The OpenType tables Stemma writes itself: head, hhea, maxp, OS/2, hmtx, cmap, name, post, gasp, glyf + loca and GPOS (kerning). |
 | `variable.js` | Build one variable TrueType font (glyf + gvar) from every master of a Stemma font, as fontmake -o variable does. |
 | `variableFonts.js` | Every variable font a designspace describes (issue #236), as fontTools 4.69.1 finds and splits them (designspaceLib/__init__.py getVariableFonts, designspaceLib/types.py … |
 | `vartables.js` | The OpenType tables of a variable font that static fonts do not have: fvar, avar, STAT, gvar, HVAR, MVAR and the item variation store that HVAR, MVAR and GDEF share. |
