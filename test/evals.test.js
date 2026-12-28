@@ -1,16 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadCases, runCase } from '../evals/run.mjs';
+import { loadAgentCases } from '../evals/agent-run.mjs';
 
-test('every geometric eval case passes with its reference calls', async () => {
-  const cases = loadCases();
-  assert.ok(cases.length >= 50, `expected about 50 cases, found ${cases.length}`);
-  const failed = [];
-  for (const c of cases) {
-    const r = await runCase(c);
-    if (!r.pass) failed.push(`${r.id}: ${r.failures.join('; ')}`);
-  }
-  assert.deepEqual(failed, []);
+// Every case is judged by `node evals/run.mjs`, and every reference by `node evals/agent-run.mjs --reference`: parts of
+// `npm run check` and of CI beside these tests. So the tests hold that each fails when it should.
+test('the two runners fail on a case that fails, and when there is none to run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stemma-evals-')), cwd = fileURLToPath(new URL('..', import.meta.url));
+  try {
+    const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
+    const file = (/** @type {string} */ name, /** @type {any[]} */ cases) => { writeFileSync(join(dir, name), JSON.stringify({ cases })); return join(dir, name); };
+    const good = loadCases().find((/** @type {any} */ c) => c.id === 'masters-all'), wrong = { ...good, id: 'wrong', calls: ['edit nudge ids=n2 dx=10 dy=0'] };
+    const agent = loadAgentCases().find((/** @type {any} */ c) => c.id === 'node-raise-inner-arch'), idle = { ...agent, id: 'idle', calls: [] };
+    for (const [args, passes, fails] of /** @type {[string[], any, any][]} */ ([[['evals/run.mjs'], good, wrong], [['evals/agent-run.mjs', '--reference'], agent, idle]])) {
+      const sound = run(...args, '--cases', file('sound.json', [passes]));
+      assert.equal(sound.status, 0, sound.stdout + sound.stderr);
+      assert.equal(run(...args, '--cases').status, 1, `${args[0]} with no file named`);
+      const one = run(...args, '--cases', file('one.json', [passes, fails]));
+      assert.equal(one.status, 1, args[0]);
+      assert.match(one.stdout, new RegExp(`FAIL ${fails.id}[^]*: 1/2 `));
+      assert.equal(run(...args, '--cases', file('none.json', [])).status, 1, `${args[0]} with no case`);
+    }
+    const empty = run('evals/agent-run.mjs', '--reference', '--cases', file('empty.json', [{ ...agent, id: 'empty', calls: ['status'], touches: [], expect: [{ point: 'n/Light/n7', x: 280, y: 465 }] }]));
+    assert.equal(empty.status, 1);
+    assert.match(empty.stdout, /FAIL empty\s+passes on the untouched font/);
+  } finally { rmSync(dir, { recursive: true }); }
 });
 
 test('eval assertions fail when the calls do the wrong thing', async () => {
