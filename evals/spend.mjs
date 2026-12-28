@@ -1,4 +1,5 @@
-// A cap in dollars on live eval runs (evals/agent-run.mjs --max-cost USD --spend-log FILE).
+// A cap in dollars on live runs (--max-cost USD --spend-log FILE in evals/agent-run.mjs, evals/references/render-run.mjs
+// and scripts/chat-run.mjs).
 //
 // The log begins with its cap, written by the one run that has --start-log. Then it is one JSON line when a
 // model call starts, with the most it can cost, and one when it ends, with what it did cost. Every run that is

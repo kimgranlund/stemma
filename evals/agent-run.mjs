@@ -446,8 +446,24 @@ async function pool(items, k, fn) {
   return out;
 }
 
+/**
+ * Why a run may not start, by its flags, or null: every program that calls a model with a key asks this first. A live
+ * run costs money, so it names its model and has a cap. fixed: the program has one model of its own, and no flag for it.
+ * @param {{ model?: string, 'max-cost'?: string, 'spend-log'?: string, 'start-log'?: boolean }} values @param {boolean} live @param {string} [fixed]
+ */
+export function capProblem(values, live, fixed) {
+  if (!values['max-cost'] !== !values['spend-log']) return '--max-cost and --spend-log go together: the log is what the cap is counted on.';
+  if (values['start-log'] && !values['spend-log']) return '--start-log goes with --max-cost and --spend-log.';
+  // Not Haiku 5.5: a request of over 100,000 tokens costs five times as much on it, which the cap cannot see ahead (PRICES).
+  const offered = loadConfig().choices.models.map((/** @type {{ id: string }} */ m) => m.id).filter((/** @type {string} */ id) => id !== 'claude-haiku-5-5');
+  if (values.model !== undefined && !offered.includes(values.model)) return `--model must be one of ${offered.join(', ')}: the models the page may pick (gateway/config.json), but for Haiku, whose cost a cap cannot hold.`;
+  if (live && !values['max-cost'] && fixed) return `A live run costs money, so it has a cap: --max-cost USD --spend-log FILE, and --start-log for the first run of a log. It runs on ${fixed} (evals/INSTRUCTIONS.md).`;
+  if (live && !fixed && (values.model === undefined || !values['max-cost'])) return 'A live run costs money, so it names its model and has a cap: --model claude-sonnet-5-6 --max-cost USD --spend-log FILE (evals/INSTRUCTIONS.md).';
+  return null;
+}
+
 /** The cap for live runs on a model: what one call can cost at most, from the gateway's config and the prices above. */
-async function capOn(cap, log, start, model) {
+export async function capOn(cap, log, start, model) {
   if (!Object.hasOwn(PRICES, model)) throw new Error(`--max-cost: no price for ${model}, so its cost cannot be capped`);
   const cfg = loadConfig(), all = Object.values(PRICES);
   // A model that costs more can take the call over, so a call is held at the dearest prices here.
@@ -458,6 +474,11 @@ async function capOn(cap, log, start, model) {
     price: costOf,
     most: { output: cfg.request.max_tokens * p.output / 1e6, input: p.cacheWrite / 1e6, fixedBytes },
   });
+}
+
+/** What a program says at its end of the log it spent from. A log that cannot be read then is said, and does not take the results along. @returns {{ line: string, ok: boolean }} */
+export function spentLine(spend, cap) {
+  try { const { spent, held } = spend.total(); return { line: `Spend log: $${(spent + held).toFixed(2)} of $${cap}`, ok: true }; } catch (err) { return { line: `Spend log: ${err.message}`, ok: false }; }
 }
 
 async function provenance(effort, casesFile, model) {
@@ -507,12 +528,8 @@ async function main() {
     return;
   }
 
-  if (!values['max-cost'] !== !values['spend-log']) { console.error('--max-cost and --spend-log go together: the log is what the cap is counted on.'); process.exitCode = 1; return; }
-  if (values['start-log'] && !values['spend-log']) { console.error('--start-log goes with --max-cost and --spend-log.'); process.exitCode = 1; return; }
-  // Not Haiku 5.5: a request of over 100,000 tokens costs five times as much on it, which the cap cannot see ahead (PRICES).
-  const offered = loadConfig().choices.models.map((/** @type {{ id: string }} */ m) => m.id).filter((/** @type {string} */ id) => id !== 'claude-haiku-5-5');
-  if (values.model !== undefined && !offered.includes(values.model)) { console.error(`--model must be one of ${offered.join(', ')}: the models the page may pick (gateway/config.json), but for Haiku, whose cost a cap cannot hold.`); process.exitCode = 1; return; }
-  if (!values.replay && (values.model === undefined || !values['max-cost'])) { console.error('A live run costs money, so it names its model and has a cap: --model claude-sonnet-5-6 --max-cost USD --spend-log FILE (evals/INSTRUCTIONS.md).'); process.exitCode = 1; return; }
+  const refused = capProblem(values, !values.replay);
+  if (refused) { console.error(refused); process.exitCode = 1; return; }
   const { createAppServer } = await import('../scripts/serve.mjs');
   const app = createAppServer({ port: 0, replay: values.replay ?? null, record: values.record ?? null, gatewayOptions: values.effort ? { effort: values.effort } : {} });
   await app.listen();

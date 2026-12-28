@@ -124,7 +124,7 @@ including Cyrillic, kanji and hiragana. A nominal mapping alone supplies no orna
   (the edit tool input, or null for abstention). Keep each designer blind to other arms.
   `packet` in `evals/references/render-study.mjs` captures the first gateway body and separate
   operation help for simulation. Supplying the help changes the information available to the proxy.
-- With a key, `node evals/references/render-run.mjs --live OUT` makes up to 72 billed model rounds
+- With a key, `node evals/references/render-run.mjs --live OUT --max-cost USD --spend-log FILE --start-log` makes up to 72 billed model rounds
   on a clean checkout. The gateway receives an explicit Sonnet 5.6 medium pick on every request.
   Inspect actual model IDs and errors in the attempt log. A fallback or missing receipt invalidates
   a Sonnet comparison. The experiment changes no production prompt or tools.
@@ -144,6 +144,7 @@ including Cyrillic, kanji and hiragana. A nominal mapping alone supplies no orna
 
 ## Decisions and open questions
 
+- **2026-12-27. A program that starts a live gateway of its own needs a cap.** `scripts/chat-run.mjs` started live on the app's default model with no limit, and `evals/references/render-run.mjs --live` had its model fixed but no limit. Both now take `--max-cost USD --spend-log FILE [--start-log]` as `evals/agent-run.mjs` does, from the same code (`capProblem`, `capOn`), and refuse to start live without them. `chat-run.mjs` also needs `--model`. A replay needs none. The app itself (`npm start`) has no cap, since a person is at the keyboard, nor has a check that is pointed at one that runs with a key (`scripts/questions-smoke.cjs`).
 - **2026-12-27. A run can pick its model, and paid runs are on Sonnet 5.6 (Kim).** Kim's words: "Paid runs are ok, but use Sonnet model". The app's default stays Opus 5.6, so a record says which model it was measured on, and what it shows is about that model.
   - `evals/agent-run.mjs --model ID` takes the models that the page may pick but Haiku, whose cost for a long prompt a cap cannot hold. A live run without it, or without a cap in dollars, is refused. It asks for the model in every request as the page does, and prices the run and its cap by it. It stops when another model answers, unless the API reports a fallback to one that has a price; a run that stopped so counts for nothing in rule X10. The API's fallback for Sonnet 5.6 can be Sonnet 5.5 or Sonnet 5, and no Fable model ([fallback models](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/fallback-models), checked 27 December 2026).
   - The run stores `config` as every run does, so records stay comparable, and `picked` beside it: the model, and the hash of the config with that model's own settings.
