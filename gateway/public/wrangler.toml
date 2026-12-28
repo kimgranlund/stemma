@@ -1,0 +1,19 @@
+# The public chat's Worker. .github/workflows/public-chat.yml deploys it, by hand. No secret belongs here.
+name = "stemma-public-chat"
+main = "entry.mjs"
+# From 17 November 2026 on, a request's signal ends when the visitor leaves.
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# Cloudflare's own logs can keep a visitor's address, and are on unless this says otherwise.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "USAGE"
+class_name = "Usage"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Usage"]

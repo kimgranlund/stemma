@@ -5,6 +5,7 @@ node_modules/
 # Worktrees and drafts, inside the checkout they belong to
 /.worktrees/
 gateway/recordings/
+gateway/public/built.mjs
 
 # Specimen pages that may not be shared (docs/design/specimen-ingestion.md): kept local, read by test/specimen.test.js when present
 evals/references/local/
