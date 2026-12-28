@@ -20,9 +20,12 @@ import { variableFontPlan, compileVariableFonts } from '../export/variableFonts.
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
-import { derivedTargets } from '../export/derive.js';
+import { derivedTargets, drawnItalicWord, italicFilePart } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
+
+/** The name of a zip of fonts and of the folder in it: a family drawn as an italic says so, as its upright is another project of the same family; not where the family or the project's folder (name) says it. @param {Font} font @param {string} name @param {string} format */
+const fontSetName = (font, name, format) => `${name}${italicFilePart(`${font.familyName} ${name}`, drawnItalicWord(font))}-${format}`;
 
 /** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
 async function buildsOf(fonts, format) {
@@ -102,8 +105,8 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
     const fonts = r.fonts.map((f) => f.fileName);
     const builds = await buildsOf(r.fonts, format);
     if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
-    const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-    return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
+    const set = fontSetName(font, name, format), out = new Map(r.fonts.map((f) => [join(set, f.fileName), f.bytes]));
+    return { bytes: await zipTree(out), fileName: `${set}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
   }
   if (EXPORT_FORMATS[format]?.variable) {
     const { font, check } = await read();
@@ -136,8 +139,8 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
     const builds = await buildsOf(built, format);
     const fonts = built.map((f) => f.fileName);
     if (built.length === 1) return { bytes: built[0].bytes, fileName: built[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
-    const out = new Map(built.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-    return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
+    const set = fontSetName(font, name, format), out = new Map(built.map((f) => [join(set, f.fileName), f.bytes]));
+    return { bytes: await zipTree(out), fileName: `${set}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
   }
   const def = defaultMasterOf(font);
   // The variable italic, when the default master has a derived italic recipe (issue #85). It never
@@ -155,8 +158,8 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
   const builds = await buildsOf(built, format);
   const notes = [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
   if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, failed, notes };
-  const out = new Map(built.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-  return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, failed, notes };
+  const set = fontSetName(font, name, format), out = new Map(built.map((f) => [join(set, f.fileName), f.bytes]));
+  return { bytes: await zipTree(out), fileName: `${set}.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, failed, notes };
 }
 
 /**

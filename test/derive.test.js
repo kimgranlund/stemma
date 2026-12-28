@@ -500,6 +500,43 @@ async function readStat(bytes) {
   };
 }
 
+test('a family drawn as an italic says so in its variable font: its file name, its regular weight and an ital value (#1228)', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { drawnItalicWord, uprightStyleName } = await import('../src/export/derive.js');
+  const { tree, font: base } = await fixture();
+  const lean = (/** @type {string} */ n) => (n === 'Regular' ? 'Italic' : `${n} Italic`);
+  const named = (/** @type {(n: string) => string} */ of, more = {}) => ({ ...base, masters: base.masters.map((m) => ({ ...m, name: of(m.name) })), designspace: { ...base.designspace, instances: base.designspace.instances.map((i) => ({ ...i, styleName: of(i.styleName) })) }, ...more });
+  const build = async (/** @type {any} */ font) => { const { font: f, notes } = await compileVariable(font, { tree, srcDir: 'src' }); return { ...f, notes, stat: await readStat(f.bytes) }; };
+  const upright = await build(base), italic = await build(named(lean));
+  assert.deepEqual([upright.fileName, italic.fileName], ['Exp-VF.ttf', 'Exp-Italic-VF.ttf']);
+  assert.deepEqual(italic.stat.values, [...upright.stat.values, { format: 1, axis: 2, flags: 0, name: 'Italic', value: 1 }], 'its weights are named as the upright\'s are, Regular among them');
+  assert.ok(upright.stat.values.some((v) => v.name === 'Regular' && v.flags === 2));
+  assert.deepEqual([italic.stat.axes.map((a) => a[0]), italic.stat.fvarAxes, italic.stat.fallback], [['wght', 'wdth', 'ital'], ['wght', 'wdth'], 'Regular']);
+  assert.deepEqual(italic.instances, upright.instances.map(lean), 'the instances keep their names');
+  assert.equal((await build(named(lean, { familyName: 'Exp Italic' }))).fileName, 'ExpItalic-VF.ttf', 'said once');
+  assert.equal((await build(named(lean, { familyName: 'Vitalic' }))).fileName, 'Vitalic-Italic-VF.ttf', 'by a word, not by its letters');
+  const mixed = await build(named((n) => (n === 'Bold' ? 'Bold Italic' : n)));
+  assert.deepEqual([mixed.fileName, mixed.stat.axes.length], ['Exp-VF.ttf', 2], 'one italic style does not make an italic family');
+  const says = (/** @type {string[]} */ masters, /** @type {string[]} */ instances = [], more = {}) => drawnItalicWord(/** @type {any} */ ({ defaultMaster: 'm0', glyphs: {}, masters: masters.map((name, k) => ({ id: `m${k}`, name })),
+    designspace: { axes: [], instances: instances.map((styleName) => ({ id: styleName, name: styleName, styleName, location: {} })) }, ...more }));
+  assert.deepEqual([says(['Light Oblique', 'Oblique']), says(['Italica', 'Italic']), says(['Semi-Italic']), says(['Italic', 'Bold'])], ['Oblique', null, 'Italic', null], 'without instances every master says it');
+  assert.deepEqual([says(['Light Italic', 'Bold'], ['Italic']), says(['Light Italic'], ['Italic', 'Bold']), says(['Light'], ['Italic'])], ['Italic', null, null], 'else the default master and every instance');
+  const recipe = (/** @type {boolean} */ enabled) => ({ settings: { font: { derivedStyles: { m0: { enabled, angle: 9, styleName: 'Italic Slanted' } } } } });
+  assert.deepEqual([says(['Italic'], [], recipe(true)), says(['Italic'], [], recipe(false))], [null, 'Italic'], 'a font with a derived italic is its upright');
+  const axis = (/** @type {string} */ tag) => ({ designspace: { axes: [{ tag, name: tag, minimum: 0, default: 0, maximum: 1, inner: '' }], instances: [] } });
+  assert.deepEqual(['ital', 'slnt', 'wght'].map((tag) => says(['Italic'], [], axis(tag))), [null, null, 'Italic'], 'an axis of slants says it itself');
+  assert.deepEqual(['Italic', 'Light Italic', 'Italic Text'].map(uprightStyleName), ['Regular', 'Light', 'Text']);
+  // Away from the default a value has only its instances' words, and "Italic" alone would leave 400 without a name.
+  const light = createSampleFont();
+  for (const m of light.masters) m.name = `${m.name} Italic`;
+  light.designspace = { axes: [{ tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [{ id: 'instance:Italic', name: 'Italic', styleName: 'Italic', location: { wght: { user: 400 } } }] };
+  const figtree = await compileVariable(light, {}), { values } = await readStat(figtree.font.bytes);
+  assert.deepEqual(values.filter((v) => v.axis === 0).map((v) => [v.value, v.name]), [[300, 'Light'], [400, 'Regular']]);
+  // An axis of slants says it itself.
+  const slanted = JSON.parse(JSON.stringify(named(lean)).replaceAll('"wdth"', '"slnt"'));
+  assert.equal((await build(slanted)).fileName, 'Exp-VF.ttf');
+});
+
 test('derive: STAT pairs the variable upright and italic through an ital axis value; an upright with no italic has no ital axis', async () => {
   const { compileVariable } = await import('../src/export/variable.js');
   const { tree, font: base } = await fixture();
