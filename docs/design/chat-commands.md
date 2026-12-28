@@ -352,7 +352,7 @@ The lines are made in one function, which the card, the chat's decision card and
 
 **Where.** First `src/core/projectFields.js`, for the card's lines. Then `edit` in `src/agent/editTools.js`, `system` in `src/agent/systemTools.js`, `commit` and one helper beside `landsChanges` in `src/agent/commitTools.js`, the notes for guests in `src/agent/commandSpecs.js`, which have to tell a web page and an MCP client apart, and the two cards, `src/ui/proposalsPanel.js` and `src/ui/decisions.js`. The table "What only the person does" in `docs/design/agent-tool-api.md` gets a row, and "The system through a line" above is put right.
 
-**A saved script.** Its format does not rise. An older Stemma refuses such a line of a client, so it stops there and applies nothing. The other way, a script saved before holds a refused `system set` as `# failed (mcp): …`. `stemma --script` reads that as a comment, so it ends as it did. `replayScript`, which only the tests call, runs the line again: it is held now and takes the number `$p1`, so an `accept $p1` after it would land the change of the system and not the edit the designer accepted. It did so on main for any refused line that would run today. It stops after running such a line now, as it does after one that fails. `replayRecord` in `evals/agent-run.mjs`, which grades recorded runs, goes on past such a line, but the record then fails.
+**A saved script.** Its format does not rise. That was thought safe, since an older Stemma refuses such a line of a client. It is not: `stemma --script` goes on after a line that fails, the refused line takes no number, and a later `accept $p2` then lands another edit. The run ends with an error and `--save` writes nothing, but `--save-anyway` does. So 0.2.0 must not be given such a script; it reads no format that could stop it. 0.3.0 holds the line and replays the script rightly. The other way, a script saved before holds a refused `system set` as `# failed (mcp): …`. `stemma --script` reads that as a comment, so it ends as it did. `replayScript`, which only the tests call, runs the line again: it is held now and takes the number `$p1`, so an `accept $p1` after it would land the change of the system and not the edit the designer accepted. It did so on main for any refused line that would run today. It stops after running such a line now, as it does after one that fails. `replayRecord` in `evals/agent-run.mjs`, which grades recorded runs, goes on past such a line, but the record then fails.
 
 **How it is checked.**
 
@@ -372,9 +372,78 @@ The lines are made in one function, which the card, the chat's decision card and
 - a live treatment added meanwhile stays on the letter where the new drawing cannot carry it, and is not drawn any more;
 - a `--fresh` over corrections made by hand tells the client and not the designer.
 
-A project that is opened again keeps nothing of what a held redraw recorded beside its steps. After `# by mcp` the agent would also get a proposal where it is refused today. The idea to try first: when a held redraw is accepted, work it out again on the font as it is then, and refuse it unless the drawing and all that it says of hand work are what the designer was shown.
+A project that is opened again keeps nothing of what a held redraw recorded beside its steps. After `# by mcp` the agent would also get a proposal where it is refused today. The plan is the next section.
 
 **Not in it:** whether an outside model sets the system well. Nothing has measured that; the designer sees each proposal first.
+
+## An MCP client proposes a redraw
+
+The second part of #875. **Lane:** Deep. It follows "Why a redraw waits for its own plan" above.
+
+**What a designer gets.** An MCP client may run `system redraw`, with letters by name, `--case` or `--fresh`. It waits as a proposal that only the designer accepts. When they accept it, Stemma works the redraw out again on the font as it is then. If a letter in it would come out otherwise, or something else would happen to hand work on it, nothing lands and the refusal names the letter. The client can run the line again.
+
+**The rule.** The proposal keeps two things beside its steps: what was asked (the letters by id, the case, `--fresh`), and for each letter it draws what the designer was shown, which is its steps, what happens to hand work, and its warnings. An accept first makes the checks that every accept makes: a node that was moved, a component that was added (#1184), an id that names another point. Then it makes the second again from the first and compares them letter by letter. What lands is the steps that were kept, never a letter or a step that only the second working shows. A refused accept leaves the proposal open.
+
+- Only the letters that the proposal holds are worked out again. A letter that was asked for and had nothing to change is not looked at, so an edit to it does not stop the accept.
+- Numbers are compared as a saved file keeps them, within half a thousandth, as `same` in `src/agent/redrawInPlace.js` does. With rounding off, a project opened again gives a point back up to a millionth of a unit away.
+- What was shown is kept as data, a warning by its code with the ids and numbers in it and a line on spacing by its numbers, and the words are made from that. So letters and masters are compared by id, also inside a step, and a rename does not stop it.
+
+**What was tried,** on 27 December 2026, on a copy with the refusal taken out and a rough form of the rule, in the sample font.
+
+| What happened before the accept | Without the rule | With it |
+|---|---|---|
+| nothing, or an edit or a treatment in another letter | lands | lands |
+| a value of the system that the letter is drawn with | lands with the old value | refused |
+| the x-height, for `n`; the cap height, for `H` | lands with the old height | refused |
+| a value or a height that the letter does not use | lands | lands |
+| a live treatment on a letter whose points move in place, as in most redraws | lands, and the treatment still draws | lands, the same |
+| a live treatment on a letter that is drawn afresh, or one that would stop drawing | lands, and the treatment stays where the new drawing cannot carry it | refused |
+| a node moved, a width changed, a component added | refused | refused |
+| an intermediate layer added | the proposal is stale and closes | the same |
+| the same redraw held twice and one accepted | the second lands and changes nothing | refused, since the letter is as the system draws it already |
+| the letter got another name | lands under the new name | the rough form did not find it; so the letters are kept by id |
+| the project was saved and opened again, then a value changed | lands with the old value | the rough form lost what was asked; so it is saved |
+
+Working out 26 letters again took 25 to 41 ms.
+
+Three more things came out of it. The chat's agent could accept such a proposal, since drawing a letter does not count as a change of its skeleton. And corrections that are kept or drawn over are told to the client alone, not to the designer. A redraw also puts back a width and sidebearings that were set by hand, and tells nobody.
+
+**How it is built.**
+
+- *Only the designer accepts it.* It gets the mark a held change of the system has (`personOnly`), by what it is and not by what it changes, and a refusal in words of its own: the one for the system says that the proposal changes the system, and a redraw does not.
+- *It is accepted whole.* A pick could take a letter without the accent that is bound to it. The refusal says so.
+- *The designer is shown what happens to hand work.* `proposalLines` gives a line for each letter whose corrections are kept, are drawn over, or are too small to show now, and for each letter that was left out, with the reason. Another line names each letter whose width or sidebearings the redraw changes, with the master and both values, set by hand or not: after a change of a height, a part, a named value or a recipe, the drawing that a letter was spaced from cannot be made again, so the two cannot be told apart. That is so for a master added as a copy too, which only the caller is told of today. These lines are part of what was shown, so they are compared at the accept. The cards show the lines already, so no file of the interface changes. `system redraw` says the same of the spacing to every caller, which mends the silence above for the designer's own redraw.
+- *The reading goes with it.* A redraw reads a letter by the marks before its line in a script ("# redraw keeps corrections", "# redraw reads the whole record"). At the accept the line that runs is the accept, so the proposal keeps how it was read, and working it out again writes no mark.
+- *A trial does not repeat it.* A refused accept tries other picks to say which would land. There are none here.
+
+**In the project's folder.** The record gets the kind `redraw`, with what was asked, how the letters' records were read and what was shown, and no `steps` of its own at the top. An older Stemma opens a record it can run without the rule, so it must not be able to run this one: tried, it lists the file as a proposal that no longer applies, opens the project, and keeps the file.
+
+**In a saved script.** A file that holds a client's held redraw is written in a new format, 8 in `src/agent/scriptFile.js`. 0.3.0 refuses such a file and applies nothing, where it would go on past the line with the later numbers shifted. 0.2.0 does not read the format and goes on, as with formats 4 to 7; after the failed line its `--save` writes nothing. Every other file is written as before, one with a held change of the system too, since 0.3.0 replays it rightly.
+
+**Who else.** A web page stays refused, as for `system set`. The chat's agent keeps what it has: its small redraws land, and one over its limit is refused, not held. `--propose` stays refused. The reason they give, that an accept could draw over a hand edit, is no longer true of an MCP client, so the words say that such a redraw is held for an MCP client alone. After `# by mcp` the agent gets a proposal where it is refused today; the designer still decides.
+
+**Order.** First a small pull request in `src/core/projectFields.js` with the lines, since that is a shared contract. Then, in one pull request, since the refusal may only be lifted together with the rule and the record: `system` in `src/agent/systemTools.js`, `commit` in `src/agent/commitTools.js`, the record in `src/store/checkpoints.js` and `src/store/savedProposals.js`, the format in `src/agent/scriptFile.js`, and the notes for guests in `src/agent/commandSpecs.js`. An MCP client's `system redraw --plan` says today that the line becomes a proposal, which is true from then on.
+
+**How it is checked.**
+
+- Each row of the table, and the same after the project was saved and opened again, with rounding on and off and with corrections kept.
+- A width and sidebearings set by hand before the redraw, and the same with the cap height changed in between: the line of the card names both values, and a value set after it is refused. With rounding off, and after an open, a sound one lands.
+- A letter that was asked for and not held gets an intermediate layer, or is deleted: the accept lands. A letter renamed meanwhile lands under its new name, and so does one with a warning that names a master renamed since.
+- A change of a named value, a part and a recipe that the letter uses: refused.
+- Corrections kept, drawn over with `--fresh`, and too small to show: the lines of the card, and a refusal where another correction was made meanwhile.
+- The agent's accept, and a pick, are refused, also after the project was opened again and where the agent offers the proposal as one answer of a question. A web page and CI are refused as today.
+- A record of the kind `redraw` read by an older Stemma is listed as a problem and its file stays. Tried by hand with main as it is before the build; the test in the tree holds that the record has no `steps` at the top, which is what the older reader goes by.
+- A script with a held redraw is of format 8, and one with a held `system set` is not. The test gives the reader a header one above its newest, as today's test of a newer format does; that 0.3.0 refuses the first file is tried by hand.
+- A saved script with the held line and the designer's accept ends as the session did.
+- Two geometric evals: as an MCP client, `system redraw` is held and the designer's accept draws the letter with the system's stem; and with the stem changed before the accept, it is refused.
+- `evals/modelView.mjs` gives the same hashes, so no paid run is needed.
+
+**To try in the build:** a change of the rounding grid between the redraw and the accept, a letter with smart layers, and a replay with the two marks.
+
+**Not in it**
+
+- The card does not name a composite that was made after the redraw was held. It changes with its base, as with any edit of a base.
+- The chat's agent does not hold a large redraw in place of a refusal. The rule would allow it. It changes what the agent does, so it is a question of its own.
 
 ## A line runs as its caller
 
@@ -402,13 +471,18 @@ The five questions asked on 22 December 2026 are answered; see Decisions. A sixt
 
 ## Decisions
 
+- **2026-12-27. A redraw that an MCP client asks for is worked out again when the designer accepts it (#875).** Planned in "An MCP client proposes a redraw", not built. It follows Kim's answer of the same day for the font's system: a client proposes, and it is always held. What the plan settles:
+  - *What was asked is kept beside what was drawn.* The accept makes the drawing again and refuses unless each letter comes out as the designer was shown it, hand work included. The alternative was to compare everything a redraw reads (the values, parts, recipes, heights and marks). That is a list to keep right with each new thing a redraw reads, and one that was missed would land with nothing said.
+  - *It is accepted whole, and only by the designer.*
+  - *The designer is told of spacing too.* A redraw sets the width and sidebearings from the system again, and today it says so to nobody.
+  - *An older Stemma cannot run the saved record,* since it does not know the rule: it lists the file as one that no longer applies, and keeps it. A script with a held redraw gets a new format, which 0.3.0 refuses and 0.2.0 does not read.
 - **2026-12-27. The chat's agent may ask for a picture of the app, and the person's click takes it (Kim, 25 December 2026, #1091).** "Export an image of the whole chat" becomes the line `export image chat`, which waits as a card, as a font export does. The card is in a tab of the right pane, so for a picture of another tab there (Changes, Problems) the click shows that tab while the picture is taken, and goes back. This replaces the refusal of 26 December for the agent; an MCP client and a web page are still refused, and so is every caller where there is no screen.
   - *It always waits,* also in a font whose `alwaysPropose` leaves out `export`: that setting speaks of font files, and a picture can show the whole chat.
   - *It is of the screen at the click,* so an edit in between does not make it stale, and the card says so. The card itself is in a picture of the chat, since it is open then. What no picture can be made of (an unknown section, SVG of the chat) is refused when it is asked for. A section that is closed at the click is refused then, with how to open it, and the card stays.
   - *It is not saved with the project.* A held font export is asked for again when the project opens; a picture is of a screen that is gone.
   - *What the model is sent is unchanged* (`evals/modelView.mjs`). It meets the line where it looks for one, in `describe("commands")`. It finds it: asked to "Export an image of the whole chat", Sonnet 5.6 held that picture for the person in three runs of three and left the font as it was (`export-chat-image`, `evals/runs/2026-12-27-curve-guide-export-medium.json`). The app's own default, Opus 5.6, was not run.
 - **2026-12-27. An MCP client's line for the font's system waits as a proposal, and only the designer accepts it (#875).** The rest of the first part of "An MCP client proposes the system". What the plan left open:
-  - *A skeleton is judged by the letters, not by the steps.* The plan read the steps. A review then changed a skeleton in three ways with no step that named one, and the agent could accept each. A restore counts too, of a checkpoint or of a letter; one that changes neither the system nor a skeleton, the agent may still accept.
+  - *A skeleton is judged by the letters, not by the steps.* The plan read the steps. The reviews then changed a skeleton in five ways with no step that named one, and the agent could accept each. A restore counts too, of a checkpoint or of a letter; one that changes neither the system nor a skeleton, the agent may still accept.
   - *The system is judged by the steps.* Adding or removing a master changes the system's record of that master. A client's proposal of that stays as it was, and the agent may accept it.
   - *The cards show the lines made for them,* so a proposal of the agent's that sets the system is told value by value there too.
   - *The notes on whose step a command is* tell an MCP client and a web page apart where they differ (`guests` in `src/agent/commandSpecs.js`).
