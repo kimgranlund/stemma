@@ -36,29 +36,39 @@ import { paramsFromInfo, selectionParams, variableSettingFromInfo } from './cust
 import { libFontInfo } from '../../export/variable.js';
 import { firstElement, sourceOf } from '../../formats/xml.js';
 
-const r5 = (v) => Math.round(v * 1e5) / 1e5;
+/** @import { Font, Glyph, Layer, Master, Path } from '../../core/types.js' */
+/** @import { AxisRecord } from '../../core/designspace.js' */
+/** @import { SkippedTreatment } from '../../export/sources.js' */
+/** @import { GlyphsParam, GlyphsProperty } from './types.js' */
+/** A node as written: x, y, the kind with an s for smooth, and Stemma's type of it. @typedef {[number, number, string, Record<string, string>?]} WrittenNode */
+/** A path has nodes, a component ref. @typedef {{ closed?: number, nodes?: WrittenNode[], ref?: string, angle?: number, pos?: number[], scale?: number[], piece?: Record<string, number> }} WrittenShape */
+/** What a glyph made from a bracket layer says of it on each of its layers. @typedef {{ glyph: string, implicit?: boolean, axisRules?: unknown[], name?: string }} BracketInfo */
+/** A component: a glif's attributes, or the numbers of a placement. @typedef {{ base?: string, xScale?: string | number, xyScale?: string | number, yxScale?: string | number, yScale?: string | number, xOffset?: string | number, yOffset?: string | number }} Placement */
+
+const r5 = (/** @type {number} */ v) => Math.round(v * 1e5) / 1e5;
 /** A layer's width in Glyphs: a nonspacing mark read with no width gets its width from Glyphs back (glyphsLib builder/glyph.py, to_glyphs). */
-const glyphsWidth = (layer) => { const own = num(layer.lib?.[ORIGINAL_WIDTH_KEY]); return !layer.width && typeof own === 'number' ? own : layer.width ?? 0; };
+const glyphsWidth = (/** @type {Layer} */ layer) => { const own = num(layer.lib?.[ORIGINAL_WIDTH_KEY]); return !layer.width && typeof own === 'number' ? own : layer.width ?? 0; };
 
 /**
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
  * the folder the designspace is in. Returns { text, doc, notes }: doc is the data, for a package.
+ * @param {Font} font @param {Map<string, string | Uint8Array>} tree @param {string} sourcesDir
  */
 export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkipped = false, label = 'export glyphs' } = {}) {
-  const notes = new Set();
+  const notes = /** @type {Set<string>} */ (new Set());
   // Live treatments that cannot be drawn (target gone or ambiguous): refused, or named with omitSkipped (#59).
-  const skipped = [];
+  const skipped = /** @type {SkippedTreatment[]} */ ([]);
   const def = defaultMasterOf(font);
-  const ufoDir = (m) => join(sourcesDir, m.ufo?.dir ?? '');
-  const axes = font.designspace?.axes ?? [];
+  const ufoDir = (/** @type {Master} */ m) => join(sourcesDir, m.ufo?.dir ?? '');
+  const axes = /** @type {AxisRecord[]} */ (font.designspace?.axes ?? []);
   const defLib = def.ufo?.lib ?? {};
   const groups = def.groups ?? {}; // as the font was read: what no group can be was left out then, and said
   const fea = toText(tree.get(join(ufoDir(def), 'features.fea')));
   const skipExport = new Set(defLib['public.skipExportGlyphs'] ?? []);
 
   // Bracket glyphs go back as layers of their glyph: glyph name -> [{ master id, layer, info }].
-  const bracketOf = (g) => Object.values(g.layers).map((l) => l?.lib?.[BRACKET_LAYER_KEY]).find(Boolean);
-  const bracketLayers = new Map();
+  const bracketOf = (/** @type {Glyph} */ g) => /** @type {BracketInfo | undefined} */ (Object.values(g.layers).map((l) => l?.lib?.[BRACKET_LAYER_KEY]).find(Boolean));
+  const bracketLayers = /** @type {Map<string, { m: Master, layer: Layer, info: BracketInfo }[]>} */ (new Map());
   for (const g of Object.values(font.glyphs)) {
     const info = bracketOf(g);
     if (!info || !font.glyphs[info.glyph]) continue;
@@ -67,12 +77,12 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const here = l?.lib?.[BRACKET_LAYER_KEY];
       if (!l || !here || here.implicit) continue;
       if (!bracketLayers.has(info.glyph)) bracketLayers.set(info.glyph, []);
-      bracketLayers.get(info.glyph).push({ m, layer: l, info: here });
+      bracketLayers.get(info.glyph)?.push({ m, layer: l, info: here });
     }
   }
-  const isBracket = (name) => BRACKET_GLYPH_RE.test(name) && Boolean(font.glyphs[name] && bracketOf(font.glyphs[name]));
+  const isBracket = (/** @type {string} */ name) => BRACKET_GLYPH_RE.test(name) && Boolean(font.glyphs[name] && bracketOf(font.glyphs[name]));
 
-  const kernSide = {};
+  const kernSide = /** @type {Record<string, { kernLeft?: string, kernRight?: string }>} */ ({});
   const classes = [];
   for (const [g, members] of Object.entries(groups)) {
     const m = /^public\.kern([12])\.(.+)$/.exec(g);
@@ -135,7 +145,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     glyphs.push({
       category: g.category || undefined,
       // The label, or a mark colour that is not one, as an RGBA list (glyphsLib's _to_glyphs_color).
-      color: g.label ?? rgbaOfMarkColor(g.layers[glyphSourceMaster(g, def.id, font.masters.map((m) => m.id))]?.lib?.['public.markColor']) ?? undefined,
+      color: g.label ?? rgbaOfMarkColor(g.layers[/** @type {string} */ (glyphSourceMaster(g, def.id, font.masters.map((m) => m.id)))]?.lib?.['public.markColor']) ?? undefined,
       export: exportFlag,
       glyphname: g.name,
       kernLeft: kernSide[g.name]?.kernLeft,
@@ -152,21 +162,21 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines, which are not meant to interpolate: Glyphs pairs lines by their order, so it will find those masters incompatible or blend the wrong lines.`);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
-  const kerningLTR = {};
+  const kerningLTR = /** @type {Record<string, Record<string, Record<string, number>>>} */ ({});
   for (const m of font.masters) {
     if (!m.kerning) continue; // as the font was read, like the groups: a number is a number then, however the file wrote it
-    const side = (key, first) => String(key).replace(first ? /^public\.kern1\./ : /^public\.kern2\./, first ? '@MMK_L_' : '@MMK_R_');
+    const side = (/** @type {string} */ key, /** @type {boolean} */ first) => String(key).replace(first ? /^public\.kern1\./ : /^public\.kern2\./, first ? '@MMK_L_' : '@MMK_R_');
     // Pairs a bracket glyph inherited from its glyph on import are left out (glyphsLib's to_glyphs_kerning).
     kerningLTR[m.id] = Object.fromEntries(Object.entries(m.kerning).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(row).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
   }
 
   const info = plainNumbers(def.ufo?.fontinfo ?? {});
-  const properties = [];
-  const prop = (key, v) => { if (v != null && v !== '') properties.push({ key, values: [{ language: 'dflt', value: String(v) }] }); };
+  const properties = /** @type {GlyphsProperty[]} */ ([]);
+  const prop = (/** @type {string} */ key, /** @type {unknown} */ v) => { if (v != null && v !== '') properties.push({ key, values: [{ language: 'dflt', value: String(v) }] }); };
   prop('copyrights', info.copyright);
   prop('designers', info.openTypeNameDesigner);
   prop('manufacturers', info.openTypeNameManufacturer);
-  const single = (key, v) => { if (v) properties.push({ key, value: String(v) }); };
+  const single = (/** @type {string} */ key, /** @type {unknown} */ v) => { if (v) properties.push({ key, value: String(v) }); };
   single('designerURL', info.openTypeNameDesignerURL);
   single('manufacturerURL', info.openTypeNameManufacturerURL);
 
@@ -175,7 +185,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 
   const d = new Date(now);
   const otherFamilies = font.masters.filter((m) => m.ufo?.fontinfo?.familyName != null && m.ufo.fontinfo.familyName !== font.familyName);
-  if (otherFamilies.length) notes.add(`A .glyphs file has one family name, so ${otherFamilies.map((m) => `${m.name} (${m.ufo.fontinfo.familyName})`).join(', ')} ${otherFamilies.length === 1 ? 'is' : 'are'} written in ${font.familyName}.`);
+  if (otherFamilies.length) notes.add(`A .glyphs file has one family name, so ${otherFamilies.map((m) => `${m.name} (${m.ufo?.fontinfo.familyName})`).join(', ')} ${otherFamilies.length === 1 ? 'is' : 'are'} written in ${font.familyName}.`);
   const date = `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} +0000`;
   const doc = {
     '.appVersion': '3260',
@@ -196,7 +206,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     versionMajor: info.versionMajor ?? 1,
     versionMinor: info.versionMinor ?? 0,
   };
-  const lostRules = readRules(font).rules.filter((r) => r.subs.some(([, to]) => !isBracket(to)));
+  const lostRules = readRules(font).rules.filter((/** @type {{ subs: [string, string][] }} */ r) => r.subs.some(([, to]) => !isBracket(to)));
   if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: Glyphs keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
@@ -205,10 +215,10 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   return { text: writeOpenStep(doc), doc, notes: [...notes] };
 }
 
-/** A layer's place on a part's axes as Glyphs poles: 1 at the bottom value, 2 at the top; an axis in between has no pole. */
+/** A layer's place on a part's axes as Glyphs poles: 1 at the bottom value, 2 at the top; an axis in between has no pole. @param {Glyph} g @param {Layer} layer @param {Set<string>} notes */
 function poles(g, layer, notes) {
-  const out = {};
-  for (const a of g.axes) {
+  const out = /** @type {Record<string, number>} */ ({});
+  for (const a of g.axes ?? []) {
     const v = layer.location?.[a.name];
     if (v === undefined) continue;
     if (v === a.min) out[a.name] = 1;
@@ -218,10 +228,12 @@ function poles(g, layer, notes) {
   return Object.keys(out).length ? out : undefined;
 }
 
-const smartLayerName = (g, sl) => g.axes.filter((a) => sl.location?.[a.name] !== undefined).map((a) => `${a.name} ${sl.location[a.name] === a.min ? 'bottom' : sl.location[a.name] === a.max ? 'top' : sl.location[a.name]}`).join(', ') || sl.smartId;
+/** @param {Glyph} g @param {Layer} sl */
+const smartLayerName = (g, sl) => (g.axes ?? []).filter((a) => sl.location?.[a.name] !== undefined).map((a) => `${a.name} ${sl.location?.[a.name] === a.min ? 'bottom' : sl.location?.[a.name] === a.max ? 'top' : sl.location?.[a.name]}`).join(', ') || sl.smartId;
 
+/** layer: as drawn; base: as stored, for its components and anchors. @param {string} masterId @param {Layer} layer @param {Layer} base @param {Set<string>} notes */
 function glyphsLayer(masterId, layer, base, notes) {
-  const shapes = layer.paths.map((p) => pathShape(p));
+  const shapes = /** @type {WrittenShape[]} */ (layer.paths.map((p) => pathShape(p)));
   // Components are in the model (glif.js reads them into layer.components); treatments do not touch them.
   for (const c of base.components ?? []) {
     const [xScale, xyScale, yxScale, yScale, xOffset, yOffset] = c.transform;
@@ -242,14 +254,14 @@ function glyphsLayer(masterId, layer, base, notes) {
   return { anchors: anchors.length ? anchors : undefined, layerId: masterId, shapes: shapes.length ? shapes : undefined, width: r5(glyphsWidth(layer)) };
 }
 
-/** A Stemma path -> Glyphs nodes. The UFO start node goes last, as Glyphs stores closed paths. */
+/** A Stemma path -> Glyphs nodes. The UFO start node goes last, as Glyphs stores closed paths. @param {Path} path */
 function pathShape(path) {
   const pts = path.points;
   let handlesBefore = 0;
   const firstNode = pts.findIndex((p) => p.kind === 'node');
   // Handles before the first node (none after rotateToNode) and at the end belong to the first node's segment.
   if (path.closed) for (let i = pts.length - 1; i >= 0 && pts[i].kind === 'handle'; i--) handlesBefore++;
-  const nodes = pts.map((p, i) => {
+  const nodes = pts.map(/** @returns {WrittenNode} */ (p, i) => {
     if (p.kind === 'handle') { handlesBefore++; return [r5(p.x), r5(p.y), 'o']; }
     let t;
     if (!path.closed && i === firstNode) t = 'l';
@@ -260,13 +272,14 @@ function pathShape(path) {
     // Glyphs has no super-smooth node: the smooth flag, and Stemma's type in the node's user data.
     return p.nodeType === 'g2' ? [r5(p.x), r5(p.y), t, { 'com.stemma.nodeType': 'g2' }] : [r5(p.x), r5(p.y), t];
   });
-  if (path.closed && nodes.length) nodes.push(nodes.shift());
+  if (path.closed && nodes.length) nodes.push(/** @type {WrittenNode} */ (nodes.shift()));
   return { closed: path.closed ? 1 : 0, nodes };
 }
 
+/** @param {Placement} a @param {Set<string>} notes */
 function componentShape(a, notes) {
   const xx = +(a.xScale ?? 1), xy = +(a.xyScale ?? 0), yx = +(a.yxScale ?? 0), yy = +(a.yScale ?? 1);
-  const out = { ref: a.base };
+  const out = /** @type {WrittenShape} */ ({ ref: a.base });
   const sx = Math.hypot(xx, xy);
   const angle = Math.atan2(xy, xx);
   const sy = (xx * yy - xy * yx) / (sx || 1);
@@ -283,17 +296,17 @@ function componentShape(a, notes) {
  * its instances, as readGlyphs.js and glyphsLib read them back: with Axis Mappings present glyphsLib takes
  * each axis' map from it, and skips an axis it leaves out (builder/axes.py, glyphsLib 6.17.2, read 12
  * December 2026), so every axis gets an entry, identity at its masters when it has no map.
- * @param {any} font @param {any[]} axes @param {any} def @param {Set<string>} notes
+ * @param {Font} font @param {AxisRecord[]} axes @param {Master} def @param {Set<string>} notes
  */
 function axesAndInstances(font, axes, def, notes) {
   // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
-  const customParameters = [{ name: 'Variable Font Origin', value: def.id }];
+  const customParameters = /** @type {GlyphsParam[]} */ ([{ name: 'Variable Font Origin', value: def.id }]);
   const dAxes = designAxes(font);
   const all = readInstances(font, dAxes), read = all.instances.filter((t) => !t.noPlace);
   // Without Axis Mappings, glyphsLib maps an axis from its instances' weight and width classes,
   // which a design location need not match; so any map or any instance writes them out.
   if (axes.length && (read.length || axes.some((a) => axisMap(a).length))) {
-    const mappings = {};
+    const mappings = /** @type {Record<string, Record<string, number>>} */ ({});
     for (const a of axes) {
       const pairs = axisMap(a);
       const m = pairs.length ? pairs : font.masters.map((ms) => [ms.location?.[a.tag] ?? 0, ms.location?.[a.tag] ?? 0]);
@@ -305,7 +318,7 @@ function axesAndInstances(font, axes, def, notes) {
   for (const p of all.problems) if (!all.instances.some((t) => t.noPlace?.said === p)) notes.add(p);
   for (const t of all.instances) if (t.noPlace) notes.add(t.noPlace.problem);
   const familyName = font.familyName;
-  const instances = read.map((inst) => {
+  const instances = /** @type {Record<string, unknown>[]} */ (read.map((inst) => {
     const style = String(inst.styleMapStyleName ?? '');
     const prop = [];
     if (inst.familyName && inst.familyName !== familyName) prop.push({ key: 'familyNames', values: [{ language: 'dflt', value: inst.familyName }] });
@@ -321,7 +334,7 @@ function axesAndInstances(font, axes, def, notes) {
       name: inst.styleName,
       properties: prop.length ? prop : undefined,
     };
-  });
+  }));
   instances.push(...variableSettings(font, axes, notes));
   return { customParameters, instances: instances.length ? instances : undefined };
 }
@@ -331,16 +344,16 @@ function axesAndInstances(font, axes, def, notes) {
  * readGlyphs (#252): one that spans every axis in full, with its name, a fileName parameter when its file
  * name is not the one Glyphs makes from the family and the name, and its public.fontInfo as properties and
  * parameters. A font over part of the axes has no Glyphs form and is named in the notes.
- * @param {any} font @param {any[]} axes @param {Set<string>} notes
+ * @param {Font} font @param {AxisRecord[]} axes @param {Set<string>} notes
  */
 function variableSettings(font, axes, notes) {
-  const xml = (font.designspace?.extra ?? []).find((x) => /^\s*<variable-fonts[\s>]/.test(x));
+  const xml = (font.designspace?.extra ?? []).find((/** @type {string} */ x) => /^\s*<variable-fonts[\s>]/.test(x));
   if (!xml) return [];
   const out = [];
   for (const vf of elements(parseXML(xml), 'variable-font')) {
     const name = vf.attrs.name ?? 'Regular';
     const subsets = elements(firstElement(vf, 'axis-subsets') ?? { children: [] }, 'axis-subset');
-    const full = subsets.length === axes.length && axes.every((a) => subsets.some((s) => s.attrs.name === a.name && Object.keys(s.attrs).length === 1));
+    const full = subsets.length === axes.length && axes.every((a) => subsets.some((/** @type {{ attrs: Record<string, string> }} */ s) => s.attrs.name === a.name && Object.keys(s.attrs).length === 1));
     if (!full) { notes.add(`The variable font ${name} spans part of the axes, which a Glyphs variable font setting cannot say, so it is left out.`); continue; }
     const lib = firstElement(vf, 'lib');
     const { info, problem } = libFontInfo(lib ? sourceOf(xml, lib) : null);

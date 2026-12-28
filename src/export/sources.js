@@ -20,6 +20,7 @@ import { liveLayer, treatmentEnv, sourceGlyphRefs } from '../treatments/index.js
 import { drawOutSmart } from '../core/smart.js';
 import { pathArea, masterOfTarget } from '../core/model.js';
 import { flattenKerning } from '../core/kerning.js';
+/** @import { Font, Layer } from '../core/types.js' */
 
 export { flattenKerning };
 
@@ -145,10 +146,13 @@ const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 /** The font info ufo2ft's instantiator copies from the default source to an instance (UFO_INFO_ATTRIBUTES_TO_COPY_TO_INSTANCES, ufo2ft 3.11.0, read 13 December 2026). */
 const COPIED_INFO = new Set(['copyright', 'familyName', 'note', 'openTypeGaspRangeRecords', 'openTypeHeadCreated', 'openTypeHeadFlags', 'openTypeNameDescription', 'openTypeNameDesigner', 'openTypeNameDesignerURL', 'openTypeNameLicense', 'openTypeNameLicenseURL', 'openTypeNameManufacturer', 'openTypeNameManufacturerURL', 'openTypeNameRecords', 'openTypeNameSampleText', 'openTypeNameVersion', 'openTypeOS2CodePageRanges', 'openTypeOS2FamilyClass', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'openTypeOS2UnicodeRanges', 'openTypeOS2VendorID', 'postscriptDefaultCharacter', 'postscriptForceBold', 'postscriptIsFixedPitch', 'postscriptWindowsCharacterSet', 'trademark', 'versionMajor', 'versionMinor', 'woffMajorVersion', 'woffMetadataCopyright', 'woffMetadataCredits', 'woffMetadataDescription', 'woffMetadataExtensions', 'woffMetadataLicense', 'woffMetadataLicensee', 'woffMetadataTrademark', 'woffMetadataVendor', 'woffMinorVersion']);
 
+/** A live treatment that could not be drawn; master: its name. @typedef {{ glyph?: string, master: string, id: string, target: string, reason: string, ambiguous?: boolean }} SkippedTreatment */
+
 /**
  * A layer with its live treatments drawn in, as every export target draws it (the binary, and .glyphs).
  * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it. `target` is
  * the layer's: a master id, or 'm1~i1' for an intermediate layer, which is drawn as the session draws it.
+ * @param {Font} font @param {Layer} layer @param {string} target @param {SkippedTreatment[] | null} [skipped] @param {string} [glyph] @returns {Layer}
  */
 export function treatedLayer(font, layer, target, skipped = null, glyph = layer.glyph) {
   if (!layer.treatments?.length) return layer;
@@ -167,6 +171,7 @@ function drawn(font, layer, target, skipped = null, glyph = layer.glyph) {
 /**
  * The error, or the notes, for live treatments a target could not draw. By default
  * the target is not built; omitSkipped builds it without them and names each one.
+ * @param {string} label @param {SkippedTreatment[] | null | undefined} skipped @param {{ omitSkipped?: boolean }} [options] @returns {string[]}
  */
 export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) {
   if (!skipped?.length) return [];
