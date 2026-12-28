@@ -8210,7 +8210,6 @@
    "request": "Let the weight axis run on to 900, then show me the n at 800.",
    "calls": [
     "edit setAxis axis=wght maximum=900 -- Weight runs to 900",
-    "accept",
     "interpolate n wght=800"
    ],
    "expect": [

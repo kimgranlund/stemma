@@ -102,7 +102,7 @@ def static_at(folder):
     """The advance and bounds of O and H in each instance fontmake built."""
     rows = []
     for loc in STATIC:
-        f = TTFont(next(os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(f'-At{loc["wght"]}x{loc["wdth"]}.otf')))
+        f = TTFont(os.path.join(folder, f'At{loc["wght"]}x{loc["wdth"]}.otf'))
         gs, row = f.getGlyphSet(), {'location': loc}
         for g in ('O', 'H'):
             bp = BoundsPen(gs); gs[g].draw(bp)
@@ -129,7 +129,8 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['fontmake', '-m', f'{root}/Exp.designspace', '-o', 'variable-cff2', '--output-dir', tmp], check=True, capture_output=True)
     path = os.path.join(tmp, 'Exp-VF.otf')
     out['cff2'] = {'fileName': 'Exp-VF.otf', 'tables': sorted(t for t in TTFont(path).keys() if t != 'GlyphOrder'), 'locations': [{'location': loc, **at(path, loc)} for loc in LOCATIONS]}
-    out['ends'] = [{'location': loc, **at(short_font(tmp, 'ends', ('Black', 'BlackCondensed'), 'variable'), loc)} for loc in ENDS]
+    path = short_font(tmp, 'ends', ('Black', 'BlackCondensed'), 'variable')
+    out['ends'] = [{'location': loc, **at(path, loc)} for loc in ENDS]
     out['static'] = {case: static_at(short_font(tmp, case, styles, 'otf')) for case, styles in CASES.items()}
 with open(f'{root}/expected-variable.json', 'w') as fh:
     json.dump(out, fh, indent=1, sort_keys=True)

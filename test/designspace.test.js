@@ -298,7 +298,8 @@ test('interpolate (#68): kerning is blended at the place, and a failed glyph is 
   const font = widthFont();
   font.masters[0].kerning = { I: { I: -20 } };
   font.masters[1].kerning = { I: { I: -60 } };
-  font.glyphs.J = { name: 'J', unicodes: [0x4a], layers: { 'm-cond': { glyph: 'J', masterId: 'm-cond', width: 200, paths: [] } } };
+  // J has no drawing in the default master, so nothing can be blended; one that another master lacks is drawn (test/blend-ways.test.js).
+  font.glyphs.J = { name: 'J', unicodes: [0x4a], layers: { 'm-wide': { glyph: 'J', masterId: 'm-wide', width: 200, paths: [] } } };
   const s = createSession({ font, glyph: 'I' });
   const line = await s.tools.interpolate(undefined, { text: 'IIJI', at: 'wdth=62.5' });
   const p = line.places[0];

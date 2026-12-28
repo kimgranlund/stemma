@@ -207,4 +207,24 @@ test('a rule swap and the variable font take such a glyph, and a path of one tha
 });
 
 /** What the operations gave at 658baa5c. */
-const EDIT_BLEND = {};
+const EDIT_BLEND = {
+  'addMaster 600': [[530, [50, 180]], [460, []], [530, [50, 180]]],
+  'addIntermediate o 600': "addIntermediate: o is missing in a master this location needs; use copy \"master\" to start from Semi's drawing",
+  'addIntermediate n 600': [[530, [50, 180]]],
+  'addMaster 700': [[545, [50, 195]], [460, []], [545, [50, 195]]],
+  'addIntermediate o 700': 'addIntermediate: {700} is where the master Bold sits; an intermediate layer goes between masters. Edit Bold itself',
+  'addIntermediate n 700': 'addIntermediate: {700} is where the master Bold sits; an intermediate layer goes between masters. Edit Bold itself',
+  'addMaster 800': [[700, [50, 350]], [460, [50, 110]], [460, [50, 110]]],
+  'addIntermediate o 800': [[460, [50, 110]]],
+  'addIntermediate n 800': [[460, [50, 110]]],
+  'addMaster 900': [[460, [50, 110]], [460, [50, 110]], [460, [50, 110]]],
+  'addIntermediate o 900': [[460, [50, 110]]],
+  'addIntermediate n 900': [[460, [50, 110]]],
+  'addIntermediate h 850': [[700, [50, 350]], [460, [50, 110]]],
+  'setIntermediate blend, orMaster false': "setIntermediate: o can't be blended at {600} (a master has no layer of it); use orMaster true to draw the layer as Semi",
+  'setIntermediate blend, orMaster true': [[500, [50, 150]]],
+  'decomposeComponents c~i1': [[515, [65, 165]]],
+  'addComponent useWidth c~i1': 'addComponent: o has no layer in this master',
+  'addMissingAnchors c~i1': [['top', 115, 500], ['bottom', 115, 0]],
+  'setSidebearings c~i1': [470, [1, 0, 0, 1, -30, 0]],
+};
