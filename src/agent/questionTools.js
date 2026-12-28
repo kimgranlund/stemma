@@ -24,6 +24,30 @@ export function questionTools(shared) {
     return `ask: ${a} is not a point: ${where} has no point ${id}.${r.glyph && r.glyph !== s.glyph ? ` The glyph in view is ${s.glyph}; the first part of an address is the glyph name.` : ''} ${how}`;
   }
 
+  /**
+   * Throws where the chosen variant cannot land, before the others are rejected, since that is no answer: it is refused, or nothing of it
+   * is left to land. It is tried as it would land, with the others out of the way, and they are back in their places after it. An answer
+   * in a script from before this rejected the others first, so a replayed one does so unless ANSWER_MARK stands before it.
+   * @param {string} id @param {string[]} others
+   */
+  function mustLand(id, others) {
+    if (shared.whoNow().replay && !shared.script.answerChangesNothing()) return;
+    const open = [...s.proposals];
+    for (const v of others) s.proposals.delete(v);
+    try {
+      let r = null;
+      try { r = shared.tools.commit(id, { byPerson: true, trial: true }); } catch { shared.tools.commit(id, { byPerson: true }); } // refused again, in the words of an accept: a trial says less
+      if (r && !r.undoLabel) throw new Error(`${id} cannot be accepted: the font has changed since it was proposed${r.stale.length ? ` (${r.stale.join(', ')})` : ''}, and nothing of it is left to land. Nothing changed: the other variants are still open. Pick another, undo the later change first, or answer in your own words.`);
+    } catch (err) {
+      shared.script.noteAnswer();
+      throw err;
+    } finally {
+      const left = open.filter(([v]) => others.includes(v) || s.proposals.has(v));
+      s.proposals.clear();
+      for (const [v, p] of left) s.proposals.set(v, p);
+    }
+  }
+
   return {
     /**
      * Ask the person a question with choices, and wait for their answer. Nothing changes in the font.
@@ -52,6 +76,8 @@ export function questionTools(shared) {
         if (others.length) throw new Error(`ask: ${others.join(', ')} ${others.length === 1 ? 'is' : 'are'} not a proposal you made; offer only your own as variants.`);
         if (choices != null) throw new Error('ask: leave choices out when you give variants; each is labelled with its proposal\'s why.');
       }
+      // A script from before this was refused goes on as it did.
+      if (new Set(vs).size < vs.length && !shared.whoNow().replay) throw new Error(`ask: ${vs.find((v, i) => vs.indexOf(v) < i)} is given twice; each variant is a proposal of its own.`);
       let cs = choices == null ? [] : Array.isArray(choices) ? choices.map(String) : [String(choices)];
       if (vs.length && !cs.length) cs = vs.map((v, i) => `${'ABCD'[i]} · ${s.proposals.get(v).why ?? v}`);
       if (vs.length && cs.length !== vs.length) throw new Error(`ask: ${cs.length} choices for ${vs.length} variants; give one choice per variant, or none.`);
@@ -74,7 +100,7 @@ export function questionTools(shared) {
     },
     /**
      * The person's answer to a question: choice by number (1-based) or label, fields changed,
-     * an optional comment. A comment with no choice is an answer in their own words (choice null). With variants, the chosen proposal is accepted and the others rejected.
+     * an optional comment. A comment with no choice is an answer in their own words (choice null). With variants, the chosen proposal is accepted and the others rejected; where it cannot land, nothing changes.
      * Returns { text }, the answer as a line for the chat.
      * @param {string} [id]
      * @param {{ choice?: number | string, fields?: Record<string, string | number>, comment?: string }} [input]
@@ -95,6 +121,7 @@ export function questionTools(shared) {
       for (const [k, v] of Object.entries(fields ?? {})) { if (!(k in q.fields)) throw new Error(`${q.id} has no field ${k}; fields: ${Object.keys(q.fields).join(', ') || 'none'}`); vals[k] = String(v); }
       let applied = null;
       if (q.variants.length && !own) {
+        if (s.proposals.has(q.variants[i])) mustLand(q.variants[i], q.variants.toSpliced(i, 1));
         q.variants.forEach((v, j) => { if (j !== i && s.proposals.has(v)) shared.tools.commit(v, { reject: true }); });
         if (s.proposals.has(q.variants[i])) applied = shared.tools.commit(q.variants[i], { byPerson: true });
       }

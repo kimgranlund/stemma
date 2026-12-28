@@ -6,7 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
 import { proposalLines } from '../src/core/projectFields.js';
-import { NEWEST_FORMAT, replayScript } from '../src/agent/scriptFile.js';
+import { HOLDS_FORMAT, replayScript } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { createMcpServer, MODERN_VERSIONS } from '../src/doors/mcp.js';
 import { createModelTools } from '../src/tools/modelTools.js';
@@ -451,7 +451,7 @@ test('a script with a held redraw is of the newest format, and replays to the sa
     await runToolLine(s, line, { by: 'mcp' });
     await runCommand(s, `accept ${newest()}`);
     const text = (await s.scriptFile()).text;
-    assert.match(text, new RegExp(`^# stemma-script ${NEWEST_FORMAT}\n`));
+    assert.match(text, new RegExp(`^# stemma-script ${HOLDS_FORMAT}\n`));
     const t = createSession({ font: start, glyph: 'n' });
     assert.deepEqual((await replayScript(text, { registry, run: (line, opts) => runCommand(t, line, opts) })).failures, []);
     assert.deepEqual(t.font.glyphs, s.font.glyphs);
@@ -460,5 +460,5 @@ test('a script with a held redraw is of the newest format, and replays to the sa
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'draw H -- H');
   await runToolLine(s, 'system set stem=90 --case upper -- Stem', { by: 'mcp' });
-  assert.doesNotMatch((await s.scriptFile()).text, new RegExp(`^# stemma-script ${NEWEST_FORMAT}\n`));
+  assert.doesNotMatch((await s.scriptFile()).text, new RegExp(`^# stemma-script ${HOLDS_FORMAT}\n`));
 });

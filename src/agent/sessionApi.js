@@ -229,6 +229,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueWhole: () => script.queueWhole(),
     /** A replayed BETWEEN_MARK: the next act finishes the layers between masters of a letter it draws over (runCommand). */
     queueBetween: () => script.queueBetween(),
+    /** A replayed ANSWER_MARK: the next answer, whose variant cannot land, leaves the others open (runCommand). */
+    queueAnswer: () => script.queueAnswer(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),

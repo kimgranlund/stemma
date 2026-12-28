@@ -42,7 +42,7 @@ const STEPS = {
   'open over unsaved changes, in the tool\'s spelling': { before: ['save', 'edit setWidth width=640 -- w'], line: 'project open @first --discard', eval: 'open-discard', part: true, ci: /CI may not open another project/ },
   'a new family over unsaved changes': { before: ['edit setWidth width=640 -- w'], line: 'new Zed --discard', eval: 'new-discard', part: true, ci: /CI may not start a new family/ },
   'answer a question': { before: ['ask {"question":"Which?","choices":["a","b"]}'], line: 'answer $q1 1', eval: 'answer', ci: null },
-  'answer with a variant': { before: ['propose setWidth width=640 -- a', 'propose setWidth width=650 -- b', 'ask {"question":"Which?","variants":["$p1","$p2"]}'], line: 'answer $q1 1', eval: 'answer', ci: /CI may not reject a proposal/ },
+  'answer with a variant': { before: ['propose setWidth width=640 -- a', 'propose setWidth width=650 -- b', 'ask {"question":"Which?","variants":["$p1","$p2"]}'], line: 'answer $q1 1', eval: 'answer', ci: /CI may not accept a proposal/ },
   'accept an export': { before: ['export otf --propose'], line: 'accept $p1', eval: 'accept-export', part: true, ci: /CI may not accept an export/ },
   'accept a skill': { before: [`writeSkill ${SKILL}`], line: 'accept $p1', eval: 'accept-skill', part: true, ci: /CI may not accept an export/ },
   'confirm tags': { before: ['anatomy n --tag -- Endings'], line: 'accept $p1', eval: 'confirm-tags', part: true, ci: /CI may not accept a proposal/ },
