@@ -12,7 +12,7 @@
 #
 # Under `ends`: what the variable font gives of the same sources, changed in a copy, where an axis ends past
 # its last master (Weight goes on to 1000) and O has no drawing in the two heaviest masters.
-# Under `instances`: the static fonts of such sources, with O missing in other masters too.
+# Under `static`: the static fonts of such sources, with O missing in other masters too.
 #
 # Needs `pip install fontmake` (fontmake 3.12.2 / fontTools 4.69.1 when written).
 # Run from the repository root: python3 scripts/make-variable-fixture.py
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path = os.path.join(tmp, 'Exp-VF.otf')
     out['cff2'] = {'fileName': 'Exp-VF.otf', 'tables': sorted(t for t in TTFont(path).keys() if t != 'GlyphOrder'), 'locations': [{'location': loc, **at(path, loc)} for loc in LOCATIONS]}
     out['ends'] = [{'location': loc, **at(short_font(tmp, 'ends', ('Black', 'BlackCondensed'), 'variable'), loc)} for loc in ENDS]
-    out['instances'] = {case: static_at(short_font(tmp, case, styles, 'otf')) for case, styles in CASES.items()}
+    out['static'] = {case: static_at(short_font(tmp, case, styles, 'otf')) for case, styles in CASES.items()}
 with open(f'{root}/expected-variable.json', 'w') as fh:
     json.dump(out, fh, indent=1, sort_keys=True)
 print('wrote', len(out['locations']), 'locations')

@@ -1,5 +1,5 @@
 // The two ways a glyph is blended (#1215): the font blend, which interpolate shows and an export builds, as fontmake does, and the
-// edit blend, which the operations write. The font blend is held to static fonts of fontmake 3.12.2 (`instances` in
+// edit blend, which the operations write. The font blend is held to static fonts of fontmake 3.12.2 (`static` in
 // test/fixtures/export/expected-variable.json, written by scripts/make-variable-fixture.py); the edit blend to the
 // numbers the operations gave at 658baa5c, before there were two.
 import { test } from 'node:test';
@@ -37,7 +37,7 @@ const alike = (a, b, within, what) => a.forEach((v, i) => assert.ok(Math.abs(v -
 for (const which of Object.keys(SHORT)) test(`a glyph that a master lacks is blended as fontmake's instances have it, shown and exported alike: ${which}`, async () => {
   const font = endsShort(fixtureFont(), which), axes = designAxes(font), s = createSession({ font: structuredClone(font), glyph: 'O' });
   const pooled = createSession({ font: structuredClone(font), glyph: 'O', pool: /** @type {any} */ ({ size: 1, run: async (/** @type {any} */ task) => handleTask(structuredClone(task)) }) });
-  for (const want of EXPECTED.instances[which]) {
+  for (const want of EXPECTED.static[which]) {
     const location = { wght: DESIGN[want.location.wght], wdth: want.location.wdth }, where = JSON.stringify(want.location);
     const r = resolveExportTarget(font, { kind: 'instance', location });
     assert.deepEqual(r.problems, [], where);
@@ -120,7 +120,7 @@ test('the proof heights an edit waits for are measured in the edit blend, and an
   assert.match(designspacePreview(before, after, 'o')?.held.join('\n') ?? '', /^Tall .* measures 500 on o, shorter than Medium .* at 520/);
   // A call with no way gets the font blend, so in src/ops each one says which.
   const ops = fileURLToPath(new URL('../src/ops/', import.meta.url));
-  const calls = readdirSync(ops).filter((f) => f.endsWith('.js')).flatMap((f) => readFileSync(join(ops, f), 'utf8').split('\n').filter((l) => /\b(glyphAt|sourcesAt|weightedSources|mastersAt)\(/.test(l)));
+  const calls = readdirSync(ops).filter((f) => f.endsWith('.js')).flatMap((f) => readFileSync(join(ops, f), 'utf8').split('\n').filter((l) => /\b(glyphAt|sourcesAt|weightedSources|mastersAt|designModel)\(/.test(l)));
   assert.equal(calls.length, 4);
   for (const l of calls) assert.match(l, /'edit'\)/);
 });

@@ -205,7 +205,7 @@ export function describeAt(bytes, loc) {
 /** The masters without an O in each case of the fixture's static fonts (scripts/make-variable-fixture.py). @type {Record<string, RegExp>} */
 export const SHORT = { heavy: /^Black/, corner: /^BlackCondensed$/, narrow: /Condensed$/ };
 
-/** The fixture with Weight going on to 1000, past its last masters, and no O in those of a case: what fontmake built for `ends` and `instances`. @param {any} font @param {string} [which] */
+/** The fixture with Weight going on to 1000, past its last masters, and no O in those of a case: what fontmake built for `ends` and `static`. @param {any} font @param {string} [which] */
 export function endsShort(font, which = 'heavy') {
   const f = structuredClone(font), weight = f.designspace.axes.find((/** @type {any} */ a) => a.tag === 'wght');
   for (const m of f.masters) if (SHORT[which].test(m.name)) delete f.glyphs.O.layers[m.id];
