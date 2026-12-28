@@ -30,7 +30,7 @@ import { parseXML, elements, firstElement, sourceOf } from '../formats/xml.js';
 import { strayLayers } from '../core/interpolate.js';
 import { fileNameClashes } from './sources.js';
 import { cannotVary, compileVariable, libFontInfo, variableFontInfo, endlessAxis } from './variable.js';
-import { normalizeDerived, italicSuffix } from './derive.js';
+import { normalizeDerived, italicSuffix, drawnItalicWord } from './derive.js';
 import { postscriptName } from './compile.js';
 
 /** The outlines: quadratics (glyf and gvar) or the cubics as drawn (CFF2). @typedef {'ttf' | 'cff'} Flavor */
@@ -53,7 +53,7 @@ function designspaceBase(font) {
 }
 
 /** A font's file name without its extension. @param {string} fileName */
-const stemOf = (fileName) => fileName.replace(/\.[ot]tf$/i, '');
+const stemOf = (fileName) => fileName.replace(/\.(?:[ot]tf|woff2)$/i, '');
 
 /** A file stem that macOS and Windows can both store, or the reason it cannot be one. */
 function safeStem(stem, what, ext = 'ttf') {
@@ -331,7 +331,7 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
   const chosen = chooseVariableFonts(plan, only);
   const planned = plannedVariableFiles(plan, only);
   if (planned.clashes.length) throw new Error(`export variable: ${planned.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different filename in the designspace's <variable-fonts>, or export one with --only <name>.`);
-  const fonts = [], failed = [], notes = new Set(plan.problems);
+  const fonts = [], failed = [], notes = new Set(plan.problems), italicWord = drawnItalicWord(font);
   for (const vf of chosen) {
     if (vf.problem) { failed.push({ font: vf.name, reason: vf.problem }); continue; }
     const sub = subsetFont(font, vf);
@@ -351,7 +351,7 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
       }
     }
     try {
-      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, linkItalic: !!it, flavor });
+      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, linkItalic: !!it, italicWord, flavor });
       if (!r) throw new Error('nothing was built');
       if (it) fonts.push(it);
       fonts.push({ ...r.font, fileName: /** @type {string} */ (vf.fileName), vf, defaultMaster: sub.font.defaultMaster });

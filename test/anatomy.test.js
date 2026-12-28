@@ -4,7 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { counters, stems, anatomyOf } from '../src/measure/anatomy.js';
+import { counters, stems, anatomyOf, leanOfMaster } from '../src/measure/anatomy.js';
+import { readSources, writeSources } from '../src/store/ufo.js';
 import { pathRoles } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { loadFixture, layerFromContours } from './support/prototype.js';
@@ -156,4 +157,45 @@ test('the anatomy tool passes taper and flatTol from the CLI and the session (#3
   await assert.rejects(async () => runCommand(s, 'anatomy --taper I'), /not "I"/);
   await assert.rejects(async () => runCommand(s, 'anatomy I --flat-tol abc'), /not "abc"/);
   assert.throws(() => s.tools.anatomy('I', { flatTol: Number.NaN }), /flatTol is a number from 0 to 100 \(font units\), not NaN/);
+});
+
+test('the stems of an italic are read along the slant its font info gives, so its l has an upright stem (#1232)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const lean = Math.atan(0.2) * 180 / Math.PI; // 140 across in 700 up
+  const open = async (/** @type {Record<string, unknown>} */ fontinfo) => {
+    const base = createSampleFont();
+    const font = { ...base, masters: base.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), fontinfo: { ...(m.ufo?.fontinfo ?? {}), ...fontinfo } } })) };
+    const s = createSession({ font, glyph: 'n' });
+    await runCommand(s, 'edit createGlyph glyph=l width=400 -- New l');
+    await runCommand(s, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[300,0],[440,700],[240,700]],"closed":true},"allMasters":true}] -- A leaning stem');
+    return s;
+  };
+  const italic = (await open({ italicAngle: -lean })), upright = await open({});
+  const read = (/** @type {any} */ s) => s.tools.anatomy('l').perMaster.Light;
+  assert.deepEqual(read(italic).stems.map((/** @type {any} */ st) => [st.direction, st.width]), [['vertical', 196.12]], 'square to the stem, not along the baseline');
+  assert.deepEqual(read(upright).stems.map((/** @type {any} */ st) => st.direction), ['diagonal'], 'the same drawing in an upright');
+  assert.deepEqual(read(italic).endings, read(upright).endings, 'the endings do not go by the slant, so a saved script that tags them gives what it gave');
+  assert.deepEqual(read(italic).endings.map((/** @type {any} */ e) => e.segment), ['l/Light/p1/s3', 'l/Light/p1/s5'], 'a stem this wide has ends because it is a stem');
+  // Each master by its own angle, and by the default master's of the moment when it says none, though its drawing stays the same.
+  const angled = createSampleFont(), said = [-lean, undefined];
+  const two = createSession({ font: { ...angled, masters: angled.masters.map((m, k) => ({ ...m, ufo: { ...(m.ufo ?? {}), fontinfo: { ...(m.ufo?.fontinfo ?? {}), italicAngle: said[k] } } })) }, glyph: 'n' });
+  await runCommand(two, 'edit createGlyph glyph=l width=400 -- New l');
+  await runCommand(two, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[300,0],[440,700],[240,700]],"closed":true},"allMasters":true}] -- A leaning stem');
+  const both = () => Object.values(two.tools.anatomy('l').perMaster).map((/** @type {any} */ m) => m.stems[0].direction);
+  assert.deepEqual(both(), ['vertical', 'vertical']);
+  await runCommand(two, 'edit setDefaultMaster master=Bold -- Bold is the default');
+  assert.deepEqual(both(), ['vertical', 'diagonal'], 'Bold says no angle, and no italic is there to follow');
+  const font = (/** @type {unknown[]} */ ...angles) => /** @type {any} */ ({ defaultMaster: 'a', masters: angles.map((italicAngle, k) => ({ id: 'ab'[k], ufo: { fontinfo: { italicAngle } } })) });
+  assert.deepEqual([font(-9, 0), font(-9), font(0, -9), font('9', -9), { defaultMaster: 'a', masters: [{ id: 'a' }] }].map((f) => [leanOfMaster(f, 'a'), leanOfMaster(f, 'b')]),
+    [[-9, 0], [-9, -9], [0, -9], [0, -9], [0, 0]], 'a master that says nothing leans as the default master does');
+  // By way of a UFO's own files too, which is where the font info of a project comes from.
+  const { files, designspace } = writeSources(italic.font, 'S'), reread = readSources(files, designspace).font;
+  assert.deepEqual(reread.masters.map((m) => leanOfMaster(reread, m.id)), [-lean, -lean].map((x) => Number(x.toFixed(9))));
+  // The endings that are tagged do not go by the slant. Only a slant near 90 degrees shows it: a wide bar is then a stem, and its sides would be ends.
+  const flat = await open({ italicAngle: -89 });
+  await runCommand(flat, 'edit createGlyph glyph=dash width=900 -- New dash');
+  await runCommand(flat, 'edit [{"op":"addPath","glyph":"dash","args":{"points":[[100,0],[800,0],[800,200],[100,200]],"closed":true},"allMasters":true}] -- A wide bar');
+  const dash = flat.tools.anatomy('dash');
+  assert.deepEqual([dash.perMaster.Light.stems.length, dash.perMaster.Light.endings, /** @type {any} */ (flat.tools.anatomy('dash', { tag: true })).endings], [1, [], []], 'what anatomy lists is what --tag proposes');
 });

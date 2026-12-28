@@ -13,7 +13,7 @@ import { findPackage, readPackage } from '../src/store/glyphsApp/package.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { parsePlist } from '../src/formats/plist.js';
-import { unzipTree } from '../src/store/zip.js';
+import { unzipTree, zipTree } from '../src/store/zip.js';
 import { defaultMasterOf } from '../src/core/model.js';
 import { componentPaths } from '../src/core/model.js';
 import { parseXML, elements, firstElement } from '../src/formats/xml.js';
@@ -703,4 +703,23 @@ test('the italic\'s fonts and its .glyphs export have the angle (#1228)', async 
   const { bytes } = await store.exportFile({ projectId: r.projectId, format: 'glyphs' });
   const text = new TextDecoder().decode(bytes);
   assert.deepEqual(slantOf(text), slantOf(slantedFile(['9.5', '11'])), 'and back');
+  assert.deepEqual([(await store.exportFile({ projectId: r.projectId, format: 'ttf' })).fileName, (await store.exportFile({ projectId: r.projectId, format: 'variable' })).fileName], ['Lean-Italic-ttf.zip', 'Lean-Italic-VF.ttf'], 'files that do not take the upright\'s names');
+  assert.deepEqual([(await store.exportFile({ projectId: r.projectId, format: 'ttf', options: { woff2: true } })).fileName, (await store.exportFile({ projectId: r.projectId, format: 'variable', options: { woff2: true } })).fileName], ['Lean-Italic-ttf-woff2.zip', 'Lean-Italic-VF.woff2'], 'nor do its web fonts');
+  const zip = await store.exportFile({ projectId: r.projectId, format: 'zip' });
+  const named = new Map([...await unzipTree(zip.bytes)].map(([p, b]) => [p.replace(/^[^/]+/, 'Lean-Italic.stemma'), b]));
+  const again = await store.importZip({ bytes: await zipTree(named) });
+  assert.equal((await store.exportFile({ projectId: again.projectId, format: 'ttf' })).fileName, 'Lean-Italic-ttf.zip', 'a folder that says italic says it once');
+  const mixed = await store.importGlyphs({ bytes: new TextEncoder().encode(slantedFile(['9.5', '0'], { names: ['Light Italic', 'Bold'] })), fileName: 'Lean.glyphs' });
+  assert.deepEqual([(await store.exportFile({ projectId: mixed.projectId, format: 'ttf', options: { masters: true } })).fileName, (await store.exportFile({ projectId: mixed.projectId, format: 'variable' })).fileName], ['Lean-ttf.zip', 'Lean-VF.ttf'], 'and a family with an upright in it does');
+});
+
+test('an italic from a .glyphs file has upright stems in its anatomy, and its endings do not go by the slant (#1232)', async () => {
+  const read = async (/** @type {(string | null)[]} */ angles) => {
+    const { font } = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(slantedFile(angles)), fileName: 'Lean.glyphs' });
+    const s = createSession({ font, glyph: 'l' }), { perMaster } = /** @type {any} */ (s.tools.anatomy('l'));
+    return { stems: Object.values(perMaster).map((/** @type {any} */ m) => m.stems.map((/** @type {any} */ st) => st.direction).join()), tags: /** @type {any} */ (s.tools.anatomy('l', { tag: true })) };
+  };
+  const italic = await read(['8.13', '8.13']), upright = await read([null, null]);
+  assert.deepEqual([italic.stems, upright.stems], [['vertical', 'vertical'], ['diagonal', 'diagonal']]);
+  assert.deepEqual([italic.tags.endings.length, italic.tags.endings], [2, upright.tags.endings]);
 });

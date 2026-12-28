@@ -1,0 +1,9 @@
+{
+ "note": "Written by scripts/make-woff2-fixture.py, which had fontTools unpack each one first.",
+ "sha256": {
+  "static.otf": "b01b8fce76b9032467fe800e29f288220f66b3f2a04789c1f4b680ef446093a5",
+  "static.ttf": "2814c4efcbe4ee7e35a80ef7877f75e8f98d4ebd5d64adcfd6f6fd610ae40ba2",
+  "variable.otf": "3fb8ef0338c53344ac16f8f21b7fe8bdbfee4fe280915cd3b109050fbdac87a7",
+  "variable.ttf": "b08ff0d0812d949c3bc51b77be0630906fbb20d2eb9036fbd05293617a381002"
+ }
+}

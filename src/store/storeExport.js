@@ -15,18 +15,52 @@ import { writeGlyphs } from './glyphsApp/writeGlyphs.js';
 import { writePackage } from './glyphsApp/package.js';
 import { compileFonts } from '../export/compile.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
+import { startWoff2, packWoff2, unpackWoff2, isWoff2, woff2Name, webNames } from '../export/woff2.js';
 import { compileVariable } from '../export/variable.js';
 import { variableFontPlan, compileVariableFonts } from '../export/variableFonts.js';
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
-import { derivedTargets } from '../export/derive.js';
+import { derivedTargets, drawnItalicWord, italicFilePart } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
+/** @import { ProjectFS } from './project.js' */
 
-/** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
-async function buildsOf(fonts, format) {
-  return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, ...(f.hinted ? { hinted: true } : {}), bytes: f.bytes })));
+/** What the name of a zip of fonts, and of the folder in it, starts with: a family drawn as an italic says so, as its upright is another project of the same family; not where the family or the project's folder (name) says it. @param {Font} font @param {string} name */
+const fontSetName = (font, name) => `${name}${italicFilePart(`${font.familyName} ${name}`, drawnItalicWord(font))}`;
+
+/** A font as the builders in src/export/ return it. @typedef {{ bytes: Uint8Array<ArrayBuffer>, fileName: string, target?: { id?: string, styleName?: string }, hinted?: boolean }} BuiltFont */
+
+/** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. @param {BuiltFont[]} fonts @param {string} format @param {boolean} woff2 */
+async function buildsOf(fonts, format, woff2) {
+  return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, ...(f.hinted ? { hinted: true } : {}), ...(woff2 ? { woff2: true } : {}), bytes: f.bytes })));
+}
+
+/** A font this large, in bytes, takes the encoder long enough to say so. */
+const LARGE = 5_000_000;
+
+/**
+ * What an export hands over of the fonts it built: packed first when they are for a website (woff2), then a receipt for
+ * each, and a zip when there is more than one. A font that cannot be packed counts as one that was not built,
+ * named by its style, and a variable font, whose target is the default master, by its file.
+ * @param {BuiltFont[]} built @param {{ format: string, woff2: boolean, name: string, failed: { font: string, reason?: string }[], notes: string[] }} parts
+ */
+export async function handOver(built, { format, woff2, name, failed, notes }) {
+  if (woff2) {
+    const names = built.map((f) => f.fileName), packed = [];
+    const large = built.filter((f) => f.bytes.length > LARGE).map((f) => `${f.fileName} is ${(f.bytes.length / 1e6).toFixed(1)} MB before it is packed, and packing a font that large takes many seconds.`);
+    [failed, notes] = [[...failed], [...notes, ...large]];
+    for (const f of built) {
+      try { packed.push({ ...f, fileName: woff2Name(f.fileName), bytes: await packWoff2(f.bytes) }); }
+      catch (err) { failed.push({ font: (EXPORT_FORMATS[format].variable ? null : f.target?.styleName) ?? woff2Name(f.fileName), reason: /** @type {Error} */ (err).message }); }
+    }
+    if (!packed.length) throw new Error(`export ${format}: no font was built. ${failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
+    [built, notes] = [packed, webNames(notes, names)];
+  }
+  const said = { fonts: built.map((f) => f.fileName), builds: await buildsOf(built, format, woff2), failed, notes: [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...notes] };
+  if (built.length === 1) return { bytes: built[0].bytes, fileName: built[0].fileName, files: null, ...said };
+  const folder = `${name}-${format}${woff2 ? '-woff2' : ''}`, out = new Map(built.map((f) => [join(folder, f.fileName), f.bytes]));
+  return { bytes: await zipTree(out), fileName: `${folder}.zip`, files: out.size, ...said };
 }
 
 /**
@@ -41,6 +75,8 @@ export async function zipProject(fs, projectId) {
   return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 
+/** @typedef {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean }, strict?: boolean }} ExportRequest */
+
 /**
  * A file to hand to the person, built from the saved project:
  *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
@@ -52,10 +88,21 @@ export async function zipProject(fs, projectId) {
  * not drawn on, are the files' own text, so they still have it as it was written.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
- * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean }, strict?: boolean }} req
+ * @param {ExportRequest} req
  */
-export async function buildExportFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
+export async function buildExportFile(fs, projectId, req) {
+  try { return await buildFile(fs, projectId, req); } catch (err) {
+    // The build refuses two fonts of one name before they are packed, and names the file it would have packed.
+    if (req.options?.woff2 && err instanceof Error) err.message = err.message.replace(/(?<=would both be written as .+)\.[ot]tf(?=; |\. )/g, '.woff2');
+    throw err;
+  }
+}
+
+/** @param {ProjectFS} fs @param {string} projectId @param {ExportRequest} req */
+async function buildFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
   if (format === 'zip') { const r = await zipProject(fs, projectId); return { ...r, files: null }; }
+  // Started before the build, so an encoder that does not start is said at once.
+  if (options.woff2) await startWoff2();
   const tree = await exportTree(fs);
   // The model is read from the same bytes, not from the file system a second time (issue #190).
   const saved = createMemoryFS([...tree]);
@@ -98,12 +145,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
     check();
     const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped, autohint: !!options.autohint, whole: strict });
     if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
-    const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
-    const fonts = r.fonts.map((f) => f.fileName);
-    const builds = await buildsOf(r.fonts, format);
-    if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
-    const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-    return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
+    return handOver(r.fonts, { format, woff2: !!options.woff2, name: fontSetName(font, name), failed: r.failed, notes: r.notes });
   }
   if (EXPORT_FORMATS[format]?.variable) {
     const { font, check } = await read();
@@ -119,25 +161,20 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
 
 /**
  * The variable font, or each one that the designspace describes, with TrueType or CFF2 outlines as the format says.
- * @param {Font} font @param {{ format: string, options: { only?: string, omitSkipped?: boolean }, tree: Map<string, Uint8Array | string>, srcDir: string, name: string }} req
+ * @param {Font} font @param {{ format: string, options: { only?: string, omitSkipped?: boolean, woff2?: boolean }, tree: Map<string, Uint8Array | string>, srcDir: string, name: string }} req
  */
 async function buildVariable(font, { format, options, tree, srcDir, name }) {
-  const { flavor } = EXPORT_FORMATS[format];
+  const { flavor } = EXPORT_FORMATS[format], woff2 = !!options.woff2;
   const plan = variableFontPlan(font, { flavor });
   if (!plan.single) {
     // The designspace describes its variable fonts (<variable-fonts>, or one per discrete value): each is built (issue #236).
     const r = await compileVariableFonts(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, only: options.only ?? null, plan, flavor });
     if (!r.fonts.length) throw new Error(`export ${format}: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
-    const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
     const built = r.fonts.map((f) => {
       const m = font.masters.find((x) => x.id === f.defaultMaster);
       return { ...f, target: f.derived ? { kind: 'derived', id: `derived:${f.defaultMaster}`, styleName: f.styleName } : { kind: 'master', id: f.defaultMaster, styleName: m?.name ?? f.styleName } };
     });
-    const builds = await buildsOf(built, format);
-    const fonts = built.map((f) => f.fileName);
-    if (built.length === 1) return { bytes: built[0].bytes, fileName: built[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
-    const out = new Map(built.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-    return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
+    return handOver(built, { format, woff2, name: fontSetName(font, name), failed: r.failed, notes: r.notes });
   }
   const def = defaultMasterOf(font);
   // The variable italic, when the default master has a derived italic recipe (issue #85). It never
@@ -152,17 +189,14 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
     ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: it.font.styleName } }] : []),
     { ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } },
   ];
-  const builds = await buildsOf(built, format);
-  const notes = [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
-  if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, failed, notes };
-  const out = new Map(built.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-  return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, failed, notes };
+  const notes = [...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
+  return handOver(built, { format, woff2, name: fontSetName(font, name), failed, notes });
 }
 
 /**
  * A sample text in the saved source against the exact bytes of a built font
  * (src/export/proof.js). targetId is the master, instance or derived italic the build came
- * from; the default master when it is not given.
+ * from; the default master when it is not given. A .woff2 is unpacked first, since the reader does not take one.
  * @param {any} fs the project's folder in the store
  * @param {{ text: string, bytes: Uint8Array, targetId?: string | null, active?: number | null }} req
  */
@@ -185,6 +219,6 @@ export async function compareSavedSample(fs, { text, bytes, targetId = null, act
     note = `This is a build of ${upright.styleName}'s derived italic, whose recipe is cleared or off now; the source side is ${upright.styleName} upright, without the recipe's swaps.`;
   }
   if (!target) throw new Error(`compare: no master or instance with the id ${targetId}. Fonts: ${targets.map((t) => `${t.styleName} (${t.id})`).join(', ')}`);
-  const r = await compareSample({ font, tree, srcDir, target, text, bytes, active });
+  const r = await compareSample({ font, tree, srcDir, target, text, bytes: isWoff2(bytes) ? await unpackWoff2(bytes) : bytes, active });
   return note ? { ...r, targetNote: note } : r;
 }

@@ -44,7 +44,7 @@ function inFontDigits(on, font) {
 }
 
 /** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
-const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint']);
+const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint', 'woff2']);
 
 /**
  * Register the save and open hooks that keep open proposals on disk, over the file service's session,
