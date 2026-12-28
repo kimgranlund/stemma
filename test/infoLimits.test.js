@@ -18,16 +18,16 @@ const list = (/** @type {number[]} */ ...values) => `<array>${values.map((v) => 
 const whole = (/** @type {number} */ v) => `<integer>${v}</integer>`;
 const entry = (/** @type {string} */ key, /** @type {string} */ value) => `<key>${key}</key>${value}`;
 
-/** The sample font opened from files changed by hand. @param {{ ufo?: string, bold?: string, lib?: string, own?: string }} put entries for each master's font info, for Bold's, for the designspace's lib and for its variable font's */
-async function opened({ ufo = '', bold = '', lib, own }) {
+/** The sample font opened from files changed by hand. @param {{ ufo?: string, light?: string, bold?: string, lib?: string, own?: string, mid?: boolean }} put entries for each master's font info, for Light's, for Bold's, for the designspace's lib and for its variable font's; mid: an instance between the masters too */
+async function opened({ ufo = '', light = '', bold = '', lib, own, mid }) {
   const fs = createMemoryFS();
   await saveProject(fs, createSampleFont());
   for (const [path, data] of [...fs.files]) {
     const text = () => /** @type {string} */ (toText(data));
-    if (path.endsWith('.ufo/fontinfo.plist')) await fs.write(path, text().replace('<dict>', `<dict>${ufo}${path.includes('Bold') ? bold : ''}`));
+    if (path.endsWith('.ufo/fontinfo.plist')) await fs.write(path, text().replace('<dict>', `<dict>${ufo}${path.includes('Bold') ? bold : light}`));
     if (path.endsWith('.designspace')) {
       const vf = own === undefined ? '' : `<variable-fonts><variable-font name="VF"><axis-subsets><axis-subset name="Weight"/></axis-subsets><lib><dict>${own}</dict></lib></variable-font></variable-fonts>`;
-      await fs.write(path, text().replace('</designspace>', `${vf}${lib === undefined ? '' : `<lib><dict>${lib}</dict></lib>`}</designspace>`));
+      await fs.write(path, text().replace('</designspace>', `${mid ? '<instances><instance stylename="Mid"><location><dimension name="Weight" xvalue="500"/></location></instance></instances>' : ''}${vf}${lib === undefined ? '' : `<lib><dict>${lib}</dict></lib>`}</designspace>`));
     }
   }
   const { font, report } = await loadProject(fs);
@@ -76,6 +76,76 @@ test('what a font can just hold is written where it belongs (#966)', async () =>
   const { font } = await opened({ ufo: ['openTypeOS2Panose', 'openTypeOS2FamilyClass', 'openTypeOS2Type', 'openTypeHeadFlags'].map((k) => entry(k, '<array/>')).join('') });
   const { bytes } = (await compileVariable(font)).font, os2 = tableOf(bytes, 'OS/2');
   assert.deepEqual([os2.length, ...os2.subarray(32, 42), os2[8], os2[9], ...tableOf(bytes, 'head').subarray(16, 18)], [96, ...new Array(10).fill(0), 0, 0, 0, 0]);
+});
+
+const GASP = 'openTypeGaspRangeRecords';
+/** Smoothing ranges as a UFO has them. @param {...[string, string]} ranges each its size and its settings */
+const smooth = (...ranges) => entry(GASP, `<array>${ranges.map(([max, bits]) => `<dict>${entry('rangeMaxPPEM', max)}${entry('rangeGaspBehavior', bits)}</dict>`).join('')}</array>`);
+const own = (/** @type {string} */ inside) => entry('public.fontInfo', `<dict>${inside}</dict>`);
+const gaspOf = (/** @type {Uint8Array} */ font) => { try { return [...tableOf(font, 'gasp')]; } catch { return null; } };
+const ALL = [0, 1, 0, 2, 0, 8, 0, 2, 255, 255, 0, 15], ONE = [0, 0, 0, 1, 255, 255, 0, 2];
+const all = smooth(['<real>8.0</real>', list(1)], [whole(65535), list(0, 1, 2, 3)]), one = smooth([whole(65535), list(1)]);
+
+test('a TrueType font has the smoothing ranges its font info asks for, and an .otf none (#1196)', async () => {
+  const fonts = async (/** @type {any} */ font, /** @type {'ttf' | 'otf'} */ format) => {
+    const r = await compileFonts(font, { format, masters: true, now: 0 });
+    assert.deepEqual(r.failed, []);
+    return r.fonts.map((/** @type {any} */ f) => f.bytes);
+  };
+  const vf = async (/** @type {any} */ font) => (await compileVariable(font, { now: 0 })).font.bytes;
+  const plain = await opened({}), asked = await opened({ ufo: all });
+  assert.deepEqual([(await fonts(asked.font, 'ttf')).map(gaspOf), gaspOf(await vf(asked.font))], [[ALL, ALL], ALL]);
+  // One that asks for none, or with an empty list, is what it was; so is every .otf.
+  const none = await opened({ ufo: entry(GASP, '<array/>') });
+  assert.deepEqual([gaspOf(await vf(plain.font)), (await fonts(plain.font, 'ttf')).map(gaspOf)], [null, [null, null]]);
+  assert.deepEqual([await fonts(none.font, 'ttf'), await vf(none.font)], [await fonts(plain.font, 'ttf'), await vf(plain.font)]);
+  assert.deepEqual(await fonts(asked.font, 'otf'), await fonts(plain.font, 'otf'));
+  // An instance has the default master's, as fontmake's instances do.
+  const mid = await compileFonts((await opened({ ufo: all, mid: true })).font, { format: 'ttf' });
+  assert.deepEqual([mid.fonts.map((/** @type {any} */ f) => f.target.kind), mid.fonts.map((/** @type {any} */ f) => gaspOf(f.bytes))], [['master', 'master', 'instance'], [ALL, ALL, ALL]]);
+  // A master with none has the default master's, as with every key of the font info, and one with its own or with an empty list keeps that.
+  const statics = async (/** @type {any} */ put) => (await fonts((await opened(put)).font, 'ttf')).map(gaspOf);
+  assert.deepEqual(await statics({ bold: one }), [null, ONE]);
+  assert.deepEqual(await statics({ light: all }), [ALL, ALL]);
+  assert.deepEqual(await statics({ light: all, bold: one }), [ALL, ONE]);
+  assert.deepEqual(await statics({ light: all, bold: entry(GASP, '<array/>') }), [ALL, null]);
+  // A derived italic has its upright's.
+  const slanted = { ...asked.font, settings: { ...asked.font.settings, font: { ...asked.font.settings?.font, derivedStyles: { 'm-light': { angle: 9 } } } } };
+  const italic = (await compileFonts(slanted, { format: 'ttf', masters: true })).fonts.find((/** @type {any} */ f) => f.target.kind === 'derived');
+  assert.deepEqual(gaspOf(italic.bytes), ALL);
+  // The order of the list is not the order of the sizes.
+  assert.deepEqual(gaspOf(await vf((await opened({ ufo: smooth([whole(65535), list(3, 2, 1, 0)], [whole(8), list(1)]) })).font)), ALL);
+  // The variable font takes them from its default master, or from its own font info, which may also ask for none.
+  for (const [put, expected] of /** @type {[any, any][]} */ ([[{ bold: one }, null], [{ lib: own(one) }, ONE], [{ ufo: smooth([whole(65535), list(2)]) }, [0, 1, 0, 1, 255, 255, 0, 4]],
+    [{ ufo: smooth([whole(0), list()], [whole(65535), list(0, 1, 1)]) }, [0, 0, 0, 2, 0, 0, 0, 0, 255, 255, 0, 3]], [{ ufo: all, lib: own(one) }, ONE], [{ ufo: all, lib: own(entry(GASP, '<array/>')) }, null]])) {
+    assert.deepEqual(gaspOf(await vf((await opened(put)).font)), expected, JSON.stringify(put));
+  }
+});
+
+test('smoothing ranges that no font can hold are refused by name, and ranges a browser leaves out are said (#1196)', async () => {
+  const holds = ', and a font holds one range up to each size from 0 to 65535, with settings from 0 to 3, there';
+  const range = (/** @type {string} */ inside) => entry(GASP, `<array><dict>${inside}</dict></array>`);
+  for (const [put, why] of [
+    [smooth([whole(65536), list(1)]), 'a range up to 65536'], [smooth([whole(-1), list(1)]), 'a range up to -1'], [smooth(['<real>8.5</real>', list(1)]), 'a range up to 8.5'],
+    [smooth([whole(8), list(4, 1, -1)]), 'a range up to 8 with the setting 4, -1'], [smooth([whole(8), list(1)], [whole(8), list(0)], [whole(65535), list(1)]), 'two ranges up to 8'],
+    [range(entry('rangeGaspBehavior', list(1))), 'a range with no size'], [range(entry('rangeMaxPPEM', whole(8))), 'a range up to 8 with no list of settings'],
+    [entry(GASP, '<array><string>8</string></array>'), 'a range with no size'],
+    // Of another type: what the text says would read as a sound value.
+    [smooth(['<string>65535</string>', list(1)]), 'a range with a size that is no number'], [smooth([`<dict>${entry('toString', whole(1))}</dict>`, list(1)]), 'a range with a size that is no number'],
+    [smooth([whole(8), '<array><string>1</string></array>']), 'a range up to 8 with a setting that is no number'], [smooth([whole(8), `<array><dict>${entry('toString', whole(1))}</dict></array>`]), 'a range up to 8 with a setting that is no number'],
+  ]) {
+    const { font } = await opened({ ufo: put });
+    for (const r of await reasons(font)) assert.ok(r.includes(`${GASP} in the font info has ${why}${holds}`), r);
+    assert.equal((await reasons(font)).length, 2, why);
+    await assert.rejects(compileVariable(font), (/** @type {Error} */ e) => e.message.includes(`export variable: font info that cannot be written: ${GASP} in the font info of Light has ${why}${holds}`), why);
+    await assert.rejects(compileVariable((await opened({ lib: own(put) })).font), (/** @type {Error} */ e) => e.message.includes(`${GASP} in the variable font's own font info (public.fontInfo) has ${why}`), why);
+    // No .otf has them, so they do not stop one.
+    assert.deepEqual((await compileFonts(font, { format: 'otf', masters: true })).failed, []);
+  }
+  await assert.rejects(compileVariable((await opened({ lib: own(entry(GASP, whole(8))) })).font), /openTypeGaspRangeRecords in .* is no list, and a font holds one range/);
+  const short = (await opened({ ufo: smooth([whole(8), list(1)]) })).font, said = (/** @type {any} */ r) => r.notes.filter((/** @type {string} */ n) => n.includes(GASP));
+  const note = ['The last smoothing range (openTypeGaspRangeRecords) ends at 8 pixels per em and not at 65535, so Chrome and Firefox leave all of them out.'];
+  assert.deepEqual([said(await compileVariable(short)), said((await compileFonts(short, { format: 'ttf', masters: true })).fonts[0]), said(await compileVariable((await opened({ ufo: all })).font))], [note, note, []]);
 });
 
 test('what makes a number too large is named, not the sound value beside it (#966)', async () => {

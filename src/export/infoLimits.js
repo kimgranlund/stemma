@@ -5,7 +5,7 @@
 // The limits are those of the fields the values are written in: https://learn.microsoft.com/en-us/typography/opentype/spec/os2,
 // .../head and .../hhea, and of the keys: https://unifiedfontobject.org/versions/ufo3/fontinfo.plist/ (both read 25 December 2026).
 //
-// Exports: infoList, checkInfoValues, checkInfoNumbers.
+// Exports: infoList, checkInfoValues, checkInfoNumbers, gaspRanges, openEndedGasp.
 
 import { num } from '../formats/plist.js';
 
@@ -75,6 +75,38 @@ export function checkInfoValues(info, { before, of = () => 'the font info' } = {
   if (typeof vendor === 'string' && /[^\x20-\x7e]/.test(vendor.slice(0, 4))) say('openTypeOS2VendorID', vendor, 'four printable letters of ASCII');
   refuse(said, before);
 }
+
+const GASP = 'openTypeGaspRangeRecords';
+/**
+ * How the font asks to be smoothed, by size: ranges in the order of their sizes, each up to and with `max` pixels per em, `flags` with
+ * bit 0 grid-fitting, 1 smoothing, 2 and 3 the same two for ClearType. None where the font info has none. Refuses what the gasp table cannot hold.
+ * Only a TrueType font gets the table, as fontmake writes it (ufo2ft 3.11.0), so only its builders ask. The flags are those of
+ * https://learn.microsoft.com/en-us/typography/opentype/spec/gasp (read 27 December 2026).
+ * @param {Record<string, unknown>} info @param {Words} [words] @returns {{ max: number, flags: number }[]}
+ */
+export function gaspRanges(info, { before, of = () => 'the font info' } = {}) {
+  const records = info[GASP] ?? [], ranges = new Map(), bad = new Set();
+  const say = (/** @type {string} */ what) => refuse([`${GASP} in ${of(GASP)} ${what}, and a font holds one range up to each size from 0 to 65535, with settings from 0 to 3, there`], before);
+  if (!Array.isArray(records)) { say('is no list'); return []; }
+  for (const r of records) {
+    const max = num(r?.rangeMaxPPEM), set = Array.isArray(r?.rangeGaspBehavior) ? r.rangeGaspBehavior.map(num) : null;
+    if (typeof max !== 'number') bad.add(`a range with ${max == null ? 'no size' : 'a size that is no number'}`);
+    else if (!whole(max, 0, 0xffff)) bad.add(`a range up to ${max}`);
+    else if (ranges.has(max)) bad.add(`two ranges up to ${max}`);
+    else if (!set) bad.add(`a range up to ${max} with no list of settings`);
+    else {
+      const past = set.filter((/** @type {unknown} */ v) => !whole(v, 0, 3));
+      if (past.length) bad.add(`a range up to ${max} with ${past.every((/** @type {unknown} */ v) => typeof v === 'number') ? `the setting ${past.join(', ')}` : 'a setting that is no number'}`);
+      ranges.set(max, past.length ? 0 : set.reduce((/** @type {number} */ all, /** @type {number} */ v) => all | (1 << v), 0));
+    }
+  }
+  if (bad.size) say(`has ${[...bad].join(', ')}`);
+  return [...ranges].sort(([a], [b]) => a - b).map(([max, flags]) => ({ max, flags }));
+}
+
+/** A note where the ranges stop short of the largest size: the sanitiser of Chrome and Firefox then takes all of them out. @param {{ max: number }[]} ranges @returns {string[]} */
+export const openEndedGasp = (ranges) => (ranges.length && ranges[ranges.length - 1].max !== 0xffff
+  ? [`The last smoothing range (${GASP}) ends at ${ranges[ranges.length - 1].max} pixels per em and not at 65535, so Chrome and Firefox leave all of them out.`] : []);
 
 /**
  * Refuse numbers past what the font's tables hold, naming each.

@@ -29,11 +29,11 @@ import { designspaceProblems } from '../core/designspace.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { boundsUnion, resolveInfo, checkFixedInfo, FIXED_RANGE, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { optimizeTuple } from './iup.js';
-import { checkInfoNumbers, checkInfoValues } from './infoLimits.js';
+import { checkInfoNumbers, checkInfoValues, gaspRanges, openEndedGasp } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { validate } from '../core/schema.js';
@@ -595,7 +595,10 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     if (openTypeOS2WeightClass != null || openTypeOS2WidthClass != null) notes.add('Its weight and width class stay the default master\'s, as fontmake 3.12.2 keeps them (ufo2ft 3.11.0 postProcessor apply_fontinfo restores both unless the key is openTypeOSWeightClass, a spelling no UFO uses).');
   }
 
-  checkInfoNumbers(info, { ...resolved[defIdx].info, ...ownInfo }, words);
+  const allInfo = { ...resolved[defIdx].info, ...ownInfo };
+  checkInfoNumbers(info, allInfo, words);
+  const gasp = gaspRanges(allInfo, words);
+  openEndedGasp(gasp).forEach((n) => notes.add(n));
   checkFixedInfo(info, { before: 'export variable: ', version: (ownInfo.versionMajor ?? ownInfo.versionMinor) != null ? OWN : DEFAULT, angle: ownInfo.italicAngle != null ? OWN : DEFAULT }).forEach((n) => notes.add(n));
 
   // Names: the default master's, then axis names and instance names from 256, each string once.
@@ -700,6 +703,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     STAT: makeSTAT(statAxes, elided, statValues),
     gvar: makeGvar(axes.length, gvarGlyphs),
     HVAR: makeHvar(regions, hvar.map(pad)),
+    ...(gasp.length ? { gasp: makeGasp(gasp) } : {}),
     ...(avar ? { avar } : {}),
     ...(mvar ? { MVAR: mvar } : {}),
     ...(gpos ? { GPOS: gpos } : {}),

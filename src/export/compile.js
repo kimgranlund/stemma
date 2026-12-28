@@ -13,12 +13,12 @@ import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes, fitsAxis } from '../formats/designspace.js';
 import { componentLoop, glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
-import { checkInfoNumbers, checkInfoValues, infoList } from './infoLimits.js';
+import { checkInfoNumbers, checkInfoValues, gaspRanges, infoList, openEndedGasp } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
 import { autohintTarget } from './autohint.js';
 import { cffFromGlyphs } from './cffWrite.js';
@@ -374,6 +374,8 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   checkInfoValues(resolved.info);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   checkInfoNumbers(info, resolved.info);
+  const gasp = flavor === 'ttf' ? gaspRanges(resolved.info) : [];
+  openEndedGasp(gasp).forEach((n) => notes.add(n));
   checkFixedInfo(info).forEach((n) => notes.add(n));
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = unitsPerEmOf(font) / 1000;
@@ -399,6 +401,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     maxp: makeMaxp(glyphs, flavor === 'ttf'),
     name: makeName(info.names, layout.names),
     post: makePost(info, glyphs, flavor === 'ttf'),
+    ...(gasp.length ? { gasp: makeGasp(gasp) } : {}),
     ...(gpos ? { GPOS: gpos } : {}),
     ...(gsub ? { GSUB: gsub } : {}),
     ...(gdef ? { GDEF: gdef } : {}),
