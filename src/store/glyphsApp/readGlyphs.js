@@ -535,10 +535,10 @@ const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
 /**
  * Whether Glyphs exports a glyph as a nonspacing mark, with no advance width (glyphsLib 6.17.2 builder/glyph.py,
  * read 13 December 2026: category "Mark" and subcategory "Nonspacing", from the glyph or from Glyphs' glyph data).
- * Stemma has no copy of the glyph data, so a glyph without its own subcategory is read from Unicode: a nonspacing
+ * The names glyphsLib's data files so are in src/vendor/glyphdata; a glyph it does not name is read from Unicode: a nonspacing
  * mark (Mn) by its own code point, else by the code point of the glyph its name starts with (acutecomb.case reads
  * acutecomb, brevecomb-cy reads brevecomb), and a ligature of marks (dieresiscomb_acutecomb) when every part is one.
- * Marks with no code point anywhere in the font (dotabove-ar) keep their width.
+ * A name that neither knows (dot-xx) keeps its width.
  * @param {string} name
  * @param {GlyphsGlyph} g
  * @param {Map<string, number[]>} codePoints glyph name -> its code points, for the whole font

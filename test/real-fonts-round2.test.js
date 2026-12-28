@@ -243,6 +243,17 @@ test('the names a .glyphs file gives its stylistic sets are in the fonts, in eac
   assert.match(text([...again.tree].find(([k]) => k.endsWith('features.fea'))[1]), /name 3 1 0x407 "Einstöckiges a";/, 'and a .glyphs export keeps them, in its feature code');
 });
 
+test('a label that cannot be read is named on opening, and a name keeps what feature code gives a meaning (#1229)', () => {
+  /** @type {string[]} */
+  const left = [];
+  const of = (/** @type {any} */ f) => featureLabels({ code: '', ...f }, 'ss01', (w) => left.push(w));
+  assert.deepEqual([of({ labels: 'Swashes' }), of({ labels: { language: 'dflt', value: 'Swashes' } }), of({ labels: ['Swashes'] }), of({ labels: [{ language: 'dflt', value: { a: '1' } }] }), of({ labels: [{ language: ['dflt'], value: 'A' }] }), of({ notes: 'featureNames { name "A"' })], ['', '', '', '', '', '']);
+  assert.deepEqual(left, ['names of ss01, which cannot be read', 'names of ss01, which cannot be read', 'name of ss01, which cannot be read', 'name of ss01, which cannot be read', 'name of ss01, which cannot be read', 'names in the notes of ss01, which cannot be read']);
+  assert.equal(of({ labels: [{ language: 'MNG', value: ' One\n#ifndef VARIABLE ' }] }), 'featureNames {\n  name 3 1 0x450 "One \\0023ifndef VARIABLE";\n};\n');
+  assert.equal(of({ notes: 'featureNames { name "A } b"; };' }), 'featureNames { name "A } b"; };\n');
+  assert.equal(left.length, 6);
+});
+
 test('a Glyphs 2 file names a stylistic set in its notes (#1229)', () => {
   /** @type {string[]} */
   const left = [];

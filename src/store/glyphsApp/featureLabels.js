@@ -20,8 +20,11 @@ const LANGUAGES = new Map(Object.entries({
 }));
 const ENGLISH = 0x409;
 
-/** A name between the quotes of feature code: a backslash and a quote as their code points, a line break as a space. @param {string} name */
-const quoted = (name) => name.trim().replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\/g, '\\005c').replace(/"/g, '\\0022');
+/** A name between the quotes of feature code: a backslash, a quote and a # (Glyphs' #ifdef lines are taken out of the code) as their code points, a line break as a space. @param {string} name */
+const quoted = (name) => name.trim().replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\/g, '\\005c').replace(/"/g, '\\0022').replace(/#/g, '\\0023');
+
+/** Whether a label's part is text as the file has it, and not a list or a dictionary. @param {unknown} v */
+const isText = (v) => typeof v === 'string' || typeof v === 'number';
 
 /** One name statement. @param {string} name @param {number} language */
 const statement = (name, language) => `name ${language === ENGLISH ? '' : `3 1 0x${language.toString(16).toUpperCase()} `}"${quoted(name)}";`;
@@ -33,10 +36,13 @@ const statement = (name, language) => `name ${language === ENGLISH ? '' : `3 1 0
  */
 export function featureLabels(f, tag, skip) {
   const notes = typeof f.notes === 'string' ? f.notes : '';
-  const block = /featureNames\s*\{[^}]*\}\s*;/.exec(notes)?.[0], plain = /^Name: *(\S.*)/.exec(notes)?.[1];
+  const block = /featureNames\s*\{(?:"[^"]*"|[^}"])*\}\s*;/.exec(notes)?.[0], plain = /^Name: *(\S.*)/.exec(notes)?.[1];
   /** @type {string[]} */
   const names = [], languages = new Set();
+  if (!block && /featureNames\s*\{/.test(notes)) skip(`names in the notes of ${tag}, which cannot be read`);
+  if (f.labels != null && !Array.isArray(f.labels)) skip(`names of ${tag}, which cannot be read`);
   for (const label of Array.isArray(f.labels) ? f.labels : []) {
+    if (!isText(label?.value ?? '') || !isText(label?.language ?? 'dflt') || typeof label !== 'object') { skip(`name of ${tag}, which cannot be read`); continue; }
     const language = String(label?.language ?? 'dflt'), id = LANGUAGES.get(language), value = String(label?.value ?? '');
     if (!value.trim()) continue;
     if (id === undefined) skip(`name of ${tag} in the language ${language}`);
