@@ -85,7 +85,9 @@ const check = (ok, what, got) => { console.log(`${ok ? 'ok' : 'FAIL'} ${what}${o
       const after = await page.evaluate(() => [document.querySelector('.canvas-note')?.hidden, document.activeElement?.id]);
       check(after[0] === true && after[1] === 'problems-bell', `${at}: Escape closes it and gives the focus back`, after);
       await page.click('.app-menu summary');
-      await Promise.all([page.waitForEvent('download'), page.click('[data-format="zip"]')]);
+      await page.click('[data-act="show-export"]');
+      await page.check('[name="stemma-format"][value="zip"]');
+      await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-form"] [type="submit"]')]);
       await told('what the zip holds', /^This zip holds 1 file in originals\/, .* can read it\.$/, /^Exported StemmaTest\.stemma\.zip · This zip holds 1 file in originals\//);
       if (shots) await page.screenshot({ path: join(shots, `note-zip-${scene}-${scheme}.png`) });
       // An error's notice stands under it; neither covers the other.
@@ -98,7 +100,9 @@ const check = (ok, what, got) => { console.log(`${ok ? 'ok' : 'FAIL'} ${what}${o
       check(await page.evaluate(() => document.querySelector('.canvas-note')?.hidden === true), `${at}: its button closes it`);
       // Another project ends it.
       await page.click('.app-menu summary');
-      await Promise.all([page.waitForEvent('download'), page.click('[data-format="zip"]')]);
+      await page.click('[data-act="show-export"]');
+      await page.check('[name="stemma-format"][value="zip"]');
+      await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-form"] [type="submit"]')]);
       await page.waitForSelector('.canvas-note:not([hidden])', { timeout: 8000 }).catch(() => {});
       const up = await page.evaluate(() => { const n = document.querySelector('.canvas-note'); return n && !n.hidden; });
       const was = await page.evaluate(() => window.stemma.session.font.project.manifest.id);

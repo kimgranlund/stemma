@@ -70,7 +70,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `copy-glyph-names` | the Grid's bar, PR #439; every glyph in the Grid, since the Grid selects one at a time |
 | `info-box` (horizontal layout) | the Info panel's glyph line and a selection's size, PR #440; kerning stays in the Spacing pane |
 | `view-options` | a View menu in the canvas bar hiding nodes and handles, metrics, anchors, the background image and the fill, PR #442; label colours still to come |
-| `image-export` | the File menu exports the glyph in view, or every glyph zipped, as SVG, PR #443; PNG, a precision option and SF Symbols still to come |
+| `image-export` | the File menu's Export… exports the glyph in view, or every glyph zipped, as SVG, PR #443; PNG, a precision option and SF Symbols still to come |
 | `mark-cloud` | a selected anchor draws the font's marks that attach to it, PR #445; marks come from the font, not a glyph info database |
 | `url-scheme` | `#show?project=ID&glyphs=n,o,v&master=Bold` opens a saved project and a line of glyphs, PR #447; a page cannot open a file by path |
 

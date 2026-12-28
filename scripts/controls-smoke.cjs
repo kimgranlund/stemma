@@ -139,7 +139,7 @@ async function keyboard(page) {
     return { text: b.textContent.trim().slice(0, 24), left: Math.round((box ?? words).getBoundingClientRect().left * 2) / 2, color: b.matches('.menu-label, :disabled') ? null : getComputedStyle(b).color };
   }));
   const astray = rows.filter((r) => r.left !== rows[0].left || (r.color && r.color !== rows[0].color));
-  check(rows.length > 15 && !astray.length, `the File menu's rows and headings start in one line, and its rows are of one colour (${JSON.stringify(astray)})`);
+  check(rows.length > 9 && !astray.length, `the File menu's rows and headings start in one line, and its rows are of one colour (${JSON.stringify(astray)})`);
   const firstItem = await page.evaluate(() => [...document.querySelectorAll('[data-menu="app"] [role="menuitem"]')].find((b) => b.offsetParent)?.textContent);
   check(await page.evaluate(() => document.activeElement?.textContent) === firstItem, 'Enter opens the menu on its first item');
   await page.keyboard.press('End');
@@ -155,6 +155,7 @@ async function keyboard(page) {
   await page.keyboard.press('Tab');
   check(await page.evaluate(() => !document.querySelector('[data-menu="app"]').open && document.activeElement !== document.body), 'Tab past the last item closes the menu and moves on');
   await copyDialog(page);
+  await fileWindows(page);
   await markup(page);
 
   // The app menu: Down opens it on its first item, Down and Up move, Escape closes and returns focus.
@@ -259,6 +260,58 @@ async function keyboard(page) {
   await page.keyboard.press('Tab');
   check(await page.evaluate(() => document.activeElement === document.body), 'after a press on the canvas, Tab steps points, not focus');
   await page.keyboard.press('Escape');
+}
+
+/** Open… and Export… each have a window (#1219): focus, keys, the saved fonts, and what a failed open leaves. */
+async function fileWindows(page) {
+  const at = () => page.evaluate(() => ({ open: document.querySelector('[data-act="open-dialog"]').open, exporting: document.querySelector('[data-act="export-dialog"]').open, menu: document.querySelector('[data-menu="app"]').open, said: document.querySelector('[data-act="open-said"]').textContent, inside: Boolean(document.activeElement?.closest('dialog[open]')), trigger: document.activeElement?.matches('[data-menu="app"] > summary') }));
+  const choose = async (/** @type {string} */ act) => { await page.click('[data-menu="app"] > summary'); await page.click(`[data-act="${act}"]`); };
+  // Export: it opens on OpenType, arrows move the choice, Escape leaves it, and Enter on the choice exports it.
+  await choose('show-export');
+  let now = await at();
+  check(now.exporting && !now.menu && now.inside && await page.evaluate(() => /** @type {HTMLInputElement} */ (document.activeElement).value) === 'otf', `Export… closes the menu and opens on OpenType (${JSON.stringify(now)})`);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  now = await at();
+  check(!now.exporting && now.trigger, 'Escape closes the Export window and gives the focus back to the menu');
+  await choose('show-export');
+  check(await page.evaluate(() => /** @type {HTMLInputElement} */ (document.activeElement).value) === 'otf', 'a choice that was not exported is not kept');
+  await page.check('[name="stemma-format"][value="svg-one"]');
+  const [image] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.keyboard.press('Enter')]);
+  check(/\.svg$/.test(image?.suggestedFilename() ?? '') && !(await at()).exporting, `Enter exports the choice and closes the window (${image?.suggestedFilename()})`);
+  await choose('show-export');
+  check(await page.evaluate(() => /** @type {HTMLInputElement} */ (document.activeElement).value) === 'svg-one', 'the window opens on what was exported last');
+  await page.click('[data-act="export-cancel"]');
+  // Open: the saved fonts can be deleted there. That the page's keys do not act behind it is in dialog-keys-smoke.cjs.
+  const names = await page.evaluate(async () => { const { store } = window.stemma.files; const font = window.stemma.session.font; for (const familyName of ['Spare One', 'Spare Two With A Long Name That Wraps']) await store.save({ font: { ...structuredClone(font), familyName, project: undefined } }).catch((e) => e.message); return (await store.list()).map((p) => p.name); });
+  check(names.includes('Spare One') && names.length >= 2, `two more fonts are saved (${names})`);
+  await choose('show-open');
+  await page.waitForFunction(() => document.querySelectorAll('[data-act="projects"] [data-delete]').length >= 2, null, { timeout: 5000 }).catch(() => {});
+  now = await at();
+  check(now.open && !now.menu && now.inside, `Open… closes the menu and opens its window, with the focus in it (${JSON.stringify(now)})`);
+  const count = () => page.locator('[data-act="projects"] [data-delete]').count(), had = await count();
+  page.once('dialog', (d) => d.accept());
+  await page.click('[data-act="projects"] [data-delete][data-name="Spare One"]');
+  await page.waitForFunction((n) => document.querySelectorAll('[data-act="projects"] [data-delete]').length < n, had, { timeout: 5000 }).catch(() => {});
+  now = await at();
+  check(await count() === had - 1 && now.open && now.inside && /^Deleted /.test(now.said), `a deleted font leaves the list; the window stays, says so and keeps the focus (${JSON.stringify(now)})`);
+  // A saved font that does not open: the window stays with the reason and a Download row.
+  await page.evaluate(() => { const store = window.stemma.files.store; window.realLoad = store.load; store.load = () => Promise.reject(new Error('its files are damaged')); });
+  const yes = (d) => d.accept(); // asked only where there are unsaved changes
+  page.on('dialog', yes);
+  await page.click('[data-act="projects"] [data-project]:not([aria-current])');
+  await page.waitForSelector('[data-act="projects"] [data-download]', { timeout: 5000 }).catch(() => {});
+  page.off('dialog', yes);
+  now = await at();
+  check(now.open && /its files are damaged\. Open… in the Stemma menu now has Download /.test(now.said) && await page.locator('[data-act="projects"] [data-download]').count() === 1, `a font that does not open leaves the window with the reason and a download (${JSON.stringify(now)})`);
+  await page.evaluate(() => { window.stemma.files.store.load = window.realLoad; });
+  const chooser = (/** @type {() => Promise<unknown>} */ act) => Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }).then(() => true, () => false), act()]).then(([came]) => came);
+  check(await chooser(() => page.click('[data-act="open-zip"]')), 'a file row asks for its file from inside the window');
+  await page.keyboard.press('Escape');
+  now = await at();
+  check(!now.open && now.trigger, 'Escape closes the Open window and gives the focus back to the menu');
+  // The chat's own buttons for these steps click the same rows (pageAction in src/app.js), with the window closed.
+  check(await chooser(() => page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-act="open-glyphs"]')).click())), 'a button in the chat reaches a file row while the window is closed');
 }
 
 /** The name of a copy is asked for in a dialog, not in the menu (#1015). */
@@ -405,10 +458,13 @@ async function failedOpen(page) {
   // Earlier steps leave unsaved changes, so opening asks first; accept it, or the picker is never reached.
   page.once('dialog', (d) => d.accept());
   await page.click('[data-menu="app"] summary');
+  await page.click('[data-act="show-open"]');
   await page.click('[data-act="open-folder"]');
   await page.waitForTimeout(300);
   check(await page.evaluate(() => window.pickerCalls) === 1, 'the folder picker was reached');
   check(await count() === before, 'a cancelled picker records nothing');
+  check(await page.evaluate(() => document.querySelector('[data-act="open-dialog"]').open && document.querySelector('[data-act="open-said"]').textContent === ''), 'and leaves the Open window as it was');
+  await page.keyboard.press('Escape');
   await page.setInputFiles('[data-act="font-input"]', { name: 'Broken.otf', mimeType: 'font/otf', buffer: Buffer.alloc(300, 0x78) });
   const recorded = await page.waitForFunction((n) => window.stemma.diagnostics.view().length > n, before, { timeout: 15000 }).then(() => true, () => false);
   if (!recorded) { fail('a font that failed to open left no entry in the Problems list'); return; }
@@ -483,7 +539,9 @@ async function failedExport(page) {
   const grown = async (/** @type {number} */ n) => page.waitForFunction((k) => window.stemma.diagnostics.view().length > k, n, { timeout: 15000 }).then(() => true, () => false);
   let n = await count();
   await page.click('[data-menu="app"] summary');
-  await page.click('[data-format="variable"]');
+  await page.click('[data-act="show-export"]');
+  await page.check('[name="stemma-format"][value="variable"]');
+  await page.click('[data-act="export-form"] [type="submit"]');
   check(await grown(n) && (await latest()).message === 'Variable font (.ttf) was not exported: o places itself 1', `a failed export from the File menu is in Problems (${(await latest()).message})`);
   n = await count();
   const held = await page.evaluate(() => window.stemma.session.tools.project({ action: 'export', format: 'variable', why: 'to try it' }));

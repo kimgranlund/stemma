@@ -112,9 +112,70 @@ test('a saved project that the browser cannot read keeps the browser\'s own reas
   row.dataset.project = 'some-project';
   t.mock.method(session.tools, 'project', async () => { throw new DOMException('The file could not be read.', 'NotReadableError'); });
   await row.onclick(); await settled();
-  const reason = 'The file could not be read. The Stemma menu now has Download Stemma Test, which hands over its files as they are';
+  const reason = 'The file could not be read. Open… in the Stemma menu now has Download Stemma Test, which hands over its files as they are';
   assert.equal(said.at(-1), reason);
   assert.deepEqual([failed[0].error.message, failed[0].error.name, failed[0].error.cause.name], [reason, 'NotReadableError', 'NotReadableError']);
+});
+
+test('the Open window stays until the font it opens has landed, takes no second click meanwhile, and asks before unsaved changes go', async (t) => {
+  const store = createProjectStore(createMemoryFS());
+  await store.save({ font: createSampleFont() });
+  const asked = /** @type {string[]} */ ([]);
+  let yes = false;
+  globals(t, { window: Object.assign(new EventTarget(), { confirm: (/** @type {string} */ m) => { asked.push(m); return yes; } }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
+  t.mock.method(console, 'info', () => {});
+  const el = fakeElement(), list = el.querySelector('[data-act="projects"]'), dialog = el.querySelector('[data-act="open-dialog"]'), close = el.querySelector('[data-act="open-close"]');
+  const heard = /** @type {Record<string, (e: any) => void>} */ ({}), row = { dataset: { project: 'other' }, textContent: 'Other', onclick: () => {} };
+  Object.assign(dialog, { open: false, showModal() { this.open = true; }, close() { this.open = false; }, addEventListener(/** @type {string} */ type, /** @type {any} */ fn) { heard[type] = fn; }, contains: (/** @type {any} */ n) => n === row });
+  el.querySelector('[data-menu="app"] > summary').focus = () => {};
+  /** Whether the window keeps an event from the browser. @param {string} type @param {Record<string, any>} [with_] */
+  const stopped = (type, with_ = {}) => { let was = false; heard[type]({ target: { closest: () => null }, stopPropagation() {}, preventDefault() { was = true; }, ...with_ }); return was; };
+  list.querySelectorAll = (/** @type {string} */ sel) => (sel === '[data-project]' ? [row] : []);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el });
+  t.after(() => menu.dispose());
+  const settled = async () => { for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done)); };
+  await settled();
+  /** @type {{ resolve: (r: any) => void, reject: (e: Error) => void }[]} */
+  const waiting = [];
+  t.mock.method(session.tools, 'project', () => new Promise((resolve, reject) => { waiting.push({ resolve, reject }); }));
+  session.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Mine' } }], { why: 'an unsaved change' });
+
+  el.querySelector('[data-act="show-open"]').onclick(); await settled();
+  row.onclick(); await settled();
+  assert.deepEqual([asked.length, waiting.length], [1, 0], 'a no to the question opens nothing');
+  yes = true;
+  row.onclick(); await settled();
+  /** Whether a key is kept from the browser, and from the page's own shortcuts. @param {string} key @param {any} target */
+  const pressed = (key, target) => {
+    let reached = false;
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { key }), page = () => { reached = true; };
+    Object.defineProperty(e, 'target', { value: target });
+    window.addEventListener('keydown', page);
+    window.dispatchEvent(e);
+    window.removeEventListener('keydown', page);
+    return [e.defaultPrevented, !reached];
+  };
+  const held = () => [dialog.open, close.disabled, stopped('cancel'), pressed('Escape', row)[0], stopped('click')];
+  assert.equal(waiting.length, 1);
+  assert.deepEqual(held(), [true, true, true, true, true]);
+  assert.equal(el.querySelector('[data-act="open-said"]').textContent, 'Opening…');
+  assert.deepEqual([pressed('Escape', {}), pressed('k', {}), pressed('k', row)], [[true, true], [false, true], [false, false]], 'with the focus on the page no key reaches it');
+  dialog.open = false; heard.close({});
+  assert.ok(dialog.open, 'closed by the browser in another way, it is there again');
+  menu.save(); await settled();
+  waiting.pop()?.reject(new Error('the disk is full')); await settled();
+  assert.equal(el.querySelector('[data-act="open-said"]').textContent, 'Opening…', 'a save that ends meanwhile does not take the word away');
+  waiting[0].reject(new Error('its files are damaged')); await settled();
+  assert.deepEqual(held(), [true, false, false, false, false], 'one that fails leaves the window, which can be closed');
+  assert.match(el.querySelector('[data-act="open-said"]').textContent, /^its files are damaged/);
+  row.onclick(); await settled();
+  waiting[1].resolve({ opened: 'Other', notes: [], problems: [] }); await settled();
+  assert.deepEqual([dialog.open, close.disabled], [false, false], 'one that lands closes it');
+  heard.close({});
+  assert.ok(!dialog.open, 'and it stays closed');
+  assert.deepEqual([pressed('Escape', {}), pressed('k', {})], [[false, false], [false, false]]);
+  assert.ok(stopped('keydown', { key: 'Enter', repeat: true }) && !stopped('keydown', { key: 'Enter' }), 'the Enter that opened the window, still held, chooses nothing');
 });
 
 test('a saved project that does not open can be downloaded as it is, and one that opens has no such row (#1093)', async (t) => {
@@ -139,7 +200,7 @@ test('a saved project that does not open can be downloaded as it is, and one tha
   await settled();
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test'], 'nothing to download before an open fails');
   await made[0].onclick(); await settled();
-  assert.match(failed[0].error.message, /n\.glif: holds more than one glyph.*as it is\. The Stemma menu now has Download Stemma Test, which/);
+  assert.match(failed[0].error.message, /n\.glif: holds more than one glyph.*as it is\. Open… in the Stemma menu now has Download Stemma Test, which/);
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test', 'Download Stemma Test']);
   await made[1].onclick(); await settled();
   assert.equal(said.at(-1), 'Downloaded StemmaTest.stemma.zip');

@@ -261,8 +261,8 @@ Every model tool has a CLI line, but not every CLI line has a model tool. A few 
 | Accept a change of the font's system that an MCP client proposed | `accept $p` on its `system set`, `system name` or `setSystem`, on its restore that changes the system, or on any of its proposals that changes a letter's skeleton other than by drawing the letter | Kim lets a client propose the system, held until the designer accepts. The agent may set the system itself, and may accept a client's drawing. |
 | Accept a redraw that an MCP client asked for | `accept $p` on its `system redraw` | It draws over letters and sets their spacing again, so the designer looks first. It lands as they were shown it or not at all. |
 | File a ticket on GitHub | the Report form's Open GitHub issue | It speaks for the designer outside the editor. The agent's `ticket` only drafts. |
-| Open files from disk | File menu (open folder, zip, .glyphs; link a folder) | Needs the browser's file picker, which only a person's click can open. |
-| Export glyphs as SVG images | File menu (SVG of the glyph in view; SVG of every glyph, zipped) | Hands files out of the editor at once, with no proposal; the agent sees drawings through the images the chat attaches (and `picture` on an MCP host). |
+| Open files from disk | File menu (Open…: folder, zip, .glyphs, .otf; Link a folder) | Needs the browser's file picker, which only a person's click can open. |
+| Export glyphs as SVG images | File menu (Export…: SVG of the glyph in view; SVG of every glyph, zipped) | Hands files out of the editor at once, with no proposal; the agent sees drawings through the images the chat attaches (and `picture` on an MCP host). |
 
 `render` stays a CLI and canvas command with no model tool: the agent reads geometry through `inspect`, `measure` and `check`, and sees the canvas through the images the chat attaches, so an SVG string would cost tokens and show it nothing new.
 
