@@ -40,6 +40,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `problemIds.js` | The places of a problem an open found or of what a save drops, and the id of each (docs/design/triage.md, "How a problem is named"). |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `proposedOn.js` | The font a proposal was made on, as saved data and put together again (#975, docs/design/stemma-project-folder.md). |
+| `redrawShown.js` | What a redraw does besides drawing, as data, and the lines that say it (#875; docs/design/chat-commands.md, "An MCP client proposes a redraw"). |
 | `registry.js` | The operation registry. |
 | `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry, and the selected anchors with them. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |

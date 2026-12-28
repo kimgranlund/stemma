@@ -25,7 +25,8 @@
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
-import { settingsOf, glyphNamed, everyLayer, masterById, targetSpelling, layerMetrics } from '../core/model.js';
+import { settingsOf, glyphNamed, everyLayer, masterById, targetSpelling } from '../core/model.js';
+import { respacedIn, respacedLine } from '../core/redrawShown.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn, copiedMasters, olderRecord } from '../core/skeleton.js';
 import { drawSteps, finishesBetween } from './editTools.js';
@@ -38,7 +39,6 @@ import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { Piece } from './systemFit.js' */
-/** @import { Font } from '../core/types.js' */
 
 const CASES = ['upper', 'lower'];
 /** The options system takes, so a misspelt one is refused rather than ignored. */
@@ -402,33 +402,10 @@ export function systemTools(shared) {
     if (said.length) r.warnings = [...new Set([...said, ...(r.warnings ?? [])])];
     if (plan) return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
-    // Of every glyph the edit wrote: a composite that takes its width from a letter gets a new one too. Last, since it can be long and the chat cuts an answer at its end.
-    const spacing = respacedBy(from, s.font, [...new Set([...redrawn, ...r.glyphs])]);
+    // Every change is said, by hand or not: after a change of the system the two cannot be told apart. Of every glyph the edit wrote: a composite that takes its width from a letter gets a new one too. Last, since it can be long and the chat cuts an answer at its end.
+    const spacing = respacedIn(from, s.font, [...new Set([...redrawn, ...r.glyphs])]).map((x) => respacedLine(s.font, x));
     return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}), ...(spacing.length ? { spacing } : {}) };
   }
-}
-
-/**
- * The glyphs of a redraw's edit whose width or sidebearings changed, a line a layer. The spacing is the spec's for every letter, also where it
- * was set by hand, and after a change of the system the two cannot be told apart, so each change is said.
- * @param {Font} from @param {Font} to @param {string[]} names @returns {string[]}
- */
-function respacedBy(from, to, names) {
-  const say = (/** @type {number | null} */ v) => (v === null ? 'none' : String(Math.round(v * 10) / 10));
-  return names.flatMap((name) => {
-    const g = glyphNamed(from, name), now = glyphNamed(to, name);
-    if (!g || !now) return [];
-    const was = new Map(everyLayer(g));
-    return everyLayer(now).flatMap(([target, layer]) => {
-      const old = was.get(target);
-      if (!old) return [];
-      const a = layerMetrics(old, from), b = layerMetrics(layer, to);
-      const width = say(a.width) === say(b.width) ? [] : [`width ${say(a.width)} to ${say(b.width)}`];
-      const sides = [`${say(a.left)} ${say(a.right)}`, `${say(b.left)} ${say(b.right)}`];
-      const said = [...width, ...(sides[0] === sides[1] ? [] : [`sidebearings ${sides[0]} to ${sides[1]}`])];
-      return said.length ? [`${name} in ${targetSpelling(to, target)}: ${said.join(', ')}`] : [];
-    });
-  });
 }
 
 /** Why a plain redraw skips a letter with an intermediate or smart layer. */
