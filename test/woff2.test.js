@@ -8,8 +8,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { saveProject } from '../src/store/project.js';
+import { handOver } from '../src/store/storeExport.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { packWoff2, unpackWoff2, isWoff2 } from '../src/export/woff2.js';
+import { packWoff2, unpackWoff2, isWoff2, webNames } from '../src/export/woff2.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { unzipTree } from '../src/store/zip.js';
 import { digestOf } from '../src/core/digest.js';
@@ -82,14 +83,40 @@ test('a typed line packs each of the four formats, a zip of several too, and kee
   }
 });
 
+/** A session whose designspace describes these variable fonts: [name, file name]. @param {[string, string][]} fonts */
+function describing(fonts) {
+  const font = /** @type {any} */ (createSampleFont());
+  font.designspace = { axes: [{ tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], extra: [`<variable-fonts>${fonts.map(([name, file]) => `<variable-font name="${name}" filename="${file}"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font>`).join('')}</variable-fonts>`] };
+  return setup({ font });
+}
+
 test('--only takes the packed name, and a clash is named as it would be written', async () => {
-  const { session, run, downloads } = setup();
-  await run('export variable');
-  const { font } = session;
-  font.designspace = { ...font.designspace, extra: ['<variable-fonts><variable-font name="Web" filename="Web.ttf"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font></variable-fonts>'] };
+  const { run, downloads } = describing([['Web', 'Web.ttf']]);
   const r = await run('export variable --woff2 --only Web.woff2 --propose');
   assert.deepEqual(r.files, ['Web.woff2']);
-  assert.equal(downloads.length, 1);
+  const twins = describing([['Web', 'Web.ttf'], ['Twin', 'Web.ttf']]);
+  const plan = await twins.run('export variable --woff2 --propose');
+  assert.deepEqual(plan.clashes.map((/** @type {any} */ c) => c.fileName), ['Web.woff2']);
+  assert.match(plan.notes.join(' '), /Web and Twin would both be written as Web\.woff2\. Accepting/);
+  await assert.rejects(twins.run('export variable --woff2'), /Web and Twin would both be written as Web\.woff2\. Give one/);
+  await assert.rejects(twins.run('export variable'), /would both be written as Web\.ttf\. Give one/);
+  assert.deepEqual([downloads.length, twins.downloads.length], [0, 0]);
+});
+
+test('the notes name the packed files, and leave a name of the designspace as it is there', async () => {
+  const { run } = describing([['VF', 'VF.ttf'], ['Long', 'Long-VF.ttf'], ['Bad', 'Ba:d-VF.ttf']]);
+  const said = (await run('export variable --woff2')).notes.join('\n');
+  assert.match(said, /filename "Ba:d-VF\.ttf"/);
+  assert.match(said, / VF\.woff2: wght .* Long-VF\.woff2: wght /);
+  assert.doesNotMatch(said.replace(/"[^"]*"/g, ''), /\.ttf/);
+  assert.deepEqual(webNames(['A.ttf: x', 'beside A.ttf, and (A.ttf).', 'My-A.ttf', 'of "My A.ttf"', 'A.ttfx', 'AB.ttf'], ['A.ttf']), ['A.woff2: x', 'beside A.woff2, and (A.woff2).', 'My-A.ttf', 'of "My A.ttf"', 'A.ttfx', 'AB.ttf']);
+});
+
+test('a font that cannot be packed is left out and named, the others are handed over, and one over 5 MB is said to take long', async () => {
+  const [{ bytes }] = await woff2Fonts(), target = { kind: 'master', id: 'x', styleName: 'Broken' };
+  const r = await handOver([{ fileName: 'Broken.ttf', bytes: new Uint8Array(5_000_001), target }, { fileName: 'Good.ttf', bytes, target: { ...target, styleName: 'Good' } }], { format: 'ttf', woff2: true, name: 'T', failed: [{ font: 'Bad', reason: 'its filename "Ba:Good.ttf" cannot be stored' }], notes: ['Good.ttf: a note of the build'] });
+  assert.deepEqual([r.fileName, isWoff2(r.bytes), r.failed.map((f) => f.font)], ['Good.woff2', true, ['Bad', 'Broken']]);
+  assert.match(r.notes.join('\n'), /^Not built: Bad: its filename "Ba:Good\.ttf" cannot be stored\nNot built: Broken: .*could not pack it.*\nGood\.woff2: a note of the build\nBroken\.woff2 is 5\.0 MB before it is packed, and packing a font that large takes many seconds\.$/);
 });
 
 test('the agent\'s command line is held, and accepting it gives the web font', async () => {

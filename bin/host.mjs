@@ -549,7 +549,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
       const path = join(resolve(out), basename(fileName));
       if (path.endsWith('.woff2')) {
         const by = packedBy.get(path);
-        if (by && by !== format) throw new Error(`export ${format}: ${basename(path)} is already the file that export ${by} --woff2 wrote in this run, so it was not written over. Run one of them on its own with another --out folder.`);
+        if (by && by !== format) throw new Error(`export ${format}: ${basename(path)} is already the file that export ${by} --woff2 wrote in this run, so it was not written over. Run one of them on its own, in another run and with another --out folder.`);
         packedBy.set(path, format);
       }
       await mkdir(dirname(path), { recursive: true });

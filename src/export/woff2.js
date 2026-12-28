@@ -49,13 +49,17 @@ export const isWoff2 = (bytes) => bytes[0] === 0x77 && bytes[1] === 0x4f && byte
 export const woff2Name = (fileName) => fileName.replace(/\.[ot]tf$/i, '.woff2');
 
 /**
- * A plan, a note or a list with these files named as they are when packed.
+ * A plan, a note or a list with these files named as they are when packed. A name counts where it stands on its own: not at
+ * the end of a longer one ("Long-VF.ttf"), nor in quotes, which hold a name as the designspace has it.
  * @template T @param {T} value @param {string[]} fileNames @returns {T}
  */
 export function webNames(value, fileNames) {
+  const names = [...new Set(fileNames)].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!names.length) return value;
+  const alone = new RegExp(`(?<=^|[\\s(])(?:${names.join('|')})(?=$|[\\s:;,.)])`, 'g');
   /** @param {unknown} v @returns {unknown} */
   const of = (v) => {
-    if (typeof v === 'string') return fileNames.reduce((text, name) => text.replaceAll(name, woff2Name(name)), v);
+    if (typeof v === 'string') return v.replace(alone, woff2Name);
     if (Array.isArray(v)) return v.map(of);
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, of(x)])) : v;
   };

@@ -24,6 +24,7 @@ import { exportTargets } from '../export/sources.js';
 import { derivedTargets } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
+/** @import { ProjectFS } from './project.js' */
 
 /** A font as the builders in src/export/ return it. @typedef {{ bytes: Uint8Array<ArrayBuffer>, fileName: string, target?: { id?: string, styleName?: string }, hinted?: boolean }} BuiltFont */
 
@@ -40,7 +41,7 @@ const LARGE = 5_000_000;
  * each, and a zip when there is more than one. A font that cannot be packed counts as one that was not built.
  * @param {BuiltFont[]} built @param {{ format: string, woff2: boolean, name: string, failed: { font: string, reason?: string }[], notes: string[] }} parts
  */
-async function handOver(built, { format, woff2, name, failed, notes }) {
+export async function handOver(built, { format, woff2, name, failed, notes }) {
   if (woff2) {
     const names = built.map((f) => f.fileName), packed = [];
     const large = built.filter((f) => f.bytes.length > LARGE).map((f) => `${f.fileName} is ${(f.bytes.length / 1e6).toFixed(1)} MB before it is packed, and packing a font that large takes many seconds.`);
@@ -50,7 +51,7 @@ async function handOver(built, { format, woff2, name, failed, notes }) {
       catch (err) { failed.push({ font: f.target?.styleName ?? f.fileName, reason: /** @type {Error} */ (err).message }); }
     }
     if (!packed.length) throw new Error(`export ${format}: no font was built. ${failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
-    [built, failed, notes] = [packed, webNames(failed, names), webNames(notes, names)];
+    [built, notes] = [packed, webNames(notes, names)];
   }
   const said = { fonts: built.map((f) => f.fileName), builds: await buildsOf(built, format, woff2), failed, notes: [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...notes] };
   if (built.length === 1) return { bytes: built[0].bytes, fileName: built[0].fileName, files: null, ...said };
@@ -70,6 +71,8 @@ export async function zipProject(fs, projectId) {
   return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 
+/** @typedef {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean }, strict?: boolean }} ExportRequest */
+
 /**
  * A file to hand to the person, built from the saved project:
  *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
@@ -81,9 +84,18 @@ export async function zipProject(fs, projectId) {
  * not drawn on, are the files' own text, so they still have it as it was written.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
- * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean }, strict?: boolean }} req
+ * @param {ExportRequest} req
  */
-export async function buildExportFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
+export async function buildExportFile(fs, projectId, req) {
+  try { return await buildFile(fs, projectId, req); } catch (err) {
+    // The build refuses two fonts of one name before they are packed, and names the file it would have packed.
+    if (req.options?.woff2 && err instanceof Error) err.message = err.message.replace(/(?<=would both be written as .+)\.[ot]tf(?=; |\. )/g, '.woff2');
+    throw err;
+  }
+}
+
+/** @param {ProjectFS} fs @param {string} projectId @param {ExportRequest} req */
+async function buildFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
   if (format === 'zip') { const r = await zipProject(fs, projectId); return { ...r, files: null }; }
   // Started before the build, so an encoder that does not start is said at once.
   if (options.woff2) await startWoff2();

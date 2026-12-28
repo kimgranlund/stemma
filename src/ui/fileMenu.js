@@ -111,7 +111,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <form data-act="export-form">
         <header><h2 id="export-title">Export</h2></header>
         <div class="file-choices" data-act="formats" role="radiogroup" aria-labelledby="export-title"></div>
-        <footer><label class="file-choice" title="Packs the fonts as WOFF2, the format browsers load fastest. For the four font formats"><input type="checkbox" data-act="export-web"><span>For a website (.woff2)</span></label><button type="button" data-act="export-cancel">Cancel</button><button type="submit" class="primary">Export</button></footer>
+        <footer><label class="file-choice" title="Packs the fonts as WOFF2, the smallest of the formats browsers load. For the four font formats"><input type="checkbox" data-act="export-web"><span>For a website (.woff2)</span></label><button type="button" data-act="export-cancel">Cancel</button><button type="submit" class="primary">Export</button></footer>
       </form>
     </dialog>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"><span data-save-label></span></span>
@@ -171,7 +171,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       const { label, every } = IMAGES[/** @type {keyof typeof IMAGES} */ (key)];
       return exportImages(every).catch((error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(label.replace(' (zip)', '')), error }); });
     }
-    return run(() => noted(project({ action: 'export', format: key, direct: true, ...(woff2 ? { woff2 } : {}) }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[key].label));
+    return run(() => noted(project({ action: 'export', format: key, direct: true, ...(woff2 ? { woff2 } : {}) }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(woff2 ? files.formats[key].label.replace(/\(\.[ot]tf\)/, '(.woff2)') : files.formats[key].label));
   }
 
   /**

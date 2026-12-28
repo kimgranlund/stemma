@@ -94,7 +94,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
   function exportSummary(format, options = {}) {
     const out = /** @type {ReturnType<typeof summaryOf> & { files?: string[], fonts?: string[], clashes?: { fileName: string }[] }} */ (summaryOf(format, options));
     if (!options.woff2) return out;
-    const said = webNames(out, [...(out.files ?? []), ...(out.clashes ?? []).map((c) => c.fileName)]);
+    const said = webNames(out, out.files ?? []);
     return { ...said, label: said.label.replace(/\(\.[ot]tf\)/, '(.woff2)'), contents: `${said.contents}; packed as WOFF2 for a website`, woff2: true };
   }
 
