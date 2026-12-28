@@ -4,7 +4,7 @@ What each version of Stemma brought, in a designer's words, the newest first. Wh
 
 ## 0.3.0, 27 December 2026
 
-Mostly about trust: your work is not lost or changed behind your back when you accept, restore, save or export. The chat and other agents can also do more, and the editor has a new look.
+Mostly about trust: there are far fewer ways for your work to be lost or changed behind your back when you accept, restore, save or export. What is left is listed below. The chat and other agents can also do more, and the editor has a new look.
 
 **Export again,** from 0.2.0:
 
