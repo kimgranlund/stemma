@@ -13,8 +13,8 @@ import { pathDirection } from '../src/core/model.js';
 import { BOLT_M, renderPNG } from './fixtures/referenceShapes.js';
 import { encodeRGBPNG } from '../src/reference/png.js';
 
-async function setup() {
-  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+async function setup(font = createSampleFont()) {
+  const session = createSession({ font, glyph: 'n' });
   const shelf = createImageShelf();
   session.useImages(shelf);
   const bytes = await renderPNG([BOLT_M], { width: 520, height: 700, k: 0.8, ox: 50, oy: 640 });
@@ -158,6 +158,21 @@ test('the eval image is the fixture bolt M, and matchesImage fails an outline th
   const bolt = { ...layer, paths: [{ id: 'p1', closed: true, points: BOLT_M.map(([x, y], i) => ({ id: `n${i}`, x, y, type: 'line' })) }] };
   font.glyphs.n.layers['m-light'] = bolt;
   assert.equal(assertOne(at, { font }), null);
+});
+
+test('score judges the stems of an italic along the slant its font info gives (#1232)', async () => {
+  const base = createSampleFont();
+  const stems = async (/** @type {number | undefined} */ italicAngle) => {
+    const { session, att, tools } = await setup({ ...base, masters: base.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), fontinfo: { ...(m.ufo?.fontinfo ?? {}), italicAngle } } })) });
+    await runCommand(session, 'edit createGlyph glyph=H width=700 -- Two leaning stems');
+    for (const x of [100, 400]) await runCommand(session, `edit [{"op":"addPath","glyph":"H","args":{"points":[[${x},0],[${x + 100},0],[${x + 240},700],[${x + 140},700]],"closed":true},"allMasters":true}] -- A stem`);
+    await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'H' });
+    const r = await tools.dispatch(session, 'reference', { action: 'score', glyph: 'H' });
+    assert.equal(r.isError, false, String(r.content));
+    return JSON.parse(/** @type {string} */ (r.content)).quality.rows.find((/** @type {any} */ q) => q.check === 'stems');
+  };
+  assert.equal((await stems(-11.31)).note, 'widths 98.1, 98.1');
+  assert.equal((await stems(undefined)).note, 'no straight stems');
 });
 
 test('score sets the reference style beside the outline facet by facet, and names the facets that are off', async () => {

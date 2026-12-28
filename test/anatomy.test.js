@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { counters, stems, anatomyOf } from '../src/measure/anatomy.js';
+import { counters, stems, anatomyOf, leanOfMaster } from '../src/measure/anatomy.js';
 import { pathRoles } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { loadFixture, layerFromContours } from './support/prototype.js';
@@ -156,4 +156,24 @@ test('the anatomy tool passes taper and flatTol from the CLI and the session (#3
   await assert.rejects(async () => runCommand(s, 'anatomy --taper I'), /not "I"/);
   await assert.rejects(async () => runCommand(s, 'anatomy I --flat-tol abc'), /not "abc"/);
   assert.throws(() => s.tools.anatomy('I', { flatTol: Number.NaN }), /flatTol is a number from 0 to 100 \(font units\), not NaN/);
+});
+
+test('the stems of an italic are read along the slant its font info gives, so its l has an upright stem (#1232)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const lean = Math.atan(0.2) * 180 / Math.PI; // 140 across in 700 up
+  const open = async (/** @type {Record<string, unknown>} */ fontinfo) => {
+    const base = createSampleFont();
+    const font = { ...base, masters: base.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), fontinfo: { ...(m.ufo?.fontinfo ?? {}), ...fontinfo } } })) };
+    const s = createSession({ font, glyph: 'n' });
+    await runCommand(s, 'edit createGlyph glyph=l width=400 -- New l');
+    await runCommand(s, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[200,0],[340,700],[240,700]],"closed":true},"allMasters":true}] -- A leaning stem');
+    return s;
+  };
+  const italic = (await open({ italicAngle: -lean })), upright = await open({});
+  const read = (/** @type {any} */ s) => s.tools.anatomy('l').perMaster.Light;
+  assert.deepEqual(read(italic).stems.map((/** @type {any} */ st) => [st.direction, st.width]), [['vertical', 98.06]], 'square to the stem, not along the baseline');
+  assert.deepEqual(read(upright).stems.map((/** @type {any} */ st) => st.direction), ['diagonal'], 'the same drawing in an upright');
+  assert.deepEqual(read(italic).endings, read(upright).endings, 'the endings do not go by the slant, so a saved script that tags them gives what it gave');
+  assert.deepEqual([leanOfMaster(italic.font.masters[0]), leanOfMaster(null), leanOfMaster(/** @type {any} */ ({ ufo: { fontinfo: { italicAngle: '9' } } }))], [-lean, 0, 0]);
 });

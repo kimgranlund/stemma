@@ -17,7 +17,7 @@
 
 import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
-/** @import { Layer, Vec } from '../core/types.js' */
+/** @import { Layer, Master, Vec } from '../core/types.js' */
 
 const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l }; };
 const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
@@ -219,6 +219,13 @@ export function stems(layer, opts = {}) {
     return { a: side(c.A), b: side(c.B), direction: c.direction, width: c.width, overlap: g.reduce((s, x) => s + x.overlap, 0), pieces: g.length, ...(c.taper === undefined ? {} : { taper: c.taper }) };
   });
 }
+
+/**
+ * How far a master leans, for the italicAngle option, in UFO's sign (negative leans right). It is in the master's font
+ * info as its file has it, not among the metrics (issue #1232); 0 for an upright.
+ * @param {Master | null | undefined} master @returns {number}
+ */
+export const leanOfMaster = (master) => { const angle = master?.ufo?.fontinfo?.italicAngle; return typeof angle === 'number' ? angle : 0; };
 
 const cache = new WeakMap();
 

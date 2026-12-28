@@ -5,7 +5,7 @@
 
 import { masterById, resolveTarget, componentPaths, unitsPerEmOf, layerInView, glyphNamed } from '../core/model.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { anatomyOf } from '../measure/anatomy.js';
+import { anatomyOf, leanOfMaster } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
 import { glyphAtInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
@@ -141,7 +141,7 @@ export function outlineTools(shared) {
       for (const [mid, layer] of Object.entries(g.layers)) {
         const mname = masterName(mid);
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
-        const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
+        const italicAngle = leanOfMaster(masterById(s.font, mid));
         const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal, ...tuning });
         perMaster[mname] = {
           counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
