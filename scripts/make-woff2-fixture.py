@@ -1,7 +1,8 @@
 # Writes test/fixtures/export/expected-woff2.json: the SHA-256 of each .woff2 that Stemma packs of the fixture's fonts
 # (test/fixtures/woff2Fonts.mjs), once fontTools has unpacked it and found the font that went in (issue #1197): every table
-# byte for byte, but head, where only bit 11 of the flags and the checksum adjustment differ, as the format asks. The test
-# packs them again and compares the digests, so CI needs no fontTools.
+# byte for byte, but head, where only bit 11 of the flags and the checksum adjustment differ, as the format asks, and glyf
+# with loca, which fontTools writes anew with other padding and repeated flags: there every glyph's points, contours, flags
+# and components. The test packs them again and compares the digests, so CI needs no fontTools.
 #
 # Needs `pip install fonttools brotli` (fontTools 4.69.1 when written, 28 December 2026) and Node 24. From the repository root:
 #   python3 scripts/make-woff2-fixture.py
@@ -9,6 +10,20 @@ import hashlib, json, os, subprocess, tempfile
 from fontTools.ttLib import TTFont
 
 OVERLAP_SIMPLE = 0x40
+
+def outlines(path):
+    glyf = TTFont(path)['glyf']
+    out = {}
+    for name in glyf.glyphOrder:
+        g = glyf[name]
+        box = [getattr(g, k, None) for k in ('xMin', 'yMin', 'xMax', 'yMax')]
+        if g.isComposite():
+            out[name] = (box, [(c.getComponentInfo(), c.flags) for c in g.components], g.program.getBytecode() if hasattr(g, 'program') else b'')
+        elif g.numberOfContours > 0:
+            out[name] = (box, list(g.coordinates), list(g.flags), list(g.endPtsOfContours), g.program.getBytecode())
+        else:
+            out[name] = None
+    return out
 
 def tables(path):
     font = TTFont(path)
@@ -22,8 +37,10 @@ with tempfile.TemporaryDirectory() as tmp:
         a, b = tables(plain), tables(packed)
         assert a.keys() == b.keys(), f'{name}: the tables are {sorted(b)}, not {sorted(a)}'
         for tag in a:
-            if tag != 'head':
+            if tag not in ('head', 'glyf', 'loca'):
                 assert a[tag] == b[tag], f'{name}: {tag} came back different'
+        if 'glyf' in a:
+            assert outlines(plain) == outlines(packed), f'{name}: an outline came back different'
         # head: checkSumAdjustment is bytes 8 to 11, flags bytes 16 and 17; bit 11 is 0x08 of the first.
         want, got = bytearray(a['head']), bytearray(b['head'])
         want[16] |= 0x08

@@ -87,14 +87,18 @@ export function exportTools({ store, session, download, now, saved, proof, proje
 
   const formats = { ...EXPORT_FORMATS };
 
-  /** What an export would write; for a website (woff2), with each font under the name it is packed to. */
+  /**
+   * What an export would write; for a website (woff2), with each font under the name it is packed to.
+   * @param {string} format @param {{ woff2?: boolean }} [options]
+   */
   function exportSummary(format, options = {}) {
-    const out = summaryOf(format, options);
+    const out = /** @type {ReturnType<typeof summaryOf> & { files?: string[], fonts?: string[], clashes?: { fileName: string }[] }} */ (summaryOf(format, options));
     if (!options.woff2) return out;
-    const said = webNames(out, [...(out.files ?? []), ...(out.clashes ?? []).map((/** @type {{ fileName: string }} */ c) => c.fileName)]);
+    const said = webNames(out, [...(out.files ?? []), ...(out.clashes ?? []).map((c) => c.fileName)]);
     return { ...said, label: said.label.replace(/\(\.[ot]tf\)/, '(.woff2)'), contents: `${said.contents}; packed as WOFF2 for a website`, woff2: true };
   }
 
+  /** @param {string} format */
   function summaryOf(format, options = {}) {
     const f = formats[format];
     if (!f && format === 'woff2') throw new Error('export: unknown format "woff2". A web font is one of the font formats, packed: ask for export variable --woff2, or the same with otf, ttf or variable-otf.');

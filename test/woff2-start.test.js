@@ -61,3 +61,9 @@ test('a runtime with no WebAssembly is told the same', async () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^The WOFF2 encoder did not start \(/);
 });
+
+test('the encoder that does not start stops no process that has only imported it', async () => {
+  const only = 'WebAssembly.instantiate=async()=>{throw new Error("no room for it")};await import(process.argv[1]);await new Promise((done)=>setTimeout(done,50));console.log("still here")';
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', only, new URL('../src/vendor/woff2-encoder/index.js', import.meta.url).href], { encoding: 'utf8', timeout: 30_000 });
+  assert.deepEqual([r.status, r.stdout.trim()], [0, 'still here'], r.stderr);
+});

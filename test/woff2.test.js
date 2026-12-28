@@ -131,7 +131,7 @@ test('a CI run writes the web font; one of the other flavour with its name is re
   const web = run('web', 'export variable --woff2');
   assert.equal(web.status, 0, web.stdout + web.stderr);
   const file = async (/** @type {string} */ out, /** @type {string} */ fileName) => ({ fileName, bytes: new Uint8Array(await readFile(join(repo, out, fileName))) });
-  await isPacked(await file('web', 'StemmaTest-VF.woff2'), await file('plain', 'StemmaTest-VF.ttf'), JSON.parse(web.stdout.trim()).builds);
+  await isPacked(await file('web', 'StemmaTest-VF.woff2'), await file('plain', 'StemmaTest-VF.ttf'), JSON.parse(web.stdout.trim()).result.builds);
 
   const host = await openHost({ folder, caller: 'ci', out: join(repo, 'both') });
   await host.run('export variable --woff2');

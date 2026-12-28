@@ -53,7 +53,8 @@ export const woff2Name = (fileName) => fileName.replace(/\.[ot]tf$/i, '.woff2');
  * @template T @param {T} value @param {string[]} fileNames @returns {T}
  */
 export function webNames(value, fileNames) {
-  const of = (/** @type {unknown} */ v) => {
+  /** @param {unknown} v @returns {unknown} */
+  const of = (v) => {
     if (typeof v === 'string') return fileNames.reduce((text, name) => text.replaceAll(name, woff2Name(name)), v);
     if (Array.isArray(v)) return v.map(of);
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, of(x)])) : v;

@@ -12961,8 +12961,8 @@
      "heldExport": "variable"
     },
     {
-     "result": "",
-     "matches": "WOFF2"
+     "result": "woff2",
+     "equals": true
     }
    ]
   },

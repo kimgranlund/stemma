@@ -25,7 +25,9 @@ import { derivedTargets } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 
-/** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
+/** A font as the builders in src/export/ return it. @typedef {{ bytes: Uint8Array<ArrayBuffer>, fileName: string, target?: { id?: string, styleName?: string }, hinted?: boolean }} BuiltFont */
+
+/** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. @param {BuiltFont[]} fonts @param {string} format @param {boolean} woff2 */
 async function buildsOf(fonts, format, woff2) {
   return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, ...(f.hinted ? { hinted: true } : {}), ...(woff2 ? { woff2: true } : {}), bytes: f.bytes })));
 }
@@ -36,7 +38,7 @@ const LARGE = 5_000_000;
 /**
  * What an export hands over of the fonts it built: packed first when they are for a website (woff2), then a receipt for
  * each, and a zip when there is more than one. A font that cannot be packed counts as one that was not built.
- * @param {any[]} built @param {{ format: string, woff2: boolean, name: string, failed: { font: string, reason: string }[], notes: string[] }} parts
+ * @param {BuiltFont[]} built @param {{ format: string, woff2: boolean, name: string, failed: { font: string, reason?: string }[], notes: string[] }} parts
  */
 async function handOver(built, { format, woff2, name, failed, notes }) {
   if (woff2) {
