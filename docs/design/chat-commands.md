@@ -315,7 +315,7 @@ The third run of a new case is one such `live` command. The run files are copied
 
 ## An MCP client proposes the system
 
-Lane: deep. Plan, 27 December 2026. Built the same day (Decisions), all but `system redraw`. Kim's answer that day: an MCP client may propose the font's system (`setSystem`, `setSkeleton`, `system set`, `system name` and `system redraw`), always held until the designer accepts. It is built in two parts. This is the plan of the first, which is all of it but `system redraw`. A redraw needs a plan of its own, for the reasons at the end.
+Lane: deep. Plan, 27 December 2026. Built the same day (Decisions), all but `system redraw`, which followed on 28 December 2026 ("An MCP client proposes a redraw"). Kim's answer that day: an MCP client may propose the font's system (`setSystem`, `setSkeleton`, `system set`, `system name` and `system redraw`), always held until the designer accepts. It is built in two parts. This is the plan of the first, which is all of it but `system redraw`. A redraw needs a plan of its own, for the reasons at the end.
 
 **What changes, by line.**
 
@@ -323,7 +323,7 @@ Lane: deep. Plan, 27 December 2026. Built the same day (Decisions), all but `sys
 |---|---|---|
 | `system set`, `system name` | refused | a proposal |
 | `edit` or `propose` with `setSystem` or `setSkeleton` | refused | a proposal; the `edit` tool by itself still refuses them and points to `command`, as it does for the agent |
-| `system redraw` | refused, since it would be held | the same, until the second part |
+| `system redraw` | refused, since it would be held | held, and worked out again when the designer accepts it (the second part) |
 | `system redraw --plan`, `system show`, `score`, `fit` | runs | the same |
 
 **Who may.** Asked only of a caller whose small edits are held: its `listed` column in `src/core/policy.js`, for operations that always ask for review, must say propose. That is so for `mcp` and not for `web`, so a web page is refused as today. CI keeps its own message, that it may not edit the font. The table does not change, nor does what the agent, the shell or the designer may do. The column stands in for the decision, so the test names the web page as well: a later change of its cell must not hand it the system unseen.
@@ -378,7 +378,7 @@ A project that is opened again keeps nothing of what a held redraw recorded besi
 
 ## An MCP client proposes a redraw
 
-The second part of #875. **Lane:** Deep. It follows "Why a redraw waits for its own plan" above.
+The second part of #875. **Lane:** Deep. Planned on 27 December 2026 and built on 28 December 2026; where the build differs from this plan, the entry of that day under Decisions says so. It follows "Why a redraw waits for its own plan" above.
 
 **What a designer gets.** An MCP client may run `system redraw`, with letters by name, `--case` or `--fresh`. It waits as a proposal that only the designer accepts. When they accept it, Stemma works the redraw out again on the font as it is then. If a letter in it would come out otherwise, or something else would happen to hand work on it, nothing lands and the refusal names the letter. The client can run the line again.
 
@@ -422,7 +422,7 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 
 **Who else.** A web page stays refused, as for `system set`. The chat's agent keeps what it has: its small redraws land, and one over its limit is refused, not held. `--propose` stays refused. The reason they give, that an accept could draw over a hand edit, is no longer true of an MCP client, so the words say that such a redraw is held for an MCP client alone. After `# by mcp` the agent gets a proposal where it is refused today; the designer still decides.
 
-**Order.** First a small pull request in `src/core/` with the lines, since that is a shared contract (done on 28 December 2026: `redrawLines` in `src/core/redrawShown.js`, which `proposalLines` gives for a proposal that holds `redraw.shown`; nothing makes such a proposal yet). Then what a redraw does to one letter is worked out apart from landing it, with every answer as it was (`src/agent/redrawLetter.js`), so that the accept can work it out again. Then, in one pull request, since the refusal may only be lifted together with the rule and the record: `system` in `src/agent/systemTools.js`, `commit` in `src/agent/commitTools.js`, the record in `src/store/checkpoints.js` and `src/store/savedProposals.js`, the format in `src/agent/scriptFile.js`, and the notes for guests in `src/agent/commandSpecs.js`. An MCP client's `system redraw --plan` says today that the line becomes a proposal, which is true from then on.
+**Order.** First a small pull request in `src/core/` with the lines, since that is a shared contract (done on 28 December 2026: `redrawLines` in `src/core/redrawShown.js`, which `proposalLines` gives for a proposal that holds `redraw.shown`; `system redraw` of an MCP client makes one). Then what a redraw does to one letter is worked out apart from landing it, with every answer as it was but for how three rare notes name masters (`src/agent/redrawLetter.js`, #1210), so that the accept can work it out again. Then, in one pull request, since the refusal may only be lifted together with the rule and the record: `system` in `src/agent/systemTools.js`, `commit` in `src/agent/commitTools.js`, the record in `src/store/checkpoints.js` and `src/store/savedProposals.js`, the format in `src/agent/scriptFile.js`, and the notes for guests in `src/agent/commandSpecs.js`. An MCP client's `system redraw --plan` said before that the line becomes a proposal, which is true from then on.
 
 **How it is checked.**
 
@@ -471,7 +471,17 @@ The five questions asked on 22 December 2026 are answered; see Decisions. A sixt
 
 ## Decisions
 
-- **2026-12-27. A redraw that an MCP client asks for is worked out again when the designer accepts it (#875).** Planned in "An MCP client proposes a redraw", not built. It follows Kim's answer of the same day for the font's system: a client proposes, and it is always held. What the plan settles:
+- **2026-12-28. An MCP client's redraw waits for the designer, and lands as it was shown or not at all (#875).** Built as "An MCP client proposes a redraw" plans it (`src/agent/heldRedraw.js` has the rule, `src/agent/redrawRecord.js` what is kept). What the build settled:
+  - *Letters are compared as they would land, not step by step.* The plan compares the steps. The kept steps and those of the second working are both run on the font as it is, rounded as an accept rounds, and each letter has to be the same in every layer, component, anchor and treatment. That is what the designer looks at, and it does not depend on which steps a redraw picks to get there. What becomes of hand work, the warnings (by code and ids) and the spacing are compared as planned.
+  - *The values stored with a letter are not compared.* A value that a letter uses shows in its outline. One that it does not use is stored too, and the plan has a change of that land. So does a change of a used value that is too small to move a point on the grid: the letter is the one shown, and the one the system draws now.
+  - *What was left out is shown, and not compared.* The plan says both that a letter left out may change meanwhile and that these lines are part of what is compared. The first is what a designer needs: such a letter is not in the proposal.
+  - *Every refusal leaves the proposal open,* also where another edit would be closed as stale.
+  - *A change of the rounding grid is refused.* The drawing each letter had cannot be made again on another grid, so its hand work cannot be told. With `--fresh` it lands only where the letter and its spacing come out as shown. No command changes the grid of an open font; another program that writes the file does.
+  - *The outlines are kept as they were shown, and compared too.* Working the letter out twice on the font as it is does not tell where a layer between masters lay: a redraw blends it when it runs. So with a master or that layer moved to another place while the proposal waited, both workings gave the same new outline, and it landed. The record holds where each point of each letter lay, in every layer, as it would have landed then, and the anchors of a layer between masters, which are blended with it.
+  - *An anchor that the designer adds to a letter while it waits stops the redraw where that moves the letter's left edge.* A redraw moves anchors with the edge, and its steps do not have this one. Where the edge stays, it lands, with the anchor where the designer put it. A letter with a layer between masters is refused in both cases: that layer is blended with its anchors, and this one was not in it.
+  - *Where a master was added or deleted, or a layer that is drawn was deleted, before the project is opened again, the proposal is not opened again.* Its steps name each master and layer. It is listed as one that no longer applies, and its file stays. In one session it is refused.
+  - *A record's steps may only draw its letters.* One whose letter is another glyph, or with a step on another glyph or of another kind than a redraw makes, is not opened.
+- **2026-12-27. A redraw that an MCP client asks for is worked out again when the designer accepts it (#875).** Planned in "An MCP client proposes a redraw", and built the day after (the entry above). It follows Kim's answer of the same day for the font's system: a client proposes, and it is always held. What the plan settles:
   - *What was asked is kept beside what was drawn.* The accept makes the drawing again and refuses unless each letter comes out as the designer was shown it, hand work included. The alternative was to compare everything a redraw reads (the values, parts, recipes, heights and marks). That is a list to keep right with each new thing a redraw reads, and one that was missed would land with nothing said.
   - *It is accepted whole, and only by the designer.*
   - *The designer is told of spacing too.* A redraw sets the width and sidebearings from the system again. It said so to nobody; its answer does now, and the card will: its line is made (`src/core/redrawShown.js`).

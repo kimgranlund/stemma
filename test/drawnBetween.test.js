@@ -9,7 +9,7 @@ import { glyphAt } from '../src/core/interpolate.js';
 import { designAxes } from '../src/store/ufo.js';
 import { layerMetrics, everyLayer } from '../src/core/model.js';
 import { registry } from '../src/kernel/index.js';
-import { replayScript, readScriptHeader, BETWEEN_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, BETWEEN_MARK, BETWEEN_FORMAT } from '../src/agent/scriptFile.js';
 /** @import { Font, Glyph, Layer } from '../src/core/types.js' */
 
 /** @param {{ enabled: boolean, grid: number }} [rounding] */
@@ -164,7 +164,7 @@ test('a script from before those layers were finished gives the font it gave, an
     for (const line of ['draw H', add('H', 500), redo, mend, 'draw H --replace --plan']) await runCommand(s, line);
     const { text, committed } = /** @type {{ text: string, committed: string }} */ (await s.scriptFile({}));
     for (const file of [text, committed]) assert.equal(file.split('\n').filter((l) => l === BETWEEN_MARK).length, 1);
-    assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+    assert.equal(readScriptHeader(text)?.format, BETWEEN_FORMAT);
     assert.deepEqual((await replay(text)).intermediates, s.font.glyphs.H.intermediates);
     // Without the line the strokes stay at the origin, as they were left then, and the line after it moves them from there.
     const old = await replay(text.replace(`${BETWEEN_MARK}\n`, '')), stem = old.intermediates?.i1.paths[0].points.map((p) => p.x) ?? [];

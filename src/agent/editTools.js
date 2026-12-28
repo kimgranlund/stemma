@@ -20,6 +20,7 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { clearGlyph, treatmentsOf } from './clearGlyph.js';
 import { layersOfItsOwn } from './redrawInPlace.js';
 import { labelledFields } from '../core/projectFields.js';
+import { checkSteps, outlinesAsLand, redrawFromRecord, redrawSteps, spacingAsLands } from './redrawRecord.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
 import { asksDesigner, landsChanges, maySetSystem, changesSystem, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
@@ -31,6 +32,7 @@ import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
 import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
+/** @import { Step } from '../core/compose.js' */
 /** @import { Font, Glyph } from '../core/types.js' */
 
 /** What an edit held for its request's total asks for, so the designer is not shown a card for every glyph after it. */
@@ -338,18 +340,19 @@ export function editTools(shared) {
      * caller (src/core/policy.js: the agent proposes past reviewThreshold glyphs or an op in
      * alwaysPropose; the person never does); otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit. A verdict of refuse throws.
-     * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean, scope?: 'this' | 'all' }[]} steps
+     * @param {Step[]} steps
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
      * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
      * command line, where the chat's agent may give them too.
+     * redraw: a redraw that waits for the designer (heldRedraw.js), whose steps it runs in place of any given, for system redraw alone; redrawRecord: the same from a saved record, not yet looked at.
      * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, redraw?: import('./redrawRecord.js').HeldRedraw, redrawRecord?: unknown, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, redraw: made, redrawRecord, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
       const { caller, turn, hold, replay } = given ? { caller: given, turn: givenTurn, hold: givenHold, replay: givenReplay } : shared.whoNow();
@@ -357,6 +360,8 @@ export function editTools(shared) {
       const font = on?.font ?? s.font;
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
+      const redraw = redrawRecord === undefined ? made : redrawFromRecord(redrawRecord);
+      if (redraw) { checkSteps(font, redraw); steps = redrawSteps(redraw); }
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
       // It moves every point of a letter to where a redraw worked out, and only system redraw knows that the ids still name those places.
       if (!toolSteps && steps.some((st) => st.op === 'setDrawnOutline')) throw new Error('setDrawnOutline: only system redraw runs it. Run system redraw H to draw a letter again from its skeleton, or moveNodes to move points.');
@@ -440,6 +445,11 @@ export function editTools(shared) {
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
       // The font's system is the designer's to accept where a caller that only proposes asks for it (Kim, 27 December 2026).
       if (!landsChanges(caller) && changesSystem(proposal, font)) proposal.personOnly = 'system';
+      // By what it is, not by what it changes: drawing a letter is no change of its skeleton. The spacing is taken from the letters as they land.
+      if (redraw) {
+        proposal.personOnly = 'redraw';
+        Object.assign(proposal, { redraw: { ...redraw, shown: { ...redraw.shown, respaced: redraw.shown.respaced ?? spacingAsLands(font, after, finish) }, outlines: redraw.outlines ?? outlinesAsLand(font, after, finish, redraw) } });
+      }
       // Baking a corner or head component cuts it loose from its source: the designer reviews the geometry first.
       const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(glyphNamed(font, st.glyph ?? defaultGlyph)?.layers ?? {})
         .some((l) => (l.treatments ?? []).some((t) => SOURCED.has(t.type) && (!st.args?.ids || st.args.ids.includes(t.id)))));

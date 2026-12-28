@@ -369,7 +369,7 @@ test('setDrawnOutline is system redraw\'s alone, asks for the review a fresh dra
   // A font that asks for review of addStroke asks for it here too.
   await runCommand(s, 'system set stem=60 --case upper');
   const listed = createSession({ font: { ...s.font, settings: { ...s.font.settings, agent: { ...s.font.settings.agent, alwaysPropose: ['addStroke'] } } }, glyph: 'I' });
-  await assert.rejects(listed.asAgent(() => runCommand(listed, 'system redraw I')), /addStroke always asks for review, so it would be held as a proposal/);
+  await assert.rejects(listed.asAgent(() => runCommand(listed, 'system redraw I')), /addStroke always asks for review, so it would have to wait as a proposal/);
 });
 
 test('a drawing that waits is not accepted over a part its letter was given meanwhile, which the next redraw would delete (#1184)', async () => {

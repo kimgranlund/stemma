@@ -31,7 +31,7 @@ import { LAYERS_OF_ITS_OWN, layersOfItsOwn, redrawInPlace, redrawKeepingHand } f
  * keeps: it was edited by hand, and asked for in a way that keeps the corrections. finishes: its layers between masters are drawn with it.
  * @typedef {{ keeps: boolean, finishes: boolean }} Reading
  */
-/** @typedef {{ kind: 'draws', steps: Step[], opsAfresh: string[], warnings: { code: string, message: string }[], corrections: 'kept' | 'drawnOver' | null, small: ByMaster, slight: ByMaster, copied: string[] }} Draws */
+/** @typedef {{ kind: 'draws', steps: Step[], opsAfresh: string[], warnings: { code: string, message: string, ids?: string[] }[], corrections: 'kept' | 'drawnOver' | null, small: ByMaster, slight: ByMaster, copied: string[] }} Draws */
 /** @typedef {{ kind: 'leftOut', reason: 'edited' | 'treatments' | 'layers', layers: string[] } | { kind: 'leftOut', reason: 'stops', layers: string[], lost: string, treatments: ByMaster }} LeavesOut */
 /** @typedef {Draws | LeavesOut | { kind: 'unchanged' } | { kind: 'cannot', why: string, would?: Record<string, number> } | { kind: 'refused', error: string }} Outcome */
 

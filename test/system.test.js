@@ -262,15 +262,14 @@ test('a kept skeleton survives a save and reopen with rounding off, drops null f
   assert.deepEqual([Object.keys(after.values), Object.keys(after.drawn)], [['m-light'], ['m-light']]);
 });
 
-test('system redraw never becomes a proposal: a caller the policy would hold is refused, and nothing is logged', async () => {
+test('system redraw is refused a web page and CI, and nothing is logged; an MCP client\'s waits (test/heldRedraw.test.js)', async () => {
   const s = fresh();
   await runCommand(s, 'draw H');
   await runCommand(s, 'draw I');
   await runCommand(s, 'system set stem=60 --case upper');
   const before = outline(s, 'H');
   const logged = s.state.log.length;
-  // An MCP client's edits are held for review (src/core/policy.js).
-  await assert.rejects(Promise.resolve().then(() => s.asCaller('mcp', () => s.tools.system('redraw'))), /held as a proposal.*The designer can run it/);
+  for (const by of ['web', 'ci']) await assert.rejects(Promise.resolve().then(() => s.asCaller(by, () => s.tools.system('redraw'))), /designer|as a step of its own|person/, by);
   assert.equal(outline(s, 'H'), before);
   assert.equal(s.state.log.length, logged, 'a refused redraw logs nothing');
   assert.equal(s.state.proposals.size, 0);

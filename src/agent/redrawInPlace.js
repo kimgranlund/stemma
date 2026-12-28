@@ -73,11 +73,11 @@ function landed(font, was, g) {
 }
 
 /** Whether two values are the same, their numbers within half a thousandth: a saved font keeps fewer digits than a drawn one. @param {any} a @param {any} b @returns {boolean} */
-function same(a, b) {
+export function sameValues(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 5e-4;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b;
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
-  return keys.every((k) => same(a[k], b[k]));
+  return keys.every((k) => sameValues(a[k], b[k]));
 }
 
 /** The treatments of a glyph that do not draw, by master and id, each with why. @param {any} font @param {any} g @returns {Map<string, { id: string, mid: string, master: string, reason: string }>} */
@@ -108,7 +108,7 @@ function checked(font, g, steps) {
   const { masters } = font;
   const moved = landed(font, g, runStepsOnFont(registry, font, masters[0].id, steps, { defaultGlyph: g.name }).font.glyphs[g.name]);
   const plain = (/** @type {any} */ x) => [masters.map((/** @type {any} */ m) => [x.layers[m.id].width, x.layers[m.id].paths, x.layers[m.id].anchors]), withoutLabels(x.skeleton)];
-  if (same(plain(moved), plain(g))) return { steps: [] };
+  if (sameValues(plain(moved), plain(g))) return { steps: [] };
   const before = notDrawn(font, g);
   const lost = [...notDrawn(font, moved)].filter(([k]) => !before.has(k)).map(([, t]) => t);
   if (!lost.length) return { steps };

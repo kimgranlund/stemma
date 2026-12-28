@@ -390,7 +390,8 @@ export async function proposalRecord(font, p, { now = Date.now() } = {}) {
   }
   return {
     id: p.fileId, why: p.why, created: p.createdAt ?? new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'),
-    steps: p.steps, master: p.master, ...(p.allMasters !== undefined ? { allMasters: p.allMasters } : {}), defaultGlyph: p.defaultGlyph,
+    // A redraw has its steps by letter, with what an accept is held to: an older Stemma, which has no such rule, finds none to run.
+    ...(p.redraw ? { kind: 'redraw', redraw: p.redraw } : { steps: p.steps }), master: p.master, ...(p.allMasters !== undefined ? { allMasters: p.allMasters } : {}), defaultGlyph: p.defaultGlyph,
     glyphs, base, warnings: p.warnings,
     // Who proposed it (the caller kind), so a reopened proposal is still that caller's: an MCP client may
     // reject its own after a restart, and the person's stays the person's. One reopened as another caller's

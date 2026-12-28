@@ -4,6 +4,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+import { spacingOfShown } from './redrawRecord.js';
 import { readField, fieldChanges, fieldLabel, labelledFields, changesSkeleton } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer, newlyBrokenComponents } from '../core/model.js';
@@ -659,6 +660,12 @@ export function commitTools(shared) {
       if (p.personOnly === 'system' && !reject && !byPerson) {
         throw new Error(`${p.id} was proposed by ${callerLabel(p.by)} and changes the font's system, or the skeleton of a letter, which only the designer accepts, in Stemma or with the command "accept ${p.id}"; commit cannot. Leave it open and ask them to look at it.`);
       }
+      if (p.personOnly === 'redraw' && !reject && !byPerson) {
+        throw new Error(`${p.id} was proposed by ${callerLabel(p.by)} and draws letters again from the font's system, which only the designer accepts, in Stemma or with the command "accept ${p.id}"; commit cannot. Leave it open and ask them to look at it.`);
+      }
+      if (p.redraw && !reject && (glyphs || exceptGlyphs)) {
+        throw Object.assign(new Error(`${p.id} is a redraw, which is accepted whole, since an accent can be bound to a letter it draws. Accept all of it, or reject it and ask for the letters you want. ${p.id} is still open.`), { code: 'atomic-group', proposal: p.id });
+      }
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
@@ -980,11 +987,17 @@ export function commitTools(shared) {
       // Only a letter that lands: one drawn again meanwhile is stale by now.
       for (const name of Object.keys(p.after).filter((n) => landsOn(n).some((/** @type {string} */ at) => Object.hasOwn(changes, at)))) {
         const now = follow(name), added = addedToDrawing(p, name, s.font.glyphs[now]);
-        const without = Object.keys(changes).length > 1 ? `, accept the rest without ${now},` : '';
+        const without = Object.keys(changes).length > 1 && !p.redraw ? `, accept the rest without ${now},` : '';
         if (added.length) throw refuse(`is stale: ${now} was given ${added.join(' and ')} since the drawing was proposed, and the next redraw would take that for drawn and delete it. Undo that change first${without} or reject the proposal and draw the letter again.`, { code: 'stale-drawing', glyphs: [now] });
       }
       const back = takenBack(withUnshown(p, s.font, unrounded), s.font, unrounded, asLands);
       if (back.length) throw refuseBack(back);
+      // A redraw lands whole, and only as the designer was shown it: worked out again on the font as it is, every letter comes out the same (heldRedraw.js).
+      if (p.redraw) {
+        const why = shared.redrawOtherwise(p, { glyphs: changes, respaced: spacingOfShown(s.font, changes, p) }, fl);
+        const letters = why.length ? why : stale.length ? [`${someNames([...new Set(stale)])} changed since`] : [];
+        if (letters.length) throw refuse(`is stale: ${letters.join('; ')}. Accepted, it would not be what you were shown. Reject it and ask for the redraw again.`, { code: 'stale-redraw' });
+      }
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.
       const broken = [...newlyBrokenComponents(s.font, changes), ...otherBases(s.font, after, changes)];

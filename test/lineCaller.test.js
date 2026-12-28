@@ -96,11 +96,9 @@ async function overMcp(session, line) {
   return { isError: result.isError, text: String(result.content[0].text) };
 }
 
-test('over MCP each designer\'s step is refused in a command line, and so is a redraw from the font\'s system; nothing changes', async () => {
+test('over MCP each designer\'s step is refused in a command line; nothing changes', async () => {
   // The designer runs each of these; where a line is no line of a tool at all, the text says so.
-  const DRAWN = ['draw H -- H', 'system set stem=100 --case upper -- Stem 100'];
   const others = /** @type {[string, RegExp, string[]?][]} */ ([
-    ['system redraw H -- Again', /would be held as a proposal.*The designer can run it/, DRAWN],
     ['accept $p1', /an MCP client proposes; the designer accepts/], ['undo', /may list the history but not undo/], ['new Zed', /designer's step/], ['save --as Copy', /designer's step/],
     ['metrics n ; undo', /Give one command/], ['edit setWidth width=640 -- a\nundo', /Give one command/], ['# a note', /Give a command/],
     ['find lookupReference', /lookupReference does not run in this tool/], ['render n', /render does not run in this tool/], ['explain inkTrap', /explain does not run in this tool/], ['command status', /command does not run in this tool/],
@@ -114,8 +112,8 @@ test('over MCP each designer\'s step is refused in a command line, and so is a r
     assert.equal(seen(), was, `${line}: nothing changed`);
   }
   // What the client is refused as a guest, the designer may do, so it is the caller that is refused and not the line.
-  for (const [line, , drawn = []] of others.filter(([l]) => /^(system |accept|undo$|new|save)/.test(l))) {
-    const { session, line: spelt } = await ready({ before: ['propose setWidth width=650 -- b', ...drawn, ...(line === 'undo' ? ['edit setWidth width=655 -- c'] : [])], line });
+  for (const [line] of others.filter(([l]) => /^(accept|undo$|new|save)/.test(l))) {
+    const { session, line: spelt } = await ready({ before: ['propose setWidth width=650 -- b', ...(line === 'undo' ? ['edit setWidth width=655 -- c'] : [])], line });
     assert.equal(await errorOf(() => heldAs(session, 'person', line === 'new Zed' ? 'new Zed --discard' : spelt)), null, line);
   }
 });
@@ -239,7 +237,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
     [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
     [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', 'web'], [[], 'edit setSkeleton glyph=n skeleton=null -- f', 'web'], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
-    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', 'web'], [[], 'system name wide=2*stem --case upper -- s', 'web'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', true], [[], 'system show'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', 'web'], [[], 'system name wide=2*stem --case upper -- s', 'web'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H --plan'], [['draw H -- H', 'system set stem=100 --case upper -- s'], 'system redraw H -- s', 'web'], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [[], 'triage'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'export image chat', true], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],

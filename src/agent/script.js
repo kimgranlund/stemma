@@ -26,7 +26,7 @@ import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, readSeqLine } from './scriptFile.js';
+import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, readSeqLine } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
@@ -100,6 +100,8 @@ export function scriptRecorder(s, { masterName }) {
   let wholeNoted = false, wholeQueued = false;
   /** The same for BETWEEN_MARK: this act finished the layers between masters of a letter it drew over; on replay, the mark was read. */
   let betweenNoted = false, betweenQueued = false;
+  /** Whether this act's redraw waits for the designer (HOLDS_MARK). */
+  let holdsNoted = false;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
   /** The digest of the font it starts from, as it was when it started (digestLater). */
@@ -173,15 +175,15 @@ export function scriptRecorder(s, { masterName }) {
     record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
-      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted;
+      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted, holds = holdsNoted;
       minted = [];
       queued.clear();
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false;
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
       const seqLine = Object.keys(seq).length ? { line: oneLine(`# seq ${JSON.stringify(seq)}`), by } : null;
-      const redrawLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : [])].map((l) => ({ line: l, by }));
+      const redrawLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : []), ...(holds ? [HOLDS_MARK] : [])].map((l) => ({ line: l, by }));
       const mark = held === 'request' ? HELD_MARK : `# by ${by}`;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
@@ -263,7 +265,7 @@ export function scriptRecorder(s, { masterName }) {
         from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false;
     },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row; hold: HELD_MARK was read, so it is held too. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld(caller = 'agent', hold = false) { heldNext = { by: caller, hold }; },
@@ -289,7 +291,7 @@ export function scriptRecorder(s, { masterName }) {
       return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
-    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; },
+    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; },
     /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
     noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
     /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
@@ -308,6 +310,8 @@ export function scriptRecorder(s, { masterName }) {
     readsWhole() { return wholeQueued; },
     /** The act drew over a letter with layers between masters, and finished those too. */
     noteBetween() { betweenNoted = true; },
+    /** The act's redraw waits as a proposal for the designer. */
+    noteHolds() { holdsNoted = true; },
     /** Replay: BETWEEN_MARK was read, for the act that follows it. */
     queueBetween() { betweenQueued = true; },
     /** Whether BETWEEN_MARK stood before the act that is running. */
