@@ -17,6 +17,8 @@ import { unzipTree } from '../src/store/zip.js';
 import { defaultMasterOf } from '../src/core/model.js';
 import { componentPaths } from '../src/core/model.js';
 import { parseXML, elements, firstElement } from '../src/formats/xml.js';
+import { compileFonts } from '../src/export/compile.js';
+import { readSfnt } from '../src/export/sfnt.js';
 import { readInstances } from '../src/formats/designspace.js';
 import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -629,4 +631,42 @@ glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 500; 
   assert.match(said, /^A in Regular had numbers that cannot be read: the xScale of component acutecomb was NaN and is now 1; .*the xOffset of component acutecomb was NaN and is now 0/m);
   assert.match(said, /^acutecomb in Regular had a number that cannot be read: the width was Infinity and is now 0/m);
   assert.deepEqual(r.font.glyphs.A.layers.m1.components[0].transform, [1, 0, 0, 1, 0, 10]);
+});
+
+/** Two masters of an italic, in Glyphs 3's form or Glyphs 2's; angles: what the file gives each. */
+const slantedFile = (/** @type {(string | null)[]} */ angles, { names = ['Light Italic', 'Bold Italic'], v2 = false } = {}) => {
+  const glyphs = `glyphs = (\n{\nglyphname = l;\nunicode = ${v2 ? '006C' : 108};\nlayers = (${['a', 'b'].map((id, i) => `{\nlayerId = ${id};\nwidth = ${200 + i * 60};\n${v2 ? `paths = ({closed = 1; nodes = ("60 0 LINE","${120 + i * 40} 0 LINE","${220 + i * 40} 700 LINE","160 700 LINE");});` : `shapes = ({closed = 1; nodes = ((60,0,l),(${120 + i * 40},0,l),(${220 + i * 40},700,l),(160,700,l));});`}\n}`).join(',')});\n}\n);`;
+  if (v2) return `{\n.appVersion = "1114";\nfamilyName = Lean;\nunitsPerEm = 1000;\nfontMaster = (${['a', 'b'].map((id, i) => `{id = ${id}; weight = ${['Light', 'Bold'][i]}; weightValue = ${30 + i * 170}; ${angles[i] == null ? '' : `italicAngle = ${angles[i]};`}}`).join(',')});\n${glyphs}\n}`;
+  return `{\n.appVersion = "3343";\n.formatVersion = 3;\naxes = ({name = Weight; tag = wght;});\nfamilyName = Lean;\nunitsPerEm = 1000;\nmetrics = ({type = ascender;},{type = "italic angle";},{type = descender;},{type = "italic angle"; filter = "case == 3";});\nfontMaster = (${['a', 'b'].map((id, i) => `{axesValues = (${30 + i * 170}); id = ${id}; metricValues = ({pos = 800;},{${angles[i] == null ? '' : `pos = ${angles[i]};`}},{pos = -200;},{pos = 44;}); name = "${names[i]}";}`).join(',')});\n${glyphs}\n}`;
+};
+const slantOf = (/** @type {string} */ text) => { const { tree } = readGlyphs(text); return [...tree].filter(([p]) => p.endsWith('fontinfo.plist')).map(([, t]) => { const i = parsePlist(t); return [i.styleName, i.italicAngle, i.styleMapFamilyName, i.styleMapStyleName]; }); };
+
+test('an italic keeps its slant angle and its link to the upright, from Glyphs 3 and Glyphs 2 (#1228)', () => {
+  const both = [['Light Italic', -9.5, 'Lean Light', 'italic'], ['Bold Italic', -11, 'Lean', 'bold italic']];
+  assert.deepEqual(slantOf(slantedFile(['9.5', '11'])), both, 'the first metric of the type, with the sign turned');
+  assert.deepEqual(slantOf(slantedFile(['9.5', '11'], { v2: true })), both);
+  assert.deepEqual(slantOf(slantedFile([null, null])), [['Light Italic', undefined, 'Lean Light', 'italic'], ['Bold Italic', undefined, 'Lean', 'bold italic']], 'italic by its name alone');
+  assert.deepEqual(slantOf(slantedFile(['8', '8'], { names: ['Light Oblique', 'Semi Bold'] })), [['Light Oblique', -8, 'Lean Light', 'italic'], ['Semi Bold', -8, 'Lean Semi Bold', 'italic']]);
+  assert.deepEqual(slantOf(slantedFile(['0', null], { names: ['Light', 'Italica Bold'] })), [['Light', undefined, undefined, undefined], ['Italica Bold', undefined, undefined, undefined]], 'an upright gets none of it');
+  assert.deepEqual(slantOf(slantedFile([null, '0'], { v2: true })), [['Light', undefined, undefined, undefined], ['Bold', undefined, undefined, undefined]]);
+});
+
+test('an italic angle that cannot be read is named and left out', () => {
+  const { tree, report: { unreadable } } = readGlyphs(slantedFile(['1e999', '11']));
+  assert.ok(unreadable.some((/** @type {any} */ u) => /^Light Italic: the italic angle was Infinity, which is not a number a font can hold/.test(u.problem)), JSON.stringify(unreadable));
+  assert.equal(parsePlist([...tree].find(([p]) => p.endsWith('LightItalic.ufo/fontinfo.plist'))?.[1] ?? '').italicAngle, undefined);
+});
+
+test('the italic\'s fonts and its .glyphs export have the angle (#1228)', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: new TextEncoder().encode(slantedFile(['9.5', '11'])), fileName: 'Lean.glyphs' });
+  const { fonts } = await compileFonts(r.font, { format: 'ttf', masters: true, now: Date.UTC(2026, 11, 28) });
+  const read = fonts.map((/** @type {any} */ f) => {
+    const { tables } = readSfnt(f.bytes), view = (/** @type {string} */ t) => { const b = tables.get(t); return new DataView(b.buffer, b.byteOffset, b.byteLength); };
+    return [f.target.styleName, view('post').getInt32(4) / 65536, view('hhea').getInt16(18), view('hhea').getInt16(20), view('OS/2').getUint16(62) & 0b1100001, view('head').getUint16(44)];
+  });
+  assert.deepEqual(read, [['Light Italic', -9.5, 1000, 167, 1, 2], ['Bold Italic', -11, 1000, 194, 0b100001, 3]]);
+  const { bytes } = await store.exportFile({ projectId: r.projectId, format: 'glyphs' });
+  const text = new TextDecoder().decode(bytes);
+  assert.deepEqual(slantOf(text), slantOf(slantedFile(['9.5', '11'])), 'and back');
 });
