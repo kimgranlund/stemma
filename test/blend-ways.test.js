@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readSources, designAxes } from '../src/store/ufo.js';
-import { glyphAt } from '../src/core/interpolate.js';
+import { componentsAt, glyphAt } from '../src/core/interpolate.js';
 import { layerBounds, makeLayer } from '../src/core/model.js';
 import { resolveExportTarget } from '../src/export/sources.js';
 import { compileFonts } from '../src/export/compile.js';
@@ -156,6 +156,14 @@ test('a composite with an intermediate layer is shown as an instance has it, and
     const [dx] = [r.layers.c.components?.[0].transform[4] ?? 0], [x0, x1] = xs(r.layers.o);
     const [place] = (await s.tools.interpolate('c', { at: { wght } })).places;
     alike([place.width, place.bounds.xMin, place.bounds.xMax], [r.layers.c.width, x0 + dx, x1 + dx], 0.5, `c at ${wght}`);
+  }
+});
+
+test('the two blends of one composite layer do not take each other\'s answer from the cache', () => {
+  const font = shortFont(), base = (/** @type {'font' | 'edit'} */ way) => { const v = componentsAt(font, 'Semi~i1', font.glyphs.c.intermediates.i1, way); return [v.problems.length, xs(v.font.glyphs.o.layers.Semi)]; };
+  for (const _ of [1, 2]) {
+    assert.deepEqual(base('edit'), [1, [50, 150]], 'kept as Semi has it, since Bold lacks o');
+    assert.deepEqual(base('font'), [0, [50, 140]], 'a quarter of the way back to Light at 600');
   }
 });
 
