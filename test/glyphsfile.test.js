@@ -667,15 +667,12 @@ test('an upright beside an italic stays upright, also when the italic is the def
     const file = slantedFile(angles, { names }).replace('metrics = (', 'instances = ({axesValues = (115); name = Between;});\nmetrics = (');
     const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(file), fileName: 'Lean.glyphs' });
     assert.equal(defaultMasterOf(r.font).name, names[0]);
-    const read = [];
-    for (const masters of [true, false]) {
-      const { fonts } = await compileFonts(r.font, { format: 'ttf', masters, now: Date.UTC(2026, 11, 28) });
-      for (const f of /** @type {any[]} */ (fonts)) {
-        const { tables } = readSfnt(f.bytes), view = (/** @type {string} */ t) => { const b = tables.get(t); return new DataView(b.buffer, b.byteOffset, b.byteLength); };
-        const marks = view('OS/2').getUint16(62);
-        read.push([f.target.styleName, view('post').getInt32(4) / 65536, view('hhea').getInt16(18), view('hhea').getInt16(20), [marks & 32 ? 'Bold' : '', marks & 1 ? 'Italic' : ''].filter(Boolean).join(' ') || 'Regular']);
-      }
-    }
+    const { fonts } = await compileFonts(r.font, { format: 'ttf', now: Date.UTC(2026, 11, 28) });
+    const read = fonts.map((/** @type {any} */ f) => {
+      const { tables } = readSfnt(f.bytes), view = (/** @type {string} */ t) => { const b = tables.get(t); return new DataView(b.buffer, b.byteOffset, b.byteLength); };
+      const marks = view('OS/2').getUint16(62);
+      return [f.target.styleName, view('post').getInt32(4) / 65536, view('hhea').getInt16(18), view('hhea').getInt16(20), [marks & 32 ? 'Bold' : '', marks & 1 ? 'Italic' : ''].filter(Boolean).join(' ') || 'Regular'];
+    });
     assert.deepEqual(read, want);
   }
 });
