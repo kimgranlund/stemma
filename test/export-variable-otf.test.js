@@ -18,7 +18,7 @@ import { encodeCharString, readIndex, writeIndex } from '../src/export/cff.js';
 import { cff2FromGlyphs } from '../src/export/cff2Write.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { shaper } from './support/harfbuzz.js';
-import { P, u16, u32, f2, readFvar, readAvar, normalize, describeAt, compareAt, extentOf } from './support/variableFont.js';
+import { P, u16, u32, f2, readFvar, readAvar, normalize, describeAt, compareAt, extentOf, endsShort } from './support/variableFont.js';
 
 /** @typedef {[number, number]} Point */
 
@@ -170,6 +170,12 @@ test('variable .otf: tables, outlines, advances, kerning and metrics match the f
   }
   assert.ok(f.notes.some((/** @type {string} */ n) => /^Curves are the cubics as drawn/.test(n)) && !f.notes.some((/** @type {string} */ n) => /quadratic|mirrored/.test(n)), f.notes.join('\n'));
   assert.ok(f.notes.some((/** @type {string} */ n) => /^5 glyphs have their components drawn out/.test(n)));
+});
+
+test('variable .otf: past its last drawing a glyph goes back to the default master\'s by the end of the axis, as fontmake builds it (#1215)', async () => {
+  const f = await otf(endsShort(fixtureFont()), FROM);
+  // The expected numbers are of the TrueType font, whose curves are fitted.
+  for (const want of EXPECTED.ends) { const at = pointsAt(f, want.location); compareAt(f.bytes, want, { outlines: (/** @type {string} */ name) => at[name].cubics }); }
 });
 
 test('variable .otf: at every master each point is where that master has it', async () => {

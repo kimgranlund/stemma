@@ -8,7 +8,7 @@
 // src/export/cffWrite.js. No export loads opentype.js; the proof reader
 // (src/export/proof.js) does.
 
-import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
+import { lackingNote, exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes, fitsAxis } from '../formats/designspace.js';
@@ -337,12 +337,14 @@ export function caltForExport(font, gidOf, fea) {
  * @param {any} font
  * @param {any} target
  * autohint adds CFF stem hints to an otf (src/export/autohint.js); a target that cannot be hinted fails.
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
+ * whole: a glyph that a master the target draws from has no drawing of fails it, for a caller that wants no such font (a CI run).
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, whole?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
  */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now(), axes = designAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, autohint = false, whole = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   if (autohint && flavor !== 'cff') throw new Error(AUTOHINT_TTF);
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
+  const { lacking = [], past = [] } = resolved;
   // A derived italic (src/export/derive.js): its own copy of the source's layers, decomposed,
   // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
   // run again when the glyphs are emitted.
@@ -369,7 +371,10 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
+  if (whole && lacking.length) throw new Error(`${target.styleName}: ${lackingNote(lacking)}. Draw ${lacking.length === 1 ? 'it' : 'them'} there`);
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
+  if (lacking.length) notes.add(`${target.styleName}: ${lackingNote(lacking)}, so ${lacking.length === 1 ? 'it is' : 'they are'} blended from the masters that do, as fontmake builds it. Draw ${lacking.length === 1 ? 'it' : 'them'} there too.`);
+  if (past.length) notes.add(`${target.styleName} sits past the last master on ${past.join(' and ')}, where every glyph goes back to what it is at the default of the axis, reached at the end of it, as fontmake builds it, except one with an intermediate layer further out. Draw a master at the end, or end the axis at the last one.`);
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   checkInfoValues(resolved.info);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
@@ -459,9 +464,9 @@ export function clashMessage(clashes) {
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
  * @param {any} font
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number }} [options]
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string | Uint8Array> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, whole?: boolean, now?: number }} [options]
  */
-export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now() } = {}) {
+export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, whole = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
   if (autohint && format !== 'otf') throw new Error(AUTOHINT_TTF);
   const { axes, targets: own, problems, leftOut } = exportTargets(font);
@@ -484,7 +489,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   for (const t of chosen) {
     if (feaProblem) { failed.push({ font: t.styleName, reason: feaProblem }); continue; }
     try {
-      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, autohint, now, axes });
+      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, autohint, whole, now, axes });
       f.notes.forEach((n) => notes.add(n));
       fonts.push(f);
     } catch (err) {

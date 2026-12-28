@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readSfnt } from '../../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox } from '../../src/core/geometry.js';
 import * as opentype from '../../src/vendor/opentype/opentype.min.mjs';
+import { axisMap, withAxisMap } from '../../src/core/designspace.js';
 
 export const P = (x, y) => ({ x, y });
 
@@ -199,6 +200,17 @@ export function describeAt(bytes, loc) {
     xHeight: r(f.tables.os2.sxHeight + (mv.xhgt ?? 0)), hheaAscender: r(f.tables.hhea.ascender + (mv.hasc ?? 0)),
   };
   return { order, glyphs, kerning: kerningAt(tables, order, coords), metrics, fvar, avar, tables };
+}
+
+/** The masters without an O in each case of the fixture's static fonts (scripts/make-variable-fixture.py). @type {Record<string, RegExp>} */
+export const SHORT = { heavy: /^Black/, corner: /^BlackCondensed$/, narrow: /Condensed$/ };
+
+/** The fixture with Weight going on to 1000, past its last masters, and no O in those of a case: what fontmake built for `ends` and `static`. @param {any} font @param {string} [which] */
+export function endsShort(font, which = 'heavy') {
+  const f = structuredClone(font), weight = f.designspace.axes.find((/** @type {any} */ a) => a.tag === 'wght');
+  for (const m of f.masters) if (SHORT[which].test(m.name)) delete f.glyphs.O.layers[m.id];
+  Object.assign(weight, { maximum: 1000, inner: withAxisMap(weight.inner, [...axisMap(weight), [1000, 240]]) });
+  return f;
 }
 
 /** Fails where a font differs from what fontmake's has at a location. `outlines` gives a glyph's cubics there from another reader than opentype.js. */

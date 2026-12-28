@@ -42,6 +42,7 @@ import { validate } from '../core/schema.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { variableScalars } from './feaScalars.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
+/** @import { Master } from '../core/types.js' */
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {
@@ -422,7 +423,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const flats = sources.map((r) => ({ glyphs: Object.fromEntries(Object.entries(r.flat).map(([n, l]) => [n, { layers: { export: l } }])) }));
 
   const problems = [];
-  let open = 0, decomposed = 0, sparse = 0;
+  let open = 0, decomposed = 0;
+  const sparse = /** @type {string[]} */ ([]);
   /** @type {string[]} */
   const short = []; // the glyphs whose own drawings end before the font's do, on an axis they vary along
   const reach = (/** @type {{ tag: string, default: number }} */ a, /** @type {(i: number) => boolean} */ of) => { const at = allLocations.filter((_, i) => of(i)).map((l) => l[a.tag] ?? a.default); return [Math.min(...at), Math.max(...at)]; };
@@ -447,7 +449,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
   for (const name of glyphNames) {
     let has = sources.map((r) => !!r.layers[name]);
-    if (!has.slice(0, locations.length).every(Boolean)) sparse++;
+    if (!has.slice(0, locations.length).every(Boolean)) sparse.push(`${drawnAs(name)} (${font.masters.filter((/** @type {Master} */ _, /** @type {number} */ i) => !has[i]).map((/** @type {Master} */ m) => m.name).join(' and ')})`);
     // By the drawings it has itself, before its components add any, and by the name they have in the font.
     if (has.includes(false) && names.includes(name) && endsShort(has)) short.push(drawnAs(name));
     let idx = [], layers = [], flatsFor = [];
@@ -737,8 +739,11 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);
   if (decomposed) notes.add(cubic ? `${decomposed} glyph${decomposed === 1 ? ' has its' : 's have their'} components drawn out, since a CFF2 font has none.` : `${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
-  if (short.length) notes.add(`${short.length} glyph${short.length === 1 ? ' has' : 's have'} no drawing at the end of an axis, and past the last one ${short.length === 1 ? 'it has goes' : 'they have go'} back to the default master's, as fontmake builds it: ${short.slice(0, 5).join(', ')}${short.length > 5 ? ' ...' : ''}. Draw ${short.length === 1 ? 'it' : 'them'} there too.`);
-  if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
+  // The same for every glyph, where the masters end before the axis does.
+  const past = axes.filter((a) => { const [from, to] = reach(a, (i) => i < locations.length); return (to > a.default && to < a.max) || (from < a.default && from > a.min); }).map((a) => a.tag);
+  if (past.length) notes.add(`No master stands at the end of the ${past.length === 1 ? 'axis' : 'axes'} ${past.join(', ')}, so from the last master on every glyph goes back to what it is at the default of the axis, reached at the end, as fontmake builds it, except one with an intermediate layer there. Draw a master there, or end the axis at the last one.`);
+  if (short.length) notes.add(`${short.length} glyph${short.length === 1 ? ' has' : 's have'} no drawing at the end of an axis, so from the last one on ${short.length === 1 ? 'it goes' : 'they go'} back to the default master's, reached at the end, as fontmake builds it: ${short.slice(0, 5).join(', ')}${short.length > 5 ? ' ...' : ''}. Draw ${short.length === 1 ? 'it' : 'them'} there too.`);
+  if (sparse.length) notes.add(`${sparse.length} glyph${sparse.length === 1 ? ' is' : 's are'} missing from some masters and ${sparse.length === 1 ? 'varies' : 'vary'} only between the masters that have ${sparse.length === 1 ? 'it' : 'them'}: ${sparse.slice(0, 5).join(', ')}${sparse.length > 5 ? ' ...' : ''}.`);
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add(cubic ? 'Curves are the cubics as drawn, and the font carries no hinting. Not every app and browser draws a variable font with CFF2 outlines: test it in each one the font is for, and ship the TrueType variable font (export variable) where one does not.' : 'Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');

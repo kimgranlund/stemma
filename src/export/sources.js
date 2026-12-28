@@ -15,7 +15,7 @@ import { join, dirname, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
 import { parseFea, FeaError } from '../formats/fea.js';
 import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '../formats/designspace.js';
-import { glyphAt, mastersAt } from '../core/interpolate.js';
+import { lackingAt, glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv, sourceGlyphRefs } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { pathArea, masterOfTarget } from '../core/model.js';
@@ -267,16 +267,12 @@ export function fileStemOf(target) {
   return { stem };
 }
 
-/** The font with the masters that draw a glyph, as it varies between those alone; the font itself where all do, or the default master does not. @param {any} font @param {string} name */
-function withMastersOf(font, name) {
-  const masters = font.masters.filter((/** @type {any} */ m) => font.glyphs[name].layers?.[m.id]);
-  return masters.length === font.masters.length || !masters.includes(defaultMasterOf(font)) ? font : { ...font, masters };
-}
+/** "2 glyphs have no drawing in a master this place draws from: O (Black), Q (Black and Bold)". @param {{ glyph: string, masters: string[] }[]} lacking */
+export const lackingNote = (lacking) => `${lacking.length} glyph${lacking.length === 1 ? ' has' : 's have'} no drawing in a master this place draws from: ${lacking.slice(0, 5).map((l) => `${l.glyph} (${l.masters.join(' and ')})`).join(', ')}${lacking.length > 5 ? ' ...' : ''}`;
 
 /** A glyph at a place, blended between the masters that draw it; null where that cannot be. @param {any} font @param {string} name @param {Record<string, number>} location @param {any[]} axes @param {any} draw @returns {any} */
 export function blendedBetween(font, name, location, axes, draw) {
-  const some = withMastersOf(font, name);
-  return glyphAt(some, name, location, { axes, used: mastersAt(some, location, axes), draw }).layer ?? null;
+  return glyphAt(font, name, location, { axes, draw }).layer ?? null;
 }
 
 /**
@@ -297,7 +293,9 @@ export function glyphsWithout(font, id, axes) {
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  * sparse: the place of an intermediate layer, as a source of a variable font and not an instance: the glyphs keep their own
- * drawings, since the rules swap them in the font itself, and one that some masters lack is blended from those that have it.
+ * drawings, since the rules swap them in the font itself.
+ * lacking: the glyphs blended without a master that the place draws from, since it has no drawing of them, and those masters' names.
+ * past: the axes on which the place is past every master, so that all glyphs are on their way back to the default master's drawing.
  */
 export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = designAxes(font), sparse = false } = {}) {
   const problems = [];
@@ -315,15 +313,22 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
 
   const used = mastersAt(font, target.location, axes);
   const weights = used.map((u) => u.w);
-  const layers = {}, skipped = [], hints = [];
+  const layers = {}, skipped = [], hints = [], lacking = [];
   for (const name of Object.keys(font.glyphs)) {
-    const sources = [], some = sparse ? withMastersOf(font, name) : font;
-    const r = glyphAt(some, name, target.location, { axes, used: some === font ? used : mastersAt(some, target.location, axes), draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
+    const sources = [];
+    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
     if (r.problem) { problems.push({ glyph: name, problem: r.problem, ...(r.kind ? { kind: r.kind } : {}) }); continue; }
+    const without = lackingAt(font, font.glyphs[name], target.location, axes, used);
+    if (without.length) lacking.push({ glyph: name, masters: without });
     const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
   }
+  const past = axes.filter((a) => {
+    const at = target.location?.[a.tag] ?? a.default, all = font.masters.map((/** @type {any} */ m) => m.location?.[a.tag] ?? a.default);
+    const [from, to] = [Math.min(...all), Math.max(...all)];
+    return (at > to && to > a.default) || (at < from && from < a.default);
+  }).map((a) => a.tag);
   const metrics = {};
   for (const k of METRICS) {
     const vals = used.map(({ m }) => m.metrics?.[k]);
@@ -347,7 +352,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const swapped = swaps.length ? swapRuleGlyphs(layers, kerning, swaps) : { layers, kerning, missing: [] };
   const kept = dropUnusedBrackets(swapped.layers, swapped.kerning, featuresText(font, tree, srcDir) ?? '');
   for (const m of swapped.missing) problems.push({ glyph: m, problem: `a designspace rule swaps ${m}, which this font does not have` });
-  return { layers: kept.layers, metrics, info, kerning: kept.kerning, problems, skipped, hints, swaps: swaps.filter(([a, b]) => a !== b && !swapped.missing.includes(b)), weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers: kept.layers, metrics, info, kerning: kept.kerning, problems, skipped, hints, lacking, past, swaps: swaps.filter(([a, b]) => a !== b && !swapped.missing.includes(b)), weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
 }
 
 /**
