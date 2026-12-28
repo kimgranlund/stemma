@@ -86,19 +86,21 @@ const GASP = 'openTypeGaspRangeRecords';
  */
 export function gaspRanges(info, { before, of = () => 'the font info' } = {}) {
   const records = info[GASP] ?? [], ranges = new Map(), bad = new Set();
-  if (!Array.isArray(records)) bad.add('no list');
-  else for (const r of records) {
+  const say = (/** @type {string} */ what) => refuse([`${GASP} in ${of(GASP)} ${what}, and a font holds one range up to each size from 0 to 65535, with settings from 0 to 3, there`], before);
+  if (!Array.isArray(records)) { say('is no list'); return []; }
+  for (const r of records) {
     const max = num(r?.rangeMaxPPEM), set = Array.isArray(r?.rangeGaspBehavior) ? r.rangeGaspBehavior.map(num) : null;
-    if (!whole(max, 0, 0xffff)) bad.add(max == null ? 'a range with no size' : `a range up to ${String(max)}`);
+    if (typeof max !== 'number') bad.add(`a range with ${max == null ? 'no size' : 'a size that is no number'}`);
+    else if (!whole(max, 0, 0xffff)) bad.add(`a range up to ${max}`);
     else if (ranges.has(max)) bad.add(`two ranges up to ${max}`);
     else if (!set) bad.add(`a range up to ${max} with no list of settings`);
     else {
       const past = set.filter((/** @type {unknown} */ v) => !whole(v, 0, 3));
-      if (past.length) bad.add(`a range up to ${max} with the setting ${past.map(String).join(', ')}`);
-      ranges.set(max, set.reduce((/** @type {number} */ all, /** @type {number} */ v) => all | (1 << v), 0));
+      if (past.length) bad.add(`a range up to ${max} with ${past.every((/** @type {unknown} */ v) => typeof v === 'number') ? `the setting ${past.join(', ')}` : 'a setting that is no number'}`);
+      ranges.set(max, past.length ? 0 : set.reduce((/** @type {number} */ all, /** @type {number} */ v) => all | (1 << v), 0));
     }
   }
-  if (bad.size) refuse([`${GASP} in ${of(GASP)} is ${[...bad].join(', ')}, and a font holds one range up to each size from 0 to 65535, with settings from 0 to 3, there`], before);
+  if (bad.size) say(`has ${[...bad].join(', ')}`);
   return [...ranges].sort(([a], [b]) => a - b).map(([max, flags]) => ({ max, flags }));
 }
 
