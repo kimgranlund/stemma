@@ -1,12 +1,14 @@
 // Opt-in live comparison, or replay of an independent designer's proposals, outside CI.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomInt } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { httpTransport } from '../../src/agent/chat.js';
 import { encodeRGBPNG } from '../../src/reference/index.js';
 import { modelView } from '../modelView.mjs';
+import { capOn, capProblem, spentLine } from '../agent-run.mjs';
 import { openInventory } from './character-sets.mjs';
 import { study, cells, attempt, brief, pick, arms, simulate } from './render-study.mjs';
 import { reference, side, summarize } from './render-score.mjs';
@@ -59,9 +61,16 @@ export function proposals(rows) {
   return (id, arm) => simulate(map.get(id + '/' + arm));
 }
 
-async function run(mode, dir, file) {
-  const live = mode === '--live';
-  if (!dir || !(live ? !file : mode === '--proxy' && file)) throw Error('Expected --live OUT or --proxy OUT PROPOSALS.json');
+async function run(args) {
+  const { values, positionals: [dir, file, more] } = parseArgs({ args, allowPositionals: true, options: {
+    live: { type: 'boolean' }, proxy: { type: 'boolean' }, 'max-cost': { type: 'string' }, 'spend-log': { type: 'string' }, 'start-log': { type: 'boolean' },
+  } });
+  const live = !!values.live;
+  if (!dir || more || live === !!values.proxy || !(live ? !file : file)) throw Error('Expected --live OUT --max-cost USD --spend-log FILE [--start-log], or --proxy OUT PROPOSALS.json');
+  if (!live && (values['max-cost'] || values['spend-log'] || values['start-log'])) throw Error('--proxy calls no model, so it takes no cap');
+  const refused = capProblem(values, live, pick.model);
+  if (refused) throw Error(refused);
+  if (existsSync(dir)) throw Error(dir + ' is there already');
   const pics = await checkedCells();
   const proxy = live ? null : proposals(JSON.parse(readFileSync(file)));
   const model = live ? pick.model : 'proxy';
@@ -70,12 +79,13 @@ async function run(mode, dir, file) {
     revision: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain'), maxRounds: 2, maxSteps: 24 };
   const rows = [];
   const save = (name, value) => writeFileSync(join(dir, name + '.json'), JSON.stringify(value, null, 1) + '\n');
-  let app;
+  let app, spend = null;
   try {
     if (live) {
       const { createAppServer } = await import('../../scripts/serve.mjs');
       app = createAppServer({ port: 0 });
       if (app.gateway.mode !== 'live') throw Error('Sonnet requires a live gateway with an API key');
+      spend = await capOn(Number(values['max-cost']), resolve(values['spend-log']), !!values['start-log'], pick.model);
       await app.listen();
     }
     mkdirSync(dir);
@@ -85,11 +95,12 @@ async function run(mode, dir, file) {
     for (const [i, t] of study.tasks.entries()) {
       const masks = [await reference(pics[i])];
       for (const arm of shuffle()) {
-        const transport = live ? httpTransport('http://127.0.0.1:' + app.port + '/api/messages', globalThis.fetch, () => pick) : proxy(t.id, arm);
+        const transport = live ? spend.guard(httpTransport('http://127.0.0.1:' + app.port + '/api/messages', globalThis.fetch, () => pick), t.id + '/' + arm) : proxy(t.id, arm);
         const { mask, ...record } = await attempt(t, arm, pics[i], transport, model);
         masks.push(mask);
         rows.push({ ...record, prompt: brief(t, arm) });
         save('attempts', rows);
+        if (spend?.stopped) throw Error('The cap stopped the run at attempt ' + rows.length + ' of ' + study.tasks.length * arms.length + '; attempts.json has what ran');
       }
       writeFileSync(join(blind, t.id + '.png'), await plate(masks));
     }
@@ -99,7 +110,8 @@ async function run(mode, dir, file) {
     if (result.failures) process.exitCode = 1;
   } finally {
     if (app?.server.listening) app.server.close();
+    if (spend) { const said = spentLine(spend, values['max-cost']); console.log(said.line); if (!said.ok) process.exitCode = 1; }
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await run(...process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await run(process.argv.slice(2));

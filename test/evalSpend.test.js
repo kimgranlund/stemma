@@ -181,3 +181,49 @@ test('the runner stops at the cap and a second run on the log makes no call', ()
   const alone = spawnSync(process.execPath, ['evals/agent-run.mjs', '--replay', 'gateway/replay', '--max-cost', '5'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env, encoding: 'utf8' });
   assert.match(alone.stderr, /--max-cost and --spend-log go together/);
 }));
+
+test('the chat run and the specimen study refuse to start without a cap, and stop at it', () => within(async (dir) => {
+  const { STEMMA_ANTHROPIC_API_KEY: _a, ANTHROPIC_API_KEY: _b, ...env } = process.env;
+  // No key at all, or one that is no key: under a cap of a cent no call fits, so none is sent with it.
+  const run = (/** @type {string[]} */ args, key = {}) => spawnSync(process.execPath, args, { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...env, ...key }, encoding: 'utf8' });
+  const cap = (/** @type {string} */ name) => ['--max-cost', '0.01', '--spend-log', join(dir, name), '--start-log'], NONE = { STEMMA_ANTHROPIC_API_KEY: 'not-a-key' };
+  const model = ['--model', 'claude-sonnet-5-6'], chat = 'scripts/chat-run.mjs', study = 'evals/references/render-run.mjs', out = join(dir, 'out');
+  for (const args of [[chat, 'Hello'], [chat, '--record', join(dir, 'rec'), 'Hello'], [chat, ...model, 'Hello'], [chat, ...cap('a.jsonl'), 'Hello'], [study, '--live', out]]) {
+    const r = run(args, NONE);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /A live run costs money, so it .*has a cap: .*--max-cost USD --spend-log FILE/, args.join(' '));
+  }
+  assert.ok(!existsSync(join(dir, 'a.jsonl')) && !existsSync(out), 'nothing begun');
+  assert.match(run([chat, '--model', 'claude-haiku-5-5', ...cap('b.jsonl'), 'Hello'], NONE).stderr, /--model must be one of/);
+  const calls = (/** @type {string} */ name) => readFileSync(join(dir, name), 'utf8').split('\n').filter((l) => l.includes('"most"')).length;
+  const stopped = run([chat, ...model, ...cap('c.jsonl'), 'Hello'], NONE);
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stdout, /Stopped by the spend cap: [^]*Spend log: \$0\.00 of \$0\.01/);
+  assert.equal(calls('c.jsonl'), 0);
+  const cut = run([study, '--live', out, ...cap('d.jsonl')], NONE);
+  assert.equal(cut.status, 1);
+  assert.match(cut.stderr, /The cap stopped the run at attempt 1 of 36/);
+  assert.equal(calls('d.jsonl'), 0);
+  assert.equal(JSON.parse(readFileSync(join(out, 'attempts.json'), 'utf8')).length, 1, 'what ran is kept');
+  assert.match(run([study, '--live', out, ...cap('f.jsonl')], NONE).stderr, /is there already/);
+  assert.ok(!existsSync(join(dir, 'f.jsonl')), 'no log is begun for a study that cannot be written');
+  assert.match(run([study, '--proxy', join(dir, 'p'), 'none.json', ...cap('g.jsonl')]).stderr, /takes no cap/);
+  // Each asks for its own model. Nothing leaves the program: its only fetch notes what was asked and answers for itself.
+  const stub = `data:text/javascript,${encodeURIComponent("import { appendFileSync, writeFileSync } from 'node:fs'; globalThis.fetch = async (_url, init) => { appendFileSync(process.env.SENT, `${JSON.parse(init.body).model ?? 'none'}\\n`); if (process.env.SPOIL) writeFileSync(process.env.SPOIL, 'spoiled'); return new Response('{}', { status: 400 }); };")}`;
+  const roomy = (/** @type {string} */ name) => ['--max-cost', '30', '--spend-log', join(dir, name), '--start-log'];
+  for (const [name, args] of /** @type {[string, string[]][]} */ ([['h', [chat, ...model, 'Hello']], ['i', [study, '--live', join(dir, 'out2')]]])) {
+    const sent = join(dir, `${name}.txt`);
+    run(['--import', stub, ...args, ...roomy(`${name}.jsonl`)], { ...NONE, SENT: sent });
+    assert.deepEqual([...new Set(readFileSync(sent, 'utf8').trim().split('\n'))], ['claude-sonnet-5-6'], args[0]);
+  }
+  // A log that cannot be read at the end is said, and the results are still written.
+  const lost = run(['--import', stub, chat, ...model, ...roomy('j.jsonl'), '--json', join(dir, 'lost.json'), 'Hello'], { ...NONE, SENT: join(dir, 'j.txt'), SPOIL: join(dir, 'j.jsonl') });
+  assert.equal(lost.status, 1);
+  assert.match(lost.stdout, /Spend log: (?!\$)/);
+  assert.ok(existsSync(join(dir, 'lost.json')), lost.stderr);
+  // From recorded streams a cap is allowed and counted, and none is needed.
+  const replayed = run([chat, '--replay', 'gateway/replay', '--max-cost', '30', '--spend-log', join(dir, 'e.jsonl'), '--start-log', 'Add a point in the middle of the shoulder']);
+  assert.equal(replayed.status, 0, replayed.stdout + replayed.stderr);
+  assert.ok(calls('e.jsonl') > 0);
+  assert.equal(run([chat, '--replay', 'gateway/replay', 'Add a point in the middle of the shoulder']).status, 0);
+}));

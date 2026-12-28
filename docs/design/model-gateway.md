@@ -69,7 +69,7 @@ The gateway runs live, replays recorded streams with no key, or records live str
 
 Every tool call ran through the registry dispatcher, no call returned an error, and the 16 CLI lines replay to the same font and history. The run found one bug: `find` with a name had no CLI spelling, so `apply inkTrap $trap` failed on replay. `find SELECTOR --as $name` now carries the name.
 
-`node scripts/chat-run.mjs` runs requests headlessly through the same gateway and chat loop and prints the progress notes, each tool call as its CLI line, the reply and the undo steps; `--replay` and `--record` work as for the server.
+`node scripts/chat-run.mjs` runs requests headlessly through the same gateway and chat loop and prints the progress notes, each tool call as its CLI line, the reply and the undo steps; `--replay` and `--record` work as for the server. A live run needs `--model` and a cap in dollars ([agent-evals.md](agent-evals.md), 27 December 2026).
 
 - `test/gateway.test.js`: config checks, the upstream body, Host, Origin and dotfile refusals, retries, redaction, redirects, the key's fallback names, and the recorded four-request run over HTTP in replay mode, including that its transcript replays as a script.
 - `test/chat.test.js`: the tool loop, append-only history (against a stand-in for the API's check on thinking signatures), recovery when the API refuses a thinking block, refusal, cut-off tool calls, malformed input repair, tool errors, pause_turn, stream errors and fallback echo.

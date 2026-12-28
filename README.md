@@ -11,7 +11,7 @@ No build step. The runtime dependencies are vendored in `src/vendor/` with their
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
-node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
+node scripts/chat-run.mjs --replay DIR "request" ...   # chat requests headlessly through the gateway; prints every tool call (live: --model, --max-cost and --spend-log, evals/INSTRUCTIONS.md)
 npm test           # unit tests (node:test)
 npm run validate   # vocabulary, skills, lint checks and types (scripts/lint/); only violations newer than scripts/lint/baseline.json fail
 npm run lint -- --selftest   # each lint check must flag its negative control
