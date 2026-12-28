@@ -40,6 +40,7 @@ import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js'
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
+import { featureLabels } from './featureLabels.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { fitsAxis } from '../../formats/designspace.js';
 import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
@@ -324,7 +325,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const f of src.features ?? []) {
     const tag = f.tag ?? f.name;
     if (f.automatic === '1') skip('automatic features (kept as their last generated code)');
-    fea.push(commentIf(f.disabled, `feature ${tag} {\n${f.automatic === '1' ? '# automatic\n' : ''}${f.code ?? ''}\n} ${tag};`));
+    fea.push(commentIf(f.disabled, `feature ${tag} {\n${featureLabels(f, String(tag), skip)}${f.automatic === '1' ? '# automatic\n' : ''}${f.code ?? ''}\n} ${tag};`));
   }
   // Glyphs' variable syntax (condition, #ifdef VARIABLE, (wght:900) values) in feaLib's, as glyphsLib writes it.
   // Code the converter refuses stays as written, and the report says why: the export names the line.
@@ -545,10 +546,11 @@ const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
 function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
   if (g.subCategory != null) return String(g.subCategory) === 'Nonspacing';
-  // glyphsLib looks the name up first, without its suffix (dotabove-ar.ss01 reads dotabove-ar);
+  // glyphsLib looks the whole name up first (ka-khmer.below is a mark, ka-khmer a letter), then the name without its suffix
+  // (dotabove-ar.ss01 reads dotabove-ar);
   // a ligature whose first part is a mark is a mark (Glyphs 2.6, glyphsLib _construct_category).
   const base = name.split('.')[0];
-  if (MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
+  if (MARK_NAMES.has(name) || MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));
   const own = codePoints.get(name);
   if (own?.length) return own.every(isMn);

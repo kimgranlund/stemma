@@ -12,6 +12,7 @@ import { compileFonts } from '../src/export/compile.js';
 import { compileVariable } from '../src/export/variable.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
+import { featureLabels } from '../src/store/glyphsApp/featureLabels.js';
 import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
 import { parsePlist } from '../src/formats/plist.js';
 import { parseXML, elements, firstElement } from '../src/formats/xml.js';
@@ -204,21 +205,71 @@ test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and t
     glyph('acutecomb', { unicode: 769, width: 300 }), glyph('acutecomb.case', { width: 310 }), glyph('acutecomb-cy', { width: 320 }),
     glyph('dieresiscomb', { unicode: 776, width: 300 }), glyph('dieresiscomb_acutecomb', { width: 330 }),
     glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('dotabove-ar.ss01', { width: 400 }),
+    glyph('ka-khmer', { unicode: 6016, width: 600 }), glyph('ka-khmer.below', { width: 420 }), glyph('ka-khmer.alt', { width: 610 }),
     glyph('dieresiscmb', { width: 300 }), glyph('dotabove-ar_dotabove-ar', { width: 500 }), glyph('dot-xx', { width: 200 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
   ] }));
   const width = (n) => Number(/<advance width="([\d.]+)"/.exec(ufoText(r, `/${n.replace(/[A-Z]/g, (c) => `${c}_`)}.glif`))[1]);
   for (const n of ['acutecomb', 'acutecomb.case', 'acutecomb-cy', 'dieresiscomb_acutecomb', 'ring']) assert.equal(width(n), 0, `${n} has no width`);
   assert.equal(width('acute'), 300, 'a spacing accent keeps its width');
   // #235: Glyphs' glyph data names these marks, by name, alternative name, base name or first ligature part.
-  for (const n of ['dotabove-ar', 'dotabove-ar.ss01', 'dieresiscmb', 'dotabove-ar_dotabove-ar']) assert.equal(width(n), 0, `${n} is a mark by its name`);
+  for (const n of ['dotabove-ar', 'dotabove-ar.ss01', 'dieresiscmb', 'dotabove-ar_dotabove-ar', 'ka-khmer.below']) assert.equal(width(n), 0, `${n} is a mark by its name`);
+  assert.deepEqual([width('ka-khmer'), width('ka-khmer.alt')], [600, 610], 'the letter whose below form is a mark, and its alternate, keep theirs (#1231)');
   assert.equal(width('dot-xx'), 200, 'a name the glyph data does not know keeps its width');
   assert.match(ufoText(r, '/acutecomb.case.glif'), /com\.schriftgestaltung\.Glyphs\.originalWidth<\/key>\s*<integer>310</);
   const font = readSources(r.tree, r.designspace).font;
   const back = parseGlyphsWidths(writeGlyphs(font, r.tree, ''));
-  assert.equal(back['acutecomb.case'], 310, '.glyphs export restores the width');
+  assert.deepEqual([back['acutecomb.case'], back['ka-khmer.below']], [310, 420], '.glyphs export restores the width');
+});
+
+test('the names a .glyphs file gives its stylistic sets are in the fonts, in each language (#1229)', async () => {
+  const sub = 'sub A by A.alt;', label = (/** @type {[string, string][]} */ ...l) => `labels = (${l.map(([language, value]) => `{ language = ${JSON.stringify(language)}; value = ${JSON.stringify(value)}; }`).join(', ')});`;
+  const file = (/** @type {string} */ features) => glyphsFile({ glyphs: [glyph('A', { unicode: 65, width: 500 }), glyph('A.alt', { width: 500 })] }).replace('fontMaster = (', `features = (${features});\nfontMaster = (`);
+  const feature = (/** @type {string} */ tag, /** @type {string} */ more, code = sub) => `{ code = "${code}"; ${more} tag = ${tag}; }`;
+  const r = readGlyphs(file([
+    feature('ss01', label(['dflt', 'Single-storey "a" \\ b'], ['DEU', 'Einstöckiges a'], ['ENG', 'Again'], ['QQQ', 'Unknown'])),
+    feature('ss02', label(['dflt', ''])),
+    feature('cv01', label(['dflt', 'Flat A'], ['PTG-BR', 'A plano'])),
+    feature('smcp', label(['dflt', 'Small'])),
+    feature('ss03', label(['dflt', 'Not this']), `featureNames { name \\"Its own\\"; }; ${sub}`),
+  ].join(', ')));
+  assert.deepEqual(Object.entries(r.report.notImported).filter(([k]) => /name of/.test(k)), [
+    ['second name of ss01 in one language', 1], ['name of ss01 in the language QQQ', 1], ['name of smcp, which a font has no place for', 1], ['name of ss03, whose code has its own', 1]]);
+  const { font } = readSources(r.tree, r.designspace);
+  const built = await compileFonts(font, { format: 'ttf', tree: r.tree, srcDir: '', masters: true });
+  assert.deepEqual([built.failed, built.fonts.length], [[], 1]);
+  assert.deepEqual(featureNamesOf(built.fonts[0].bytes), [
+    'ss01 1031 Einstöckiges a', 'ss01 1033 Single-storey "a" \\ b', 'cv01 1033 Flat A', 'cv01 1046 A plano', 'ss03 1033 Its own'].sort());
+  const again = readGlyphs(writeGlyphs(font, r.tree, '').text);
+  assert.match(text([...again.tree].find(([k]) => k.endsWith('features.fea'))[1]), /name 3 1 0x407 "Einstöckiges a";/, 'and a .glyphs export keeps them, in its feature code');
+});
+
+test('a Glyphs 2 file names a stylistic set in its notes (#1229)', () => {
+  /** @type {string[]} */
+  const left = [];
+  const of = (/** @type {string} */ notes, tag = 'ss01') => featureLabels({ notes, code: '' }, tag, (w) => left.push(w));
+  assert.equal(of('Name: Swashes\nfor headlines'), 'featureNames {\n  name "Swashes";\n};\n');
+  assert.equal(of('mine\nfeatureNames {\n  name "Swashes";\n  name 3 1 0x407 "Schwünge";\n};\nmore'), 'featureNames {\n  name "Swashes";\n  name 3 1 0x407 "Schwünge";\n};\n');
+  assert.equal(of('The Name: is elsewhere'), '');
+  assert.deepEqual([left, of('featureNames { name "A"; };', 'cv01'), left], [['name of cv01, whose notes name it as a stylistic set'], '', ['name of cv01, whose notes name it as a stylistic set']]);
 });
 
 // ---------------------------------------------------------------- helpers
+
+/** The names a font's GSUB features point at, as "ss01 1033 Name", sorted. @param {Uint8Array} bytes */
+function featureNamesOf(bytes) {
+  const { tables } = readSfnt(bytes), view = (/** @type {string} */ tag) => { const t = /** @type {Uint8Array} */ (tables.get(tag)); return new DataView(t.buffer, t.byteOffset, t.byteLength); };
+  const g = view('GSUB'), list = g.getUint16(6), n = view('name'), strings = n.getUint16(4), out = new Set();
+  for (let i = 0; i < g.getUint16(list); i++) {
+    const at = list + 2 + i * 6, tag = String.fromCharCode(...[0, 1, 2, 3].map((k) => g.getUint8(at + k))), f = list + g.getUint16(at + 4), params = g.getUint16(f);
+    const id = params ? g.getUint16(f + params + 2) : 0;
+    for (let k = 0; id && k < n.getUint16(2); k++) {
+      const rec = 6 + k * 12;
+      if (n.getUint16(rec) !== 3 || n.getUint16(rec + 6) !== id) continue;
+      out.add(`${tag} ${n.getUint16(rec + 4)} ${String.fromCharCode(...Array.from({ length: n.getUint16(rec + 8) / 2 }, (_, c) => n.getUint16(strings + n.getUint16(rec + 10) + c * 2)))}`);
+    }
+  }
+  return [...out].sort();
+}
 
 function nameTable(bytes) {
   const t = readSfnt(bytes).tables.get('name');
