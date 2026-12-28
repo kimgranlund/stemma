@@ -26,17 +26,20 @@ const MARK = /\p{M}/u;
 
 /** Names that Glyphs' glyph data files as nonspacing marks, among them the below-base forms of Khmer and other scripts (ka-khmer.below). */
 const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
+/** Names it files as a letter or a spacing mark though their base is such a mark: the vowel sign that stands alone, fatha-ar.isol (issue #1235). */
+const SPACING_NAMES = new Set(glyphData.spacing);
 
 /**
  * Whether a glyph takes room of its own by its character, such as ï or the spacing ring, so it is no mark whatever anchors it
  * carries: a text engine gives a mark no width (issue #1227). An alternate with no character of its own (Idieresis.ss02) goes
- * by the glyph it is an alternate of, unless something says it is a mark: its category, its name in Glyphs' glyph data, or a
- * width of 0, as the below-base form ka-khmer.below has. A private-use character says nothing, nor does a glyph with none.
+ * by the glyph it is an alternate of, unless Glyphs' glyph data knows its name (fatha-ar.isol takes room, ka-khmer.below is a
+ * mark), or its category or a width of 0 says it is a mark. A private-use character says nothing, nor does a glyph with none.
  * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null }>} glyphs @param {number} [width]
  */
 export function spacingByCharacter(name, glyphs, width) {
   const at = name.indexOf('.', 1), own = glyphs[name]?.unicodes ?? [];
   if (!own.length && (at < 0 || width === 0 || glyphs[name]?.category === 'Mark' || MARK_NAMES.has(name))) return false;
+  if (!own.length && SPACING_NAMES.has(name)) return true;
   const chars = (own.length ? own : glyphs[name.slice(0, at)]?.unicodes ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
   return chars.length > 0 && !chars.some((c) => MARK.test(c));
 }
