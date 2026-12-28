@@ -208,10 +208,8 @@ export function viewHelpers(s, { masterName }) {
   function inferredEndings(g) {
     const mids = s.font.masters.map((m) => m.id).filter((mid) => g.layers[mid]);
     if (!mids.length) return [];
-    const per = mids.map((mid) => {
-      const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-      return anatomyOf(g.layers[mid], { upm: unitsPerEmOf(s.font), italicAngle }).endings;
-    });
+    // Found without the slant, also in an italic: a saved script that tags endings gives the font it gave (#1232).
+    const per = mids.map((mid) => anatomyOf(g.layers[mid], { upm: unitsPerEmOf(s.font) }).endings);
     return per[0].filter((e) => per.every((list) => list.some((x) => x.segment === e.segment)))
       .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));
   }
