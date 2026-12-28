@@ -103,7 +103,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button></div>
           </div>
         </div>
-        <footer><p class="muted small" data-act="open-said" role="status"></p><button type="button" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button><button type="button" data-act="open-cancel">Cancel</button></footer>
+        <footer><p class="muted small" data-act="open-said" role="status"></p><button type="button" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button><button type="button" data-act="open-close">Close</button></footer>
       </form>
     </dialog>
     <dialog class="report-dialog file-dialog" data-act="export-dialog" aria-labelledby="export-title">
@@ -245,21 +245,27 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return r;
   }
 
-  /** Actions under way. */
-  let running = 0;
+  /** Actions under way, and those of them that open a font. */
+  let running = 0, landing = 0;
+  /** What the Open window says while an action runs. */
+  const working = () => (landing ? 'Opening…' : running ? 'Working…' : '');
+  /** An open replaces the font when it lands, so until then the window stays: work done behind it would be lost. */
+  const holdWindow = (/** @type {number} */ by) => { landing += by; q('open-close').disabled = landing > 0; };
   /**
    * Run one action and show its result in the status line. `failure` names the action and what it reads or writes
    * (the file, folder or project an open reads, the font a save writes, the copy Save as makes, the folder a link
    * keeps): an action that throws is passed to onFailed, which keeps it where it stays (the Problems UI, #486 and
    * #491), and so is an export (#1090). The Open window stays while its action runs, takes no second one, and closes on
-   * a font that opened; a delete, a download or an open that failed leaves it there with what happened. A delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
+   * a font that opened, not before; a delete, a download or an open that failed leaves it there with what happened. A delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
    * @param {() => Promise<any>} fn @param {(r: any) => string} msg
    * @param {{ action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string | (() => string) }} [failure]
    */
   async function run(fn, msg, failure) {
     closeMenus();
-    if (openDialog.open) q('open-said').textContent = 'Working…';
+    const opens = failure?.action === 'open' ? 1 : 0;
     running++;
+    holdWindow(opens);
+    if (openDialog.open) q('open-said').textContent = working();
     try {
       const r = await fn();
       if (r?.opened) openDialog.close();
@@ -278,7 +284,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       // A save that wrote the browser copy but not the folder, or a link rolled back, changes the save state too.
       showState();
       return null;
-    } finally { running--; }
+    } finally { running--; holdWindow(-opens); }
   }
 
   // The status line is cut at its end, so what a save kept comes first; tell shows the whole notice, so it is not said here again.
@@ -330,11 +336,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     dialog.showModal();
   };
   q('save-as').onclick = () => { clearError(); show(copyDialog); };
-  q('show-open').onclick = () => { q('open-said').textContent = running ? 'Working…' : ''; show(openDialog); refreshProjects(); };
-  q('open-cancel').onclick = () => openDialog.close();
+  q('show-open').onclick = () => { q('open-said').textContent = working(); show(openDialog); refreshProjects(); };
+  q('open-close').onclick = () => openDialog.close();
+  openDialog.addEventListener('cancel', (/** @type {Event} */ e) => { if (landing) e.preventDefault(); }, { signal });
   q('open-form').onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
   openDialog.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-    if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-cancel"]')) { e.preventDefault(); e.stopPropagation(); }
+    if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-close"]')) { e.preventDefault(); e.stopPropagation(); }
   }, { capture: true, signal });
   q('show-export').onclick = () => {
     for (const r of exportDialog.querySelectorAll('input')) r.checked = r.value === format;
@@ -353,8 +360,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('copy-cancel').onclick = () => copyDialog.close();
   const dialogs = [copyDialog, openDialog, exportDialog];
   signal.addEventListener('abort', () => { for (const d of dialogs) d.close(); });
-  // The page's own shortcuts would act behind a dialog.
-  for (const d of dialogs) d.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => e.stopPropagation(), { signal });
+  // The page's own shortcuts would act behind a dialog. The Enter that opened a window, still held, chooses nothing in it, and
+  // Escape is stopped here too while a font opens: a browser lets the second one past the cancel event.
+  for (const d of dialogs) d.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+    e.stopPropagation();
+    if ((e.key === 'Enter' && e.repeat) || (e.key === 'Escape' && d === openDialog && landing)) e.preventDefault();
+  }, { signal });
   q('copy-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
     copyDialog.close();

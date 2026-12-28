@@ -17,7 +17,7 @@ const cmd = process.platform === 'darwin' ? 'Meta' : 'Control';
 const KEPT = ['Backspace', `${cmd}+z`, `${cmd}+ArrowLeft`];
 const KEYS = { select: ['Delete', ...KEPT, 'ArrowUp', 'j', 'h', `${cmd}+a`, `${cmd}+2`, 'Enter', 'Escape'], pen: [`${cmd}+z`, `${cmd}+2`, 'Enter', 'Escape'] };
 /** Each dialog, and a line of its text to click. */
-const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk', '.cmdk-foot'], 'Report a problem': ['#report-dialog', 'h2'], 'Save as': ['[data-act="copy-dialog"]', 'h2'] };
+const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk', '.cmdk-foot'], 'Report a problem': ['#report-dialog', 'h2'], 'Save as': ['[data-act="copy-dialog"]', 'h2'], 'Open': ['[data-act="open-dialog"]', 'h2'], 'Export': ['[data-act="export-dialog"]', 'h2'] };
 
 (async () => {
   const browser = await playwright[args.includes('--webkit') ? 'webkit' : 'chromium'].launch();

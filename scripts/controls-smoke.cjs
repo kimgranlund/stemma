@@ -266,7 +266,6 @@ async function keyboard(page) {
 async function fileWindows(page) {
   const at = () => page.evaluate(() => ({ open: document.querySelector('[data-act="open-dialog"]').open, exporting: document.querySelector('[data-act="export-dialog"]').open, menu: document.querySelector('[data-menu="app"]').open, said: document.querySelector('[data-act="open-said"]').textContent, inside: Boolean(document.activeElement?.closest('dialog[open]')), trigger: document.activeElement?.matches('[data-menu="app"] > summary') }));
   const choose = async (/** @type {string} */ act) => { await page.click('[data-menu="app"] > summary'); await page.click(`[data-act="${act}"]`); };
-  const glyph = () => page.evaluate(() => window.stemma.session.state.glyph);
   // Export: it opens on OpenType, arrows move the choice, Escape leaves it, and Enter on the choice exports it.
   await choose('show-export');
   let now = await at();
@@ -283,16 +282,13 @@ async function fileWindows(page) {
   await choose('show-export');
   check(await page.evaluate(() => /** @type {HTMLInputElement} */ (document.activeElement).value) === 'svg-one', 'the window opens on what was exported last');
   await page.click('[data-act="export-cancel"]');
-  // Open: the page's shortcuts do not act behind it, and the saved fonts can be deleted there.
-  const before = await glyph();
+  // Open: the saved fonts can be deleted there. That the page's keys do not act behind it is in dialog-keys-smoke.cjs.
   const names = await page.evaluate(async () => { const { store } = window.stemma.files; const font = window.stemma.session.font; for (const familyName of ['Spare One', 'Spare Two With A Long Name That Wraps']) await store.save({ font: { ...structuredClone(font), familyName, project: undefined } }).catch((e) => e.message); return (await store.list()).map((p) => p.name); });
   check(names.includes('Spare One') && names.length >= 2, `two more fonts are saved (${names})`);
   await choose('show-open');
   await page.waitForFunction(() => document.querySelectorAll('[data-act="projects"] [data-delete]').length >= 2, null, { timeout: 5000 }).catch(() => {});
   now = await at();
   check(now.open && !now.menu && now.inside, `Open… closes the menu and opens its window, with the focus in it (${JSON.stringify(now)})`);
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('v');
-  check(await glyph() === before, 'the page keeps its keys while the window is open');
   const count = () => page.locator('[data-act="projects"] [data-delete]').count(), had = await count();
   page.once('dialog', (d) => d.accept());
   await page.click('[data-act="projects"] [data-delete][data-name="Spare One"]');
