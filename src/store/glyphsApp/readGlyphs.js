@@ -535,7 +535,7 @@ const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
 /**
  * Whether Glyphs exports a glyph as a nonspacing mark, with no advance width (glyphsLib 6.17.2 builder/glyph.py,
  * read 13 December 2026: category "Mark" and subcategory "Nonspacing", from the glyph or from Glyphs' glyph data).
- * The names glyphsLib's data files so are in src/vendor/glyphdata; a glyph it does not name is read from Unicode: a nonspacing
+ * src/vendor/glyphdata has the names that Glyphs' data calls nonspacing marks; any other glyph is read from Unicode: a nonspacing
  * mark (Mn) by its own code point, else by the code point of the glyph its name starts with (acutecomb.case reads
  * acutecomb, brevecomb-cy reads brevecomb), and a ligature of marks (dieresiscomb_acutecomb) when every part is one.
  * A name that neither knows (dot-xx) keeps its width.

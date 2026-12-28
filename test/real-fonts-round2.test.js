@@ -250,7 +250,8 @@ test('a label that cannot be read is named on opening, and a name keeps what fea
   assert.deepEqual([of({ labels: 'Swashes' }), of({ labels: { language: 'dflt', value: 'Swashes' } }), of({ labels: ['Swashes'] }), of({ labels: [{ language: 'dflt', value: { a: '1' } }] }), of({ labels: [{ language: ['dflt'], value: 'A' }] }), of({ notes: 'featureNames { name "A"' })], ['', '', '', '', '', '']);
   assert.deepEqual(left, ['names of ss01, which cannot be read', 'names of ss01, which cannot be read', 'name of ss01, which cannot be read', 'name of ss01, which cannot be read', 'name of ss01, which cannot be read', 'names in the notes of ss01, which cannot be read']);
   assert.equal(of({ labels: [{ language: 'MNG', value: ' One\n#ifndef VARIABLE ' }] }), 'featureNames {\n  name 3 1 0x450 "One \\0023ifndef VARIABLE";\n};\n');
-  assert.equal(of({ notes: 'featureNames { name "A } b"; };' }), 'featureNames { name "A } b"; };\n');
+  assert.equal(of({ notes: 'featureNames { name "A } b #ifndef VARIABLE"; };' }), 'featureNames { name "A } b \\0023ifndef VARIABLE"; };\n');
+  assert.deepEqual([of({ notes: 'see featureNames { in the manual' }), of({ notes: 'featureNames { name "A"', labels: [{ value: 'B' }] })], ['', 'featureNames {\n  name "B";\n};\n'], 'nothing is lost, so nothing is said');
   assert.equal(left.length, 6);
 });
 

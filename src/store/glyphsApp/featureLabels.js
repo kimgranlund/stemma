@@ -39,7 +39,6 @@ export function featureLabels(f, tag, skip) {
   const block = /featureNames\s*\{(?:"[^"]*"|[^}"])*\}\s*;/.exec(notes)?.[0], plain = /^Name: *(\S.*)/.exec(notes)?.[1];
   /** @type {string[]} */
   const names = [], languages = new Set();
-  if (!block && /featureNames\s*\{/.test(notes)) skip(`names in the notes of ${tag}, which cannot be read`);
   if (f.labels != null && !Array.isArray(f.labels)) skip(`names of ${tag}, which cannot be read`);
   for (const label of Array.isArray(f.labels) ? f.labels : []) {
     if (!isText(label?.value ?? '') || !isText(label?.language ?? 'dflt') || typeof label !== 'object') { skip(`name of ${tag}, which cannot be read`); continue; }
@@ -50,11 +49,14 @@ export function featureLabels(f, tag, skip) {
     else { languages.add(id); names.push(statement(value, id)); }
   }
   if (!names.length && plain && !block) names.push(statement(plain, ENGLISH));
-  if (!names.length && !block) return '';
   const stylistic = /^ss(0[1-9]|1\d|20)$/.test(tag);
+  if (!names.length && !block) {
+    if (stylistic && /featureNames\s*\{\s*name\b/.test(notes)) skip(`names in the notes of ${tag}, which cannot be read`);
+    return '';
+  }
   if (!stylistic && !/^cv(0[1-9]|[1-9]\d)$/.test(tag)) { skip(`name of ${tag}, which a font has no place for`); return ''; }
   if (/\b(featureNames|cvParameters)\b/.test(String(f.code ?? '').replace(/#.*/g, ''))) { skip(`name of ${tag}, whose code has its own`); return ''; }
-  if (stylistic) return names.length ? `featureNames {\n${names.map((n) => `  ${n}\n`).join('')}};\n` : `${block}\n`;
+  if (stylistic) return names.length ? `featureNames {\n${names.map((n) => `  ${n}\n`).join('')}};\n` : `${block?.replace(/"[^"]*"/g, (name) => name.replace(/#/g, '\\0023'))}\n`;
   if (!names.length) { skip(`name of ${tag}, whose notes name it as a stylistic set`); return ''; }
   return `cvParameters {\n  FeatUILabelNameID {\n${names.map((n) => `    ${n}\n`).join('')}  };\n};\n`;
 }
