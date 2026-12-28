@@ -301,15 +301,21 @@ async function fileWindows(page) {
   check(await count() === had - 1 && now.open && now.inside && /^Deleted /.test(now.said), `a deleted font leaves the list; the window stays, says so and keeps the focus (${JSON.stringify(now)})`);
   // A saved font that does not open: the window stays with the reason and a Download row.
   await page.evaluate(() => { const store = window.stemma.files.store; window.realLoad = store.load; store.load = () => Promise.reject(new Error('its files are damaged')); });
-  page.once('dialog', (d) => d.accept());
+  const yes = (d) => d.accept(); // asked only where there are unsaved changes
+  page.on('dialog', yes);
   await page.click('[data-act="projects"] [data-project]:not([aria-current])');
   await page.waitForSelector('[data-act="projects"] [data-download]', { timeout: 5000 }).catch(() => {});
+  page.off('dialog', yes);
   now = await at();
   check(now.open && /its files are damaged\. Open… in the Stemma menu now has Download /.test(now.said) && await page.locator('[data-act="projects"] [data-download]').count() === 1, `a font that does not open leaves the window with the reason and a download (${JSON.stringify(now)})`);
   await page.evaluate(() => { window.stemma.files.store.load = window.realLoad; });
+  const chooser = (/** @type {() => Promise<unknown>} */ act) => Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }).then(() => true, () => false), act()]).then(([came]) => came);
+  check(await chooser(() => page.click('[data-act="open-zip"]')), 'a file row asks for its file from inside the window');
   await page.keyboard.press('Escape');
   now = await at();
   check(!now.open && now.trigger, 'Escape closes the Open window and gives the focus back to the menu');
+  // The chat's own buttons for these steps click the same rows (pageAction in src/app.js), with the window closed.
+  check(await chooser(() => page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-act="open-glyphs"]')).click())), 'a button in the chat reaches a file row while the window is closed');
 }
 
 /** The name of a copy is asked for in a dialog, not in the menu (#1015). */

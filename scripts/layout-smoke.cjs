@@ -443,6 +443,8 @@ async function menus(browser, name, options) {
   // The Export window at that height: its title and buttons stay in the window, and its last choice scrolls into it (#1219).
   await only('app');
   await page.click('[data-act="show-export"]');
+  const opened = await page.evaluate(() => { const choice = document.querySelector('[data-act="export-dialog"] input:checked').closest('label').getBoundingClientRect(), list = document.querySelector('[data-act="formats"]').getBoundingClientRect(); return { choice: [choice.top, choice.bottom].map(Math.round), list: [list.top, list.bottom].map(Math.round) }; });
+  if (opened.choice[0] < opened.list[0] || opened.choice[1] > opened.list[1]) bad.push(`900 × 420, the Export window opens with its choice cut off: ${JSON.stringify(opened)}`);
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
   const windowed = await page.evaluate(() => { const box = (/** @type {string} */ q) => { const r = document.querySelector(`[data-act="export-dialog"] ${q}`).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }; return { height: innerHeight, value: document.activeElement.value, title: box('header'), list: box('.file-choices'), choice: box('input:checked'), buttons: box('footer') }; });
   if (windowed.value !== 'svg-all' || windowed.title[0] < 0 || windowed.buttons[1] > windowed.height || windowed.choice[0] < windowed.list[0] || windowed.choice[1] > windowed.list[1]) bad.push(`900 × 420, the Export window's last choice or its buttons are out of reach: ${JSON.stringify(windowed)}`);

@@ -339,7 +339,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('show-export').onclick = () => {
     for (const r of exportDialog.querySelectorAll('input')) r.checked = r.value === format;
     show(exportDialog);
-    exportDialog.querySelector('input:checked')?.focus();
+    const on = exportDialog.querySelector('input:checked');
+    on?.focus();
+    on?.closest('label')?.scrollIntoView({ block: 'nearest' }); // the focus shows the button, not the words beside it
   };
   q('export-cancel').onclick = () => exportDialog.close();
   q('export-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
