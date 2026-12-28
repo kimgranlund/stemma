@@ -7,7 +7,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { drawSteps } from '../src/agent/editTools.js';
 import { runStepsOnFont } from '../src/core/compose.js';
-import { roundChangedLayers } from '../src/core/model.js';
+import { roundChangedLayers, layerMetrics } from '../src/core/model.js';
 import { editedSinceDrawn } from '../src/core/skeleton.js';
 import { registry } from '../src/kernel/index.js';
 import { SKELETONS } from '../src/draw/skeletons.js';
@@ -453,4 +453,69 @@ test('a script with an accept that was refused over a new part ends as the sessi
   const { failures } = await replayScript(text, { registry, run: (line, opts) => runCommand(t, line, { record: false, ...opts }) });
   assert.deepEqual(failures, []);
   assert.deepEqual(t.font.glyphs.H.layers, s.font.glyphs.H.layers);
+});
+
+test('a redraw says which letters it spaced again: by hand or by the spec, in each layer, and nothing where the spacing stays', async () => {
+  const s = fresh();
+  const spacing = async (/** @type {string} */ line) => (await runCommand(s, line)).spacing;
+  const bearings = (/** @type {number} */ left, /** @type {number} */ right, master = 'Bold') => runCommand(s, `edit setSidebearings left=${left} right=${right} --glyph H --master ${master}`);
+  for (const g of ['H', 'O']) await draw(s, g);
+  await bearings(80, 80);
+  // Set by hand and put back, with nothing of the system changed; what stays is not named, neither Light nor O.
+  assert.deepEqual(await spacing('system redraw H O'), ['H in Bold: width 740 to 680, sidebearings 80 80 to 50 50']);
+  assert.equal(await spacing('system redraw H O'), undefined);
+  await runCommand(s, 'system set thin=30 --case upper --master Light');
+  const thinner = await runCommand(s, 'system redraw H');
+  assert.deepEqual([thinner.redrawn, 'spacing' in thinner], [['H'], false]);
+  // The two sides alone, with the width as it was; and the same where the letter is drawn over.
+  await bearings(30, 70);
+  assert.deepEqual(await spacing('system redraw H --fresh'), ['H in Bold: sidebearings 30 70 to 50 50']);
+  // A change of the system is said as well, and one with a height changed since, where the old drawing cannot be made again.
+  await runCommand(s, 'system set sbStraight=60 --case upper --master Light');
+  assert.deepEqual(await spacing('system redraw H'), ['H in Light: width 664 to 624, sidebearings 80 80 to 60 60']);
+  await bearings(90, 90);
+  await runCommand(s, 'edit setMaster master=Bold metrics={"capHeight":720}');
+  assert.deepEqual((await spacing('system redraw H')).map((/** @type {string} */ l) => l.replace(/width \d+ to \d+/, 'width')), ['H in Bold: width, sidebearings 90 90 to 50 50']);
+  // A plan shows the width in what would change.
+  await bearings(80, 80);
+  assert.match(await runCommand(s, 'system redraw H --plan'), /width \d+ → \d+/);
+});
+
+test('a redraw says the spacing of composites, of layers of their own, and in fractions', async () => {
+  const s = fresh();
+  const run = (/** @type {string} */ line) => runCommand(s, line);
+  const bold = (/** @type {string} */ g, /** @type {number} */ left, /** @type {number} */ right) => run(`edit setSidebearings left=${left} right=${right} --glyph ${g} --master Bold`);
+  for (const g of ['H', 'O']) await draw(s, g);
+  // The second letter named, a negative sidebearing, and a composite that takes its width from H; one with its own width is not named.
+  for (const g of ['takes', 'own']) await run(`edit createGlyph glyph=${g}`);
+  s.tools.edit([{ op: 'addComponent', glyph: 'takes', args: { base: 'H', useWidth: true, live: true } }, { op: 'addComponent', glyph: 'own', args: { base: 'H' } }], { why: 'Composites' });
+  await bold('O', 60, -20);
+  const both = await run('system redraw H O');
+  assert.equal(both.spacing.length, 1);
+  assert.match(both.spacing[0], /^O in Bold: width \d+ to \d+, sidebearings 60 -20 to \d+ \d+$/);
+  await bold('H', 80, 80);
+  assert.deepEqual((await run('system redraw H')).spacing, ['H', 'takes'].map((g) => `${g} in Bold: width 740 to 680, sidebearings 80 80 to 50 50`));
+  // The width alone, which a new stem changes; beside a note, and after it.
+  await draw(s, 'I');
+  await run('system set stem=90 --case upper --master Light');
+  await run('edit moveNodes ids=n2 dx=5 dy=0 --glyph O');
+  const wider = await run('system redraw');
+  assert.deepEqual([Boolean(wider.note), wider.spacing], [true, ['I in Light: width 200 to 250']]);
+  assert.equal(Object.keys(wider).at(-1), 'spacing');
+  // With rounding off the line has a tenth.
+  const exact = fresh({ enabled: false, grid: 1 });
+  await draw(exact, 'H');
+  await runCommand(exact, 'edit setSidebearings left=50.4 right=50 --glyph H --master Bold');
+  assert.match((await runCommand(exact, 'system redraw H')).spacing[0], /^H in Bold: .*sidebearings 50\.4 50 to 50 50$/);
+  // An intermediate and a smart layer, by their own values; and a master with nothing drawn.
+  await run('edit addIntermediate glyph=H master=Light location.wght=500 copy=master -- Between');
+  s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'H', name: 'Fat', min: 0, max: 200 } }, { op: 'addSmartLayer', args: { glyph: 'H', location: { Fat: 0 } } }], { why: 'Smart' });
+  s.tools.edit(['m-light~i1', 'm-bold~s1'].map((master) => ({ op: 'setSidebearings', glyph: 'H', master, args: { left: 200, right: 210 } })), { why: 'By hand', allMasters: false });
+  s.tools.edit(s.font.glyphs.H.layers['m-bold'].paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph: 'H', master: 'm-bold', args: { path: p.id } })), { why: 'Empty', allMasters: false });
+  const lines = (await run('system redraw H --fresh')).spacing;
+  for (const [target, id] of [['Light~i1', 'i1'], ['Bold~s1', 's1']]) {
+    const g = s.font.glyphs.H, now = layerMetrics(id === 'i1' ? g.intermediates.i1 : g.smartLayers['m-bold'][0], s.font), tenth = (/** @type {any} */ v) => Math.round(v * 10) / 10;
+    assert.ok(lines.some((/** @type {string} */ l) => l.startsWith(`H in ${target}: `) && l.endsWith(`sidebearings 200 210 to ${tenth(now.left)} ${tenth(now.right)}`)), `${target}: ${lines}`);
+  }
+  assert.ok(lines.some((/** @type {string} */ l) => /^H in Bold: .*sidebearings none none to 50 50$/.test(l)), String(lines));
 });
