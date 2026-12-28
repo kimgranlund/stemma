@@ -275,8 +275,8 @@ function normalizeLocation(loc, axes) {
 
 /**
  * The model fontmake builds instances and variable fonts with: masters at `locations` (design coordinates keyed
- * by axis tag) on `axes` ([{ tag, min, default, max }]). As fontTools does without extrapolation, regions reach
- * the furthest master on each axis, not the axis end.
+ * by axis tag) on `axes` ([{ tag, min, default, max }]). As fontTools does without extrapolation, a region
+ * reaches the end of the axis (-1 or 1) where no master stands further out, so past the last master a value goes back to the default's by the axis end.
  *   supports              one region per master, in the model's order; the first (the base master) is empty
  *   deltas(values, round) one delta per support, for gvar and item variation stores
  *   weights(designLoc)    one weight per master, in the order given, summing to 1
@@ -285,10 +285,8 @@ function normalizeLocation(loc, axes) {
  */
 export function designModel(locations, axes) {
   const norm = locations.map((l) => strip(normalizeLocation(l, axes)));
-  const axisRanges = /** @type {AxisRanges} */ ({});
-  for (const l of norm) for (const [k, v] of Object.entries(l)) axisRanges[k] = [Math.min(v, axisRanges[k]?.[0] ?? v), Math.max(v, axisRanges[k]?.[1] ?? v)];
   let model;
-  try { model = new VariationModel(norm, { axisOrder: axes.map((a) => a.tag), axisRanges }); } catch (err) {
+  try { model = new VariationModel(norm, { axisOrder: axes.map((a) => a.tag) }); } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (/unique/.test(message)) throw new Error('Two masters sit at the same location.');
     if (/base master/.test(message)) throw new Error('No master at the default location of every axis (the base master).');

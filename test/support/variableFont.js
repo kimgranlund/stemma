@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readSfnt } from '../../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox } from '../../src/core/geometry.js';
 import * as opentype from '../../src/vendor/opentype/opentype.min.mjs';
+import { axisMap, withAxisMap } from '../../src/core/designspace.js';
 
 export const P = (x, y) => ({ x, y });
 
@@ -202,6 +203,14 @@ export function describeAt(bytes, loc) {
 }
 
 /** Fails where a font differs from what fontmake's has at a location. `outlines` gives a glyph's cubics there from another reader than opentype.js. */
+/** The fixture with Weight going on to 1000, past its last masters, and no O in those: what fontmake built for `ends`. @param {any} font */
+export function endsShort(font) {
+  const f = structuredClone(font), weight = f.designspace.axes.find((/** @type {any} */ a) => a.tag === 'wght');
+  for (const m of f.masters) if (/^Black/.test(m.name)) delete f.glyphs.O.layers[m.id];
+  Object.assign(weight, { maximum: 1000, inner: withAxisMap(weight.inner, [...axisMap(weight), [1000, 240]]) });
+  return f;
+}
+
 export function compareAt(bytes, want, { outlines = null, bounds = 1.01, area = 0.005 } = {}) {
   const got = describeAt(bytes, want.location);
   if (outlines) for (const [name, g] of Object.entries(got.glyphs)) Object.assign(g, extentOf(outlines(name)));

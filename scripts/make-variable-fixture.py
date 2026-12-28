@@ -10,9 +10,12 @@
 # Under `cff2`: the tables of the same font with cubic outlines (-o variable-cff2), and what it
 # gives at those locations, its outlines at a location by fontTools' own glyph set.
 #
+# Under `ends`: what the variable font gives of the same sources, changed in a copy, where an axis ends past
+# its last master (Weight goes on to 1000) and O has no drawing in the two heaviest masters.
+#
 # Needs `pip install fontmake` (fontmake 3.12.2 / fontTools 4.69.1 when written).
 # Run from the repository root: python3 scripts/make-variable-fixture.py
-import os, json, subprocess, tempfile
+import os, json, plistlib, shutil, subprocess, tempfile
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools.pens.areaPen import AreaPen
@@ -64,6 +67,8 @@ LOCATIONS = [
     {'wght': 250, 'wdth': 90}, {'wght': 750, 'wdth': 80},                                 # between
 ]
 
+ENDS = [{'wght': w, 'wdth': d} for w in (600, 610, 750, 900, 950, 1000) for d in (100, 80)]
+
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['fontmake', '-m', f'{root}/Exp.designspace', '-o', 'variable', '--output-dir', tmp], check=True, capture_output=True)
     path = os.path.join(tmp, 'Exp-VF.ttf')
@@ -83,6 +88,21 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['fontmake', '-m', f'{root}/Exp.designspace', '-o', 'variable-cff2', '--output-dir', tmp], check=True, capture_output=True)
     path = os.path.join(tmp, 'Exp-VF.otf')
     out['cff2'] = {'fileName': 'Exp-VF.otf', 'tables': sorted(t for t in TTFont(path).keys() if t != 'GlyphOrder'), 'locations': [{'location': loc, **at(path, loc)} for loc in LOCATIONS]}
+    copy = os.path.join(tmp, 'ends')
+    shutil.copytree(root, copy)
+    for style in ('Black', 'BlackCondensed'):
+        contents = os.path.join(copy, f'Exp-{style}.ufo', 'glyphs', 'contents.plist')
+        with open(contents, 'rb') as fh: names = plistlib.load(fh)
+        os.remove(os.path.join(os.path.dirname(contents), names.pop('O')))
+        with open(contents, 'wb') as fh: plistlib.dump(names, fh)
+    ds = os.path.join(copy, 'Exp.designspace')
+    with open(ds) as fh: text = fh.read()
+    for was, now in (('maximum="900" default="400"', 'maximum="1000" default="400"'), ('<map input="900" output="200"/>', '<map input="900" output="200"/><map input="1000" output="240"/>')):
+        assert text.count(was) == 1, was
+        text = text.replace(was, now)
+    with open(ds, 'w') as fh: fh.write(text)
+    subprocess.run(['fontmake', '-m', ds, '-o', 'variable', '--output-dir', os.path.join(copy, 'out')], check=True, capture_output=True)
+    out['ends'] = [{'location': loc, **at(os.path.join(copy, 'out', 'Exp-VF.ttf'), loc)} for loc in ENDS]
 with open(f'{root}/expected-variable.json', 'w') as fh:
     json.dump(out, fh, indent=1, sort_keys=True)
 print('wrote', len(out['locations']), 'locations')
