@@ -328,7 +328,7 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
   const heldOpen = async () => {
     await page.reload();
     await page.waitForFunction(() => window.stemma?.session);
-    await page.evaluate(() => { stemma.files.files.openZip = () => new Promise((ok) => { window.land = () => ok({ opened: 'Other', notes: [], problems: [] }); }); });
+    await page.evaluate(() => { stemma.files.files.openZip = () => new Promise((ok) => { window.land = () => ok({ opened: 'Other', notes: [], problems: [] }); }); document.querySelector('[data-act="open-dialog"]').addEventListener('close', () => { window.timesShut = (window.timesShut ?? 0) + 1; }); });
     const shown = () => page.evaluate(() => [...document.querySelectorAll('dialog:modal')].map((d) => d.dataset.act ?? d.id).join());
     for (const at of Object.keys(wants)) {
       await page.locator('[data-menu="app"] > summary').click();
@@ -338,10 +338,12 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       await (await chosen).setFiles({ name: 'Other.stemma.zip', mimeType: 'application/zip', buffer: Buffer.from('x') });
       await page.waitForFunction(() => window.land);
       const on = await focus(at, DIALOGS.Open), after = [];
-      for (const key of ['Escape', 'Escape', 'Escape', 'Escape', `${cmd}+k`, 'Escape']) { await page.keyboard.press(key); await page.waitForTimeout(60); after.push(await shown()); }
-      check(on === wants[at] && after.every((d) => d === 'open-dialog'), `while a font opens the Open window stays, with the focus on ${at} (${on}): ${[...new Set(after)].join(' | ')}`);
+      for (const key of [`${cmd}+k`, 'Escape', 'Escape', 'Escape', 'Escape', `${cmd}+k`]) { await page.keyboard.press(key); await page.waitForTimeout(60); after.push(await shown()); }
+      const closed = await page.evaluate(() => window.timesShut ?? 0);
+      check(on === wants[at] && after.every((d) => d === 'open-dialog') && !closed, `while a font opens the Open window stays, with the focus on ${at} (${on}): ${[...new Set(after)].join(' | ')}, closed ${closed} times`);
       await page.evaluate(() => { document.querySelector('[data-smoke]')?.remove(); window.land(); delete window.land; });
-      await page.waitForTimeout(200);
+      await page.waitForFunction(() => window.timesShut);
+      await page.evaluate(() => { delete window.timesShut; });
       check(await shown() === '', `and closes when it has landed: "${await shown()}"`);
     }
   };
