@@ -8,8 +8,9 @@
 // until "Accept and download" is clicked; and Chromium itself loads each font
 // with the FontFace API and lays text out with its advance widths; the menu
 // lists the variable font, and Chromium lays "nov" out with the variable font
-// at each master's weight with that master's advance widths. The
-// downloaded files are left in outDir for scripts/check-fonts.py.
+// at each master's weight with that master's advance widths, and the ink of an
+// "n" is that of the master's own outline, for the TrueType one and for the
+// one with CFF2 outlines. The downloaded files are left in outDir for scripts/check-fonts.py.
 
 const { chromium } = require('playwright');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -75,28 +76,60 @@ const { join } = require('node:path');
     else console.log(`ok Chromium loads ${r.file}: "nov" at 1000 px is ${r.width} px, the advance widths say ${r.want}`);
   }
   // The variable font: one file, and at each master's wght Chromium's widths are that master's.
-  if (!labels.includes('Variable font (.ttf)')) fail(`menu has no variable font: ${labels}`);
-  const vf = await page.evaluate(async () => {
-    const r = await stemma.files.store.exportFile({ projectId: stemma.session.font.project.manifest.id, format: 'variable' });
-    const face = new FontFace('Smoke-VF', r.bytes);
+  // A font with no outlines has the right widths too, so the ink is measured against the master's outline on the same canvas.
+  for (const format of ['variable', 'variable-otf']) {
+  if (!labels.includes(`Variable font (${format === 'variable' ? '.ttf' : '.otf'})`)) fail(`menu has no ${format}: ${labels}`);
+  const vf = await page.evaluate(async (format) => {
+    const r = await stemma.files.store.exportFile({ projectId: stemma.session.font.project.manifest.id, format });
+    const family = `Smoke-${format}`, face = new FontFace(family, r.bytes);
     await face.load();
     document.fonts.add(face);
     const font = stemma.session.font;
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 1200 }), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    document.body.append(canvas);
+    const inkOf = (draw) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 1200, 1200); draw();
+      const { data } = ctx.getImageData(0, 0, 1200, 1200);
+      let sum = 0;
+      for (let i = 3; i < data.length; i += 4) sum += data[i];
+      return Math.round(sum / 255);
+    };
+    /** The master's outline as the canvas draws it: nodes, with two handles between them where the segment is a curve. */
+    const outline = (layer) => {
+      const path = new Path2D();
+      for (const { points } of layer.paths) {
+        const from = points.findIndex((p) => p.kind === 'node'), ring = [...points.slice(from), ...points.slice(0, from + 1)];
+        path.moveTo(ring[0].x, ring[0].y);
+        for (let i = 1; i < ring.length; i++) {
+          if (ring[i].kind === 'node') path.lineTo(ring[i].x, ring[i].y);
+          else { path.bezierCurveTo(ring[i].x, ring[i].y, ring[i + 1].x, ring[i + 1].y, ring[i + 2].x, ring[i + 2].y); i += 2; }
+        }
+        path.closePath();
+      }
+      return path;
+    };
     const rows = font.masters.map((m) => {
       const span = Object.assign(document.createElement('span'), { textContent: 'nov' });
-      span.style.cssText = `font: 1000px "Smoke-VF"; font-variation-settings: "wght" ${m.location.wght}; white-space: pre; position: absolute;`;
+      span.style.cssText = `font: 1000px "${family}"; font-variation-settings: "wght" ${m.location.wght}; white-space: pre; position: absolute;`;
       document.body.append(span);
       const width = span.getBoundingClientRect().width;
       span.remove();
+      canvas.style.fontVariationSettings = `"wght" ${m.location.wght}`;
+      const ink = inkOf(() => { ctx.font = `1000px "${family}"`; ctx.fillText('n', 50, 900); });
+      const drawn = inkOf(() => { ctx.setTransform(1000 / font.unitsPerEm, 0, 0, -1000 / font.unitsPerEm, 50, 900); ctx.fill(outline(font.glyphs.n.layers[m.id]), 'nonzero'); });
       const want = ['n', 'o', 'v'].reduce((s, g) => s + Math.round(font.glyphs[g].layers[m.id].width), 0) * (1000 / font.unitsPerEm);
-      return { master: m.name, wght: m.location.wght, width, want };
+      return { master: m.name, wght: m.location.wght, width, want, ink, drawn };
     });
+    canvas.remove();
     return { status: face.status, file: r.fileName, rows, bytes: [...r.bytes] };
-  });
+  }, format);
   writeFileSync(join(out, vf.file), Buffer.from(vf.bytes));
   for (const r of vf.rows) {
-    if (vf.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`variable ${r.master}: ${vf.status}, "nov" ${r.width} wide, want ${r.want}`);
+    if (vf.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`${format} ${r.master}: ${vf.status}, "nov" ${r.width} wide, want ${r.want}`);
     else console.log(`ok Chromium loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
+    if (!r.drawn || Math.abs(r.ink - r.drawn) > r.drawn * 0.005) fail(`${format} ${r.master}: an "n" has ${r.ink} px of ink, its outline ${r.drawn}`);
+    else console.log(`ok ${vf.file} at wght ${r.wght}: an "n" has ${r.ink} px of ink, ${r.master}'s outline ${r.drawn}`);
+  }
   }
   await page.screenshot({ path: join(out, 'export-menu.png') });
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);

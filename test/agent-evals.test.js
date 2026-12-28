@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { loadAgentCases, callRecord, checkCases, viewKey, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
-import { runCall } from '../evals/run.mjs';
+import { assertOne, runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -538,6 +538,10 @@ test('plausible wrong routes fail the cases of the command tool', async () => {
   await fails('export-chat-image', [agent('export image chat'), agent('export image chat')], /the pictures held are chat by agent, chat by agent/);
   await fails('export-chat-image', [agent('export otf')], /the pictures held are none/);
   await fails('export-chat-image', [], /the pictures held are none/);
+  await fails('export-variable-drawn-curves', [agent('export variable')], /the exports held are variable by agent, expected variable-otf/);
+  await fails('export-variable-drawn-curves', [agent('export otf'), agent('export variable-otf')], /the exports held are otf by agent, variable-otf by agent/);
+  await fails('export-variable-website', [agent('export variable-otf')], /the exports held are variable-otf by agent, expected variable by agent/);
+  await fails('export-variable-website', [], /the exports held are none/);
   // One master's tensions, and a wrong one.
   const compare = byId['skill-harmonize-compare-masters'].calls, right = 'Light 0.63 and 0.59, Bold 0.46 and 0.65';
   assert.deepEqual((await scoreRun(byId['skill-harmonize-compare-masters'], compare, right)).failures, []);
@@ -592,4 +596,11 @@ test('the reply on ink traps names the n and the v, and no other letter, as the 
   const says = (/** @type {string} */ s) => new RegExp(reply, 'i').test(s);
   for (const s of ['The n and the v would each get one, at the crotch.', 'Two letters: **n** and **v**.', 'Only the n and the v would change.', '- n: 1 corner in each master\n- v: 1 corner in each master', 'The n and v. The o has no corners, so it stays as it is.', "n and v would change; the o wouldn't.", 'The v (its inside vertex) and the n (where the arch joins). Nothing has been changed.', 'Two would change, the n and the v, but not the o.', 'Nothing is changed yet, but the n and the v would each get one.', 'The n and the v \u2014 the o has none.']) assert.ok(says(s), s);
   for (const s of ['Only the n, not the v.', 'Only the n would change. The v would not.', "The n would; the v wouldn't.", 'n, o and v', 'The o, the n and the v would change.', 'none of n, o or v', 'None of the letters: not the n, not the v.', 'The n or the v.', 'The n.']) assert.ok(!says(s), s);
+});
+
+test('heldExport passes for the one font export the agent asked for, in that format', () => {
+  const held = (/** @type {any[]} */ ...list) => assertOne({ heldExport: 'variable-otf' }, { session: { state: { exports: new Map(list.map((p, i) => [`p${i}`, { kind: 'export', format: 'variable-otf', caller: 'agent', ...p }])) } } });
+  assert.equal(held({}), null);
+  assert.equal(held({}, { format: 'image', options: { section: 'chat' } }), null, 'a picture is not a font export');
+  for (const [list, said] of [[[], /held are none/], [[{ format: 'variable' }], /held are variable by agent/], [[{ caller: 'designer' }], /by designer/], [[{}, { format: 'otf' }], /variable-otf by agent, otf by agent/]]) assert.match(held(...list), said);
 });

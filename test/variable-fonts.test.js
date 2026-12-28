@@ -15,6 +15,8 @@ import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
 import { writeSources } from '../src/store/ufo.js';
 import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
+import { setup } from './support/files.js';
+import { unzipTree } from '../src/store/zip.js';
 
 const enc = (s) => new TextEncoder().encode(s);
 const plist = (body) => `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n${body}\n</plist>\n`;
@@ -160,6 +162,7 @@ ${instance('Black Italic', { weight: 900, italic: 1 })}
   assert.deepEqual(r.failed, []);
   assert.deepEqual(r.fonts.map((f) => f.instances), [['Thin'], ['Black Italic']]);
   assert.deepEqual(r.fonts.map((f) => f.axes.map((a) => a.tag)), [['wght'], ['wght']], 'the discrete axis is not in fvar');
+  assert.deepEqual(variableFontPlan(font, { flavor: 'cff' }).fonts.map((vf) => vf.fileName), ['Probe-VF-ital0.0.otf', 'Probe-VF-ital1.0.otf']);
   const [roman, italic] = r.fonts.map((f) => f.bytes);
   assert.deepEqual([shapeAt(roman, 'I', { wght: 100 }), shapeAt(roman, 'I', { wght: 900 })], [[['I', 300]], [['I', 500]]]);
   assert.deepEqual([shapeAt(italic, 'I', { wght: 100 }), shapeAt(italic, 'I', { wght: 900 })], [[['I', 280]], [['I', 460]]], 'built from the italic masters only');
@@ -184,6 +187,54 @@ test('variable fonts: --only builds one by name or file name, an unknown name li
   const clash = mutatorLike(MUTATOR_VFS.replace('filename="Probe_Width_Variable_Weight_1000.ttf"', 'filename="probe_all_variable.ttf"'));
   assert.deepEqual(plannedVariableFiles(variableFontPlan(clash.font)).clashes, [{ fileName: 'Probe_All_Variable.ttf', targets: ['Probe_All_Variable', 'Probe_Width_Variable_Weight_1000'] }]);
   await assert.rejects(compileVariableFonts(clash.font, { tree: clash.tree, srcDir: 'src' }), /would both be written as Probe_All_Variable\.ttf/);
+});
+
+test('variable fonts: as .otf, each keeps its name with the other ending and is the same font but for its outlines', async () => {
+  const { tree, font } = mutatorLike();
+  const files = ['Probe_All_Variable.otf', 'Probe_Weight_Variable_Width_400.otf', 'Probe_Width_Variable_Weight_1000.otf'];
+  const plan = variableFontPlan(font, { flavor: 'cff' });
+  assert.deepEqual(plannedVariableFiles(plan).files, files);
+  assert.match(plannedVariableFiles(plan).lines[1], /^Probe_Weight_Variable_Width_400\.otf: wght 0-1000/);
+  const r = await compileVariableFonts(font, { tree, srcDir: 'src', flavor: 'cff' }), t = await compileVariableFonts(font, { tree, srcDir: 'src' });
+  assert.deepEqual([r.failed, r.fonts.map((f) => f.fileName)], [[], files]);
+  r.fonts.forEach((f, i) => {
+    const { tables } = readSfnt(f.bytes);
+    assert.deepEqual([tables.has('CFF2'), tables.has('glyf')], [true, false], f.fileName);
+    assert.deepEqual([f.axes, f.instances], [t.fonts[i].axes, t.fonts[i].instances]);
+    for (const at of [0, 400, 1000]) assert.deepEqual(shapeAt(f.bytes, 'I', { wdth: at, wght: at }), shapeAt(t.fonts[i].bytes, 'I', { wdth: at, wght: at }), `${f.fileName} at ${at}`);
+  });
+  for (const only of ['probe_width_variable_weight_1000', 'Probe_Width_Variable_Weight_1000.otf', 'Probe_Width_Variable_Weight_1000.ttf']) {
+    assert.deepEqual((await compileVariableFonts(font, { tree, srcDir: 'src', flavor: 'cff', only })).fonts.map((f) => f.fileName), [files[2]], only);
+  }
+  const whole = mutatorLike('  <variable-fonts><variable-font name="A" filename="A.ttf"><axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>');
+  whole.font.settings = { font: { derivedStyles: { [whole.font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const both = await compileVariableFonts(whole.font, { tree: whole.tree, srcDir: 'src', flavor: 'cff' });
+  assert.deepEqual(both.fonts.map((f) => [f.fileName, readSfnt(f.bytes).tables.has('CFF2')]), [['A-Italic.otf', true], ['A.otf', true]]);
+});
+
+test('variable fonts: every file of export variable-otf ends in .otf and has CFF2 outlines, as the proposal says, whatever fonts the designspace describes', async () => {
+  const fontsOf = async (/** @type {any} */ file) => (/\.zip$/.test(file.fileName) ? [...await unzipTree(file.bytes)] : [[file.fileName, file.bytes]]).map(([n, b]) => [String(n).split('/').pop(), readSfnt(b).tables.has('CFF2'), readSfnt(b).tables.has('glyf')]).sort();
+  const cubic = (/** @type {string[]} */ names) => names.map((n) => [n, true, false]).sort();
+  const three = ['Probe_All_Variable.otf', 'Probe_Weight_Variable_Width_400.otf', 'Probe_Width_Variable_Weight_1000.otf'];
+  const derived = { font: { derivedStyles: { [mutatorLike('').font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  for (const [font, line, names] of /** @type {[any, string, string[] | null][]} */ ([
+    [mutatorLike().font, 'export variable-otf', three],
+    [mutatorLike().font, `export variable-otf --only ${three[2]}`, [three[2]]],
+    [{ ...mutatorLike('').font, settings: derived }, 'export variable-otf', null],
+  ])) {
+    const { run, downloads } = setup({ font });
+    const p = await run(`${line} --propose`);
+    if (names) assert.deepEqual([...p.files].sort(), [...names].sort(), `${line}: the proposal`);
+    const a = await run(`accept ${p.proposal}`), got = await fontsOf(downloads[0]);
+    assert.deepEqual(got.map(([n]) => n), [...a.fonts].sort(), line);
+    assert.deepEqual(got, cubic(names ?? a.fonts), line);
+    assert.equal(got.length, names?.length ?? 2, 'an upright and its italic');
+    if (got.length > 1) assert.match(a.exported, /-variable-otf\.zip$/);
+    assert.ok(a.fonts.every((/** @type {string} */ n) => n.endsWith('.otf')), a.fonts.join());
+  }
+  for (const format of ['variable', 'variable-otf']) for (const end of ['', ' --propose']) {
+    await assert.rejects(setup({ font: mutatorLike().font }).run(`export ${format} --only Nope${end}`), (/** @type {Error} */ e) => e.message.startsWith(`export ${format} --only Nope: the designspace describes no variable font by that name.`), format + end);
+  }
 });
 
 test('variable fonts: with no <variable-fonts> and no discrete axis there is the one font Stemma always built', () => {

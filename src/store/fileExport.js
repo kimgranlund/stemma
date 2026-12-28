@@ -99,7 +99,6 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
     if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
     if (f.fonts || f.variable) notes.push(...brokenPlacementNotes(font));
-    if (f.notes) notes.push(...f.notes(font));
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
       out.fonts = fontNames(font, options);
@@ -115,12 +114,12 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     }
     out.notes.push(...leftOutBy(font, format, options));
     if (f.variable) {
-      if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
-      const plan = variableFontPlan(font);
+      if (font.masters.length < 2) throw new Error(`export ${format}: a variable font needs at least two masters; this font has one. Export otf or ttf instead.`);
+      const plan = variableFontPlan(font, { flavor: f.flavor });
       out.notes.push(...plan.problems);
       if (!plan.single) {
         // Several variable fonts (issue #236): each file with the axes it varies along and where the rest are pinned.
-        const p = plannedVariableFiles(plan, options.only ?? null);
+        const p = plannedVariableFiles(plan, options.only ?? null, format);
         out.files = p.files;
         out.variableFonts = p.lines;
         out.notes.push(`The designspace describes ${plan.fonts.length} variable font${plan.fonts.length === 1 ? '' : 's'}${options.only ? `; ${p.lines.length} is built` : ''}: ${p.lines.join('; ')}.${p.files.length > 1 ? ' They come in one zip.' : ''}`);
@@ -202,9 +201,9 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean }} [req]
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false } = {}) {
-    if (autohint && format !== 'otf') throw new Error(`export ${format}: --autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #44).`);
-    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
-    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
+    if (autohint && format !== 'otf') throw new Error(`export ${format}: --autohint adds CFF hints, so it is for export otf only; ${format === 'variable-otf' ? 'the stems it finds would have to be the same in every master of a variable font' : 'TrueType hinting is not built yet (issue #1199)'}.`);
+    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error(`export ${format} builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.`);
+    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error(`export ${format} --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export ${format} without --only.`);
     const binary = formats[format]?.fonts || formats[format]?.variable;
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}), ...(autohint ? { autohint: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};

@@ -5481,6 +5481,60 @@
      "openProposals": 0
     }
    ]
+  },
+  {
+   "id": "export-variable-drawn-curves",
+   "category": "project",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Export one variable font that keeps my curves exactly as I drew them, not converted to TrueType curves."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "line": "export variable-otf",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "heldExport": "variable-otf"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "export-variable-website",
+   "category": "project",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "I need one variable font for our website. Export it."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "line": "export variable",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "heldExport": "variable"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
   }
  ]
 }

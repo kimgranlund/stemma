@@ -1,16 +1,17 @@
-// Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand:
-//   node scripts/export-fonts.mjs path/to/Font.designspace --format otf|ttf|variable --out /tmp/fonts [--only Bold] [--keep-overlaps]
+// Build OTF, TTF or variable font files from a designspace on disk, for checking by hand:
+//   node scripts/export-fonts.mjs path/to/Font.designspace --format otf|ttf|variable|variable-otf --out /tmp/fonts [--only Bold] [--keep-overlaps]
 // Then: python3 scripts/check-fonts.py /tmp/fonts
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname, basename } from 'node:path';
 import { readSources } from '../src/store/ufo.js';
 import { compileFonts } from '../src/export/compile.js';
+import { EXPORT_FORMATS } from '../src/export/formats.js';
 import { compileVariable } from '../src/export/variable.js';
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i < 0 ? dflt : args[i + 1]; };
 const ds = args.find((a) => a.endsWith('.designspace'));
-if (!ds) { console.error('usage: node scripts/export-fonts.mjs Font.designspace --format otf|ttf|variable --out DIR [--only STYLE] [--keep-overlaps]'); process.exit(2); }
+if (!ds) { console.error('usage: node scripts/export-fonts.mjs Font.designspace --format otf|ttf|variable|variable-otf --out DIR [--only STYLE] [--keep-overlaps]'); process.exit(2); }
 
 async function readDir(dir, prefix = '') {
   const out = [];
@@ -26,8 +27,9 @@ const tree = new Map((await readDir(dirname(ds))).map(([p, d]) => [`src/${p}`, d
 const { font } = readSources(tree, `src/${basename(ds)}`);
 const out = opt('out', '.');
 await mkdir(out, { recursive: true });
-if (opt('format') === 'variable') {
-  const v = await compileVariable(font, { tree, srcDir: 'src' });
+const { variable, flavor } = EXPORT_FORMATS[opt('format', 'otf')] ?? {};
+if (variable) {
+  const v = await compileVariable(font, { tree, srcDir: 'src', flavor });
   await writeFile(join(out, v.font.fileName), v.font.bytes);
   console.log(`${v.font.fileName}  ${v.font.bytes.length} bytes, ${v.font.glyphs} glyphs, ${v.font.kernPairs} kerning pairs, axes ${v.font.axes.map((a) => `${a.tag} ${a.min}-${a.default}-${a.max}`).join(', ')}, named instances ${v.font.instances.join(', ') || 'none'}`);
   for (const n of v.notes) console.log(`note: ${n}`);

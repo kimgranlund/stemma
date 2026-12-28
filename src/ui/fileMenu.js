@@ -10,7 +10,7 @@
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font, (Chromium) link a folder
 //   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
-//   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
+//   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf; a click here is the person's own act, so it downloads now
 //   Theme           System, Light or Dark (src/ui/theme.js): a view setting of this browser, never an undo step
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved

@@ -2,7 +2,7 @@
 // them (designspaceLib/__init__.py getVariableFonts, designspaceLib/types.py getVFUserRegion,
 // designspaceLib/split.py _extractSubSpace and _subsetRulesBasedOnConditions; read 13 December 2026),
 // and as fontmake 3.12.2 names them (font_project.py _build_variable_fonts: the stem of the
-// <variable-font> filename, else its name, plus .ttf; read 13 December 2026).
+// <variable-font> filename, else its name, plus .ttf; read 13 December 2026; or .otf for CFF2, checked 28 December 2026).
 //
 // A designspace with a <variable-fonts> element describes those fonts, each over a subset of the
 // axes: a range on some, a single user value on others, and axes it does not list pinned at their
@@ -14,7 +14,7 @@
 // only the masters, intermediate layers and named instances whose user location falls inside the
 // region kept. Its default master is the one at the region's default.
 //
-//   variableFontPlan(font)            -> { single, fontInfo, fonts: [{ name, fileName, ranges, pinned, implicit, fontInfo, problem? }], problems }
+//   variableFontPlan(font, { flavor }) -> { single, fontInfo, fonts: [{ name, fileName, ranges, pinned, implicit, fontInfo, problem? }], problems }
 //
 // Each font's own font info (fontInfo, public.fontInfo) is the designspace root <lib>'s with the
 // <variable-font>'s <lib> over it (split.py splitVariableFonts); compileVariable applies it over the
@@ -33,6 +33,7 @@ import { cannotVary, compileVariable, libFontInfo, variableFontInfo, endlessAxis
 import { normalizeDerived, italicSuffix } from './derive.js';
 import { postscriptName } from './compile.js';
 
+/** The outlines: quadratics (glyf and gvar) or the cubics as drawn (CFF2). @typedef {'ttf' | 'cff'} Flavor */
 /** @typedef {{ tag: string, name: string, min: number, max: number, default: number }} RangeAxis */
 /** @typedef {{ tag: string, name: string, value: number }} PinnedAxis */
 /** @typedef {{ name: string, fileName: string | null, problem?: string, ranges: RangeAxis[], pinned: PinnedAxis[], implicit: boolean, fontInfo: Record<string, any> | null, whole?: boolean }} VariableFontPlan */
@@ -51,21 +52,25 @@ function designspaceBase(font) {
   return dot > 0 ? base.slice(0, dot) : base;
 }
 
+/** A font's file name without its extension. @param {string} fileName */
+const stemOf = (fileName) => fileName.replace(/\.[ot]tf$/i, '');
+
 /** A file stem that macOS and Windows can both store, or the reason it cannot be one. */
-function safeStem(stem, what) {
+function safeStem(stem, what, ext = 'ttf') {
   // eslint-disable-next-line no-control-regex
   if (!stem.trim() || /[\x00-\x1f:*?"<>|/\\]/.test(stem) || /[. ]$/.test(stem) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem)) {
     return { problem: `${what} gives the file name "${stem}", which macOS or Windows cannot store` };
   }
-  return { fileName: `${stem}.ttf` };
+  return { fileName: `${stem}.${ext}` };
 }
 
 /**
  * The variable fonts the designspace describes.
- * @param {any} font
+ * @param {any} font @param {{ flavor?: Flavor }} [options] flavor: 'cff' names each an .otf
  * @returns {{ single: boolean, fontInfo: Record<string, any> | null, fonts: VariableFontPlan[], problems: string[], italic?: { fileName: string } }}
  */
-export function variableFontPlan(font) {
+export function variableFontPlan(font, { flavor = 'ttf' } = {}) {
+  const ext = flavor === 'cff' ? 'otf' : 'ttf';
   const userAxes = font.designspace?.axes ?? [];
   const problems = [];
   const root = variableFontInfo(font);
@@ -101,7 +106,7 @@ export function variableFontPlan(font) {
         const base = String(fileAttr).split(/[\\/]/).pop() ?? '';
         stem = base.replace(/\.(ttf|otf|woff2?|ttc|otc)$/i, '');
       }
-      const named = safeStem(stem, fileAttr != null ? `its filename "${fileAttr}"` : `its name "${name}"`);
+      const named = safeStem(stem, fileAttr != null ? `its filename "${fileAttr}"` : `its name "${name}"`, ext);
       const lib = firstElement(vf, 'lib');
       const own = libFontInfo(lib ? sourceOf(xml, lib) : null);
       if (own.problem) problem ??= own.problem;
@@ -124,7 +129,7 @@ export function variableFontPlan(font) {
   const base = `${designspaceBase(font)}-VF`;
   for (const values of combos) {
     const name = base + discrete.map((a, i) => `-${a.tag}${pyFloat(values[i])}`).join('');
-    const named = safeStem(name, `the designspace's file name`);
+    const named = safeStem(name, `the designspace's file name`, ext);
     fonts.push({ name, fileName: named.fileName ?? null, ...(named.problem ? { problem: named.problem } : {}), ranges: continuous, pinned: discrete.map((a, i) => ({ tag: a.tag, name: a.name, value: values[i] })), implicit: true, fontInfo: rootInfo });
   }
   return { single: false, fontInfo: rootInfo, fonts, problems };
@@ -265,7 +270,7 @@ function italicPlan(font, upright) {
   try {
     const recipe = normalizeDerived(raw, { styleName: def.name });
     if (!recipe.enabled) return null;
-    return { fileName: italicFileName(upright, `x-${postscriptName(italicSuffix(def.name, recipe.styleName))}-VF.ttf`) };
+    return { fileName: italicFileName(upright, `x-${postscriptName(italicSuffix(def.name, recipe.styleName))}-VF`) };
   } catch {
     return null;
   }
@@ -274,24 +279,25 @@ function italicPlan(font, upright) {
 /**
  * The derived italic's file name beside a variable font's: Glyphs' pattern where the name has it
  * (RubikVF.ttf -> Rubik-ItalicVF.ttf, as Glyphs names an Italic setting), else the italic's suffix added.
- * @param {string} upright the variable font's file name @param {string} built the italic's own (Family-Italic-VF.ttf)
+ * @param {string} upright the variable font's file name @param {string} built the italic's own, without its extension (Family-Italic-VF)
  */
 function italicFileName(upright, built) {
-  const suffix = /-([^-]+)-VF\.ttf$/.exec(built)?.[1] ?? 'Italic';
-  const stem = upright.replace(/\.ttf$/i, '');
-  return /VF$/.test(stem) && stem.length > 2 ? `${stem.slice(0, -2).replace(/-$/, '')}-${suffix}VF.ttf` : `${stem}-${suffix}.ttf`;
+  const suffix = /-([^-]+)-VF$/.exec(built)?.[1] ?? 'Italic';
+  const stem = stemOf(upright), ext = upright.slice(stem.length);
+  return /VF$/.test(stem) && stem.length > 2 ? `${stem.slice(0, -2).replace(/-$/, '')}-${suffix}VF${ext}` : `${stem}-${suffix}${ext}`;
 }
 
 /**
  * The planned fonts to build: every one, or the one `only` names (by name or file name).
  * @param {{ fonts: VariableFontPlan[] }} plan
  * @param {string | null} [only]
+ * @param {string} [format] the export's name, for the refusal
  */
-function chooseVariableFonts(plan, only = null) {
+function chooseVariableFonts(plan, only = null, format = 'variable') {
   if (!only) return plan.fonts;
   const key = String(only).toLowerCase();
-  const hit = plan.fonts.filter((vf) => vf.name.toLowerCase() === key || vf.fileName?.toLowerCase() === key || vf.fileName?.toLowerCase() === `${key}.ttf`);
-  if (!hit.length) throw new Error(`export variable --only ${only}: the designspace describes no variable font by that name. Its variable fonts: ${plan.fonts.map((vf) => vf.name).join(', ')}.`);
+  const hit = plan.fonts.filter((vf) => vf.name.toLowerCase() === key || (vf.fileName && [key, stemOf(key)].includes(stemOf(vf.fileName).toLowerCase())));
+  if (!hit.length) throw new Error(`export ${format} --only ${only}: the designspace describes no variable font by that name. Its variable fonts: ${plan.fonts.map((vf) => vf.name).join(', ')}.`);
   return hit;
 }
 
@@ -300,9 +306,10 @@ function chooseVariableFonts(plan, only = null) {
  * clashes that refuse the export (two fonts with one file name), fonts that can't be named, and a line per font.
  * @param {{ fonts: VariableFontPlan[], italic?: { fileName: string } }} plan
  * @param {string | null} [only]
+ * @param {string} [format] the export's name, for a refusal
  */
-export function plannedVariableFiles(plan, only = null) {
-  const chosen = chooseVariableFonts(plan, only);
+export function plannedVariableFiles(plan, only = null, format = 'variable') {
+  const chosen = chooseVariableFonts(plan, only, format);
   const named = chosen.filter((vf) => vf.fileName).map((vf) => ({ fileName: /** @type {string} */ (vf.fileName), target: { id: vf.name } }));
   // The derived italic beside the one whole font is a file of the export too, so the proposal lists it and the clash check sees it.
   if (plan.italic && chosen.length === 1) named.unshift({ fileName: plan.italic.fileName, target: { id: `${chosen[0].name} (variable italic)` } });
@@ -318,9 +325,9 @@ export function plannedVariableFiles(plan, only = null) {
  * Build the planned variable fonts (all, or `only` one). A font that can't be built is reported in
  * `failed` and the others are still built, as a static export does with an instance it can't build.
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, only?: string | null, plan?: ReturnType<typeof variableFontPlan> }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, only?: string | null, flavor?: Flavor, plan?: ReturnType<typeof variableFontPlan> }} [opts]
  */
-export async function compileVariableFonts(font, { tree = null, srcDir = '', omitSkipped = false, only = null, plan = variableFontPlan(font) } = {}) {
+export async function compileVariableFonts(font, { tree = null, srcDir = '', omitSkipped = false, only = null, flavor = 'ttf', plan = variableFontPlan(font, { flavor }) } = {}) {
   const chosen = chooseVariableFonts(plan, only);
   const planned = plannedVariableFiles(plan, only);
   if (planned.clashes.length) throw new Error(`export variable: ${planned.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different filename in the designspace's <variable-fonts>, or export one with --only <name>.`);
@@ -334,7 +341,7 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
     let it = null;
     if (plan.italic && wholeFont(plan, vf)) {
       try {
-        const ri = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, italic: true });
+        const ri = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, italic: true, flavor });
         if (ri) {
           it = { ...ri.font, fileName: plan.italic.fileName, vf, defaultMaster: sub.font.defaultMaster, derived: true };
           for (const n of ri.notes) notes.add(`${it.fileName}: ${n}`);
@@ -344,7 +351,7 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
       }
     }
     try {
-      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, linkItalic: !!it });
+      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, linkItalic: !!it, flavor });
       if (!r) throw new Error('nothing was built');
       if (it) fonts.push(it);
       fonts.push({ ...r.font, fileName: /** @type {string} */ (vf.fileName), vf, defaultMaster: sub.font.defaultMaster });

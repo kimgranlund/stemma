@@ -11,7 +11,7 @@ This page says what comes first among features. Which issue is built next is in 
 
 ### 1. Finish a font
 
-Close the gaps in export that send a designer to another tool: WOFF2, TrueType hinting, and variable fonts with PostScript outlines (CFF2). What is missing today is listed where exports are described, in [stemma-project-folder.md](stemma-project-folder.md). How each is built is for its own plan.
+Close the gaps in export that send a designer to another tool: WOFF2 and TrueType hinting. What is missing today is listed where exports are described, in [stemma-project-folder.md](stemma-project-folder.md). How each is built is for its own plan.
 
 **Done when** one real family is exported from Stemma and needs no repair in another tool.
 

@@ -119,6 +119,26 @@ test('font binaries: export otf and ttf propose the fonts they will build; accep
   await assert.rejects(run('export otf --only'), /--only needs/);
 });
 
+test('export variable-otf: a held one is there after an open and gives a CFF2 font; a refusal names the line that was typed', async () => {
+  const { session, run, downloads } = setup();
+  const p = await run('export variable-otf --propose');
+  await run('save');
+  await run(`open ${JSON.stringify((await run('projects'))[0].name)}`);
+  const a = await run(`accept ${p.proposal}`), [file] = downloads;
+  assert.deepEqual([a.exported, a.format, a.fonts], ['StemmaTest-VF.otf', 'variable-otf', ['StemmaTest-VF.otf']]);
+  assert.equal(new DataView(file.bytes.buffer, file.bytes.byteOffset).getUint32(0), 0x4f54544f, 'OTTO');
+  assert.ok(new TextDecoder('latin1').decode(file.bytes.subarray(0, 400)).includes('CFF2'));
+  assert.ok(a.written.some((/** @type {string} */ n) => /ship the TrueType variable font \(export variable\)/.test(n)));
+  for (const [line, why] of /** @type {[string, RegExp][]} */ ([
+    ['export variable-otf --only Bold', /^export variable-otf --only picks one .* so export variable-otf without --only/],
+    ['export variable-otf --masters', /^export variable-otf builds its fonts from every master/],
+    ['export variable-otf --autohint', /^export variable-otf: --autohint .* the same in every master/],
+  ])) await assert.rejects(run(line), { message: why }, line);
+  // A refusal of the build itself, worded there for export variable.
+  session.tools.edit([{ op: 'addPath', glyph: 'n', master: 'Bold', allMasters: false, args: { points: [[0, 0], [10, 0], [10, 10]] } }], { why: 'Only in Bold' });
+  for (const format of ['variable', 'variable-otf']) await assert.rejects(run(`export ${format}`), (/** @type {Error} */ e) => e.message.startsWith(`export ${format}: 1 glyph is not compatible`), format);
+});
+
 test('font binaries: the agent project tool proposes an otf export and its CLI line replays to the same proposal', async () => {
   const { session, run, downloads } = setup();
   const tools = createModelTools(registry);
