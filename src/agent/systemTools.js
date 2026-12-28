@@ -310,7 +310,6 @@ export function systemTools(shared) {
     const refused = [];
     // A saved script from before corrections were kept drew over them, and says nothing (KEEP_MARK).
     const read = { older, overHand: Boolean(shared.whoNow().replay) && !shared.script.keeps(), between: readsBetween(shared) };
-    const masterNamed = (/** @type {string} */ id) => s.font.masters.find((/** @type {{ id: string }} */ m) => m.id === id)?.name ?? id;
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
       const isNamed = named.includes(name), r = workOutLetter(s.font, name, { named: isNamed, read, fresh: over });
       if (r.keeps && !plan) shared.script.noteKeep();
@@ -319,14 +318,14 @@ export function systemTools(shared) {
       else if (r.kind === 'cannot') cannot.push(`${name}: ${r.why}. ${wouldGo(r.would)}`);
       else if (r.kind === 'unchanged') unchanged.push(name);
       else if (r.kind === 'leftOut') {
-        const masters = r.layers.map((t) => (r.reason === 'edited' ? masterNamed(t) : targetSpelling(s.font, t)));
+        const masters = r.layers.map((t) => targetSpelling(s.font, t));
         if (isNamed) throw new Error(`system redraw: ${name} has live treatments in ${masters.join(', ')}, ${r.reason === 'stops' ? `of which the redraw would stop ${r.lost} from drawing` : 'which a redraw would leave without their targets'}; bake or detach them first`);
         const reason = r.reason === 'stops' ? `the redraw would stop ${r.lost} from drawing` : { edited: 'edited since drawn', treatments: 'live treatments', layers: ONLY_FRESH }[r.reason];
         skipped.push({ glyph: name, masters, reason });
       } else {
         for (const op of r.opsAfresh) impliedOps.add(op);
         said.push(...r.warnings.map((w) => `${w.code}: ${w.message}`));
-        const listed = (/** @type {Record<string, string[]>} */ by) => Object.entries(by).map(([id, ids]) => `${name} ${ids.join(', ')} in ${masterNamed(id)}`);
+        const listed = (/** @type {Record<string, string[]>} */ by) => s.font.masters.filter((/** @type {{ id: string }} */ m) => by[m.id]).map((/** @type {{ id: string, name: string }} */ m) => `${name} ${by[m.id].join(', ')} in ${m.name}`);
         small.push(...listed(r.small)); straight.push(...listed(r.slight));
         if (r.corrections) (r.corrections === 'kept' ? corrected : drawnOver).push(name);
         steps.push(...r.steps);

@@ -5,6 +5,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { workOutLetter } from '../src/agent/redrawLetter.js';
+import { BETWEEN_MARK, KEEP_MARK } from '../src/agent/scriptFile.js';
 
 const NOW = { older: false, overHand: false, between: true };
 const upper = (/** @type {unknown[]} */ strokes) => ({ case: 'upper', width: 0.7, sides: ['straight', 'straight'], strokes });
@@ -80,4 +81,72 @@ test('a skeleton that does not draw is refused with the reason, not thrown', asy
   await runCommand(s, 'system set counter=0 --case upper');
   const r = workOutLetter(s.font, 'H', { named: true, read: NOW, fresh: false });
   assert.match(r.kind === 'refused' ? r.error : r.kind, /part round.*needs right - left/);
+});
+
+test('masters are told by id: two of one name are not taken for each other, and each list goes in the font\'s order', async () => {
+  const s = await drawn();
+  await runCommand(s, `edit moveNodes ids=${nodesOf(s, 'm-light')[0].id} dx=20 dy=0 --glyph H --master Light`);
+  // No command gives two masters one name, but a file can.
+  const twins = { ...s.font, masters: s.font.masters.map((/** @type {object} */ m) => ({ ...m, name: 'Regular' })) };
+  const left = workOutLetter(twins, 'H', { named: false, read: NOW, fresh: false });
+  assert.deepEqual(left.kind === 'leftOut' && left.layers, ['m-light']);
+  const t = createSession({ font: twins, glyph: 'n' });
+  assert.deepEqual((await runCommand(t, 'system redraw')).skipped, [{ glyph: 'H', masters: ['Regular'], reason: 'edited since drawn' }]);
+
+  // An id that is a whole number comes first in an object, whatever its master's place.
+  const u = createSession({ font: createSampleFont(), glyph: 'n' });
+  u.tools.edit([{ op: 'addMaster', args: { name: 'Thin', id: '7', location: { wght: 200 }, from: 'Light' } }], { why: 'Thin' });
+  await runCommand(u, 'draw n --replace');
+  for (const master of ['m-light', '7']) u.tools.edit([{ op: 'moveNodes', glyph: 'n', master, allMasters: false, args: { ids: ['h32'], dx: 0, dy: 1 } }], { why: 'By hand' });
+  await runCommand(u, 'system set stem=110 thin=110 roundStem=110 --case lower');
+  assert.match(String((await runCommand(u, 'system redraw n')).warnings), /the correction of n h32 in Light; n h32 in Thin is smaller/);
+});
+
+test('a bend too slight to show is named by its node, by master id', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const line of ['system set stem=80 thin=40 roundStem=80 --case lower --master Light', 'draw n --replace']) await runCommand(s, line);
+  s.tools.edit([{ op: 'moveNodes', glyph: 'n', master: 'm-light', allMasters: false, args: { ids: ['h30'], dx: 0, dy: 15 } }], { why: 'By hand' });
+  await runCommand(s, 'system set stem=150 thin=140 roundStem=150 --case lower --master Light');
+  const r = workOutLetter(s.font, 'n', { named: true, read: NOW, fresh: false });
+  assert.deepEqual(r.kind === 'draws' && r.slight, { 'm-light': ['n31'] });
+});
+
+test('a refused line keeps its marks, and a plan has none', async () => {
+  const marks = async (/** @type {Awaited<ReturnType<typeof drawn>>} */ s, /** @type {string} */ line) => {
+    const was = s.scriptText().split('\n').length;
+    let said = 'ran';
+    try { await runCommand(s, line); } catch (err) { said = /** @type {Error} */ (err).message; }
+    return { said, marks: s.scriptText().split('\n').slice(was - 1).filter((/** @type {string} */ l) => [KEEP_MARK, BETWEEN_MARK].includes(l)) };
+  };
+  const BETWEEN = 'edit [{"op":"addIntermediate","args":{"glyph":"H","master":"Light","location":{"wght":500},"copy":"master"}}] -- Between';
+  const HAND = (/** @type {Awaited<ReturnType<typeof drawn>>} */ s) => runCommand(s, `edit moveNodes ids=${nodesOf(s, 'm-light')[0].id} dx=20 dy=0 --glyph H --master Light`);
+
+  // Corrections that cannot be kept, for its own layers.
+  const a = await drawn(); await HAND(a); await runCommand(a, BETWEEN); await runCommand(a, 'system set stem=61 --case upper');
+  const cannot = await marks(a, 'system redraw H');
+  assert.match(cannot.said, /intermediate or smart layers/); assert.deepEqual(cannot.marks, [KEEP_MARK]);
+  const after = async (/** @type {Awaited<ReturnType<typeof drawn>>} */ s, /** @type {string} */ plan) => [await marks(s, plan), await marks(s, 'system set thin=50 --case upper')].map((x) => [x.said, x.marks]);
+  assert.deepEqual(await after(a, 'system redraw H --fresh --plan'), [['ran', []], ['ran', []]]);
+  assert.deepEqual((await marks(a, 'system redraw H --fresh')).marks, [BETWEEN_MARK]);
+
+  const kept = await drawn(); await HAND(kept); await runCommand(kept, 'system set stem=61 --case upper');
+  assert.deepEqual(await after(kept, 'system redraw H --plan'), [['ran', []], ['ran', []]]);
+  assert.deepEqual((await marks(kept, 'system redraw H')).marks, [KEEP_MARK]);
+
+  // Live treatments that a fresh drawing would leave without their targets.
+  const c = await drawn(); await runCommand(c, BETWEEN); await runCommand(c, "apply inkTrap 'H / all >> corner[concave]' --depth 10");
+  const treated = await marks(c, 'system redraw H --fresh');
+  assert.match(treated.said, /live treatments/); assert.deepEqual(treated.marks, [BETWEEN_MARK]);
+  // A refused plan's line stays in the script, without a mark.
+  const planned = await marks(c, 'system redraw H --fresh --plan');
+  assert.deepEqual([planned.said, planned.marks], [treated.said, []]);
+
+  // A skeleton that does not draw any more.
+  const b = await drawn();
+  b.tools.draw('H', { skeleton: { case: 'upper', width: '2*roundStem + counter', sides: ['round', 'round'], strokes: [{ part: 'round' }] }, replace: true });
+  await HAND(b); await runCommand(b, 'system set counter=0 --case upper');
+  const refused = await marks(b, 'system redraw H');
+  assert.match(refused.said, /does not draw/); assert.deepEqual(refused.marks, [KEEP_MARK]);
+  const tried = await marks(b, 'system redraw H --plan');
+  assert.deepEqual([tried.said, tried.marks], [refused.said, []]);
 });

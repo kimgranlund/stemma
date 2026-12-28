@@ -6,9 +6,11 @@
 //     { kind: 'leftOut', reason, ... }  a redraw does not draw it, though it could be asked to otherwise
 //     { kind: 'cannot', why, would }    its corrections cannot be kept
 //     { kind: 'refused', error }        its skeleton does not draw
+//   A recipe that does not compile any more is thrown, since it refuses the whole redraw.
 //
 // It changes nothing, and it reads neither the script nor who is asking: how a letter's record is read (`read`) is the caller's to
-// say, so the same can be worked out again later. Layers are targets and masters are ids; the words are the caller's.
+// say, so the same can be worked out again later. Layers are targets and masters are ids, but
+// `would` counts by master name, and `why`, `lost`, `error` and the warnings are sentences, which can name masters.
 
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
 import { everyLayer, glyphNamed } from '../core/model.js';
@@ -16,6 +18,7 @@ import { copiedMasters, editedSinceDrawn, olderRecord } from '../core/skeleton.j
 import { drawSteps } from './editTools.js';
 import { LAYERS_OF_ITS_OWN, layersOfItsOwn, redrawInPlace, redrawKeepingHand } from './redrawInPlace.js';
 /** @import { Font, Glyph } from '../core/types.js' */
+/** @import { Step } from '../core/compose.js' */
 /** @import { ByMaster } from '../core/redrawShown.js' */
 
 /**
@@ -24,7 +27,6 @@ import { LAYERS_OF_ITS_OWN, layersOfItsOwn, redrawInPlace, redrawKeepingHand } f
  * smart layers are finished with it (BETWEEN_MARK).
  * @typedef {{ older: boolean, overHand: boolean, between: boolean }} RedrawRead
  */
-/** @typedef {{ op: string, args?: Record<string, unknown>, glyph?: string, master?: string }} Step */
 /**
  * keeps: it was edited by hand, and asked for in a way that keeps the corrections. finishes: its layers between masters are drawn with it.
  * @typedef {{ keeps: boolean, finishes: boolean }} Reading
@@ -43,7 +45,8 @@ export function workOutLetter(font, name, { named, read, fresh: over }) {
   const rec = /** @type {NonNullable<Glyph['skeleton']>} */ (g.skeleton);
   // Live treatments target this outline's nodes and junctions, which stay only where the letter's points move in place.
   const treated = everyLayer(g).filter(([, l]) => l.treatments?.length).map(([target]) => target);
-  const names = editedSinceDrawn(g, font) ?? [], edited = font.masters.filter((m) => names.includes(m.name)).map((m) => m.id);
+  // By id: a project with two masters of one name opens.
+  const edited = editedSinceDrawn(g, { ...font, masters: font.masters.map((m) => ({ ...m, name: m.id })) }) ?? [];
   const keeps = edited.length > 0 && named && !over && !read.overHand, finishes = layersOfItsOwn(g) && read.between;
   const reading = { keeps: false, finishes: false };
   /** @type {LeavesOut & Reading} */
