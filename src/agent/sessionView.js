@@ -7,7 +7,7 @@
 import { lineOccurrence } from '../core/text.js';
 import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel, glyphNamed } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
-import { anatomyOf, leanOfMaster } from '../measure/anatomy.js';
+import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { proofRunsOf, proofGapAt } from '../core/scenes.js';
@@ -208,10 +208,8 @@ export function viewHelpers(s, { masterName }) {
   function inferredEndings(g) {
     const mids = s.font.masters.map((m) => m.id).filter((mid) => g.layers[mid]);
     if (!mids.length) return [];
-    const per = mids.map((mid) => {
-      const italicAngle = leanOfMaster(masterById(s.font, mid));
-      return anatomyOf(g.layers[mid], { upm: unitsPerEmOf(s.font), italicAngle }).endings;
-    });
+    // Found without the slant, also in an italic: a saved script that tags endings gives the font it gave (#1232).
+    const per = mids.map((mid) => anatomyOf(g.layers[mid], { upm: unitsPerEmOf(s.font) }).endings);
     return per[0].filter((e) => per.every((list) => list.some((x) => x.segment === e.segment)))
       .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));
   }

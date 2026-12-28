@@ -3,6 +3,7 @@
 //
 //   counters(layer) -> { found: [{ path, enclosing, area }], reports: [{ path, reason }] }
 //   stems(layer, { italicAngle, upm, horizontal, taper }) -> [{ a, b, direction, width, overlap, pieces, taper? }]
+//   leanOfMaster(font, masterId) -> the italicAngle of a master
 //
 // Ported from geom.counters and geom.stems in kimgranlund/stemma-prototype (tools/svg/geom.py,
 // specified in docs/guides/anatomy-detectors.md, commit 505cec7 of 11 December 2026), and
@@ -15,9 +16,9 @@
 // filled (nonzero rule), at least as long as they are wide. Curved stems are not found;
 // tapered stems are found only with the taper option (degrees), which is off by default.
 
-import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds } from '../core/model.js';
+import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds, masterById, defaultMasterOf } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
-/** @import { Layer, Master, Vec } from '../core/types.js' */
+/** @import { Font, Layer, Vec } from '../core/types.js' */
 
 const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l }; };
 const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
@@ -222,10 +223,14 @@ export function stems(layer, opts = {}) {
 
 /**
  * How far a master leans, for the italicAngle option, in UFO's sign (negative leans right). It is in the master's font
- * info as its file has it, not among the metrics (issue #1232); 0 for an upright.
- * @param {Master | null | undefined} master @returns {number}
+ * info as its file has it, not among the metrics (issue #1232). A master that says nothing leans as the default master
+ * does, as in an exported font; 0 for an upright.
+ * @param {Font} font @param {string} id the master's id @returns {number}
  */
-export const leanOfMaster = (master) => { const angle = master?.ufo?.fontinfo?.italicAngle; return typeof angle === 'number' ? angle : 0; };
+export function leanOfMaster(font, id) {
+  const [own, base] = [masterById(font, id), defaultMasterOf(font)].map((m) => m?.ufo?.fontinfo?.italicAngle), angle = own ?? base;
+  return typeof angle === 'number' ? angle : 0;
+}
 
 const cache = new WeakMap();
 

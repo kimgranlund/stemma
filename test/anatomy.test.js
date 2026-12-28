@@ -167,13 +167,21 @@ test('the stems of an italic are read along the slant its font info gives, so it
     const font = { ...base, masters: base.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), fontinfo: { ...(m.ufo?.fontinfo ?? {}), ...fontinfo } } })) };
     const s = createSession({ font, glyph: 'n' });
     await runCommand(s, 'edit createGlyph glyph=l width=400 -- New l');
-    await runCommand(s, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[200,0],[340,700],[240,700]],"closed":true},"allMasters":true}] -- A leaning stem');
+    await runCommand(s, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[300,0],[440,700],[240,700]],"closed":true},"allMasters":true}] -- A leaning stem');
     return s;
   };
   const italic = (await open({ italicAngle: -lean })), upright = await open({});
   const read = (/** @type {any} */ s) => s.tools.anatomy('l').perMaster.Light;
-  assert.deepEqual(read(italic).stems.map((/** @type {any} */ st) => [st.direction, st.width]), [['vertical', 98.06]], 'square to the stem, not along the baseline');
+  assert.deepEqual(read(italic).stems.map((/** @type {any} */ st) => [st.direction, st.width]), [['vertical', 196.12]], 'square to the stem, not along the baseline');
   assert.deepEqual(read(upright).stems.map((/** @type {any} */ st) => st.direction), ['diagonal'], 'the same drawing in an upright');
   assert.deepEqual(read(italic).endings, read(upright).endings, 'the endings do not go by the slant, so a saved script that tags them gives what it gave');
-  assert.deepEqual([leanOfMaster(italic.font.masters[0]), leanOfMaster(null), leanOfMaster(/** @type {any} */ ({ ufo: { fontinfo: { italicAngle: '9' } } }))], [-lean, 0, 0]);
+  assert.deepEqual(read(italic).endings.map((/** @type {any} */ e) => e.segment), ['l/Light/p1/s3', 'l/Light/p1/s5'], 'a stem this wide has ends because it is a stem');
+  const font = (/** @type {unknown[]} */ ...angles) => /** @type {any} */ ({ defaultMaster: 'a', masters: angles.map((italicAngle, k) => ({ id: 'ab'[k], ufo: { fontinfo: { italicAngle } } })) });
+  assert.deepEqual([font(-9, 0), font(-9), font(0, -9), font('9', -9), { defaultMaster: 'a', masters: [{ id: 'a' }] }].map((f) => [leanOfMaster(f, 'a'), leanOfMaster(f, 'b')]),
+    [[-9, 0], [-9, -9], [0, -9], [0, -9], [0, 0]], 'a master that says nothing leans as the default master does');
+  // The endings that are tagged do not go by the slant. Only a slant near 90 degrees shows it: a wide bar is then a stem, and its sides ends.
+  const flat = await open({ italicAngle: -89 });
+  await runCommand(flat, 'edit createGlyph glyph=dash width=900 -- New dash');
+  await runCommand(flat, 'edit [{"op":"addPath","glyph":"dash","args":{"points":[[100,0],[800,0],[800,200],[100,200]],"closed":true},"allMasters":true}] -- A wide bar');
+  assert.deepEqual([flat.tools.anatomy('dash').perMaster.Light.endings.length, /** @type {any} */ (flat.tools.anatomy('dash', { tag: true })).endings], [2, []]);
 });

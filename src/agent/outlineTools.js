@@ -141,7 +141,7 @@ export function outlineTools(shared) {
       for (const [mid, layer] of Object.entries(g.layers)) {
         const mname = masterName(mid);
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
-        const italicAngle = leanOfMaster(masterById(s.font, mid));
+        const italicAngle = leanOfMaster(s.font, mid);
         const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal, ...tuning });
         perMaster[mname] = {
           counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
