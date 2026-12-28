@@ -10,7 +10,7 @@
 //   await files.remove({ project: 'Atlas' });    delete a saved project (to the trash, or permanently: true)
 //   await files.storage();  await files.freeStorage();   what takes room; empty the trash and unfinished copies
 //   await files.export({ format: 'glyphs', caller: 'person' })   the file; the agent's (the default caller) is a proposal while alwaysPropose lists export
-//   await files.export({ format: 'variable' });  one variable TrueType font from every master
+//   await files.export({ format: 'variable' });  one variable TrueType font from every master ('variable-otf': with the cubics as drawn)
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs', caller: 'person' });

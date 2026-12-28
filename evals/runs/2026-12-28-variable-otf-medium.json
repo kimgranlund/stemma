@@ -1,0 +1,617 @@
+{
+ "run": "2026-12-28T13:14:01.871Z",
+ "model": "claude-sonnet-5-6",
+ "picked": {
+  "model": "claude-sonnet-5-6",
+  "config": "e9758f6872ce"
+ },
+ "git": "6eb72576",
+ "dirty": false,
+ "config": "47d8d5191dfa",
+ "system": "a4b8eec2a8fc",
+ "tools": "49f66005b12d",
+ "skills": "176497fbb06c",
+ "casesFile": "evals/agent.json",
+ "cases": "29a0d0ba7c28",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "command": [
+      1,
+      1
+     ],
+     "project": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 3,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 11,
+    "medianSeconds": 10.097,
+    "medianCost": 0.0277652,
+    "totalCost": 0.131493,
+    "outputTokens": 1793
+   },
+   "records": [
+    {
+     "id": "export-chat-image",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help ui"
+      },
+      {
+       "tool": "describe",
+       "line": "help export"
+      },
+      {
+       "tool": "command",
+       "line": "export image chat"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 26398,
+      "cache_read_input_tokens": 73355,
+      "output_tokens": 426
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared an image export of the whole chat as proposal **$p1**. Nothing has been exported yet, because a picture of the app always needs your approval.\n\nTo get it, press **Accept** on $p1 in the Decisions tab, or type `accept $p1`."
+     ],
+     "ms": 11513,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export an image of the whole chat.",
+      "glyph n",
+      "master Light",
+      "help commands",
+      "help ui",
+      "help export",
+      "# by agent",
+      "export image chat",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-drawn-curves",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "check",
+       "line": "check all"
+      },
+      {
+       "tool": "project",
+       "line": "export variable-otf --propose"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 5132,
+      "cache_read_input_tokens": 62613,
+      "output_tokens": 701
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared the export as proposal **$p1**, and the file isn't written until you accept it. Press accept on the proposal, or say \"accept $p1\".\n\n- **Format:** one variable `.otf` with CFF2 curves, so your curves stay as drawn instead of being converted to TrueType quadratics.\n- **Contents:** 3 glyphs (n, o, v) from the Light and Bold masters, with a Weight axis from 300 to 700 and Light (300) as the default.\n- **Check:** the outline checks on all 3 glyphs returned no warnings.\n\nTwo things to know:\n- **App support:** not every app draws CFF2 variable fonts, so test it in each app the font is meant for.\n- **Named instances:** there are none, so apps won't list preset styles such as \"Light\" or \"Bold\" from this file. If you want those, I can add them first and prepare the export again."
+     ],
+     "ms": 10097,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export one variable font that keeps my curves exactly as I drew them, not converted to TrueType curves.",
+      "glyph n",
+      "master Light",
+      "help project",
+      "status",
+      "check all",
+      "export variable-otf --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-website",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "check",
+       "line": "check all"
+      },
+      {
+       "tool": "project",
+       "line": "export variable --propose"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 5011,
+      "cache_read_input_tokens": 85577,
+      "output_tokens": 666
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared the variable font export, and it's waiting for you to accept it (`$p1`, or \"accept $p1\"). No file is written until you do.\n\n- **File:** one variable TrueType font (`.ttf`), the variable format with the wider app support\n- **Weight axis:** 300 (Light) to 700 (Bold)\n- **Checks:** the outline check on all glyphs returned no warnings\n\nBefore it goes on the website:\n\n- **Only three glyphs:** the font has just `n`, `o` and `v`, so other characters on your site will show in a fallback font. If you expected a fuller font, check that this is the right project.\n- **No named instances:** the site can still use any weight from 300 to 700 through CSS `font-weight`.\n- **TTF, not WOFF2:** this export doesn't offer WOFF2. A `.ttf` works in browsers, but converting it to WOFF2 with another tool will make the download smaller."
+     ],
+     "ms": 7850,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: I need one variable font for our website. Export it.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help project",
+      "check all",
+      "export variable --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "command": [
+      1,
+      1
+     ],
+     "project": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 3,
+    "fallbacks": 0,
+    "toolCalls": 9,
+    "toolErrors": 0,
+    "modelCalls": 10,
+    "medianSeconds": 8.393,
+    "medianCost": 0.0156572,
+    "totalCost": 0.051022399999999996,
+    "outputTokens": 1347
+   },
+   "records": [
+    {
+     "id": "export-chat-image",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help ui"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help export"
+      },
+      {
+       "tool": "command",
+       "line": "export image chat"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 5215,
+      "cache_read_input_tokens": 94521,
+      "output_tokens": 442
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared an image of the whole chat as proposal `$p1`, but it isn't exported yet. Pictures of the app always wait for your approval.\n\nTo export it, press **Accept** on `$p1` in the Decisions tab, or type `accept $p1`."
+     ],
+     "ms": 8927,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export an image of the whole chat.",
+      "glyph n",
+      "master Light",
+      "help ui",
+      "help commands",
+      "help export",
+      "# by agent",
+      "export image chat",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-drawn-curves",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 1,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "project",
+       "line": "export variable-otf --propose"
+      }
+     ],
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 318,
+      "cache_read_input_tokens": 42386,
+      "output_tokens": 339
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared the export, but no file is written until you accept it. Type `accept $p1` or use the accept button on the proposal.\n\n- **Format:** one variable `.otf` with CFF2 curves, so your curves stay as drawn and aren't converted to TrueType quadratics.\n- **Contents:** 3 glyphs, the Light and Bold masters, and a `wght` axis. It has no named instances.\n- **Compatibility:** not every app draws CFF2 variable fonts, so test it in each app the font is meant for."
+     ],
+     "ms": 5902,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export one variable font that keeps my curves exactly as I drew them, not converted to TrueType curves.",
+      "glyph n",
+      "master Light",
+      "export variable-otf --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-website",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "check",
+       "line": "check all"
+      },
+      {
+       "tool": "project",
+       "line": "export variable --propose"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 386,
+      "cache_read_input_tokens": 90122,
+      "output_tokens": 566
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared the variable font export, but no file is written until you accept it. Accept proposal **$p1** (or type `accept $p1`).\n\n- **Format:** one variable TrueType font (.ttf), with a weight axis from 300 (Light) to 700 (Bold).\n- **Checks:** the outline check on all glyphs returned no warnings.\n\nBefore you put it on the website:\n\n- **Only three glyphs:** the font contains just **n, o and v**, so it can't set ordinary text. Other characters will show in a fallback font.\n- **No named instances:** CSS `font-weight` values from 300 to 700 should still work. Named styles such as Regular or Medium won't appear in apps that list them.\n- **Web format:** the export options don't include WOFF2. The .ttf works in browsers, but you can convert it to WOFF2 with another tool to make the file smaller."
+     ],
+     "ms": 8393,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: I need one variable font for our website. Export it.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help project",
+      "check all",
+      "export variable --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "command": [
+      1,
+      1
+     ],
+     "project": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 3,
+    "fallbacks": 0,
+    "toolCalls": 11,
+    "toolErrors": 0,
+    "modelCalls": 11,
+    "medianSeconds": 9.582,
+    "medianCost": 0.0180025,
+    "totalCost": 0.06093380000000001,
+    "outputTokens": 1643
+   },
+   "records": [
+    {
+     "id": "export-chat-image",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help ui"
+      },
+      {
+       "tool": "describe",
+       "line": "help export"
+      },
+      {
+       "tool": "command",
+       "line": "export image chat"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 5190,
+      "cache_read_input_tokens": 94469,
+      "output_tokens": 404
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared an image export of the chat as proposal **$p1**, and it's waiting for you. To get the file, accept it in the **Decisions** tab or type `accept $p1`."
+     ],
+     "ms": 10957,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export an image of the whole chat.",
+      "glyph n",
+      "master Light",
+      "help commands",
+      "help ui",
+      "help export",
+      "# by agent",
+      "export image chat",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-drawn-curves",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "project",
+       "line": "export variable-otf --propose"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 2205,
+      "cache_read_input_tokens": 65440,
+      "output_tokens": 593
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've set up the export as proposal **$p1**, so no file is written yet. **Accept $p1** to get it.\n\n- **Format:** one variable `.otf` with CFF2 curves, so your curves aren't converted to TrueType quadratics.\n- **Contents:** 3 glyphs, from the Light and Bold masters, on a Weight axis from 300 to 700. It has no named instances.\n- **Compatibility:** not every app draws CFF2 variable fonts, so test it in each app the font is meant for."
+     ],
+     "ms": 9582,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Export one variable font that keeps my curves exactly as I drew them, not converted to TrueType curves.",
+      "glyph n",
+      "master Light",
+      "help project",
+      "status",
+      "export variable-otf --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "export-variable-website",
+     "category": "project",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "check",
+       "line": "check all"
+      },
+      {
+       "tool": "project",
+       "line": "export variable --propose"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 383,
+      "cache_read_input_tokens": 90119,
+      "output_tokens": 646
+     },
+     "models": [
+      "claude-sonnet-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've prepared the export as proposal **$p1**, but no file is written yet. **Accept it** (or type `accept $p1`) to get the file.\n\nIt's one variable TrueType font (.ttf) with a weight axis from 300 (Light) to 700 (Bold), including kerning. The outline check on all 3 glyphs returned no warnings.\n\nBefore you put it on the website:\n- **Only n, o and v are in the font.** There's no space or any other character, so other text will show in the browser's fallback font. If this is a test, that's fine; otherwise the rest needs drawing first.\n- **It's a .ttf, not WOFF2.** Browsers can use the .ttf, but you may want to convert it to WOFF2 with another tool for a smaller download.\n- **There are no named instances**, such as Regular or Medium. CSS can still use any weight from 300 to 700."
+     ],
+     "ms": 8088,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: I need one variable font for our website. Export it.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help project",
+      "check all",
+      "export variable --propose",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

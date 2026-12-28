@@ -43,7 +43,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
 | `dialog-keys-smoke.cjs` | Keys while a dialog covers the canvas (issue #1128; docs/design/bezier-editor-spec.md, 26 December 2026): no key changes the font, the selection, the tool or a path the Pen is … |
 | `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
-| `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
+| `export-fonts.mjs` | Build OTF, TTF or variable font files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
 | `glyph-cells-smoke.cjs` | Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and the Grid scene draw only the cells in view. |

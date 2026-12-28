@@ -272,7 +272,7 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
 const EMPTY_BOX = { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 
 /** The refusal for autohint on anything but a static otf. */
-const AUTOHINT_TTF = 'autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #44). Export otf --autohint, or ttf without it.';
+const AUTOHINT_TTF = 'autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #1199). Export otf --autohint, or ttf without it.';
 
 /**
  * The note for a .otf whose names do not fit: its own threshold, apart from the .ttf's (#487).

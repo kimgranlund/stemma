@@ -5633,6 +5633,37 @@
    ]
   },
   {
+   "id": "project-export-variable-otf-proposes",
+   "category": "project",
+   "request": "Make a variable font from all the masters, with my curves as they are drawn.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "variable-otf"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "result": "format",
+     "equals": "variable-otf"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "select-counter-side-of-arch",
    "category": "select",
    "glyph": "n",

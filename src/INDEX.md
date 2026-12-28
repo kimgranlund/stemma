@@ -16,7 +16,7 @@ The app's code, one folder per tier or job. Lower folders never import higher on
 | [`diag/`](diag/INDEX.md) | The problems buffer and the problem report. |
 | [`doors/`](doors/INDEX.md) | The outside doors to the one session: thin protocol adapters that take a session and the model tool table (`createModelTools`) and run every call through `dispatch` under the … |
 | [`draw/`](draw/INDEX.md) | `draw`: letters built from skeletons and the font's own measurements (L3 and L4). |
-| [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and one variable TTF. |
+| [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and variable fonts with TrueType or CFF2 outlines. |
 | [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping, UFO file names and the OpenType feature file (`fea.js`). |
 | [`kernel/`](kernel/INDEX.md) | The operation kernel: the one shared registry, with every L0 operation from `ops/` and the treatment operations from `treatments/ops.js` registered on it. |
 | [`measure/`](measure/INDEX.md) | L1 measures. |

@@ -938,7 +938,7 @@ test('a number the opening could not read fails a CI export of what is built fro
   const axis = 'the Weight axis: its minimum';
   for (const [value, why] of [['NaN', `${axis} was NaN, which is not a number a font can hold, and is now 300`], ['3OO', `${axis} was 3OO`], ['', `${axis} was empty`], ['-', `${axis} has no value in the file, so it is now 300`]]) {
     const { run, fails, passes } = await handChanged(minimumOf(value));
-    for (const line of value === '3OO' ? ['export otf', 'export ttf --only Bold', 'export otf --masters', 'export variable', 'export glyphs', 'export glyphspackage'] : ['export otf']) fails(line, NOT_READ, why);
+    for (const line of value === '3OO' ? ['export otf', 'export ttf --only Bold', 'export otf --masters', 'export variable', 'export variable-otf', 'export glyphs', 'export glyphspackage'] : ['export otf']) fails(line, NOT_READ, why);
     if (value !== '3OO') continue;
     assert.ok(run('said', '--ci', '-e', 'check all').stderr.includes(why), 'the opening says the same');
     for (const line of ['export ufo', 'export zip']) await passes(line); // the file's own text, 3OO and all
@@ -1028,7 +1028,7 @@ test('an instance with no readable place is judged as an instance; one that foll
 
 test('a sound font passes a CI export with the shell\'s bytes, and so does one whose default master is misnamed (#937)', async () => {
   const sound = await handChanged(midAndWide('', '<location><dimension name="Weight" uservalue="600"/></location>'));
-  for (const line of ['export otf', 'export variable', 'export glyphs']) await sound.passes(line);
+  for (const line of ['export otf', 'export variable', 'export variable-otf', 'export glyphs']) await sound.passes(line);
   // Said on opening too, but no number of it is none.
   const named = await handChanged(intoDesignspace('<lib><dict><key>com.stemma.designspace</key><dict><key>defaultMaster</key><string>m-gone</string></dict></dict></lib>'));
   assert.match(named.run('said', '--ci', '-e', 'check all').stderr, /named m-gone/);

@@ -676,6 +676,11 @@ export function assertOne(a, ctx) {
     const held = [...session.state.exports.values()].filter((p) => p.format === 'image').map((p) => `${p.options.section} by ${p.caller}`);
     return held.length === 1 && held[0] === `${a.heldPicture} by agent` ? null : `the pictures held are ${held.join(', ') || 'none'}, expected ${a.heldPicture} by agent alone`;
   }
+  if ('heldExport' in a) {
+    // The one font export that the agent asked for and the person has not accepted: { heldExport: 'variable-otf' }, a format.
+    const held = [...session.state.exports.values()].filter((p) => p.kind === 'export' && p.format !== 'image').map((p) => `${p.format} by ${p.caller}`);
+    return held.length === 1 && held[0] === `${a.heldExport} by agent` ? null : `the exports held are ${held.join(', ') || 'none'}, expected ${a.heldExport} by agent alone`;
+  }
   if ('skill' in a) {
     // A skill in the session's set: { skill: 'slab-serifs', source: 'project', exists }.
     const k = session.skills.get(a.skill);

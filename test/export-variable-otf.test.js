@@ -14,7 +14,7 @@ import { compileVariable } from '../src/export/variable.js';
 import { compileTarget } from '../src/export/compile.js';
 import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
 import { glyphOutline } from '../src/export/outlines.js';
-import { encodeCharString } from '../src/export/cff.js';
+import { encodeCharString, readIndex, writeIndex } from '../src/export/cff.js';
 import { cff2FromGlyphs } from '../src/export/cff2Write.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { shaper } from './support/harfbuzz.js';
@@ -252,6 +252,23 @@ test('variable .otf: an empty glyph, one that does not vary, and a font in which
   assert.deepEqual([at.a.blends, at.b.contours, table.strings[2].length, table.lists.length], [0, [], 0, 1]);
   assert.equal(describeAt(f.bytes, { wght: 1000 }).glyphs.b.advance, 300);
   assert.equal(describeAt(f.bytes, { wght: 1000 }).glyphs.a.advance, 600);
+});
+
+test('variable .otf: the font box and the side bearings are the default master\'s, wherever it stands in the list', async () => {
+  const font = fontOf(TWO, ['wght'], { a: { layers: { Light: makeLayer('a', 'Light', 400, [box(50, 60)]), Bold: makeLayer('a', 'Bold', 900, [box(-40, 900)]) } } }), was = await otf(font);
+  const turned = await otf({ ...font, masters: [...font.masters].reverse() });
+  for (const tag of ['head', 'hhea', 'hmtx']) assert.deepEqual(turned.tables.get(tag), was.tables.get(tag), tag);
+});
+
+test('variable .otf: regions that differ on their second axis only are two, and an INDEX past 64 KB reads back', () => {
+  const two = { ...curve(2, 'a'), regions: /** @type {[number, number, number][][]} */ ([[[0, 1, 1], [0, 0.5, 1]], [[0, 1, 1], [0, 1, 1]]]) };
+  assert.deepEqual(readTable(cff2FromGlyphs([two], { upm: 1000 })).lists, [two.regions]);
+  const items = Array.from({ length: 70 }, (_, i) => new Uint8Array(1000).fill(i));
+  for (const countBytes of /** @type {(2 | 4)[]} */ ([2, 4])) {
+    const b = writeIndex(items, { countBytes });
+    assert.equal(b.length, countBytes + 1 + 71 * 3 + 70000);
+    assert.deepEqual(countBytes === 2 ? readIndex(b, 0).items : index(b, 0), items);
+  }
 });
 
 test('variable .otf: the outlines are scaled by the font\'s own em', async () => {

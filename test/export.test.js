@@ -519,7 +519,7 @@ test('autohint: a font without zones, hints drawn by hand, or a TrueType export 
   const manual = await compileFonts(await hintedSample({ lib: { 'public.postscript.hints': { formatVersion: '1' } } }), { format: 'otf', masters: true, autohint: true });
   assert.ok(manual.failed.length >= 1);
   assert.match(manual.failed[0].reason, /hints drawn by hand \(n\).*Export without autohint/);
-  await assert.rejects(compileFonts(await hintedSample(), { format: 'ttf', autohint: true }), /export otf only.*#44/);
+  await assert.rejects(compileFonts(await hintedSample(), { format: 'ttf', autohint: true }), /export otf only.*#1199/);
   // One master with zones builds hinted; the other fails with its reason, and nothing else changes.
   const mixed = await hintedSample();
   delete mixed.masters[1].zones;

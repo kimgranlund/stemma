@@ -51,11 +51,11 @@
 //   triage      triage x3f9a2c1e   (what opening the font found, and what mends one of them; --strict fails on an open one, or a list that is not complete)
 //   triage settle x3f9a2c1e      triage reopen x3f9a2c1e      (the person's word on one place)
 //   triage empty [--permanently]     (what emptying originals/ would take away; then do it)
-//   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
+//   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable|variable-otf [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
-//     variable: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
-//     otf, ttf, variable, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
+//     variable, variable-otf: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
+//     otf, ttf, variable, variable-otf, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   sample            sample save EVE EVE --at "last E" [--size 96] [--group caps] [--build sha256:...] [--rtl] [--lang en] [--features kern=1,liga=0]
