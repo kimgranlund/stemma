@@ -12,7 +12,7 @@
 //                   Also there: delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
 //   Link a folder   (Chromium) keep the font's files in a folder on disk too, written at each save
-//   Export…         a window: .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf, SVG images; a click here is the person's own act, so it downloads now
+//   Export…         a window: .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf, SVG images; a check box packs a font for a website (.woff2); a click here is the person's own act, so it downloads now
 //   Theme           System, Light or Dark (src/ui/theme.js): a view setting of this browser, never an undo step
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
@@ -111,7 +111,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <form data-act="export-form">
         <header><h2 id="export-title">Export</h2></header>
         <div class="file-choices" data-act="formats" role="radiogroup" aria-labelledby="export-title"></div>
-        <footer><button type="button" data-act="export-cancel">Cancel</button><button type="submit" class="primary">Export</button></footer>
+        <footer><label class="file-choice" title="Packs the fonts as WOFF2, the format browsers load fastest. For the four font formats"><input type="checkbox" data-act="export-web"><span>For a website (.woff2)</span></label><button type="button" data-act="export-cancel">Cancel</button><button type="submit" class="primary">Export</button></footer>
       </form>
     </dialog>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"><span data-save-label></span></span>
@@ -155,19 +155,23 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   });
   /** What was exported last on this page, which the window opens on. */
   let format = 'otf';
+  const chosen = () => /** @type {HTMLInputElement | null} */ (exportDialog.querySelector('[name="stemma-format"]:checked'))?.value ?? format;
+  /** Only a font can be packed for a website. The check stays as it was for when one is chosen again. */
+  const showWeb = () => { const f = files.formats[chosen()]; q('export-web').disabled = !(f?.fonts || f?.variable); };
 
   function fillFormats() {
-    const on = exportDialog.querySelector('input:checked')?.value ?? format;
+    const on = chosen();
     q('formats').innerHTML = Object.entries({ ...files.formats, ...IMAGES }).map(([k, f]) => `<label class="file-choice"><input type="radio" name="stemma-format" value="${k}"${k === on ? ' checked' : ''}><span>${escapeHtml(f.label)} <small class="muted">${escapeHtml(f.summary)}</small></span></label>`).join('');
+    showWeb();
   }
 
-  /** Export what the window has chosen: the person's own click, so it downloads now. @param {string} key */
-  function exportAs(key) {
+  /** Export what the window has chosen: the person's own click, so it downloads now. @param {string} key @param {boolean} woff2 */
+  function exportAs(key, woff2) {
     if (Object.hasOwn(IMAGES, key)) {
       const { label, every } = IMAGES[/** @type {keyof typeof IMAGES} */ (key)];
       return exportImages(every).catch((error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(label.replace(' (zip)', '')), error }); });
     }
-    return run(() => noted(project({ action: 'export', format: key, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[key].label));
+    return run(() => noted(project({ action: 'export', format: key, direct: true, ...(woff2 ? { woff2 } : {}) }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[key].label));
   }
 
   /**
@@ -351,19 +355,21 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-close"]')) { e.preventDefault(); e.stopPropagation(); }
   }, { capture: true, signal });
   q('show-export').onclick = () => {
-    for (const r of exportDialog.querySelectorAll('input')) r.checked = r.value === format;
+    for (const r of exportDialog.querySelectorAll('[name="stemma-format"]')) r.checked = r.value === format;
+    showWeb();
     show(exportDialog);
-    const on = exportDialog.querySelector('input:checked');
+    const on = exportDialog.querySelector('[name="stemma-format"]:checked');
     on?.focus();
     on?.closest('label')?.scrollIntoView({ block: 'nearest' }); // the focus shows the button, not the words beside it
   };
   q('export-cancel').onclick = () => exportDialog.close();
   q('export-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
-    format = exportDialog.querySelector('input:checked')?.value ?? format;
+    format = chosen();
     exportDialog.close();
-    exportAs(format);
+    exportAs(format, q('export-web').checked === true && !q('export-web').disabled);
   };
+  q('formats').onchange = showWeb;
   q('copy-cancel').onclick = () => copyDialog.close();
   const dialogs = [copyDialog, openDialog, exportDialog];
   signal.addEventListener('abort', () => { for (const d of dialogs) d.close(); });

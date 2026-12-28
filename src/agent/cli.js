@@ -55,6 +55,7 @@
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
 //     variable, variable-otf: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
+//     otf, ttf, variable, variable-otf: [--woff2] packed for a website, as .woff2 files (src/export/woff2.js)
 //     otf, ttf, variable, variable-otf, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
@@ -668,7 +669,7 @@ export const COMMAND_TABLE = {
     const only = at >= 0 ? read[at + 1]?.text : null;
     if (at >= 0 && (!only || isFlag(read[at + 1]))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
     const format = read.find((w, i) => !isFlag(w) && (at < 0 || i !== at + 1))?.text ?? 'zip';
-    return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped'), autohint: toks.includes('--autohint') }, PERSON);
+    return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped'), autohint: toks.includes('--autohint'), ...(toks.includes('--woff2') ? { woff2: true } : {}) }, PERSON);
   },
   words({ t, rest }) {
     // The unknown-word queue: open words by default, every word with "words all".

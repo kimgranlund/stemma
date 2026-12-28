@@ -541,10 +541,17 @@ export async function openHost({ folder, from = null, family = null, surface = '
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** @type {string[]} */
   const exported = [];
+  /** The format each .woff2 was made by: a TrueType and an OpenType font packed have one name. @type {Map<string, string>} */
+  const packedBy = new Map();
   const files = createFileService({
     store, session, collectionContext,
-    download: async (/** @type {Uint8Array} */ bytes, /** @type {string} */ fileName) => {
+    download: async (/** @type {Uint8Array} */ bytes, /** @type {string} */ fileName, /** @type {string} */ format) => {
       const path = join(resolve(out), basename(fileName));
+      if (path.endsWith('.woff2')) {
+        const by = packedBy.get(path);
+        if (by && by !== format) throw new Error(`export ${format}: ${basename(path)} is already the file that export ${by} --woff2 wrote in this run, so it was not written over. Run one of them on its own with another --out folder.`);
+        packedBy.set(path, format);
+      }
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, bytes);
       exported.push(path);

@@ -12945,6 +12945,28 @@
    ]
   },
   {
+   "id": "export-web-font-line-waits",
+   "category": "doors",
+   "request": "Export the variable font for a website, in a command line. The export waits for the designer.",
+   "calls": [
+    {
+     "tool": "command",
+     "input": {
+      "line": "export variable --woff2"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "heldExport": "variable"
+    },
+    {
+     "result": "",
+     "matches": "WOFF2"
+    }
+   ]
+  },
+  {
    "id": "door-mcp-line-cannot-accept",
    "category": "doors",
    "request": "(An MCP client) Make the n 640 units wide, then accept it, in command lines.",

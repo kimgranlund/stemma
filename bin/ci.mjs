@@ -125,6 +125,7 @@ export function workflowText({ fonts, stemmaRef = FALLBACK_REF, branch = FALLBAC
 # origin/HEAD; ${FALLBACK_BRANCH} where git names none). Change it below if yours has another name.
 # Stemma is run from source, checked out beside the font, at the commit named in the "Check out
 # Stemma" step; if the Stemma repository is private to you, give that step a token that can read it.
+# Fonts for a website: add a step after Export that runs the same line with -e "export variable --woff2" in place of its -e.
 # PNG specimens are left out on purpose: add a Playwright step of your own to turn the SVGs into PNGs.
 
 name: Font check
