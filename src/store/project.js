@@ -399,7 +399,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     if (known) { known.disk = null; known.listing = null; }
     try { await recoverJournal(fs, root); } catch (err) {
       const why = String(/** @type {Error | undefined} */ (err)?.message ?? err);
-      throw new Error(`an earlier save that was cut short could not be finished (${why}), so nothing of this one was written. Your changes are still open here. Save again; if it fails again, make room where the project is kept first (in the browser, Browser storage in the Stemma menu)`, { cause: err });
+      throw new Error(`an earlier save that was cut short could not be finished (${why}), so nothing of this one was written. Your changes are still open here. Save again; if it fails again, make room where the project is kept first (in the browser, delete a font or use Free storage under Open… in the Stemma menu)`, { cause: err });
     }
     seen = await look();
   }

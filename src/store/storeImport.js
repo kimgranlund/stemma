@@ -53,7 +53,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     const release = await hold(id);
     copying = copy().then(release, (err) => {
       unwritten = { id, copy, release };
-      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, delete projects you no longer need or free storage (the storage command, or Free storage in the Stemma menu), then save.`);
+      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, delete projects you no longer need or free storage (the storage command, or Free storage under Open… in the Stemma menu), then save.`);
     });
   }
 
@@ -239,7 +239,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     async retryCopy() {
       if (!unwritten) return;
       try { await unwritten.copy(); } catch (err) {
-        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Make room first: delete projects you no longer need (delete NAME --permanently) or free storage (storage free; both are in the Stemma menu too), then try again.`);
+        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Make room first: delete projects you no longer need (delete NAME --permanently) or free storage (storage free; both are under Open… in the Stemma menu too), then try again.`);
       }
       unwritten.release();
       unwritten = null;
