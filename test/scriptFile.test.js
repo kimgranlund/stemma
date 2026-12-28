@@ -331,3 +331,14 @@ test('a format 1 script replays each act under the agent\'s row, as every caller
   const now = await replayOn(`# stemma-script ${SCRIPT_FORMAT}\n${acts}`, start);
   assert.match(now.r.failures.join(), /accept \$p1 failed on replay: No open proposal/);
 });
+
+test('a replay stops at a line that failed when it was saved and runs now, before an accept lands another proposal than the one meant', async () => {
+  // As main saved it before an MCP client could propose the system: the second edit was $p1, and the designer accepted it.
+  const before = (/** @type {string} */ failed) => `# stemma-script 3\n# by mcp\n# failed (mcp): ${failed}\nglyph n\nmaster Light\n# by mcp\nedit setWidth width=700 -- Wider n\naccept $p1\n`;
+  for (const failed of ['system set stem=90 --case upper -- s', 'edit setWidth width=650 -- Other']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' }), width = s.font.glyphs.n.layers['m-light'].width;
+    const r = await replayScript(before(failed), { registry, run: (line, opts) => runCommand(s, line, { record: false, ...opts }) });
+    assert.deepEqual(r.failures, [`${failed} failed when it was saved but ran on replay`]);
+    assert.deepEqual([s.font.glyphs.n.layers['m-light'].width, s.font.settings?.font?.system, [...s.state.proposals.keys()]], [width, undefined, ['$p1']], 'held, and nothing after it ran');
+  }
+});

@@ -183,7 +183,8 @@ export function opsDrift(header, registry) {
  * Replay a saved script, line by line, through run (runCommand on a session opened at the font the
  * script starts from, with record: false). Header and other comments run nothing, "# ids" lines give
  * the next act its ids, and a "# failed" line must fail again. Stops at the first line that fails
- * when it ran live. Returns the drift warning (opsDrift) and what did not replay.
+ * when it ran live, or runs when it failed: what it does then, and a $p number it takes, are not what
+ * the lines after it mean. Returns the drift warning (opsDrift) and what did not replay.
  * @param {string} text
  * @param {{ registry: Parameters<typeof opsDrift>[1], run: (line: string, opts: { replay: boolean }) => Promise<unknown> }} opts run passes its second argument on to runCommand
  * @returns {Promise<{ warning: string | null, failures: string[] }>}
@@ -205,7 +206,7 @@ export async function replayScript(text, { registry, run }) {
     if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent', { replay });
     try { await run(line, { replay }); } catch (x) { err = x; }
     if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
-    if (!err && failed) failures.push(`${line} failed when it was saved but ran on replay`);
+    if (!err && failed) { failures.push(`${line} failed when it was saved but ran on replay`); break; }
   }
   return { warning, failures };
 }
