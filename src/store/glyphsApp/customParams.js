@@ -12,7 +12,9 @@
 
 import { numberOr, numberOrText } from './glyphs2.js';
 
-/** Glyphs custom parameter -> fontinfo.plist key, for the values that are numbers or lists of numbers. */
+/** @import { GlyphsParam, GlyphsProperty } from './types.js' */
+
+/** Glyphs custom parameter -> fontinfo.plist key, for the values that are numbers or lists of numbers. @type {Record<string, string>} */
 const PARAM_INFO = {
   hheaAscender: 'openTypeHheaAscender', hheaDescender: 'openTypeHheaDescender', hheaLineGap: 'openTypeHheaLineGap',
   panose: 'openTypeOS2Panose', fsType: 'openTypeOS2Type',
@@ -26,16 +28,17 @@ const PARAM_INFO = {
   blueScale: 'postscriptBlueScale', blueShift: 'postscriptBlueShift',
   underlinePosition: 'postscriptUnderlinePosition', underlineThickness: 'postscriptUnderlineThickness',
 };
+/** @type {Record<string, number>} */
 const SELECTION_BITS = { 'Use Typo Metrics': 7, 'Has WWS Names': 8 };
-/** Glyphs' defaults where ufo2ft's differ: fsType editable embedding, and the underline. */
+/** Glyphs' defaults where ufo2ft's differ: fsType editable embedding, and the underline. @type {Readonly<Record<string, number | number[]>>} */
 export const GLYPHS_DEFAULT_INFO = Object.freeze({ openTypeOS2Type: [3], postscriptUnderlineThickness: 50, postscriptUnderlinePosition: -100 });
 
-const enabled = (p) => String(p.disabled ?? '0') !== '1';
-const truthy = (v) => v === true || v === 1 || String(v) === '1' || String(v).toLowerCase() === 'true';
+const enabled = (/** @type {GlyphsParam} */ p) => String(p.disabled ?? '0') !== '1';
+const truthy = (/** @type {unknown} */ v) => v === true || v === 1 || String(v) === '1' || String(v).toLowerCase() === 'true';
 
 /**
  * Writes the mapped parameters into `info` (a fontinfo.plist dictionary) and returns their names.
- * @param {{ name: string, value?: any, disabled?: any }[] | undefined} params
+ * @param {GlyphsParam[] | undefined} params
  * @param {Record<string, any>} info
  * One of a list that cannot be read keeps its text, for the caller to take out with soundEntries.
  * @returns {Set<string>}
@@ -68,7 +71,7 @@ const INFO_PARAM = Object.fromEntries(Object.entries(PARAM_INFO).reverse().map((
 /** The custom parameter that a fontinfo.plist key comes from, or the key. @param {string} key @returns {string} */
 export const paramOfInfo = (key) => INFO_PARAM[key] ?? key;
 
-const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const sameValue = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * A master's fontinfo.plist fields that have a Glyphs custom parameter, as master custom parameters,
@@ -114,7 +117,7 @@ const PROPERTY_INFO = [
 /** Custom parameters glyphsLib copies to the fontinfo key of the same name (GLYPHS_UFO_CUSTOM_PARAMS_NO_SHORT_NAME), the ones that are text. */
 const SAME_NAME_INFO = ['styleMapFamilyName', 'styleMapStyleName', 'postscriptWeightName'];
 
-/** A localised property's value as glyphsLib reads it (classes.py GSFontInfoValue.value): dflt, default, ENG, else the first. */
+/** A localised property's value as glyphsLib reads it (classes.py GSFontInfoValue.value): dflt, default, ENG, else the first. @param {GlyphsProperty[] | undefined} list @param {string} key @returns {unknown} */
 export function propertyValue(list, key) {
   const p = (list ?? []).find((x) => x.key === key);
   if (!p) return undefined;
@@ -127,7 +130,7 @@ export function propertyValue(list, key) {
  * A Glyphs 3 variable font setting's font info (public.fontInfo of its <variable-font>), as glyphsLib 6.17.2's
  * _to_designspace_varfont builds it (builder/instances.py, read 13 December 2026): its custom parameters and
  * properties through the same mapping as a master's, with none of Glyphs' defaults added (set_default_params=False).
- * @param {{ customParameters?: any[], properties?: any[] }} inst
+ * @param {{ customParameters?: GlyphsParam[], properties?: GlyphsProperty[] }} inst
  * @returns {{ info: Record<string, any>, mapped: Set<string> }}
  */
 export function variableSettingInfo(inst) {
@@ -154,7 +157,7 @@ const LOCALISED = new Set(['licenses', 'trademarks', 'descriptions', 'sampleText
  * A variable font's public.fontInfo back as a Glyphs 3 variable font setting's properties and custom parameters,
  * the reverse of variableSettingInfo; `left` names the keys Glyphs has no field for.
  * @param {Record<string, any>} info
- * @returns {{ properties: any[], customParameters: { name: string, value: any }[], left: string[] }}
+ * @returns {{ properties: GlyphsProperty[], customParameters: { name: string, value: any }[], left: string[] }}
  */
 export function variableSettingFromInfo(info) {
   const properties = [], used = new Set();

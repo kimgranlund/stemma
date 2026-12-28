@@ -11,12 +11,15 @@
 // writes them the way Glyphs 3 does: one key per line, arrays of scalars
 // inline ("(329,0)"), keys in the order given.
 
+/** What a file can hold once it is parsed. @typedef {string | { data: Uint8Array } | OpenStepValue[] | { [key: string]: OpenStepValue }} OpenStepValue */
+
 const UNQUOTED = /[A-Za-z0-9_.$/+-]/;
 
-/** Parse .glyphs text into plain data. Throws with a line number on a syntax error. */
+/** Parse .glyphs text into plain data. Throws with a line number on a syntax error. @param {string} text @returns {OpenStepValue} */
 export function parseOpenStep(text) {
   let i = 0;
   const n = text.length;
+  /** @type {(msg: string) => never} */
   const fail = (msg) => {
     const line = text.slice(0, i).split('\n').length;
     throw new Error(`.glyphs: ${msg} at line ${line}`);
@@ -29,6 +32,7 @@ export function parseOpenStep(text) {
       return;
     }
   };
+  /** @returns {OpenStepValue} */
   function value() {
     skip();
     const c = text[i];
@@ -41,6 +45,7 @@ export function parseOpenStep(text) {
   }
   function dict() {
     i++;
+    /** @type {Record<string, OpenStepValue>} */
     const out = {};
     for (;;) {
       skip();
@@ -56,6 +61,7 @@ export function parseOpenStep(text) {
       else if (text[i] !== '}') fail(`expected ";" after the value of ${key}`);
     }
   }
+  /** @returns {OpenStepValue[]} */
   function array() {
     i++;
     const out = [];
@@ -81,7 +87,7 @@ export function parseOpenStep(text) {
       else if (e === 't') out += '\t';
       else if (e === 'r') out += '\r';
       else if (e === 'U' || e === 'u') { const h = /^[0-9A-Fa-f]{4}/.exec(text.slice(i))?.[0]; if (!h) fail('bad \\U escape'); out += String.fromCharCode(parseInt(h, 16)); i += 4; }
-      else if (/[0-7]/.test(e)) { const o = /^[0-7]{1,3}/.exec(text.slice(i - 1))[0]; out += String.fromCharCode(parseInt(o, 8)); i += o.length - 1; }
+      else if (/[0-7]/.test(e)) { const o = /^[0-7]{1,3}/.exec(text.slice(i - 1))?.[0] ?? ''; out += String.fromCharCode(parseInt(o, 8)); i += o.length - 1; }
       else out += e; // \" \\ and anything else stand for themselves
     }
   }
@@ -99,7 +105,7 @@ export function parseOpenStep(text) {
   return out;
 }
 
-/** Write plain data as .glyphs text. Values that are undefined or null are left out. */
+/** Write plain data as .glyphs text. Values that are undefined or null are left out. @param {unknown} value */
 export function writeOpenStep(value) {
   return `${val(value)}\n`;
 }
@@ -107,6 +113,7 @@ export function writeOpenStep(value) {
 const BARE = /^[A-Za-z0-9_.]+$/;
 const NUMERIC = /^-?(\d+\.?\d*|\.\d+)$/;
 
+/** @param {string} s */
 function str(s) {
   // Glyphs leaves names and numbers bare, and quotes anything else; a string that
   // looks like a number is quoted so it reads back as text (a glyph called "1").
@@ -114,19 +121,22 @@ function str(s) {
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
+/** @param {number} x */
 function openstepNumber(x) {
   if (!Number.isFinite(x)) throw new Error(`.glyphs: cannot write ${x}`);
   return String(Math.round(x * 1e5) / 1e5);
 }
 
+/** @param {unknown} v @returns {string | null} null for a list or a dictionary */
 function scalar(v) {
   if (typeof v === 'number') return openstepNumber(v);
   if (typeof v === 'boolean') return v ? '1' : '0';
   if (typeof v === 'string') return str(v);
-  if (v && v.data instanceof Uint8Array) return `<${[...v.data].map((b) => b.toString(16).padStart(2, '0')).join('')}>`;
+  if (v && typeof v === 'object' && 'data' in v && v.data instanceof Uint8Array) return `<${[...v.data].map((b) => b.toString(16).padStart(2, '0')).join('')}>`;
   return null;
 }
 
+/** @param {unknown} v @returns {string} */
 function val(v) {
   const s = scalar(v);
   if (s !== null) return s;

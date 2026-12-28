@@ -12,6 +12,12 @@
 import { overlayFeatureVariations } from '../../export/featureVars.js';
 import { numberOrText } from './glyphs2.js';
 
+/** @import { AxisRules, GlyphsGlyph, GlyphsLayer } from './types.js' */
+/** A glyph with a list of layers, each with its _rules. @typedef {GlyphsGlyph & { layers: GlyphsLayer[] }} RuledGlyph */
+/** The box a bracket layer is for: by axis, its least and greatest design value. @typedef {Record<string, [number, number]>} BracketBox */
+/** A designspace axis. @typedef {{ name: string, tag: string, min: number, max: number, map?: number[][] | null }} BracketAxis */
+/** @typedef {{ box: BracketBox, layers: { layer: GlyphsLayer, master: string, implicit: boolean }[] }} BracketEntry */
+
 /**
  * Glyph lib key on a bracket glyph: { glyph, name, axisRules }, or { glyph, implicit: true } when a master layer
  * stands in or the layer was made for a composite by alignAlternates (so an export leaves it out, and the next
@@ -24,16 +30,16 @@ const GLYPHS2_BRACKET_RE = /.*([[\]])\s*(\d+)\s*\].*/;
  * A layer's axis rules, [min | null, max | null] per axis in axis order, or null when it is not a
  * bracket layer. Glyphs 3 keeps them in attr.axisRules; a Glyphs 2 layer name "[100]" or "]100]"
  * bounds the first axis.
- * @param {any} layer
+ * @param {Pick<GlyphsLayer, 'name' | 'attr' | '_rules'>} layer
  * @param {number} formatVersion
- * @returns {any[][] | null} numbers and nulls, and an UnreadNumber for a bound that is none
+ * @returns {AxisRules | null} an UnreadNumber is a bound that is no number
  */
 export function axisRules(layer, formatVersion) {
   if (layer._rules !== undefined) return layer._rules;
   if (formatVersion > 2) {
     const rules = layer.attr?.axisRules;
     if (!Array.isArray(rules)) return null;
-    const num = (v) => (v === undefined || v === null || v === '' ? null : numberOrText(v));
+    const num = (/** @type {unknown} */ v) => (v === undefined || v === null || v === '' ? null : numberOrText(v));
     return rules.map((r) => [num(r?.min), num(r?.max)]);
   }
   const m = GLYPHS2_BRACKET_RE.exec(layer.name ?? '');
@@ -42,18 +48,25 @@ export function axisRules(layer, formatVersion) {
   return m[1] === ']' ? [[null, v]] : [[v, null]];
 }
 
-const bounded = (rules) => (rules ?? []).some(([lo, hi]) => lo != null || hi != null);
-const rulesKey = (rules) => JSON.stringify(rules);
+/** What a map has at a key, made first where it has nothing. @template V @param {Map<string, V>} map @param {string} key @param {() => V} make @returns {V} */
+const heldOr = (map, key, make) => { let v = map.get(key); if (v === undefined) map.set(key, v = make()); return v; };
+const bounded = (/** @type {AxisRules | null | undefined} */ rules) => (rules ?? []).some(([lo, hi]) => lo != null || hi != null);
+const rulesKey = (/** @type {AxisRules} */ rules) => JSON.stringify(rules);
 
-/** Glyphs 3 reverse bracket layers become ordinary ones; blank alternates lose their rules. */
+/**
+ * Glyphs 3 reverse bracket layers become ordinary ones; blank alternates lose their rules.
+ * @param {GlyphsGlyph[]} glyphs @param {Set<string>} masterIds @returns {RuledGlyph[]}
+ */
 function resolveReverse(glyphs, masterIds) {
   return glyphs.map((g) => {
+    /** @type {GlyphsLayer[]} */
     let layers = (g.layers ?? []).map((l) => ({ ...l, _rules: axisRules(l, 3) }));
     // Each layer -> what takes its place: a swapped pair trades places, a blank alternate loses its rules.
+    /** @type {Map<GlyphsLayer, GlyphsLayer>} */
     const replace = new Map();
     for (const master of layers.filter((l) => masterIds.has(String(l.layerId)))) {
       const blanks = layers.filter((l) => !masterIds.has(String(l.layerId)) && String(l.associatedMasterId) === String(master.layerId)
-        && Object.keys(l.attr ?? {}).join() === 'axisRules' && !l.partSelection && l._rules?.length > 0 && !bounded(l._rules));
+        && Object.keys(l.attr ?? {}).join() === 'axisRules' && !l.partSelection && !!l._rules?.length && !bounded(l._rules));
       const masterBounded = master._rules != null && bounded(master._rules);
       if (masterBounded && blanks.length === 1) {
         const blank = blanks[0];
@@ -71,32 +84,31 @@ function resolveReverse(glyphs, masterIds) {
   });
 }
 
-/** A composite gets a bracket layer (a copy of its master layer) for every bracket its components have. */
+/**
+ * A composite gets a bracket layer (a copy of its master layer) for every bracket its components have.
+ * @param {RuledGlyph[]} glyphs @param {Set<string>} masterIds @param {number} formatVersion
+ */
 function alignAlternates(glyphs, masterIds, formatVersion) {
+  /** @type {RuledGlyph[]} */
   const out = glyphs.map((g) => ({ ...g, layers: (g.layers ?? []).map((l) => ({ ...l, _rules: axisRules(l, formatVersion) })) }));
   const byName = new Map(out.map((g) => [String(g.glyphname), g]));
-  /** @type {Map<string, Map<string, any>>} master -> glyph -> master layer */
+  /** @type {Map<string, Map<string, GlyphsLayer>>} master -> glyph -> master layer */
   const masterLayers = new Map();
-  /** @type {Map<string, Map<string, any[]>>} master -> glyph -> bracket layers */
+  /** @type {Map<string, Map<string, GlyphsLayer[]>>} master -> glyph -> bracket layers */
   const alternates = new Map();
   for (const g of out) {
     for (const l of g.layers) {
       if (masterIds.has(String(l.layerId))) {
-        if (!masterLayers.has(String(l.layerId))) masterLayers.set(String(l.layerId), new Map());
-        masterLayers.get(String(l.layerId)).set(String(g.glyphname), l);
+        heldOr(masterLayers, String(l.layerId), () => new Map()).set(String(g.glyphname), l);
       } else if (masterIds.has(String(l.associatedMasterId)) && l._rules) {
-        const m = String(l.associatedMasterId);
-        if (!alternates.has(m)) alternates.set(m, new Map());
-        const list = alternates.get(m).get(String(g.glyphname)) ?? [];
-        list.push(l);
-        alternates.get(m).set(String(g.glyphname), list);
+        heldOr(heldOr(alternates, String(l.associatedMasterId), () => new Map()), String(g.glyphname), () => []).push(l);
       }
     }
   }
-  const ruleSet = (m, name) => new Set((alternates.get(m)?.get(name) ?? []).map((l) => rulesKey(l._rules)));
+  const ruleSet = (/** @type {string} */ m, /** @type {string} */ name) => new Set((alternates.get(m)?.get(name) ?? []).map((l) => rulesKey(l._rules ?? [])));
   const warnings = [];
   for (;;) {
-    /** @type {Map<string, { glyph: string, master: string, needed: Set<string> }>} */
+    /** @type {Map<string, { glyph: string, master: string, base: GlyphsLayer, needed: Set<string> }>} base: the glyph's layer in the master */
     const problems = new Map();
     for (const [m, layers] of masterLayers) {
       for (const [name, layer] of layers) {
@@ -106,23 +118,20 @@ function alignAlternates(glyphs, masterIds, formatVersion) {
           const theirs = ruleSet(m, String(s.ref));
           const needed = [...theirs].filter((k) => !mine.has(k));
           if (!needed.length) continue;
-          const key = `${name}\u0000${m}`;
-          if (!problems.has(key)) problems.set(key, { glyph: name, master: m, needed: new Set() });
-          for (const k of needed) problems.get(key).needed.add(k);
+          const problem = heldOr(problems, `${name}\u0000${m}`, () => ({ glyph: name, master: m, base: layer, needed: new Set() }));
+          for (const k of needed) problem.needed.add(k);
         }
       }
     }
     if (!problems.size) break;
-    for (const { glyph, master, needed } of problems.values()) {
+    for (const { glyph, master, base, needed } of problems.values()) {
       if (alternates.get(master)?.get(glyph)?.length) warnings.push(`${glyph} has different bracket layers from the components it uses, so some are not applied (as glyphsLib does)`);
-      const sortKey = (rules) => rules.map(([lo, hi]) => [lo ?? -Infinity, hi ?? Infinity]);
-      const cmp = (a, b) => { const x = sortKey(a), y = sortKey(b); for (let i = 0; i < Math.min(x.length, y.length); i++) for (let j = 0; j < 2; j++) if (x[i][j] !== y[i][j]) return x[i][j] - y[i][j]; return x.length - y.length; };
+      const sortKey = (/** @type {(number | null)[][]} */ rules) => rules.map(([lo, hi]) => [lo ?? -Infinity, hi ?? Infinity]);
+      const cmp = (/** @type {(number | null)[][]} */ a, /** @type {(number | null)[][]} */ b) => { const x = sortKey(a), y = sortKey(b); for (let i = 0; i < Math.min(x.length, y.length); i++) for (let j = 0; j < 2; j++) if (x[i][j] !== y[i][j]) return x[i][j] - y[i][j]; return x.length - y.length; };
       for (const rules of [...needed].map((k) => JSON.parse(k)).sort(cmp)) {
-        const base = masterLayers.get(master).get(glyph);
         const layer = { ...base, layerId: '', associatedMasterId: base.layerId, _rules: rules, _synthesized: true };
-        byName.get(glyph).layers.push(layer);
-        if (!alternates.has(master)) alternates.set(master, new Map());
-        alternates.get(master).set(glyph, [...(alternates.get(master).get(glyph) ?? []), layer]);
+        byName.get(glyph)?.layers.push(layer);
+        heldOr(heldOr(alternates, master, () => new Map()), glyph, () => []).push(layer);
       }
     }
   }
@@ -132,24 +141,24 @@ function alignAlternates(glyphs, masterIds, formatVersion) {
 /**
  * Run glyphsLib's preflight on the glyphs: reverse brackets resolved (Glyphs 3), then composites
  * aligned with their components' brackets. Each layer gets _rules (its axis rules, or null).
- * @param {any[]} glyphs
+ * @param {GlyphsGlyph[]} glyphs
  * @param {Set<string>} masterIds
  * @param {number} formatVersion
- * @param {(glyph: any, layer: any, own: boolean) => boolean} sound whether a layer's range can be read. One that cannot is taken out here, before a
+ * @param {(glyph: RuledGlyph, layer: GlyphsLayer, own: boolean) => boolean} sound whether a layer's range can be read. One that cannot is taken out here, before a
  *   composite copies it: with its layer when that is a bracket layer (own), and alone from a smart or background layer, which only composites take it from.
  */
 export function preflightBrackets(glyphs, masterIds, formatVersion, sound) {
-  const withRange = (/** @type {any} */ g, /** @type {any} */ l) => {
+  const withRange = (/** @type {RuledGlyph} */ g, /** @type {GlyphsLayer} */ l) => {
     if (!l._rules || masterIds.has(String(l.layerId)) || !masterIds.has(String(l.associatedMasterId ?? ''))) return [l];
     const own = !(g.partsSettings?.length && l.partSelection) && !String(l.name ?? '').includes('.background');
     return sound(g, l, own) ? [l] : own ? [] : [{ ...l, _rules: null }];
   };
-  const resolved = (formatVersion > 2 ? resolveReverse(glyphs, masterIds) : glyphs.map((g) => ({ ...g, layers: (g.layers ?? []).map((/** @type {any} */ l) => ({ ...l, _rules: axisRules(l, formatVersion) })) })))
-    .map((g) => ({ ...g, layers: g.layers.flatMap((/** @type {any} */ l) => withRange(g, l)) }));
+  const resolved = (formatVersion > 2 ? resolveReverse(glyphs, masterIds) : glyphs.map((g) => ({ ...g, layers: (g.layers ?? []).map((l) => ({ ...l, _rules: axisRules(l, formatVersion) })) })))
+    .map((g) => ({ ...g, layers: g.layers.flatMap((l) => withRange(g, l)) }));
   return alignAlternates(resolved, masterIds, formatVersion);
 }
 
-/** The design-space min and max of an axis: its map's design values, else its range. */
+/** The design-space min and max of an axis: its map's design values, else its range. @param {BracketAxis} axis */
 function designRange(axis) {
   if (!axis.map?.length) return [axis.min, axis.max];
   const d = axis.map.map(([, v]) => v);
@@ -163,39 +172,40 @@ function designRange(axis) {
  * -> master id -> master layer, for the masters a bracket box has no layer of its own in.
  * Returns { glyphs: [{ name, parent, master, layer, box, implicit }], rules: [{ name, box, subs }] }:
  * one entry per bracket glyph per master, and the designspace rules (boxes by axis name, design values).
- * @param {{ glyph: string, layer: any, master: string, exported: boolean }[]} brackets
- * @param {{ name: string, tag: string, min: number, max: number, map?: number[][] | null }[]} axes
+ * @param {{ glyph: string, layer: GlyphsLayer, master: string, exported: boolean }[]} brackets
+ * @param {BracketAxis[]} axes
  * @param {string[]} masterIds
- * @param {Map<string, Map<string, any>>} masterLayers
+ * @param {Map<string, Map<string, GlyphsLayer>>} masterLayers
  */
 export function bracketGlyphs(brackets, axes, masterIds, masterLayers) {
+  /** @type {Map<string, string[]>} */
   const names = new Map(); // glyph -> [box keys], in the order first seen: varAlt01, varAlt02 ...
-  const nameOf = (glyph, key) => {
-    if (!names.has(glyph)) names.set(glyph, []);
-    const list = names.get(glyph);
+  const nameOf = (/** @type {string} */ glyph, /** @type {string} */ key) => {
+    const list = heldOr(names, glyph, () => []);
     if (!list.includes(key)) list.push(key);
     return `${glyph}.BRACKET.varAlt${String(list.indexOf(key) + 1).padStart(2, '0')}`;
   };
-  /** @type {Map<string, Map<string, { box: Record<string, number[]>, layers: { layer: any, master: string, implicit: boolean }[] }>>} */
+  /** @type {Map<string, Map<string, BracketEntry>>} */
   const map = new Map();
+  /** @type {[BracketBox[], Record<string, string>][]} */
   const conditional = [];
   for (const b of brackets) {
     // The box: the rules on each axis, in design values, leaving out an axis whose range is the whole axis.
+    /** @type {BracketBox} */
     const box = {};
     axes.forEach((a, i) => {
-      const r = b.layer._rules[i];
+      // preflightBrackets left out a layer with a bound that is no number.
+      const r = /** @type {(number | null)[] | undefined} */ (b.layer._rules?.[i]);
       if (!r) return;
       const [dmin, dmax] = designRange(a);
       const lo = r[0] ?? dmin, hi = r[1] ?? dmax;
       if (lo !== dmin || hi !== dmax) box[a.tag] = [lo, hi];
     });
     const key = JSON.stringify(Object.entries(box).sort());
-    if (!map.has(b.glyph)) map.set(b.glyph, new Map());
-    if (!map.get(b.glyph).has(key)) map.get(b.glyph).set(key, { box, layers: [] });
-    map.get(b.glyph).get(key).layers.push({ layer: b.layer, master: b.master, implicit: false });
+    heldOr(heldOr(map, b.glyph, () => new Map()), key, () => ({ box, layers: [] })).layers.push({ layer: b.layer, master: b.master, implicit: false });
     const name = nameOf(b.glyph, key);
     if (!b.exported) continue;
-    const byName = Object.fromEntries(Object.entries(box).map(([tag, v]) => [axes.find((a) => a.tag === tag).name, v]));
+    const byName = Object.fromEntries(Object.entries(box).map(([tag, v]) => [axes.find((a) => a.tag === tag)?.name, v]));
     conditional.push([[byName], { [b.glyph]: name }]);
   }
   // Every master without a bracket layer for a box uses its master layer there.
@@ -203,7 +213,10 @@ export function bracketGlyphs(brackets, axes, masterIds, masterLayers) {
   for (const [glyph, boxes] of map) {
     for (const [key, entry] of boxes) {
       const has = new Set(entry.layers.map((l) => l.master));
-      for (const m of masterIds) if (!has.has(m) && masterLayers.get(glyph)?.has(m)) entry.layers.push({ layer: masterLayers.get(glyph).get(m), master: m, implicit: true });
+      for (const m of masterIds) {
+        const layer = has.has(m) ? undefined : masterLayers.get(glyph)?.get(m);
+        if (layer) entry.layers.push({ layer, master: m, implicit: true });
+      }
       all.add(nameOf(glyph, key));
     }
   }
@@ -213,13 +226,13 @@ export function bracketGlyphs(brackets, axes, masterIds, masterLayers) {
       const name = nameOf(glyph, key);
       for (const { layer, master, implicit } of entry.layers) {
         // A component whose base glyph has a bracket glyph for the same box places that one instead.
-        const swap = (ref) => { const k = names.get(ref)?.includes(key) ? nameOf(ref, key) : null; return k && all.has(k) ? k : ref; };
+        const swap = (/** @type {string} */ ref) => { const k = names.get(ref)?.includes(key) ? nameOf(ref, key) : null; return k && all.has(k) ? k : ref; };
         const shapes = (layer.shapes ?? []).map((s) => (s.ref === undefined ? s : { ...s, ref: swap(String(s.ref)) }));
         out.push({ name, parent: glyph, master, layer: { ...layer, shapes }, box: entry.box, implicit });
       }
     }
   }
-  const fmt = (v) => String(v);
+  const fmt = (/** @type {number} */ v) => String(v);
   const rules = overlayFeatureVariations(conditional).map(([box, mappings]) => {
     const subs = Object.assign({}, ...mappings);
     return { name: `BRACKET.${Object.entries(box).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, [lo, hi]]) => `${n}_${fmt(lo)}_${fmt(hi)}`).join('.')}`, box, subs: Object.entries(subs) };
@@ -241,6 +254,7 @@ export function expandKerning(parent, bracket, groups, kerning) {
     if (list.includes(parent) && !list.includes(bracket)) list.push(bracket);
   }
   if (!kerning) return;
+  /** @type {[string, string, number][]} */
   const add = [];
   for (const [a, row] of Object.entries(kerning)) {
     for (const [b, v] of Object.entries(row)) {

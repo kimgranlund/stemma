@@ -18,10 +18,13 @@ import { basename, dirname, join, toText } from '../../formats/filePaths.js';
 import { glyphFileName } from '../glif.js';
 import { passFault, readOf } from '../fileFaults.js';
 
+/** @import { GlyphsGlyph } from './types.js' */
+
 /**
  * Where a package is in a tree of paths: the folder that holds fontinfo.plist and
  * glyphs/*.glyph ('' when the package itself was picked). null when there is none;
  * throws when there are two.
+ * @param {string[]} paths
  */
 export function findPackage(paths) {
   const set = new Set(paths);
@@ -50,15 +53,16 @@ export function readPackage(tree, root = findPackage([...tree.keys()]), faults) 
     if (ui.displayStrings && !ui.DisplayStrings) { ui.DisplayStrings = ui.displayStrings; delete ui.displayStrings; }
     Object.assign(doc, ui);
   }
+  /** @type {GlyphsGlyph[]} */
   const glyphs = [];
   const prefix = join(root, 'glyphs') + '/';
   for (const [p, data] of tree) {
     if (!p.startsWith(prefix) || !p.endsWith('.glyph') || p.slice(prefix.length).includes('/')) continue;
-    const g = readOf(p, () => parseOpenStep(toText(data)), faults);
+    const g = /** @type {GlyphsGlyph | undefined} */ (/** @type {unknown} */ (readOf(p, () => parseOpenStep(toText(data)), faults)));
     if (g && typeof g === 'object' && g.glyphname != null) glyphs.push(g);
     else passFault(p, new Error(`${p} is not a Glyphs glyph.`), faults);
   }
-  const key = (g) => (at.has(String(g.glyphname)) ? [0, at.get(String(g.glyphname)), ''] : [1, 0, String(g.glyphname)]);
+  const key = (/** @type {GlyphsGlyph} */ g) => (at.has(String(g.glyphname)) ? [0, at.get(String(g.glyphname)), ''] : [1, 0, String(g.glyphname)]);
   glyphs.sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
   doc.glyphs = glyphs;
   return doc;
@@ -67,6 +71,7 @@ export function readPackage(tree, root = findPackage([...tree.keys()]), faults) 
 /**
  * Glyphs 3 data (as writeGlyphs.js builds it) -> the files of Name.glyphspackage,
  * as a Map of path (inside the package) -> text.
+ * @param {{ glyphs?: GlyphsGlyph[], DisplayStrings?: unknown[], [key: string]: unknown }} doc
  */
 export function writePackage(doc) {
   const { glyphs = [], DisplayStrings, ...info } = doc;
