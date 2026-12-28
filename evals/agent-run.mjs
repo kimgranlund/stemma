@@ -503,7 +503,7 @@ async function main() {
     for (const r of results) if (!r.pass) console.log(`FAIL ${r.id}\n  ${r.failures.join('\n  ')}`);
     const passed = results.filter((r) => r.pass).length;
     console.log(`Agent evals (reference): ${passed}/${results.length} cases solvable and not vacuous`);
-    if (passed !== results.length) process.exitCode = 1;
+    if (passed !== results.length || !results.length) process.exitCode = 1;
     return;
   }
 

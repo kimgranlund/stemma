@@ -8,6 +8,10 @@
 //   node evals/run.mjs                 run every case
 //   node evals/run.mjs --filter sharp  run cases whose id or category matches
 //   node evals/run.mjs --json          print one JSON record per case
+//   node evals/run.mjs --cases FILE    another file of cases
+//
+// It is the one run that judges every case in `npm run check` and in CI (test/evals.test.js holds the assertions to wrong
+// calls), so it fails when a case does and when there is none to run.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -782,7 +786,8 @@ async function main() {
   const args = process.argv.slice(2);
   const fi = args.indexOf('--filter');
   const filter = fi >= 0 ? new RegExp(args[fi + 1], 'i') : null;
-  const cases = loadCases().filter((c) => !filter || filter.test(c.id) || filter.test(c.category));
+  const ci = args.indexOf('--cases');
+  const cases = loadCases(ci >= 0 ? args[ci + 1] ?? '' : undefined).filter((c) => !filter || filter.test(c.id) || filter.test(c.category));
   const results = [];
   for (const c of cases) results.push(await runCase(c));
   if (args.includes('--json')) { for (const r of results) console.log(JSON.stringify(r)); }
@@ -794,7 +799,7 @@ async function main() {
   }
   const passed = results.filter((r) => r.pass).length;
   console.log(`Evals: ${passed}/${results.length} pass`);
-  if (passed !== results.length) process.exitCode = 1;
+  if (passed !== results.length || !results.length) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
-import { loadAgentCases, callRecord, checkCases, viewKey, runReference, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
+import { loadAgentCases, callRecord, checkCases, viewKey, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -40,20 +40,13 @@ test('the shape check refuses mayAsk beside shouldAsk', () => {
   assert.match(checkCases([{ ...c, shouldAsk: true }]).join(), /mayAsk goes without shouldAsk/);
 });
 
-test('every reference solution passes and no case passes on the untouched font', async () => {
-  const results = await runReference(cases);
-  assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
-});
-
 const hard = loadAgentCases(new URL('../evals/agent-hard.json', import.meta.url));
 const hardById = Object.fromEntries(hard.map((c) => [c.id, c]));
 
-test('the multi-step set is well formed, has no id the main set uses, and every reference passes', async () => {
+test('the multi-step set is well formed, and has no id the main set uses', () => {
   assert.deepEqual(checkCases(hard), []);
   assert.ok(hard.length >= 10, `${hard.length} cases`);
   assert.deepEqual(hard.filter((c) => byId[c.id]).map((c) => c.id), []);
-  const results = await runReference(hard);
-  assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
 });
 
 /** Score a case after some plausible but wrong calls. */
