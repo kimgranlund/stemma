@@ -386,7 +386,7 @@ The second part of #875. **Lane:** Deep. It follows "Why a redraw waits for its 
 
 - Only the letters that the proposal holds are worked out again. A letter that was asked for and had nothing to change is not looked at, so an edit to it does not stop the accept.
 - Numbers are compared as a saved file keeps them, within half a thousandth, as `same` in `src/agent/redrawInPlace.js` does. With rounding off, a project opened again gives a point back up to a millionth of a unit away.
-- Letters and masters are compared by id, also inside a step and a warning, so a rename does not stop it.
+- What was shown is kept as data, a warning by its code with the ids and numbers in it and a line on spacing by its numbers, and the words are made from that. So letters and masters are compared by id, and a rename does not stop it.
 
 The checks that every accept has stay: a node that was moved, a component that was added (#1184), an id that names another point.
 
@@ -400,7 +400,8 @@ The checks that every accept has stay: a node that was moved, a component that w
 | a value or a height that the letter does not use | lands | lands |
 | a live treatment on a letter whose points move in place, as in most redraws | lands, and the treatment still draws | lands, the same |
 | a live treatment on a letter that is drawn afresh, or one that would stop drawing | lands, and the treatment stays where the new drawing cannot carry it | refused |
-| a node moved, a width changed, a component or an intermediate layer added | refused | refused |
+| a node moved, a width changed, a component added | refused | refused |
+| an intermediate layer added | the proposal is stale and closes | the same |
 | the same redraw held twice and one accepted | the second lands and changes nothing | refused, since the letter is as the system draws it already |
 | the letter got another name | lands under the new name | the rough form did not find it; so the letters are kept by id |
 | the project was saved and opened again, then a value changed | lands with the old value | the rough form lost what was asked; so it is saved |
@@ -413,13 +414,13 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 
 - *Only the designer accepts it.* It gets the mark a held change of the system has (`personOnly`), by what it is and not by what it changes, and a refusal in words of its own: the one for the system says that the proposal changes the system, and a redraw does not.
 - *It is accepted whole.* A pick could take a letter without the accent that is bound to it. The refusal says so.
-- *The designer is shown what happens to hand work.* `proposalLines` gives a line for each letter whose corrections are kept, are drawn over, or are too small to show now, and for each letter that was left out, with the reason. Another line names each letter whose width or sidebearings the redraw puts back, with the master and both values. That is so for a master added as a copy too, which only the caller is told of today. These lines are part of what was shown, so they are compared at the accept. The cards show the lines already, so no file of the interface changes. `system redraw` says the same of the spacing to every caller, which mends the silence above for the designer's own redraw.
+- *The designer is shown what happens to hand work.* `proposalLines` gives a line for each letter whose corrections are kept, are drawn over, or are too small to show now, and for each letter that was left out, with the reason. Another line names each letter whose width or sidebearings the redraw changes, with the master and both values, set by hand or not: after a change of a height, a part, a named value or a recipe, the drawing that a letter was spaced from cannot be made again, so the two cannot be told apart. That is so for a master added as a copy too, which only the caller is told of today. These lines are part of what was shown, so they are compared at the accept. The cards show the lines already, so no file of the interface changes. `system redraw` says the same of the spacing to every caller, which mends the silence above for the designer's own redraw.
 - *The reading goes with it.* A redraw reads a letter by the marks before its line in a script ("# redraw keeps corrections", "# redraw reads the whole record"). At the accept the line that runs is the accept, so the proposal keeps how it was read, and working it out again writes no mark.
 - *A trial does not repeat it.* A refused accept tries other picks to say which would land. There are none here.
 
 **In the project's folder.** The record gets the kind `redraw`, with what was asked, how the letters' records were read and what was shown, and no `steps` of its own at the top. An older Stemma opens a record it can run without the rule, so it must not be able to run this one: tried, it lists the file as a proposal that no longer applies, opens the project, and keeps the file.
 
-**In a saved script.** A file that holds a held `system` line of an MCP client, a redraw or a change of the system, is written in a new format, 8 in `src/agent/scriptFile.js`. An older Stemma then refuses the file and applies nothing, where it now goes on past the line with the later numbers shifted. Every other file is written as before.
+**In a saved script.** A file that holds a client's held proposal for the system or a skeleton, by `system`, `edit` or `propose`, or a held redraw, is written in a new format, 8 in `src/agent/scriptFile.js`. A Stemma that reads a script's format (0.3.0, and main since #1120) refuses the file and applies nothing, where it would go on past the line with the later numbers shifted. 0.3.0 could replay a held `system set` rightly, and refuses it all the same. 0.2.0 does not read the format and goes on, as with formats 4 to 7; after the failed line its `--save` writes nothing. Every other file is written as before.
 
 **Who else.** A web page stays refused, as for `system set`. The chat's agent keeps what it has: its small redraws land, and one over its limit is refused, not held. `--propose` stays refused. The reason they give, that an accept could draw over a hand edit, is no longer true of an MCP client, so the words say that such a redraw is held for an MCP client alone. After `# by mcp` the agent gets a proposal where it is refused today; the designer still decides.
 
@@ -428,13 +429,13 @@ Three more things came out of it. The chat's agent could accept such a proposal,
 **How it is checked.**
 
 - Each row of the table, and the same after the project was saved and opened again, with rounding on and off and with corrections kept.
-- A width and sidebearings set by hand before the redraw: the line of the card names both values, and a value set after it is refused.
-- A letter that was asked for and not held gets an intermediate layer, or is deleted: the accept lands. A letter renamed meanwhile lands under its new name.
+- A width and sidebearings set by hand before the redraw, and the same with the cap height changed in between: the line of the card names both values, and a value set after it is refused. With rounding off, and after an open, a sound one lands.
+- A letter that was asked for and not held gets an intermediate layer, or is deleted: the accept lands. A letter renamed meanwhile lands under its new name, and so does one with a warning that names a master renamed since.
 - A change of a named value, a part and a recipe that the letter uses: refused.
 - Corrections kept, drawn over with `--fresh`, and too small to show: the lines of the card, and a refusal where another correction was made meanwhile.
 - The agent's accept, and a pick, are refused, also after the project was opened again and where the agent offers the proposal as one answer of a question. A web page and CI are refused as today.
 - A record of the kind `redraw` read by an older Stemma is listed as a problem and its file stays. Tried by hand with main as it is before the build; the test in the tree holds that the record has no `steps` at the top, which is what the older reader goes by.
-- A script with a held redraw, and one with a held `system set`, are of format 8, and a reader that knows 7 refuses each.
+- A script with a held redraw, one with a held `system set` and one with a held `edit setSkeleton` are of format 8. The test gives the reader a header one above its newest, as today's test of a newer format does; that 0.3.0 refuses the three files is tried by hand.
 - A saved script with the held line and the designer's accept ends as the session did.
 - Two geometric evals: as an MCP client, `system redraw` is held and the designer's accept draws the letter with the system's stem; and with the stem changed before the accept, it is refused.
 - `evals/modelView.mjs` gives the same hashes, so no paid run is needed.
@@ -476,7 +477,7 @@ The five questions asked on 22 December 2026 are answered; see Decisions. A sixt
   - *What was asked is kept beside what was drawn.* The accept makes the drawing again and refuses unless each letter comes out as the designer was shown it, hand work included. The alternative was to compare everything a redraw reads (the values, parts, recipes, heights and marks). That is a list to keep right with each new thing a redraw reads, and one that was missed would land with nothing said.
   - *It is accepted whole, and only by the designer.*
   - *The designer is told of spacing too.* A redraw sets the width and sidebearings from the system again, and today it says so to nobody.
-  - *An older Stemma cannot run the saved record or script,* since it does not know the rule. It lists the record's file as one that no longer applies, and keeps it. A script with such a line gets a new format, which it refuses; that also mends a held `system set`.
+  - *An older Stemma cannot run the saved record or script,* since it does not know the rule. It lists the record's file as one that no longer applies, and keeps it. A script with such a line gets a new format, which 0.3.0 refuses and 0.2.0 does not read; that also mends a client's held change of the system.
 - **2026-12-27. The chat's agent may ask for a picture of the app, and the person's click takes it (Kim, 25 December 2026, #1091).** "Export an image of the whole chat" becomes the line `export image chat`, which waits as a card, as a font export does. The card is in a tab of the right pane, so for a picture of another tab there (Changes, Problems) the click shows that tab while the picture is taken, and goes back. This replaces the refusal of 26 December for the agent; an MCP client and a web page are still refused, and so is every caller where there is no screen.
   - *It always waits,* also in a font whose `alwaysPropose` leaves out `export`: that setting speaks of font files, and a picture can show the whole chat.
   - *It is of the screen at the click,* so an edit in between does not make it stale, and the card says so. The card itself is in a picture of the chat, since it is open then. What no picture can be made of (an unknown section, SVG of the chat) is refused when it is asked for. A section that is closed at the click is refused then, with how to open it, and the card stays.
