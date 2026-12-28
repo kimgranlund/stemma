@@ -125,12 +125,11 @@ test('the Open window stays until the font it opens has landed, takes no second 
   globals(t, { window: Object.assign(new EventTarget(), { confirm: (/** @type {string} */ m) => { asked.push(m); return yes; } }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
   t.mock.method(console, 'info', () => {});
   const el = fakeElement(), list = el.querySelector('[data-act="projects"]'), dialog = el.querySelector('[data-act="open-dialog"]'), close = el.querySelector('[data-act="open-close"]');
-  const heard = /** @type {Record<string, (e: any) => void>} */ ({});
-  Object.assign(dialog, { open: false, showModal() { this.open = true; }, close() { this.open = false; }, addEventListener(/** @type {string} */ type, /** @type {any} */ fn) { heard[type] = fn; } });
+  const heard = /** @type {Record<string, (e: any) => void>} */ ({}), row = { dataset: { project: 'other' }, textContent: 'Other', onclick: () => {} };
+  Object.assign(dialog, { open: false, showModal() { this.open = true; }, close() { this.open = false; }, addEventListener(/** @type {string} */ type, /** @type {any} */ fn) { heard[type] = fn; }, contains: (/** @type {any} */ n) => n === row });
   el.querySelector('[data-menu="app"] > summary').focus = () => {};
   /** Whether the window keeps an event from the browser. @param {string} type @param {Record<string, any>} [with_] */
   const stopped = (type, with_ = {}) => { let was = false; heard[type]({ target: { closest: () => null }, stopPropagation() {}, preventDefault() { was = true; }, ...with_ }); return was; };
-  const row = { dataset: { project: 'other' }, textContent: 'Other', onclick: () => {} };
   list.querySelectorAll = (/** @type {string} */ sel) => (sel === '[data-project]' ? [row] : []);
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   const menu = mountFileControls({ session, el });
@@ -147,16 +146,35 @@ test('the Open window stays until the font it opens has landed, takes no second 
   assert.deepEqual([asked.length, waiting.length], [1, 0], 'a no to the question opens nothing');
   yes = true;
   row.onclick(); await settled();
-  const held = () => [dialog.open, close.disabled, stopped('cancel'), stopped('keydown', { key: 'Escape' }), stopped('click')];
+  /** Whether a key is kept from the browser, and from the page's own shortcuts. @param {string} key @param {any} target */
+  const pressed = (key, target) => {
+    let reached = false;
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { key }), page = () => { reached = true; };
+    Object.defineProperty(e, 'target', { value: target });
+    window.addEventListener('keydown', page);
+    window.dispatchEvent(e);
+    window.removeEventListener('keydown', page);
+    return [e.defaultPrevented, !reached];
+  };
+  const held = () => [dialog.open, close.disabled, stopped('cancel'), pressed('Escape', row)[0], stopped('click')];
   assert.equal(waiting.length, 1);
   assert.deepEqual(held(), [true, true, true, true, true]);
   assert.equal(el.querySelector('[data-act="open-said"]').textContent, 'Opening…');
+  assert.deepEqual([pressed('Escape', {}), pressed('k', {}), pressed('k', row)], [[true, true], [false, true], [false, false]], 'with the focus on the page no key reaches it');
+  dialog.open = false; heard.close({});
+  assert.ok(dialog.open, 'closed by the browser in another way, it is there again');
+  menu.save(); await settled();
+  waiting.pop()?.reject(new Error('the disk is full')); await settled();
+  assert.equal(el.querySelector('[data-act="open-said"]').textContent, 'Opening…', 'a save that ends meanwhile does not take the word away');
   waiting[0].reject(new Error('its files are damaged')); await settled();
   assert.deepEqual(held(), [true, false, false, false, false], 'one that fails leaves the window, which can be closed');
   assert.match(el.querySelector('[data-act="open-said"]').textContent, /^its files are damaged/);
   row.onclick(); await settled();
   waiting[1].resolve({ opened: 'Other', notes: [], problems: [] }); await settled();
   assert.deepEqual([dialog.open, close.disabled], [false, false], 'one that lands closes it');
+  heard.close({});
+  assert.ok(!dialog.open, 'and it stays closed');
+  assert.deepEqual([pressed('Escape', {}), pressed('k', {})], [[false, false], [false, false]]);
   assert.ok(stopped('keydown', { key: 'Enter', repeat: true }) && !stopped('keydown', { key: 'Enter' }), 'the Enter that opened the window, still held, chooses nothing');
 });
 

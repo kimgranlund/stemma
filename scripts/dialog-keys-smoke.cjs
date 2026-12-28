@@ -7,7 +7,8 @@
 // key, with points selected and with a Pen path begun. The keys that would leave the page or undo behind the dialog must
 // be kept from the browser. The key that closes a dialog, held down, goes no
 // further. With no dialog the keys work. Last, undo and redo in the text fields of a dialog (issue #1132), typed in or not:
-// they change that field alone, stop at its ends and keep the focus, and the chat box behind has its own undo after.
+// they change that field alone, stop at its ends and keep the focus, and the chat box behind has its own undo after. And while a
+// font opens, no Escape closes the Open window and no key reaches the page, wherever the focus is (#1219).
 
 const playwright = require('playwright');
 
@@ -323,6 +324,28 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     check(await chat.inputValue() === 'hello', `and redo brings the message back (${name}): "${await chat.inputValue()}"`);
   }
   await undoInDialogs();
+  /** A font file whose open waits until it is let go. */
+  const heldOpen = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.stemma?.session);
+    await page.evaluate(() => { stemma.files.files.openZip = () => new Promise((ok) => { window.land = () => ok({ opened: 'Other', notes: [], problems: [] }); }); });
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('dialog:modal')].map((d) => d.dataset.act ?? d.id).join());
+    for (const at of Object.keys(wants)) {
+      await page.locator('[data-menu="app"] > summary').click();
+      await page.locator('[data-act="show-open"]').click();
+      const chosen = page.waitForEvent('filechooser');
+      await page.locator('[data-act="open-zip"]').click();
+      await (await chosen).setFiles({ name: 'Other.stemma.zip', mimeType: 'application/zip', buffer: Buffer.from('x') });
+      await page.waitForFunction(() => window.land);
+      const on = await focus(at, DIALOGS.Open), after = [];
+      for (const key of ['Escape', 'Escape', 'Escape', 'Escape', `${cmd}+k`, 'Escape']) { await page.keyboard.press(key); await page.waitForTimeout(60); after.push(await shown()); }
+      check(on === wants[at] && after.every((d) => d === 'open-dialog'), `while a font opens the Open window stays, with the focus on ${at} (${on}): ${[...new Set(after)].join(' | ')}`);
+      await page.evaluate(() => { document.querySelector('[data-smoke]')?.remove(); window.land(); delete window.land; });
+      await page.waitForTimeout(200);
+      check(await shown() === '', `and closes when it has landed: "${await shown()}"`);
+    }
+  };
+  await heldOpen();
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();

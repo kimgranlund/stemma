@@ -8,9 +8,10 @@
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
 //   Open…           a window: projects saved in this browser (one that does not open can then be downloaded as it is, #1093), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
-//                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font, (Chromium) link a folder
+//                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font
 //                   Also there: delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
+//   Link a folder   (Chromium) keep the font's files in a folder on disk too, written at each save
 //   Export…         a window: .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf and .otf, SVG images; a click here is the person's own act, so it downloads now
 //   Theme           System, Light or Dark (src/ui/theme.js): a view setting of this browser, never an undo step
 //
@@ -284,7 +285,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       // A save that wrote the browser copy but not the folder, or a link rolled back, changes the save state too.
       showState();
       return null;
-    } finally { running--; holdWindow(-opens); }
+    } finally {
+      running--;
+      holdWindow(-opens);
+      if (landing && openDialog.open) q('open-said').textContent = working(); // why the window still stays
+    }
   }
 
   // The status line is cut at its end, so what a save kept comes first; tell shows the whole notice, so it is not said here again.
@@ -339,6 +344,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('show-open').onclick = () => { q('open-said').textContent = working(); show(openDialog); refreshProjects(); };
   q('open-close').onclick = () => openDialog.close();
   openDialog.addEventListener('cancel', (/** @type {Event} */ e) => { if (landing) e.preventDefault(); }, { signal });
+  // However else a browser closes it (a second back gesture, say), it is there again.
+  openDialog.addEventListener('close', () => { if (landing) openDialog.showModal(); }, { signal });
   q('open-form').onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
   openDialog.addEventListener('click', (/** @type {MouseEvent} */ e) => {
     if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-close"]')) { e.preventDefault(); e.stopPropagation(); }
@@ -360,11 +367,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('copy-cancel').onclick = () => copyDialog.close();
   const dialogs = [copyDialog, openDialog, exportDialog];
   signal.addEventListener('abort', () => { for (const d of dialogs) d.close(); });
-  // The page's own shortcuts would act behind a dialog. The Enter that opened a window, still held, chooses nothing in it, and
-  // Escape is stopped here too while a font opens: a browser lets the second one past the cancel event.
+  // The page's own shortcuts would act behind a dialog. The Enter that opened a window, still held, chooses nothing in it.
   for (const d of dialogs) d.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     e.stopPropagation();
-    if ((e.key === 'Enter' && e.repeat) || (e.key === 'Escape' && d === openDialog && landing)) e.preventDefault();
+    if (e.key === 'Enter' && e.repeat) e.preventDefault();
   }, { signal });
   q('copy-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
@@ -456,6 +462,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
 
   window.addEventListener('keydown', (e) => {
+    // While a font opens, Escape is stopped wherever the focus is (a browser lets the second one past the cancel event), and
+    // with the focus on the page no key reaches it, so nothing is done there that the open would replace.
+    if (landing && openDialog.open) {
+      if (e.key === 'Escape') e.preventDefault();
+      if (!openDialog.contains(/** @type {Node} */ (e.target))) e.stopImmediatePropagation();
+    }
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!dialogs.some((d) => d.open)) save(); }
   }, { capture: true, signal });
   document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); }, { signal });
