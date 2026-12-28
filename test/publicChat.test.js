@@ -243,7 +243,8 @@ test('closing the page ends the call to the API', async () => {
   const res = ask(undefined, { signal: gone.signal });
   while (!sent.length) await new Promise((ok) => setTimeout(ok, 1));
   gone.abort();
-  assert.deepEqual([(await res).status, ended, sent.length, log], [499, true, 1, []]);
+  const soon = new Promise((_, no) => { setTimeout(() => no(new Error('the call went on')), 1000).unref(); }); // the connect timeout would end it too, much later
+  assert.deepEqual([(await Promise.race([res, soon])).status, ended, sent.length, log], [499, true, 1, []]);
 });
 
 test('the workflow deploys by hand and from main alone, in the environment that holds the secrets, and hands each to the steps that need it', () => {
