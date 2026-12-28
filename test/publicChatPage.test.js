@@ -63,6 +63,17 @@ test('a message is answered through the Worker, with the short name of the model
   assert.deepEqual([on.asked[0].model, on.sent[0].model, events.at(-1).type], ['sonnet', 'claude-sonnet-5-6', 'complete']);
 });
 
+test('after a change of model the history goes as it was, reasoning included', async () => {
+  const on = served({ reply: () => sse([{ type: 'thinking', signature: 's' }, { type: 'text', text: 'Yes.' }]) });
+  let model = 'sonnet';
+  const { chat } = pageChat(on, { transport: httpTransport(url, on.fetchImpl, () => ({ model, effort: 'medium' }), refusalWords) });
+  await chat.send('one');
+  model = 'haiku';
+  assert.equal(await chat.send('two'), true);
+  assert.deepEqual([on.asked[1].model, on.sent[1].model], ['haiku', 'claude-haiku-5-5']);
+  assert.deepEqual(on.asked[1].messages[1].content[0], { type: 'thinking', thinking: '', signature: 's' });
+});
+
 test('no picture reaches the Worker: not from the box, nor from a tool', async () => {
   const picture = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
   const answers = [() => sse([{ type: 'tool_use', id: 't1', name: 'find', input: {} }]), () => sse([{ type: 'text', text: 'Seen.' }])];
@@ -110,7 +121,7 @@ test('reasoning the API refuses is dropped from the block it names, and the ques
   const thought = () => sse([{ type: 'thinking', signature: 's' }, { type: 'text', text: 'Yes.' }]);
   const answers = [thought, bound, thought], on = served({ reply: () => /** @type {any} */ (answers.shift() ?? bound)() }), { chat, error } = pageChat(on);
   await chat.send('one');
-  assert.equal(await chat.send("two"), true, JSON.stringify([error(), on.asked.at(-1)]));
+  assert.equal(await chat.send('two'), true, JSON.stringify([error(), on.asked.at(-1)]));
   assert.deepEqual(on.asked.map((b) => JSON.stringify(b.messages).split('"thinking"').length > 1), [false, true, false]);
   assert.equal(await chat.send('three'), false, 'refused twice in one request');
   assert.deepEqual([on.asked.length, error().code], [5, 'bound']);

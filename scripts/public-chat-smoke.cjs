@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// The public page's chat in the browser, over the Worker's own code (docs/design/model-gateway.md, "The public chat"). Needs
+// Playwright (not a dependency). No key, no network: both servers run here, and the API is a function in this file.
+//   node scripts/build-preview.mjs --src . --out /tmp/site --scope main --label main --chat https://chat.example/v1/messages
+//   SMOKE_BROWSER=webkit node scripts/public-chat-smoke.cjs /tmp/site   (without it, Chromium)
+// Checks: the editor starts while the Worker is slow, and a message typed then waits; a request edits the font; a limit is read
+// across origins and keeps the message; an uncounted call says so; a full chat offers a new one; leaving the page ends the call
+// to the API; with no key in the Worker the recording plays and says that it is one.
+
+const { [process.env.SMOKE_BROWSER ?? 'chromium']: engine } = require('playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+
+const dir = path.resolve(process.argv[2] ?? '/tmp/site'), root = path.join(__dirname, '..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.sse': 'text/event-stream' };
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${server.address().port}`)));
+
+(async () => {
+  const { build } = await import(path.join(root, 'gateway/public/build.mjs')), { createWorker, KEY, PATH } = await import(path.join(root, 'gateway/public/worker.mjs'));
+  let chatAt = '';
+  const pages = http.createServer((req, res) => {
+    let file = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (file.endsWith('/')) file += 'index.html';
+    if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+    const body = path.basename(file) === 'preview.json' ? JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), chat: chatAt }) : fs.readFileSync(file);
+    res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(body);
+  });
+  const origin = await listen(pages), built = build();
+  built.settings.origin = origin; // the deployed file has the public page's
+
+  const state = { over: null, slow: 0, answers: [], hang: false, ended: false }, bodies = [];
+  const stream = (block, stop) => new Response([{ type: 'message_start', message: { id: 'm', role: 'assistant', content: [], model: 'claude-sonnet-5-6', usage: {} } },
+    { type: 'content_block_start', index: 0, content_block: block.type === 'text' ? { type: 'text', text: '' } : { ...block, input: {} } },
+    { type: 'content_block_delta', index: 0, delta: block.type === 'text' ? { type: 'text_delta', text: block.text } : { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } },
+    { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: stop }, usage: {} }, { type: 'message_stop' }].map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+  const worker = createWorker(built, { log: () => {}, fetchImpl: async (_, init) => {
+    bodies.push(JSON.parse(init.body));
+    if (state.hang) return new Promise((_ok, no) => init.signal.addEventListener('abort', () => { state.ended = true; no(init.signal.reason); }));
+    const next = state.answers.shift();
+    return next ? stream(next, 'tool_use') : stream({ type: 'text', text: `Answer ${bodies.length}.` }, 'end_turn');
+  } });
+  const env = { [KEY]: 'test-key', USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over: state.over, own: 1 }) }) } };
+  const chat = http.createServer(async (req, res) => {
+    const chunks = [], gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(new Error('the page has gone')); });
+    for await (const c of req) chunks.push(c);
+    await wait(state.slow);
+    const answer = await worker.fetch(new Request(`https://chat.example${req.url}`, { method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.7' }, signal: gone.signal, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), env);
+    if (!res.destroyed) res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
+  });
+  chatAt = (await listen(chat)) + PATH;
+
+  const browser = await engine.launch(), box = '#chat textarea', errors = [];
+  const open = async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(origin + '/');
+    await page.waitForFunction(() => window.stemma?.chat);
+    return page;
+  };
+  const lines = (page) => page.$$eval('[data-chat-log] > *', (els) => els.map((e) => e.textContent.trim().replace(/\s+/g, ' ')).filter(Boolean));
+  const send = async (page, text) => { await page.fill(box, text); await page.press(box, 'Enter'); };
+  const said = (page, text) => page.waitForFunction((t) => document.querySelector('[data-chat-log]').textContent.includes(t) && !document.getElementById('chat').classList.contains('busy'), text, { timeout: 15000 });
+  const ok = (what) => console.log(`ok ${what}`);
+  try {
+    state.slow = 1500;
+    let page = await open();
+    await send(page, 'early');
+    assert.equal(await page.inputValue(box), 'early');
+    assert.ok(await page.evaluate(() => !!window.stemma.session.font.glyphs.n), 'the editor has started');
+    await said(page, 'Answer 1.');
+    state.slow = 0;
+    assert.match((await lines(page))[0], /^You can ask the agent to do almost anything\..* are sent to Anthropic by way of Cloudflare\.$/);
+    assert.deepEqual([await page.textContent('[data-chat-mode]'), await page.$('[data-chat-image]'), await page.inputValue(box)], ['main · Sonnet 5.6 · Medium', null, '']);
+    ok('the editor starts while the Worker is slow, and an early message is answered after the notice');
+
+    const note = () => page.evaluate(() => window.stemma.session.font.glyphs.n.note);
+    assert.equal(await note(), undefined);
+    state.answers = [{ type: 'tool_use', id: 't1', name: 'edit', input: { steps: [{ op: 'setGlyphProperties', args: { glyph: 'n', note: 'seen' } }], why: 'a note' } }];
+    await send(page, 'leave a note');
+    await said(page, 'Answer 3.');
+    assert.equal(await note(), 'seen', (await lines(page)).join(' | '));
+    ok('a request edits the font');
+
+    for (const [over, words] of [['visitor', 'You have used today’s questions here. The chat is back at'], ['day', 'The chat has reached its limit for today, for all visitors. It is back at'], ['?', 'This request could not be counted, so it was not sent.']]) {
+      state.over = over;
+      const calls = bodies.length;
+      await send(page, `a ${over} question`);
+      await said(page, words);
+      await page.waitForFunction(([b, t]) => document.querySelector(b).value === t, [box, `a ${over} question`]);
+      assert.equal(bodies.length, calls);
+    }
+    state.over = null;
+    ok('a limit, and a call that cannot be counted, are told, call nothing and keep the message');
+
+    for (let i = 0; i < built.settings.limits.messages / 2 - 2; i++) { await send(page, `m${i}`); await said(page, `Answer ${bodies.length || 1}.`); await wait(20); }
+    await send(page, 'the last');
+    await page.click('#chat button:has-text("Start a new chat")', { timeout: 15000 });
+    assert.deepEqual([(await lines(page)).length, await page.inputValue(box)], [1, 'the last']);
+    ok('a full chat offers a new one and keeps the message');
+
+    state.hang = true;
+    await page.press(box, 'Enter');
+    while (!bodies.at(-1).messages.at(-1).content.some((c) => c.text === 'the last')) await wait(20);
+    await page.close();
+    for (let i = 0; i < 100 && !state.ended; i++) await wait(50);
+    assert.equal(state.ended, true);
+    state.hang = false;
+    ok('leaving the page ends the call to the API');
+
+    env[KEY] = '';
+    page = await open();
+    await send(page, 'hello');
+    await said(page, 'This is a recording, not a reply to you.');
+    assert.match(await page.textContent('[data-chat-mode]'), /replay/);
+    ok('with no key in the Worker the recording plays, and says so');
+    assert.deepEqual(errors, []);
+  } catch (err) { console.error('FAIL', err); process.exitCode = 1; }
+  finally { await browser.close(); pages.close(); chat.close(); chat.closeAllConnections(); pages.closeAllConnections(); }
+})();
