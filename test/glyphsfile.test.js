@@ -675,6 +675,8 @@ test('an upright beside an italic stays upright, also when the italic is the def
     });
     assert.deepEqual(read, want);
   }
+  const short = slantedFile(['9.5', null], { names: ['Light Italic', 'Bold'] }).replace(/(id = b; metricValues = \(\{pos = 800;\}),[^)]*\)/, '$1)');
+  assert.deepEqual(slantOf(short).map((m) => m[1]), [-9.5, 0], 'an upright whose list of metrics stops before the angle');
 });
 
 test('the italic\'s fonts and its .glyphs export have the angle (#1228)', async () => {
