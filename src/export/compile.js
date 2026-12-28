@@ -382,7 +382,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
   const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
-  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf);
+  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf, unicodesByName(font));
   attach.notes.forEach((n) => notes.add(n));
   const source = featuresSource(font, tree, srcDir);
   const calt = caltForExport(font, gidOf, source?.text ?? null);

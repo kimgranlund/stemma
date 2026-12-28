@@ -561,7 +561,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     return row;
   };
   // Mark and mkmk from the anchors, each coordinate varying as the masters' anchors do.
-  const attach = variableMarkAttachment(glyphs.map((g) => g.name), sources.map((r) => r.layers), defIdx, gidOf, (vals, has) => {
+  const attach = variableMarkAttachment(glyphs.map((g) => g.name), sources.map((r) => r.layers), defIdx, gidOf, unicodesByName(font), (vals, has) => {
     const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
     const m = modelFor(has);
     m.supports.forEach((sp, k) => { if (k) regionIndex(sp); }); // a sparse anchor's own model may add regions

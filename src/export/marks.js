@@ -2,7 +2,8 @@
 // mark-to-mark lookups and GDEF glyph classes, built from the anchors of the
 // layers being exported, the same anchors the editor's live composites follow.
 //
-// A glyph with an incoming anchor (_top, _bottom ...) is a mark. For each
+// A glyph with an incoming anchor (_top, _bottom ...) is a mark, unless its
+// character is a letter or a spacing accent (spacingByCharacter). For each
 // anchor name X that some mark takes as _X:
 //   mark  (MarkBasePos)  marks with _X onto non-mark glyphs with X
 //   mkmk  (MarkMarkPos)  marks with _X onto marks with X, so stacks build up
@@ -18,17 +19,43 @@ function anchorRow(gid, glyph, a) {
   return Object.assign([gid, otRound(a.x), otRound(a.y)], { glyph, anchor: a.name });
 }
 
+/** A character no font maps to one meaning: private use. */
+const PRIVATE = /\p{Co}/u;
+const MARK = /\p{M}/u;
+
+/**
+ * Whether a glyph stands for a character that takes room of its own, such as ï or the spacing ring, so it is no mark whatever
+ * anchors it carries: a text engine gives a mark no width (issue #1227). An alternate with no character of its own
+ * (Idieresis.ss02) goes by the glyph it is an alternate of. A private-use character says nothing, nor does a glyph with none.
+ * @param {string} name @param {Map<string, number[]>} unicodes
+ */
+export function spacingByCharacter(name, unicodes) {
+  const at = name.indexOf('.', 1), own = unicodes.get(name) ?? [];
+  const chars = (own.length || at < 0 ? own : unicodes.get(name.slice(0, at)) ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
+  return chars.length > 0 && !chars.some((c) => MARK.test(c));
+}
+
 /**
  * marks: { base: [{ name, marks, bases }], mark: [{ name, marks, bases }] } with
  * rows [gid, x, y]; classes: Map(gid -> 1 base | 3 mark); notes: strings.
+ * unicodes gives each glyph's characters (unicodesByName).
+ * @param {string[]} names @param {Record<string, { anchors?: { name: string, x: number, y: number }[] }>} layers @param {Map<string, number>} gidOf @param {Map<string, number[]>} unicodes
  */
-export function markAttachment(names, layers, gidOf) {
+export function markAttachment(names, layers, gidOf, unicodes) {
   const notes = new Set();
+  /** @param {string} n */
   const anchorsOf = (n) => layers[n]?.anchors ?? [];
-  const isMark = new Map(names.map((n) => [n, anchorsOf(n).some((a) => a.name.startsWith('_'))]));
+  const incomingOn = names.filter((n) => anchorsOf(n).some((a) => a.name.startsWith('_')));
+  const isMark = new Set(incomingOn.filter((n) => !spacingByCharacter(n, unicodes))), letters = incomingOn.filter((n) => !isMark.has(n));
+  if (letters.length) {
+    const list = `${letters.slice(0, 5).join(', ')}${letters.length > 5 ? ` and ${letters.length - 5} more` : ''}`;
+    notes.add(letters.length === 1
+      ? `${list} has an incoming anchor but is a letter or an accent with a width of its own, so it is not a combining mark in the font.`
+      : `${list} have an incoming anchor but are letters or accents with a width of their own, so they are not combining marks in the font.`);
+  }
   const chains = new Set();
   const skipped = new Set();
-  for (const n of names) {
+  for (const n of isMark) {
     for (const a of anchorsOf(n)) {
       if (!a.name.startsWith('_')) continue;
       const x = a.name.slice(1);
@@ -46,9 +73,9 @@ export function markAttachment(names, layers, gidOf) {
         if (found.length > 1) notes.add(`${n} has two ${name} anchors; the first is used.`);
         return found[0];
       };
-      const incoming = one('_' + x), outgoing = one(x);
+      const incoming = isMark.has(n) ? one('_' + x) : null, outgoing = one(x);
       if (incoming) { const row = anchorRow(gid, n, incoming); b.marks.push(row); m.marks.push(row); }
-      if (outgoing) (isMark.get(n) ? m.bases : b.bases).push(anchorRow(gid, n, outgoing));
+      if (outgoing) (isMark.has(n) ? m.bases : b.bases).push(anchorRow(gid, n, outgoing));
     }
     if (!b.bases.length && !m.bases.length) notes.add(`Marks with _${x} have nothing to attach to: no glyph has a ${x} anchor.`);
     base.push(b);
@@ -77,8 +104,8 @@ export function markAttachment(names, layers, gidOf) {
  * fills with a device { outer, inner } once the item variation store is built.
  * Returns markAttachment's result plus refs: [{ row, device? }] in store order.
  */
-export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, deltas) {
-  const attach = markAttachment(names, masterLayers[defIdx], gidOf);
+export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, unicodes, deltas) {
+  const attach = markAttachment(names, masterLayers[defIdx], gidOf, unicodes);
   const refs = [];
   const missing = new Set();
   const seen = new Set();
