@@ -262,7 +262,9 @@ test('an edit that waits for another proposal\'s numbers names it, and lands onc
   assert.throws(() => s.tools.commit(id), new RegExp(`\\${holder} holds the numbers it would give them. Accept or reject \\${holder} first`));
   // As variants of one question: the answer rejects the holder, so its pick lands.
   s.tools.ask({ question: 'Which?', variants: [holder, id] });
+  const was = s.font.glyphs.v;
   assert.equal(s.tools.answer('$q1', { choice: 2 }).accepted, id);
+  assert.ok(s.font.glyphs.v !== was, 'it landed');
   assert.equal(s.state.proposals.size, 0);
 });
 

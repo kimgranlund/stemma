@@ -59,7 +59,7 @@ export function questionTools(shared) {
      *   fields     editable values the person can change before answering: { Depth: '0.6stem' }
      *   variants   2 to 4 open proposal handles ($p2 ...): the question becomes a thread on the
      *              canvas with the variants side by side; answering accepts the chosen one and
-     *              rejects the rest
+     *              rejects the rest, or changes nothing where the chosen one cannot land
      * The answer arrives as the person's next message.
      * @param {{ question?: string, choices?: string[] | string, at?: string[] | string, fields?: Record<string, string | number>, variants?: string[] | string }} [input]
      */

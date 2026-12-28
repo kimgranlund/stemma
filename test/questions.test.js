@@ -73,6 +73,7 @@ test('a chosen variant that is refused leaves the others open and the question u
   // With the later change undone, the same answer lands and rejects the rest.
   s.tools.history('undo');
   assert.match(s.tools.answer('$q1', { choice: 2 }).text, /I accepted/);
+  assert.deepEqual(['n', 'v'].map((g) => s.font.glyphs[g].layers[s.state.master].width), [720, 720]);
   assert.deepEqual([...s.state.proposals.keys()], [other]);
 });
 
@@ -104,8 +105,10 @@ test('a refused answer replays as it went, and one saved before the others staye
   await runCommand(s, 'accept'); // then the variant that stayed open
   const widths = (/** @type {any} */ x) => ['o', 'v'].map((g) => x.font.glyphs[g].layers[x.state.master].width);
   assert.deepEqual(widths(s), [720, 800]);
-  const { text } = await s.scriptFile();
+  const { text, committed } = await s.scriptFile();
   assert.equal(text.split(ANSWER_MARK).length, 2, 'the refused answer alone has the line');
+  assert.ok(!committed.includes(ANSWER_MARK) && committed.includes('\n# failed (person) answer\n'), 'the copy git keeps says that one failed, which no replay runs');
+  assert.equal(readScriptHeader(committed)?.format, 3);
   assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
   assert.ok(text.includes(`\n${ANSWER_MARK}\n# failed (person): answer $q1 1\n`), text);
   const replay = async (/** @type {string} */ t) => { const to = fresh(); const { failures } = await replayScript(t, { registry, run: (line, o) => runCommand(to, line, o) }); return { to, failures }; };
@@ -128,6 +131,8 @@ test('a refused answer replays as it went, and one saved before the others staye
   assert.deepEqual([twice.failures, twice.to.state.proposals.size], [[], 0]);
   // The line is the next act's alone, an answer that lands writes none, and typed it is a comment.
   assert.deepEqual(widths((await replay(text.replace(ANSWER_MARK, `${ANSWER_MARK}\n# a note`))).to), [700, 800]);
+  // An act between the line and an answer spends it, so that answer rejects the others as it did.
+  assert.deepEqual(widths((await replay(text.replace(`${ANSWER_MARK}\n`, `${ANSWER_MARK}\nedit setWidth width=656 --glyph v -- Between\nundo\n`))).to), [700, 800]);
   const plain = fresh();
   for (const width of [700, 720]) await runCommand(plain, `propose setWidth width=${width} --glyph o -- ${width} wide`);
   await runCommand(plain, 'ask {"question":"How wide?","variants":["$p1","$p2"]}');
@@ -136,7 +141,7 @@ test('a refused answer replays as it went, and one saved before the others staye
   assert.equal(readScriptHeader((await plain.scriptFile()).text)?.format, 3);
 });
 
-test('a variant lands from an answer though another holds the ids it gives, and one that only the designer may accept', async () => {
+test('a variant lands from an answer beside another that gives the same ids, and one that only the designer may accept', async () => {
   const s = fresh();
   const vs = [300, 320].map((x) => s.tools.edit([{ op: 'addAnchor', glyph: 'n', args: { name: 'top', x, y: 700 } }], { why: `At ${x}`, propose: true }).proposal);
   s.tools.ask({ question: 'Where?', variants: vs });
@@ -145,7 +150,9 @@ test('a variant lands from an answer though another holds the ids it gives, and 
   const systems = [];
   for (const stem of [60, 70]) systems.push((await runToolLine(s, `system set stem=${stem} --case upper`, { by: 'mcp' })).proposal);
   s.tools.ask({ question: 'How heavy?', variants: systems });
+  const before = s.font;
   assert.equal(s.tools.answer('$q2', { choice: 2 }).accepted, systems[1]);
+  assert.ok(s.font !== before && JSON.stringify(s.font.settings).includes('70'), 'the system is the one picked');
   assert.equal(s.state.proposals.size, 0);
 });
 

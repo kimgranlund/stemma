@@ -436,7 +436,7 @@ test('its record has a kind and no steps for an older Stemma to run, and a damag
   }
 });
 
-test('a script with a held redraw is of the newest format, and replays to the same font', async () => {
+test('a script with a held redraw is of format 9, and replays to the same font', async () => {
   for (const fresh of [false, true]) {
     const start = createSampleFont(), s = createSession({ font: start, glyph: 'n' });
     for (const l of ['draw H -- H', 'draw O -- O']) await runCommand(s, l);
