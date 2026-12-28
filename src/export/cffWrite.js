@@ -16,7 +16,7 @@
 // with its Private DICT, FDSelect format 3 with one range, and a charset of one range that maps glyph
 // N to CID N; no Encoding, and no glyph names. Spec read 17 December 2026.
 
-import { writeIndex, dictEntry, encodeCharString, concat } from './cff.js';
+import { writeIndex, dictEntry, encodeCharString, concat, fitsCharString, CHARSTRING_RANGE } from './cff.js';
 import { STANDARD_STRINGS } from './cffStrings.js';
 
 /** @typedef {{ name: string, advance?: number, cubic?: { type: string, pts: { x: number, y: number }[] }[][] }} CffGlyph */
@@ -123,6 +123,8 @@ function charString(g) {
       }
     }
   }
+  const far = t.findIndex((v) => typeof v === 'number' && !fitsCharString(v));
+  if (far >= 0) throw new Error(`${g.name} has ${far ? `a step of ${t[far]} units from one point to the next` : `an advance width of ${t[0]} units`}, and a CFF font holds ${CHARSTRING_RANGE}. ${far ? 'Move its points closer to each other' : 'Make it narrower'}, or export ttf`);
   t.push({ op: 14 });
   return encodeCharString(t);
 }
@@ -140,8 +142,8 @@ function nameKeyedStrings(glyphs, info) {
   return { ...st, top, charset, n };
 }
 
-/** The FontMatrix entry, written only when the em is not 1,000 units (its default), as opentype.js does. @param {CffInfo} info */
-const matrix = (info) => (info.upm === 1000 ? [] : [Uint8Array.from([...[1 / info.upm, 0, 0, 1 / info.upm, 0, 0].flatMap(realBytes), 12, 7])]);
+/** The FontMatrix entry, written only when the em is not 1,000 units (its default), as opentype.js does. @param {{ upm: number }} info */
+export const fontMatrix = (info) => (info.upm === 1000 ? [] : [Uint8Array.from([...[1 / info.upm, 0, 0, 1 / info.upm, 0, 0].flatMap(realBytes), 12, 7])]);
 
 /**
  * Lay a table out: `parts(at)` gives its pieces in file order for offsets `at`; the Top DICT writes
@@ -175,7 +177,7 @@ function nameKeyed(glyphs, info, s) {
       dictEntry(TOP.FontBBox, bbox),
       dictEntry(TOP.charset, [at.charset ?? 0], { long: [true] }), dictEntry(TOP.CharStrings, [at.cs ?? 0], { long: [true] }),
       dictEntry(TOP.Private, [priv.length, at.priv ?? 0], { long: [false, true] }),
-      ...matrix(info),
+      ...fontMatrix(info),
     ]),
     rest: [['charset', s.charset], ['cs', cs], ['priv', priv]],
   }));
@@ -206,7 +208,7 @@ function cidKeyed(glyphs, info) {
       dictEntry(TOP.version, [top.version]), dictEntry(TOP.FullName, [top.fullName]), dictEntry(TOP.FamilyName, [top.family]), dictEntry(TOP.Weight, [top.weight]),
       dictEntry(TOP.FontBBox, bbox),
       dictEntry(TOP.charset, [at.charset ?? 0], { long: [true] }), dictEntry(TOP.CharStrings, [at.cs ?? 0], { long: [true] }),
-      ...matrix(info),
+      ...fontMatrix(info),
       dictEntry(TOP.CIDCount, [count]),
       dictEntry(TOP.FDArray, [at.fdArray ?? 0], { long: [true] }), dictEntry(TOP.FDSelect, [at.fdSelect ?? 0], { long: [true] }),
     ]),

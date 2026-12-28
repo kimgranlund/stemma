@@ -2,6 +2,7 @@
 // font, as fontmake -o variable does.
 //
 //   const { font: { fileName, bytes, glyphs, kernPairs, axes, instances }, notes } = await compileVariable(font, { tree, srcDir, now })
+//   await compileVariable(font, { flavor: 'cff' })   the same font with the cubics as drawn (CFF2), not quadratics fitted to them
 //   await compileVariable(font, { italic: true })   the variable italic: every master slanted by the default master's recipe
 //
 // Each master is resolved as for a static export (src/export/sources.js: live
@@ -21,7 +22,8 @@ import { designAxes, mapToUser, readRules, fitsAxis } from '../formats/designspa
 import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
-import { componentLoop, flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
+import { componentLoop, flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14, boundsOfCubic } from './outlines.js';
+import { cff2FromGlyphs } from './cff2Write.js';
 import { pairingProblem } from '../treatments/index.js';
 import { perMasterReason, layersUnplaced } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
@@ -138,9 +140,13 @@ function axesForFvar(font, axes) {
   });
 }
 
-const regionKey = (r) => r.map((t) => t.join(':')).join('|');
+/** @typedef {import('./cff2Write.js').Region} Region */
+/** @typedef {{ x: number, y: number }} Place */
+/** A segment of a drawn contour, its start among its points. @typedef {{ type: 'line' | 'cubic', pts: Place[] }} Segment */
 
-/** A model support ({ tag: [lo, peak, hi] }) as a region over every axis, in axis order. */
+const regionKey = (/** @type {Region} */ r) => r.map((t) => t.join(':')).join('|');
+
+/** A model support ({ tag: [lo, peak, hi] }) as a region over every axis, in axis order. @param {Record<string, [number, number, number]>} support @param {{ tag: string }[]} axes @returns {Region} */
 const regionOf = (support, axes) => axes.map((a) => support[a.tag] ?? [0, 0, 0]);
 
 /**
@@ -163,12 +169,13 @@ function pathName(id, layer) {
 /**
  * The glyph in every master that has it, as TrueType data: { kind: 'composite', comps: [[{ base, transform }]] }
  * or { kind: 'simple', contours: [[[{ x, y, on }]]] } (outer index: master), or { problem }, which names masters by `labels`.
+ * With `cubic` it is always 'simple', since CFF2 has no composites, and its contours are the cubics: [[[{ type, pts }]]].
  */
-function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
+function compatibleGlyph(name, layers, flats, exported, maxErr, labels, cubic) {
   // Composites stay composites when every master can keep them and only the offsets vary.
   const comps = layers.map((l) => l.components ?? []);
   const sameBases = comps.every((c) => c.length === comps[0].length && c.every((x, i) => x.base === comps[0][i].base));
-  if (sameBases && layers.every((l, k) => compositeOK(l, flats[k], exported))) {
+  if (!cubic && sameBases && layers.every((l, k) => compositeOK(l, flats[k], exported))) {
     const lin = (c) => c.transform.slice(0, 4).map((v) => Math.round(v * 16384)).join(',');
     if (comps.every((c) => c.every((x, i) => lin(x) === lin(comps[0][i])))) {
       return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4).map(asF2Dot14), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
@@ -197,6 +204,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
   }
   const flips = directionFlips(paths[0]);
   const segs = paths.map((ps) => ps.map((p, i) => segmentList(flips[i] ? reversed(p) : p)));
+  if (cubic) return { kind: 'simple', contours: segs.map((ps) => ps.filter((/** @type {Segment[]} */ p) => p.length).map((/** @type {Segment[]} */ p) => p.map((s) => ({ type: s.type, pts: s.pts.map(otRoundPoint) })))), hints };
   // Per contour: quadratics for each cubic, with the same piece count in every master.
   const contours = layers.map(() => []);
   for (let i = 0; i < n; i++) {
@@ -256,7 +264,7 @@ const MVAR_TAGS = {
 };
 
 /**
- * One variable TrueType font from every master. Throws with the glyphs that
+ * One variable font from every master, TrueType or CFF2. Throws with the glyphs that
  * are not compatible between masters, as fontmake does.
  */
 /** What a variable font says of the glyphs that have no place to vary from. @param {string[]} why one reason for each */
@@ -280,7 +288,8 @@ function followSwaps(font, sources, axes) {
 
 /**
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null, iup?: boolean }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null, iup?: boolean, flavor?: 'ttf' | 'cff' }} [opts]
+ *   flavor: 'cff' writes the cubics as drawn (CFF2, an .otf), 'ttf' (default) quadratics fitted to them (glyf and gvar)
  *   iup: leave out the gvar deltas that interpolation restores within half a unit (default), as fontmake does;
  *     false writes every point's delta, as fontmake --disable-iup
  *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
@@ -288,7 +297,8 @@ function followSwaps(font, sources, axes) {
  *   fontInfo: the variable font's own font info (public.fontInfo), applied over the default master's; left out,
  *     the designspace's root <lib> gives it (variableFontInfo), and null applies none
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined, iup = true } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined, iup = true, flavor = 'ttf' } = {}) {
+  const cubic = flavor === 'cff';
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const feaProblem = featureSyntaxProblem(font, tree, srcDir);
   if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
@@ -364,6 +374,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     if (!regionIds.has(k)) { regionIds.set(k, regions.length); regions.push(r); }
     return regionIds.get(k);
   };
+  const regionsOf = (/** @type {ReturnType<typeof designModel>} */ m) => m.supports.slice(1).map((s) => regionOf(/** @type {Parameters<typeof regionOf>[0]} */ (s), axes));
   model.supports.slice(1).forEach(regionIndex);
   const submodels = new Map();
   const allLocations = [...locations, ...braced.map((b) => b.location)];
@@ -417,6 +428,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const reach = (/** @type {{ tag: string, default: number }} */ a, /** @type {(i: number) => boolean} */ of) => { const at = allLocations.filter((_, i) => of(i)).map((l) => l[a.tag] ?? a.default); return [Math.min(...at), Math.max(...at)]; };
   const endsShort = (/** @type {boolean[]} */ has) => axes.some((a) => { const [lo, hi] = reach(a, (i) => has[i]), [from, to] = reach(a, () => true); return (hi > a.default && hi < to) || (lo < a.default && lo > from); });
   const glyphs = [], gvarGlyphs = [], hvarRows = [];
+  /** @type {import('./cff2Write.js').Cff2Glyph[]} */
+  const cffGlyphs = [];
   // Whether the components of a name's drawing, at any depth, are drawn in a source. A swapped drawing has the glyphs of a swap that it places drawn
   // in as they were (swapLayers): from there down (was) a name is the glyph as it was, whose drawing its partner has now.
   const drawnUse = sources.map(() => new Map());
@@ -442,7 +455,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
       layers = idx.map((i) => sources[i].layers[name] ?? sources[i].flat[name]);
       flatsFor = idx.map((i) => flats[i]);
-      return compatibleGlyph(name, layers, flatsFor, exported, maxErr, idx.map((i) => labels[i]));
+      return compatibleGlyph(name, layers, flatsFor, exported, maxErr, idx.map((i) => labels[i]), cubic);
     };
     if (openNames.has(name)) open++;
     let g = pick();
@@ -464,33 +477,42 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const d = idx.indexOf(defIdx);
     const advances = layers.map((l) => Math.max(0, otRound(l.width ?? 0)));
     const glyph = { name, unicodes: name === '.notdef' ? [] : [...(font.glyphs[name]?.unicodes ?? [])], advance: advances[d] };
+    /** @type {Place[][]} */
     let coords; // per master: [{ x, y }] for every point, phantoms last
     let ends; // the last point of each contour, for IUP; a composite's components are one-point contours
     if (g.kind === 'composite') {
       ends = g.comps[d].map((_, i) => i);
       glyph.components = g.comps[d].map((c) => ({ gid: gidOf.get(c.base), base: c.base, transform: c.transform }));
       coords = g.comps.map((cs) => cs.map((c) => ({ x: c.transform[4], y: c.transform[5] })));
+    } else if (cubic) {
+      Object.assign(glyph, { bounds: boundsOfCubic(g.contours[d]) });
+      coords = g.contours.map((cs) => cs.flatMap((/** @type {Segment[]} */ c) => [c[0].pts[0], ...c.flatMap((s) => s.pts.slice(1))]));
     } else {
       glyph.contours = g.contours[d];
       glyph.bounds = boundsOfPoints(glyph.contours.flat());
       glyph.points = glyph.contours.reduce((s, c) => s + c.length, 0);
       glyph.contourCount = glyph.contours.length;
-      if (layers.some((l) => l.components?.length)) decomposed++;
       coords = g.contours.map((cs) => cs.flat().map((p) => ({ x: p.x, y: p.y })));
       let at = -1;
       ends = glyph.contours.map((c) => (at += c.length));
     }
+    if (g.kind === 'simple' && layers.some((l) => l.components?.length)) decomposed++;
     // Phantom points: origin, advance, and the vertical pair, which no table here varies.
     coords = coords.map((c, k) => [...c, { x: 0, y: 0 }, { x: advances[k], y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }]);
     const m = modelFor(has);
     const npts = coords[0].length;
-    const dx = [], dy = [];
+    /** @type {number[][]} */
+    const dx = [];
+    /** @type {number[][]} */
+    const dy = [];
     for (let p = 0; p < npts; p++) {
       dx.push(m.deltas(coords.map((c) => c[p].x), otRound));
       dy.push(m.deltas(coords.map((c) => c[p].y), otRound));
     }
+    // A charstring has no phantom points.
+    if (cubic) cffGlyphs.push({ name, shape: g.contours[d].map((/** @type {Segment[]} */ c) => c.map((s) => s.type)), dx: dx.slice(0, -4), dy: dy.slice(0, -4), regions: regionsOf(m) });
     const tuples = [];
-    m.supports.forEach((s, k) => {
+    if (!cubic) m.supports.forEach((s, k) => {
       if (!k) return;
       const tx = dx.map((v) => v[k]), ty = dy.map((v) => v[k]);
       if (tx.every((v) => v === 0) && ty.every((v) => v === 0)) return;
@@ -501,6 +523,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     });
     gvarGlyphs.push(tuples);
     const advDeltas = m.deltas(advances, otRound);
+    // HVAR's own: a cubic glyph has no tuple that carries its width.
+    for (const k of advDeltas.keys()) if (k && advDeltas[k]) regionIndex(m.supports[k]);
     hvarRows.push({ supports: m.supports, deltas: advDeltas });
     glyphs.push(glyph);
   }
@@ -597,7 +621,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   const allInfo = { ...resolved[defIdx].info, ...ownInfo };
   checkInfoNumbers(info, allInfo, words);
-  const gasp = gaspRanges(allInfo, words);
+  const gasp = cubic ? [] : gaspRanges(allInfo, words);
   openEndedGasp(gasp).forEach((n) => notes.add(n));
   checkFixedInfo(info, { before: 'export variable: ', version: (ownInfo.versionMajor ?? ownInfo.versionMinor) != null ? OWN : DEFAULT, angle: ownInfo.italicAngle != null ? OWN : DEFAULT }).forEach((n) => notes.add(n));
 
@@ -686,22 +710,22 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
   const mvar = makeMvar(regions, mvarRecords);
-  const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: false });
   const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
   const bbox = b.length ? boundsUnion(b) : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
+  const { long, ...outlines } = cubic ? { long: false, CFF2: cff2Of(cffGlyphs, { upm }) }
+    : { ...makeGlyfLoca(glyphs, { overlaps: false }), gvar: makeGvar(axes.length, gvarGlyphs) };
   const tables = {
     'OS/2': makeOS2(info, glyphs, { maxContext: layout.maxContext }),
     cmap: makeCmap(glyphs),
     hhea: makeHhea(info, glyphs),
     hmtx: makeHmtx(glyphs),
-    maxp: makeMaxp(glyphs, true),
+    maxp: makeMaxp(glyphs, !cubic),
     name: makeName(nameRecords, layout.names),
     post: makePost(info, glyphs, true),
-    glyf, loca,
+    ...outlines,
     head: makeHead({ ...info, created: info.created ?? now, modified: now }, bbox, long),
     fvar: makeFvar(fAxes, instances),
     STAT: makeSTAT(statAxes, elided, statValues),
-    gvar: makeGvar(axes.length, gvarGlyphs),
     HVAR: makeHvar(regions, hvar.map(pad)),
     ...(gasp.length ? { gasp: makeGasp(gasp) } : {}),
     ...(avar ? { avar } : {}),
@@ -712,25 +736,30 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
 
   if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);
-  if (decomposed) notes.add(`${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
+  if (decomposed) notes.add(cubic ? `${decomposed} glyph${decomposed === 1 ? ' has its' : 's have their'} components drawn out, since a CFF2 font has none.` : `${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
   if (short.length) notes.add(`${short.length} glyph${short.length === 1 ? ' has' : 's have'} no drawing at the end of an axis, and past the last one ${short.length === 1 ? 'it has goes' : 'they have go'} back to the default master's, as fontmake builds it: ${short.slice(0, 5).join(', ')}${short.length > 5 ? ' ...' : ''}. Draw ${short.length === 1 ? 'it' : 'them'} there too.`);
   if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
-  notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
+  notes.add(cubic ? 'Curves are the cubics as drawn, and the font carries no hinting. Not every app and browser draws a variable font with CFF2 outlines: test it in each one the font is for, and ship the TrueType variable font (export variable) where one does not.' : 'Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
   if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions vary only where it writes variable values, (wght=400:10 wght=700:20).');
 
   if (!postNamesFit(glyphs)) notes.add(postNamesNote(customNameCount(glyphs)));
-  const bytes = writeSfnt(tables, 'ttf');
+  const bytes = writeSfnt(tables, cubic ? 'OTTO' : 'ttf');
   const familyName = font.familyName ?? info.familyName;
   return {
     font: {
-      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : ''}-VF.ttf`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
+      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : ''}-VF.${cubic ? 'otf' : 'ttf'}`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
       axes: fAxes.map(({ tag, min, default: d, max }) => ({ tag, min, default: d, max })),
       instances: instances.map((i) => i.styleName),
     },
     notes: [...notes],
   };
+}
+
+/** The CFF2 table; what it cannot hold is refused as every other refusal of a variable font is worded. @param {Parameters<typeof cff2FromGlyphs>} args */
+function cff2Of(...args) {
+  try { return cff2FromGlyphs(...args); } catch (err) { throw new Error(`export variable: ${/** @type {Error} */ (err).message}.`, { cause: err }); }
 }
 
 /** public.fontInfo keys that name the target itself rather than a font info field resolveInfo reads. */

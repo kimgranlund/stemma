@@ -7,6 +7,9 @@
 # between them): every glyph's advance, area and bounds and every kerning pair, read
 # from the font fontTools' instancer makes at that location (overlaps kept).
 #
+# Under `cff2`: the tables of the same font with cubic outlines (-o variable-cff2), and what it
+# gives at those locations, its outlines at a location by fontTools' own glyph set.
+#
 # Needs `pip install fontmake` (fontmake 3.12.2 / fontTools 4.69.1 when written).
 # Run from the repository root: python3 scripts/make-variable-fixture.py
 import os, json, subprocess, tempfile
@@ -40,8 +43,10 @@ def pair_value(font, left, right):
     return total
 
 def at(path, loc):
+    whole = TTFont(path)
+    cff2 = whole.getGlyphSet(location=loc) if 'CFF2' in whole else None
     f = instancer.instantiateVariableFont(TTFont(path), loc, overlap=instancer.OverlapMode.KEEP_AND_DONT_SET_FLAGS)
-    gs = f.getGlyphSet()
+    gs = cff2 or f.getGlyphSet()
     glyphs = {}
     for g in f.getGlyphOrder():
         ap = AreaPen(gs); gs[g].draw(ap)
@@ -75,6 +80,9 @@ with tempfile.TemporaryDirectory() as tmp:
         'tables': sorted(t for t in f.keys() if t != 'GlyphOrder'),
         'locations': [{'location': loc, **at(path, loc)} for loc in LOCATIONS],
     }
+    subprocess.run(['fontmake', '-m', f'{root}/Exp.designspace', '-o', 'variable-cff2', '--output-dir', tmp], check=True, capture_output=True)
+    path = os.path.join(tmp, 'Exp-VF.otf')
+    out['cff2'] = {'fileName': 'Exp-VF.otf', 'tables': sorted(t for t in TTFont(path).keys() if t != 'GlyphOrder'), 'locations': [{'location': loc, **at(path, loc)} for loc in LOCATIONS]}
 with open(f'{root}/expected-variable.json', 'w') as fh:
     json.dump(out, fh, indent=1, sort_keys=True)
 print('wrote', len(out['locations']), 'locations')
