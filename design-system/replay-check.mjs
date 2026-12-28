@@ -45,7 +45,7 @@ async function checkTargets(page, base, sha, hrefs) {
   const guide = new URL('design-system/', base).href;
   const targets = new Map();
   for (const href of hrefs) {
-    if (sha && href.startsWith('https://github.com/kimgranlund/stemma-project/blob/' + sha + '/')) continue;
+    if (sha && href.startsWith('https://github.com/kimgranlund/stemma/blob/' + sha + '/')) continue;
     assert.ok(local(href, base), 'Unexpected link outside the guide build ' + href);
     const url = new URL(href);
     if (url.origin + url.pathname !== guide) {

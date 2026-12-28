@@ -15,7 +15,7 @@ function pinSources(text, tree, sha) {
     if (!/^(docs\/design|design-system)\/[\w.-]+$/.test(path) || !existsSync(join(tree, path))) {
       throw new Error('Missing source for ' + href);
     }
-    return 'href="https://github.com/kimgranlund/stemma-project/blob/' + sha + '/' + path + '"';
+    return 'href="https://github.com/kimgranlund/stemma/blob/' + sha + '/' + path + '"';
   });
 }
 

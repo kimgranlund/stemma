@@ -1,14 +1,14 @@
 # Design system handoff
 
-For a change to the editor or guide, choose a task in the [index](INDEX.md). Check [open issues](https://github.com/kimgranlund/stemma-project/issues) and [pull requests](https://github.com/kimgranlund/stemma-project/pulls) for current work and ownership.
+For a change to the editor or guide, choose a task in the [index](INDEX.md). Check [open issues](https://github.com/kimgranlund/stemma/issues) and [pull requests](https://github.com/kimgranlund/stemma/pulls) for current work and ownership.
 
 ## Review a handle drag
 
-[Pass 13](https://github.com/kimgranlund/stemma-project/pull/1142) shipped the [comparison proposed in #891](https://github.com/kimgranlund/stemma-project/issues/891). With Node 24, run `npm ci` and `npm start` from the repository root. Open [Where did the top go?](http://localhost:5173/design-system/#handle-drag). The sample is disposable.
+[Pass 13](https://github.com/kimgranlund/stemma/pull/1142) shipped the [comparison proposed in #891](https://github.com/kimgranlund/stemma/issues/891). With Node 24, run `npm ci` and `npm start` from the repository root. Open [Where did the top go?](http://localhost:5173/design-system/#handle-drag). The sample is disposable.
 
 Compare Drag and Ctrl + Option. Both produce the same selected handle length, yet the opposite handle differs by 40 units. Switch to Whole glyph to see how the left curve changes. Compare Shift before and after release to see the effect of rounding.
 
-[Pass 12](https://github.com/kimgranlund/stemma-project/pull/888) covers node drags. Open [One point, three curves](http://localhost:5173/design-system/#drag). It compares three ways of moving the same **node**. [Pass 11](http://localhost:5173/design-system/#continuity) shows why a stored constraint and a measured join can disagree.
+[Pass 12](https://github.com/kimgranlund/stemma/pull/888) covers node drags. Open [One point, three curves](http://localhost:5173/design-system/#drag). It compares three ways of moving the same **node**. [Pass 11](http://localhost:5173/design-system/#continuity) shows why a stored constraint and a measured join can disagree.
 
 ## Pass 13 · Where did the top go?
 
@@ -38,6 +38,6 @@ In Bold, the mirrored drag gives h9 a length of 120. The extremum check returns 
 
 ## Guide history
 
-- [Live guide](https://github.com/kimgranlund/stemma-project/pull/761), [type tools](https://github.com/kimgranlund/stemma-project/pull/780), [Two peaks with closely spaced Inter SemiBold](https://github.com/kimgranlund/stemma-project/pull/833), [materials](https://github.com/kimgranlund/stemma-project/pull/837) and [component library](https://github.com/kimgranlund/stemma-project/pull/846) are on main. The [guide index](README.md#find-a-decision) maps examples to source and checks. Earlier identity and material explorations are local studies. The accepted assets and live examples are in the repository.
-- The library covers focus, key routing, spacing, kerning, alternates, accents, [curve tension](https://github.com/kimgranlund/stemma-project/pull/874), [continuity](https://github.com/kimgranlund/stemma-project/pull/877) and node drags. Keep operations shared across the editor, CLI and session. See [UI decisions](../docs/design/ui-components.md#decisions).
+- [Live guide](https://github.com/kimgranlund/stemma/pull/761), [type tools](https://github.com/kimgranlund/stemma/pull/780), [Two peaks with closely spaced Inter SemiBold](https://github.com/kimgranlund/stemma/pull/833), [materials](https://github.com/kimgranlund/stemma/pull/837) and [component library](https://github.com/kimgranlund/stemma/pull/846) are on main. The [guide index](README.md#find-a-decision) maps examples to source and checks. Earlier identity and material explorations are local studies. The accepted assets and live examples are in the repository.
+- The library covers focus, key routing, spacing, kerning, alternates, accents, [curve tension](https://github.com/kimgranlund/stemma/pull/874), [continuity](https://github.com/kimgranlund/stemma/pull/877) and node drags. Keep operations shared across the editor, CLI and session. See [UI decisions](../docs/design/ui-components.md#decisions).
 - The original Pass 13 mockup and recordings are local studies. The [interactive example](README.md#handle-drag) and the reproduction steps above are available from a fresh checkout.

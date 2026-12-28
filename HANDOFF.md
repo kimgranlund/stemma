@@ -2,13 +2,13 @@
 
 ## Stemma design system
 
-Start with the [design system index](design-system/INDEX.md). [Pass 13](https://github.com/kimgranlund/stemma-project/pull/1142) added the handle comparison. The [design system handoff](design-system/HANDOFF.md) explains how to reproduce its measurements.
+Start with the [design system index](design-system/INDEX.md). [Pass 13](https://github.com/kimgranlund/stemma/pull/1142) added the handle comparison. The [design system handoff](design-system/HANDOFF.md) explains how to reproduce its measurements.
 
 The [companion drawing review](#companion-drawing-review-for-22-december-2026) follows.
 
 ## Companion drawing review for 22 December 2026
 
-**First task — [#890](https://github.com/kimgranlund/stemma-project/issues/890).** Start from current `origin/main` in a fresh clone.
+**First task — [#890](https://github.com/kimgranlund/stemma/issues/890).** Start from current `origin/main` in a fresh clone.
 Get the local 6 and G review package and Kim’s completed blind export. If the export is missing, give Kim `Review.html` first.
 Keep the key and `Results.html` closed until voting is complete. The study owner has the local `Sonnet construction/handoff.md`.
 A clone contains the product and its tests. The study, votes, private references and credentials stay outside Git.
@@ -23,7 +23,7 @@ npm run check
 
 Expect five passing companion tests at base `ed833167` and a green offline suite. No live model is required.
 With the study folder in `STUDY`, run `node "$STUDY/score-packets.mjs"`, `node "$STUDY/score-audit.mjs"`
-and `node "$STUDY/morphology.mjs" --controls` from the recorded product revision [#869](https://github.com/kimgranlund/stemma-project/pull/869)
+and `node "$STUDY/morphology.mjs" --controls` from the recorded product revision [#869](https://github.com/kimgranlund/stemma/pull/869)
 at `dc8c9064`. Keep the sibling study folders together. Expect 96 reconstructed initial requests, 72 attempts
 and identical replay masks. The offline audit and five companion tests passed on 22 December.
 Avoid rerunning the paid collector. If the package is missing, request it from Kim.
@@ -46,18 +46,18 @@ with contour F1 on just two of seven decisive pairs. The metric alone cannot jus
 
 ### Product and tracking
 
-- [#862](https://github.com/kimgranlund/stemma-project/pull/862) delivered typed lookup. [#865](https://github.com/kimgranlund/stemma-project/pull/865)
+- [#862](https://github.com/kimgranlund/stemma/pull/862) delivered typed lookup. [#865](https://github.com/kimgranlund/stemma/pull/865)
   added English numeral interpretation across chat and CLI. See [the grammar](docs/design/numeral-grammar.md).
-  All seven implementation issues closed. Review the [integrated verification on #814](https://github.com/kimgranlund/stemma-project/issues/814#issuecomment-7968433459)
+  All seven implementation issues closed. Review the [integrated verification on #814](https://github.com/kimgranlund/stemma/issues/814#issuecomment-7968433459)
   before closing the tracker. All 48 phrases matched across eight entry points, including the CLI and chat.
-- [#869](https://github.com/kimgranlund/stemma-project/pull/869) added **Draw companion** in the Chat attachment row.
+- [#869](https://github.com/kimgranlund/stemma/pull/869) added **Draw companion** in the Chat attachment row.
   Open a blank glyph, attach other characters, send the draft and inspect the proposal before applying.
   The live browser test covered Apply and Undo on both masters. See [the skill](src/skills/builtin/draw-companion.md)
   and [curve checks](src/agent/companion.js). Construction-first remains a local experiment.
-- [#785](https://github.com/kimgranlund/stemma-project/issues/785) tracks the numeral workflow.
-  [#793](https://github.com/kimgranlund/stemma-project/issues/793) still needs real measurement accuracy.
-  [#797](https://github.com/kimgranlund/stemma-project/issues/797) requires its own frozen 2/3/5 comparison.
-  [#836](https://github.com/kimgranlund/stemma-project/issues/836) extends lookup beyond the character inventory.
+- [#785](https://github.com/kimgranlund/stemma/issues/785) tracks the numeral workflow.
+  [#793](https://github.com/kimgranlund/stemma/issues/793) still needs real measurement accuracy.
+  [#797](https://github.com/kimgranlund/stemma/issues/797) requires its own frozen 2/3/5 comparison.
+  [#836](https://github.com/kimgranlund/stemma/issues/836) extends lookup beyond the character inventory.
 
 ### Checkout record
 
@@ -70,7 +70,7 @@ Leave shared main to its maintainer. Paths below are relative to the parent of t
 | `stemma-project.wt/companion-drawing` | `codex/companion-drawing` | `36463671` | Clean | #869 merged. Keep for the study audits and editor demo until relocated. |
 | `stemma-project.wt/phrase-lookup` | `codex/phrase-lookup` | `d5bbe719` | Clean | #865 merged. Keep until the local English lookup walkthrough is relocated. |
 | `stemma-project.wt/numeral-vocabulary` | `codex/numeral-vocabulary` | `d0dfd554` | Two ignored logs | #800 merged. Preserve both logs before reconsidering cleanup. |
-| `stemma-project/.worktrees/companion-handoff` | `codex/companion-handoff` | `e1b2c2e7` | Clean after the move | [#894](https://github.com/kimgranlund/stemma-project/pull/894) merged as `059b4ace`. |
+| `stemma-project/.worktrees/companion-handoff` | `codex/companion-handoff` | `e1b2c2e7` | Clean after the move | [#894](https://github.com/kimgranlund/stemma/pull/894) merged as `059b4ace`. |
 
 The three merged topic branches remain local. Their squash commits on main are `dc8c9064`, `feffe68b` and `4c3f76ce`.
 No branch was deleted. The primary and all unrelated checkouts were skipped. The local study note holds the detailed record.

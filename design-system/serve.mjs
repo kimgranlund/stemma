@@ -73,7 +73,7 @@ export async function serve(dir, port = 0) {
       : { ...status, state: 'stale' };
   }
   files.set('design-system/review.json', Buffer.from(JSON.stringify(status)));
-  const prefix = '/stemma-project/' + sha + '/';
+  const prefix = '/stemma/' + sha + '/';
   const server = createServer((req, res) => {
     if (!['127.0.0.1:' + port, 'localhost:' + port].includes(req.headers.host)) return res.writeHead(403).end();
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
