@@ -396,7 +396,7 @@ In the [ornamental numeral pilot](ornamental-numerals.md), identify the part fir
 
 Read the stroke towards its tip with y increasing upwards. Trace the bend where the stroke begins to turn back. **Inward** bends towards the main body of the digit, **outward** away from it. Record clockwise or counterclockwise rotation separately. Mirroring the drawing reverses rotation but keeps an inward bend inward. Use `terminal curl` alone if the bend is clear but its direction is uncertain. Bare “curl” leaves even the location open and goes to the unknown-word queue.
 
-These are visual judgements on Regular samples from [Google Fonts](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl), checked 2026-12-22 for [#787](https://github.com/kimgranlund/stemma-project/issues/787).
+These are visual judgements on Regular samples from [Google Fonts](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl), checked 2026-12-22 for [#787](https://github.com/kimgranlund/stemma/issues/787).
 
 | Sample | How to read the evidence |
 |---|---|

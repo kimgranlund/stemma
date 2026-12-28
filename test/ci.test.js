@@ -644,7 +644,7 @@ test('init --ci pins Stemma to the commit it runs from, and its push trigger nam
   assert.ok(!/branches: \[main\]/.test(yaml) && yaml.includes('every push to trunk'));
   // The Stemma checkout: the sha, not a branch, with how to update it said right above.
   const step = yaml.slice(yaml.indexOf('# The commit of Stemma that wrote this file'), yaml.indexOf('- name: Set up Node'));
-  assert.match(step, new RegExp(`repository: kimgranlund/stemma-project\\n {10}ref: ${head}\\n {10}path: \\.stemma-tool`));
+  assert.match(step, new RegExp(`repository: kimgranlund/stemma\\n {10}ref: ${head}\\n {10}path: \\.stemma-tool`));
   assert.match(step, /To update, put a\n\s+# newer commit .* here \(git ls-remote .*\n\s+# prints it\), or run stemma init --ci --force from a newer checkout of Stemma\./);
   assert.ok(!/ref: main\b/.test(yaml));
   // A commit no remote branch holds cannot be checked out by a CI run, and init says so.

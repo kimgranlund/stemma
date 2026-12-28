@@ -6,7 +6,7 @@ import { redactOutline, redactResult, redactText, redactValue } from './redact.j
 import { ticketKind } from './tickets.js';
 
 const SCHEMA_ID = 'stemma.report/1';
-const ISSUE_REPO = 'kimgranlund/stemma-project';
+const ISSUE_REPO = 'kimgranlund/stemma';
 export const MAX_URL = 8000; // GitHub answers 414 to an over-long URL; the limit is not documented, so this is a safe guess
 const MAX_OPS = 50;
 export const GROUPS = ['chat', 'ops', 'errors', 'env'];

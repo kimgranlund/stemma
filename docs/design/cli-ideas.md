@@ -11,7 +11,7 @@ Purpose: Seven extensions of the one command line (pipes, dry runs, man and expl
 
 All seven ideas are extensions of two things already on main: every act is one CLI line on one operation registry, and one session script records those lines for every caller. None of them needs a new kernel. Pipes, dry runs, and man and explain work in the page with no binary; the other four need one shared piece first: a `stemma` binary on a Node file adapter, the first item in the [Stemma as a CLI](https://claude.ai/artifact/SNcQL4JDbx2KDVSQVFHxqQ) explainer's to-build list.
 
-Grounded in `kimgranlund/stemma-project` main at `399e65a`, read 14 December 2026. Sizes: S is a slice of a day or less, M is two or three PRs, L is a design doc of its own.
+Grounded in `kimgranlund/stemma` main at `399e65a`, read 14 December 2026. Sizes: S is a slice of a day or less, M is two or three PRs, L is a design doc of its own.
 
 ### What every spec builds on
 
@@ -276,7 +276,7 @@ Use `man lookupReference` for the input fields. The phrase alone selects the act
 
 | Delivery | Responsibility | Proof before the next step |
 |---|---|---|
-| [#830](https://github.com/kimgranlund/stemma-project/issues/830) after #794 | Provision approved offline collections independently of project files. Connect the [Node host](../../bin/host.mjs) and [browser file service](../../src/ui/fileMenu.js) to trusted approvals. | Reopen the same pin after a process or browser restart. Reject substitutions, caller-supplied paths and missing approvals. Keep unrelated commands usable. |
+| [#830](https://github.com/kimgranlund/stemma/issues/830) after #794 | Provision approved offline collections independently of project files. Connect the [Node host](../../bin/host.mjs) and [browser file service](../../src/ui/fileMenu.js) to trusted approvals. | Reopen the same pin after a process or browser restart. Reject substitutions, caller-supplied paths and missing approvals. Keep unrelated commands usable. |
 | #795 in parallel with #830 | Use one deterministic lookup function over validated snapshots. Run it in a web worker for the editor and directly on Node where the shell and MCP manifests declare `workers: false`. | Compare ordered ids and diagnostics after shuffling, reopening and switching projects. Discard stale responses. |
 | #796 after #793, #795 and #830 | Ship typed search, same-instance comparison and inspection. Return a durable citation with the exact pin and evidence ids. Revalidate the project, revision and rights on each inspection. | Search in one process and inspect the citation in another. Deny a revoked preview. A session cursor expires on restart. |
 | #818–#823, then #824 after #796 and #823 | Add `interpret` to that tool. Compile phrases locally. Only find and compare lower to the structured search. | Run all 48 grammar cases. Match normalized outcomes and ordered witnesses. Clarifications and edit previews perform zero searches and zero edits. |

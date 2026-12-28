@@ -187,4 +187,4 @@ On 11 December 2026 Kim chose to decide the effort level after harder evals. The
 Checked 11 December 2026.
 
 - Claude API reference bundled with Claude Code (model table cached 3 November 2026): `claude-opus-5-5` prices of $4 input, $20 output and $0.20 cache reads per million tokens, cache writes at 1.25 times input; effort levels `low` to `max`, default `medium`.
-- Run files: `evals/runs/2026-12-11-medium.json` and `evals/runs/2026-12-11-high.json` in kimgranlund/stemma-project, with the commit, config and case hashes.
+- Run files: `evals/runs/2026-12-11-medium.json` and `evals/runs/2026-12-11-high.json` in kimgranlund/stemma, with the commit, config and case hashes.

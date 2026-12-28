@@ -9,7 +9,7 @@ Purpose: Four foundations the CLI-first plan needs: stable glyph ids, a saved se
 
 ## Summary
 
-Four gaps in the [Stemma Atlas](https://claude.ai/artifact/VRptPCMJH61DjJFQ8NLg1G) block the CLI-first plan: glyph ids are random, the session script is never saved, the permission policy knows no callers, and no manifest says what each deployment can do. Each can be closed as data that every surface reads, with no new kernel. This doc is grounded in kimgranlund/stemma-project main at da0ba06, read on 14 December 2026.
+Four gaps in the [Stemma Atlas](https://claude.ai/artifact/VRptPCMJH61DjJFQ8NLg1G) block the CLI-first plan: glyph ids are random, the session script is never saved, the permission policy knows no callers, and no manifest says what each deployment can do. Each can be closed as data that every surface reads, with no new kernel. This doc is grounded in kimgranlund/stemma main at da0ba06, read on 14 December 2026.
 
 Order of work, each step its own PR (shared contracts go first, rule X9):
 

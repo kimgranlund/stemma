@@ -3,7 +3,7 @@
 Status: spec.
 Purpose: Find a detail on a specific numeral, compare its construction across designs and test what a reference adds to an original drawing.
 
-[Track delivery in #785](https://github.com/kimgranlund/stemma-project/issues/785). This describes the pilot to build. Today's [specimen reader](specimen-ingestion.md) already measures and labels a page. A saved page alone cannot answer the following request across sources.
+[Track delivery in #785](https://github.com/kimgranlund/stemma/issues/785). This describes the pilot to build. Today's [specimen reader](specimen-ingestion.md) already measures and labels a page. A saved page alone cannot answer the following request across sources.
 
 > Show me three ways to curl the upper ball terminal of a 2. Which of those designs repeats it on 3 and 5?
 

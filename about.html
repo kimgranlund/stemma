@@ -269,12 +269,12 @@
   <footer>
     <p>To read further, in the repository:</p>
     <ul>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/INTENT.md">The principles</a></li>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/design/app-as-cli.md">The app as a command line</a></li>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/design/agent-tool-api.md">The agent’s tools</a></li>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/design/delivery.md">How work is delivered</a></li>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/design/bezier-editor-spec.md#webassembly-path-booleans-benchmarked">The WebAssembly benchmark</a></li>
-      <li><a href="https://github.com/kimgranlund/stemma-project/blob/main/docs/releases.md">Releases</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/INTENT.md">The principles</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/design/app-as-cli.md">The app as a command line</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/design/agent-tool-api.md">The agent’s tools</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/design/delivery.md">How work is delivered</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/design/bezier-editor-spec.md#webassembly-path-booleans-benchmarked">The WebAssembly benchmark</a></li>
+      <li><a href="https://github.com/kimgranlund/stemma/blob/main/docs/releases.md">Releases</a></li>
     </ul>
     <p class="note">The letters, the table, the folders and the search on this page are read from the code by <code>scripts/build-about.mjs</code>, and a test fails when they fall behind it.</p>
   </footer>
@@ -312,7 +312,7 @@
     addEventListener('resize', reach); reach();
     const o = document.getElementById('loops'); o.scrollLeft = (o.scrollWidth - o.clientWidth) / 2;
     // Opened from disk, the editor cannot run: its modules need a server.
-    if (location.protocol === 'file:') Object.assign(document.getElementById('editor'), { href: 'https://github.com/kimgranlund/stemma-project/blob/main/README.md#run-it', textContent: 'How to run the editor' });
+    if (location.protocol === 'file:') Object.assign(document.getElementById('editor'), { href: 'https://github.com/kimgranlund/stemma/blob/main/README.md#run-it', textContent: 'How to run the editor' });
     document.documentElement.classList.add('js');
     draw();
   })();

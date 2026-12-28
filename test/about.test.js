@@ -20,7 +20,7 @@ test('about: a plate that was changed by hand is drawn again', async () => {
 
 test('about: every repo file the page links to exists', () => {
   const links = [...page.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
-  const files = links.map((l) => l.replace('https://github.com/kimgranlund/stemma-project/blob/main/', '').replace(/#.*$/, '')).filter((l) => l && !/^(https?:|data:)/.test(l));
+  const files = links.map((l) => l.replace('https://github.com/kimgranlund/stemma/blob/main/', '').replace(/#.*$/, '')).filter((l) => l && !/^(https?:|data:)/.test(l));
   assert.ok(files.length > 6);
   for (const file of files) assert.ok(existsSync(new URL(file, root)), file);
 });
