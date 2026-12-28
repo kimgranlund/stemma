@@ -53,8 +53,10 @@ test('the public chat answers when the Worker says it is ready, and in no other 
   const said = (/** @type {any} */ f) => connectPublicChat(url, { fetchImpl: f, waitMs: 30 });
   assert.equal(await said(async () => { throw new TypeError('away'); }), null);
   assert.equal(await said(async () => new Response('<html>')), null);
-  assert.equal(await said(async () => Response.json({ mode: 'live' })), null, 'no choices');
-  assert.equal(await said((/** @type {any} */ _, /** @type {any} */ { signal }) => new Promise((_ok, no) => signal.addEventListener('abort', () => no(signal.reason)))), null, 'slow');
+  const answer = { ...found?.status };
+  assert.ok(await said(async () => Response.json(answer)));
+  for (const lacking of [{ mode: 'no-key' }, { choices: undefined }, { limits: undefined }]) assert.equal(await said(async () => Response.json({ ...answer, ...lacking })), null, JSON.stringify(lacking));
+  assert.equal(await said((/** @type {any} */ _, /** @type {any} */ { signal }) => new Promise((ok, no) => { signal?.addEventListener('abort', () => no(signal.reason)); setTimeout(() => ok(Response.json(answer)), 500); })), null, 'slow');
 });
 
 test('a message is answered through the Worker, with the short name of the model', async () => {
@@ -110,6 +112,7 @@ test('a limit is told with the hour, in the words for one visitor or for all', a
   const day = pageChat(served({ over: 'day' }));
   assert.equal(await day.chat.send('hello'), false);
   assert.equal(day.error().code, 'limit');
+  assert.match(day.error().message, /^The chat has reached its limit for today, for all visitors\. It is back at .*\d.*\. Your message is kept/);
   const at = (/** @type {Date} */ d) => d.toISOString().slice(11, 16), again = '2026-12-29T00:00:00.000Z';
   assert.equal(refusalWords({ code: 'limit', whose: 'visitor', again }, at), 'You have used today’s questions here. The chat is back at 00:00. Your message is kept, and drawing and commands still work.');
   assert.equal(refusalWords({ code: 'limit', whose: 'day', again }, at), 'The chat has reached its limit for today, for all visitors. It is back at 00:00. Your message is kept, and drawing and commands still work.');
@@ -149,7 +152,7 @@ test('a Worker older than main opens one issue, and none while one is open or wh
     return [await checkDrift({ url, repo: 'o/r', token: 't', fetchImpl }), calls.map((c) => c[0])];
   };
   assert.deepEqual(await run(built.view, []), [`The Worker runs what main has (${built.view}).`, []]);
-  assert.deepEqual(await run('old', []), [`The Worker runs old, main has ${built.view}; opened issue #9.`, ['GET', 'POST']]);
+  assert.deepEqual(await run('old', [{ number: 3, title: 'Another' }]), [`The Worker runs old, main has ${built.view}; opened issue #9.`, ['GET', 'POST']]);
   assert.deepEqual(await run('old', [{ number: 4, title: TITLE }]), [`The Worker runs old, main has ${built.view}; issue #4 says so already.`, ['GET']]);
   await assert.rejects(run('', []), /did not say what it runs/);
 });
