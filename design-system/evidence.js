@@ -24,7 +24,7 @@ export async function mountEvidence() {
   const result = checked ? 'Two replays checked' : record.state === 'stale' ? 'Out of date' : 'Unverified';
   if (sha) {
     const link = document.createElement('a');
-    link.href = 'https://github.com/kimgranlund/stemma-project/blob/' + sha + '/design-system/index.html';
+    link.href = 'https://github.com/kimgranlund/stemma/blob/' + sha + '/design-system/index.html';
     link.textContent = 'Revision ' + sha.slice(0, 7);
     byId('revision').replaceChildren(link);
   }
