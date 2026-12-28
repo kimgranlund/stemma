@@ -76,7 +76,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1002,6 +1002,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isKeepMark(text)) { session.queueKeep?.(); return null; }
   // The same for a redraw that read all that is kept with its letters: without the line it reads what it did then.
   if (running.replay && isWholeMark(text)) { session.queueWhole?.(); return null; }
+  // And for a letter drawn over whose intermediate and smart layers were finished with it.
+  if (running.replay && isBetweenMark(text)) { session.queueBetween?.(); return null; }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
   // "# by ci" marks every act of a CI run, so what it was refused is refused again.

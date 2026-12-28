@@ -27,7 +27,7 @@
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK and format 7 one that holds WHOLE_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK and format 8 one that holds BETWEEN_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -42,8 +42,11 @@ export const SEQ_FORMAT = 5;
 /** The format it writes for a file that holds KEEP_MARK: an older reader would draw over the corrections. */
 export const KEEP_FORMAT = 6;
 
-/** The newest format this module reads, and the one it writes for a file that holds WHOLE_MARK: an older reader would skip, refuse or draw over other letters. */
-export const NEWEST_FORMAT = 7;
+/** The format it writes for a file that holds WHOLE_MARK: an older reader would skip, refuse or draw over other letters. */
+export const WHOLE_FORMAT = 7;
+
+/** The newest format this module reads, and the one it writes for a file that holds BETWEEN_MARK: an older reader would leave the layers between masters at the origin. */
+export const NEWEST_FORMAT = 8;
 
 /**
  * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
@@ -63,6 +66,15 @@ export const WHOLE_MARK = '# redraw reads the whole record';
 
 /** Whether a line of a script is WHOLE_MARK, as a replay reads it. @param {string} line */
 export const isWholeMark = (line) => /^#\s*redraw reads the whole record$/.test(line.trim());
+
+/**
+ * The line before an act that drew over a letter with an intermediate or smart layer, and finished those layers too (#1206). Until
+ * 28 December 2026 they were left at the origin, so a replayed act without the line leaves them there: a saved script can go on to mend them by hand.
+ */
+export const BETWEEN_MARK = '# draws the layers between masters';
+
+/** Whether a line of a script is BETWEEN_MARK, as a replay reads it. @param {string} line */
+export const isBetweenMark = (line) => /^#\s*draws the layers between masters$/.test(line.trim());
 
 /** Whether a line of a script is a "# seq" line. @param {string} line */
 const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
@@ -101,7 +113,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isWholeMark) ? NEWEST_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isBetweenMark) ? NEWEST_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),

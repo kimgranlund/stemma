@@ -84,7 +84,7 @@
 /** @typedef {{ glyph: string, label?: number | null, tags?: Array<string>, note?: string }} SetGlyphPropertiesArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
 /** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
-/** @typedef {{ id: string, location?: Record<string, any>, name?: string }} SetIntermediateArgs */
+/** @typedef {{ id: string, location?: Record<string, any>, name?: string, blend?: string, orMaster?: boolean }} SetIntermediateArgs */
 /** @typedef {{ glyphs: Array<string>, side: "left" | "right", group: string | null }} SetKerningGroupArgs */
 /** @typedef {{ first: string, second: string, value: number, masters?: "all" | Array<string> }} SetKerningPairArgs */
 /** @typedef {{ from: string, to: string, take?: "outlines" | "bearings" | "layer", mode?: "replace" | "append" }} SetLayerFromArgs */

@@ -18,6 +18,7 @@ import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { clearGlyph, treatmentsOf } from './clearGlyph.js';
+import { layersOfItsOwn } from './redrawInPlace.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
@@ -30,6 +31,7 @@ import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
 import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
+/** @import { Font, Glyph } from '../core/types.js' */
 
 /** What an edit held for its request's total asks for, so the designer is not shown a card for every glyph after it. */
 const ONE_EDIT = 'Put what is left of this request in one edit, so the designer reviews it once.';
@@ -39,19 +41,48 @@ const ONE_EDIT = 'Put what is left of this request in one edit, so the designer 
  * setSidebearings then moves everything, the anchors too, which were on the letter as it stood. Each goes where it
  * was, moved only as far as the letter's left edge moved. Where the edge lands is read from the drawing, rounded as a
  * commit rounds it: on a coarse grid that is not where the sidebearing asked.
- * @param {any} font @param {any} g the glyph before @param {any[]} drawn the steps that draw it
+ * @param {any} font @param {any} g the glyph before @param {any[]} drawn the steps that draw it @param {string[]} others the smart layers they space too
  */
-function anchorsBack(font, g, drawn) {
-  const held = font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.anchors?.length);
+function anchorsBack(font, g, drawn, others) {
+  const layersOf = (/** @type {Glyph} */ x) => Object.fromEntries(everyLayer(x)), was = layersOf(g);
+  const held = [...font.masters.map((/** @type {{ id: string }} */ m) => m.id), ...others].filter((t) => was[t]?.anchors?.length);
   if (!held.length) return [];
-  const now = runStepsOnFont(registry, font, held[0].id, drawn, { defaultGlyph: g.name }).font.glyphs[g.name];
+  const now = layersOf(runStepsOnFont(registry, font, font.masters[0].id, drawn, { defaultGlyph: g.name }).font.glyphs[g.name]);
   const { rounding } = settingsOf(font).font;
-  return held.flatMap((/** @type {any} */ m) => {
-    const layer = g.layers[m.id], was = layerBounds(layer, font);
-    const is = layerBounds(rounding.enabled ? roundLayer(now.layers[m.id], rounding.grid) : now.layers[m.id]);
-    const moved = was && is ? is.xMin - was.xMin : 0; // an empty letter has no edge to follow
-    return layer.anchors.map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x + moved } }));
+  return held.flatMap((target) => {
+    const layer = was[target], from = layerBounds(layer, font);
+    const is = layerBounds(rounding.enabled ? roundLayer(now[target], rounding.grid) : now[target]);
+    const moved = from && is ? is.xMin - from.xMin : 0; // an empty letter has no edge to follow
+    return (layer.anchors ?? []).map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: target, allMasters: false, args: { id: a.id, x: a.x + moved } }));
   });
+}
+
+/**
+ * Whether drawing over this letter finishes its intermediate and smart layers too, noted for the script unless it is a plan. A saved
+ * script from before they were finished says nothing, and may go on to mend them by hand (BETWEEN_MARK).
+ * @param {{ whoNow: () => { replay?: boolean }, script: { drawsBetween: () => boolean, noteBetween: () => void } }} shared @param {Glyph | null | undefined} g @param {boolean} [plan]
+ */
+export function finishesBetween(shared, g, plan) {
+  const does = !!g && layersOfItsOwn(g) && (!shared.whoNow().replay || shared.script.drawsBetween());
+  if (does && !plan) shared.script.noteBetween();
+  return does;
+}
+
+/**
+ * The steps that finish the layers of a letter that are no master's (#1206). Each stroke goes into them as its master draws it, at the
+ * origin, and the sidebearings are set in the masters alone. A smart layer gets its master's, and an intermediate layer, by its id, is
+ * drawn as the masters blend there.
+ * @param {Font} font @param {Glyph} g the glyph before @param {{ op: string, master?: string }[]} drawn the steps that draw it
+ */
+function betweenSteps(font, g, drawn) {
+  const smart = drawn.filter((st) => st.op === 'setSidebearings').flatMap((st) => {
+    const id = st.master && masterById(font, st.master)?.id;
+    return (id ? g.smartLayers?.[id] ?? [] : []).map((l) => ({ ...st, master: `${id}~${l.smartId}`, allMasters: false }));
+  });
+  /** @type {{ id: string }[]} */
+  const list = font.designspace?.intermediates ?? [];
+  const blends = list.filter((im) => g.intermediates?.[im.id]).map((im) => ({ op: 'setIntermediate', args: { id: im.id, blend: g.name, orMaster: true } }));
+  return { smart, blends };
 }
 
 /**
@@ -63,12 +94,13 @@ function anchorsBack(font, g, drawn) {
  * @param {any} font
  * @param {string} name
  * @param {any} sk
- * @param {{ codePoint?: number | null, held?: Record<string, Record<string, number>> }} [options]
+ * @param {{ codePoint?: number | null, held?: Record<string, Record<string, number>>, between?: boolean }} [options]
  *   codePoint: the new glyph's, if
- *   any; held: by master id, the values the glyph was drawn with, which a redraw keeps unless the spec sets them
+ *   any; held: by master id, the values the glyph was drawn with, which a redraw keeps unless the spec sets them;
+ *   between: finish the letter's intermediate and smart layers too
  * @returns {{ steps: any[], compiled: ReturnType<typeof compileSkeleton> }}
  */
-export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
+export function drawSteps(font, name, sk, { codePoint = null, held, between = false } = {}) {
   const steps = [];
   const g = glyphNamed(font, name);
   if (!g) {
@@ -77,7 +109,9 @@ export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
   steps.push(...compiled.steps);
-  if (g) steps.push(...anchorsBack(font, g, steps));
+  const { smart, blends } = g && between ? betweenSteps(font, g, compiled.steps) : { smart: [], blends: [] };
+  steps.push(...smart);
+  if (g) steps.push(...anchorsBack(font, g, steps, smart.map((st) => st.master)), ...blends);
   steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, system: compiled.system, drawn: true } });
   return { steps, compiled };
 }
@@ -645,7 +679,7 @@ export function editTools(shared) {
       const g = glyphNamed(s.font, name);
       if (g && !replace && everyLayer(g).some(([, l]) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-      const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp });
+      const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp, between: finishesBetween(shared, g, plan) });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });

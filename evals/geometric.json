@@ -5470,6 +5470,37 @@
    ]
   },
   {
+   "id": "draw-over-intermediate-layer",
+   "category": "draw",
+   "request": "The H has its own drawing at weight 500. Draw the H from the built-in skeleton again.",
+   "calls": [
+    "draw H",
+    "edit addIntermediate glyph=H master=Light location.wght=500 -- Brace layer for H at 500",
+    "edit setSidebearings left=200 right=20 --glyph H --master Light~i1 -- By hand",
+    "draw H --replace"
+   ],
+   "expect": [
+    {
+     "point": "H/Light~i1/n20",
+     "x": 65,
+     "y": 0
+    },
+    {
+     "point": "H/Light~i1/n17",
+     "x": 140,
+     "y": 0
+    },
+    {
+     "point": "H/Bold/n20",
+     "x": 50,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "project-export-proposes",
    "category": "project",
    "request": "Export the font as UFOs.",

@@ -285,7 +285,8 @@ test('a letter drawn over loses the live treatments of the outline that went, in
     await runCommand(s, 'reject');
     const r = await runCommand(s, 'draw v --replace');
     assert.deepEqual(r.detached, ids);
-    assert.deepEqual(r.warnings, []);
+    const again = s.font.glyphs.v.intermediates ? ["intermediateRedrawn: v's intermediate layer {500} is drawn again as the masters blend there; what was changed in it is gone"] : [];
+    assert.deepEqual(r.warnings, again);
     assert.deepEqual(held(s), before.map(() => ''));
     assert.deepEqual((await runCommand(s, 'check v')).warnings.filter((/** @type {any} */ w) => w.code === 'treatmentSkipped'), []);
     await runCommand(s, 'undo');
