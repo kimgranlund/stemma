@@ -306,6 +306,7 @@ test('stemma FOLDER --ci runs every line as ci: status 1 on a refused edit, expo
 test('stemma --ci refuses an instance with a glyph that one of its masters lacks, by name, and the shell builds it and says so', async () => {
   const repo = await tempDir('stemma-ci-'), font = createSampleFont(), [light, bold] = font.masters;
   delete font.glyphs.o.layers[bold.id];
+  font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [{ id: 'inst1', name: 'Mid', styleName: 'Mid', location: { wght: { user: 500 } } }], extra: [], extraSources: [] };
   await saveProject(createNodeFS(repo), font);
   assert.ok(font.glyphs.o.layers[light.id]);
   const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, join(repo, 'StemmaTest.stemma'), ...args, '--json', '--out', join(repo, 'dist'), '-e', 'export otf'], { encoding: 'utf8' });

@@ -17,6 +17,8 @@ import { compileVariable } from '../src/export/variable.js';
 import { createSession } from '../src/agent/session.js';
 import { handleTask } from '../src/workers/tasks.js';
 import { designspacePreview } from '../src/agent/designspacePreview.js';
+import { shaper } from './support/harfbuzz.js';
+import { compileVariableFonts } from '../src/export/variableFonts.js';
 import { endsShort, SHORT } from './support/variableFont.js';
 /** @import { Layer } from '../src/core/types.js' */
 
@@ -98,6 +100,8 @@ test('the operations give what they gave past the last drawing and where a maste
     { op: 'setIntermediate', args: { id: 'i1', blend: 'o', orMaster } },
   ], between('o'));
   run('decomposeComponents c~i1', [{ op: 'decomposeComponents', glyph: 'c', master: 'Semi~i1', args: {} }], between('c'));
+  run('addComponent useWidth c~i1', [{ op: 'addComponent', glyph: 'c', master: 'Semi~i1', args: { base: 'o', useWidth: true } }], (f) => f.glyphs.c.intermediates.i1.width);
+  run('addMissingAnchors c~i1', [{ op: 'addMissingAnchors', glyph: 'c', master: 'Semi~i1', args: {} }], (f) => (f.glyphs.c.intermediates.i1.anchors ?? []).map((/** @type {any} */ a) => [a.name, a.x, a.y]));
   run('setSidebearings c~i1', [{ op: 'setSidebearings', glyph: 'c', master: 'Semi~i1', args: { left: 20 } }], (f) => [f.glyphs.c.intermediates.i1.width, f.glyphs.c.intermediates.i1.components[0].transform]);
   assert.deepEqual(JSON.parse(JSON.stringify(out)), EDIT_BLEND);
 });
@@ -155,9 +159,42 @@ test('a composite with an intermediate layer is shown as an instance has it, and
   }
 });
 
+test('a glyph with an intermediate layer that a master lacks is blended from what it has, and a layer at that master counts as its drawing', () => {
+  const font = shortFont();
+  delete font.glyphs.h.layers.Bold; // left: 60 wide at 300, 100 at 500 and 300 at 800
+  const at = (/** @type {number} */ wght) => { const r = resolveExportTarget(font, { kind: 'instance', location: { wght } }); return [r.problems, r.layers.h?.width, r.lacking?.find((l) => l.glyph === 'h')?.masters]; };
+  assert.deepEqual(at(650), [[], 600, ['Bold']], 'halfway between its drawings at 500 and 800');
+  assert.deepEqual(at(800), [[], 700, undefined], 'on its own drawing no master is wanted');
+  font.designspace.intermediates[1].location.wght = 700;
+  assert.deepEqual(at(650).slice(1), [650, undefined], 'the layer stands where Bold does');
+});
+
+test('a line of text has the kerning of the masters, less and less past the last one', async () => {
+  const font = shortFont();
+  font.masters[1].kerning = { n: { n: -40 } };
+  font.masters[2].kerning = { n: { n: -80 } };
+  const s = createSession({ font, glyph: 'n' });
+  const { places } = await s.tools.interpolate(undefined, { text: 'nn', at: [600, 700, 800, 900].map((wght) => ({ wght })) });
+  assert.deepEqual(places.map((/** @type {any} */ p) => p.kerning[0]?.value ?? 0), [-60, -80, -40, 0]);
+});
+
+test('a variable font cut off where no master stands goes back to the default by its own end, and says so', async () => {
+  const font = shortFont();
+  font.designspace.extra = ['<variable-fonts><variable-font name="Cut"><axis-subsets><axis-subset name="Weight" usermaximum="600"/></axis-subsets></variable-font></variable-fonts>'];
+  const r = await compileVariableFonts(font);
+  assert.deepEqual(r.failed, []);
+  const wide = (/** @type {number} */ wght) => shaper(r.fonts[0].bytes, { wght }).shape('n')[0].xAdvance;
+  assert.deepEqual([wide(300), wide(500), wide(550), wide(600)], [460, 500, 480, 460]);
+  assert.match(r.notes.join('\n'), /No master stands at the end of the axis wght/);
+});
+
 test('a rule swap and the variable font take such a glyph, and a path of one that collapses at an instance stops the variable font', async () => {
   const font = shortFont();
   font.designspace.instances = [{ id: 'inst1', styleName: 'Far', location: { wght: { user: 600 } } }];
+  const swapping = { ...font, designspace: { ...font.designspace, extra: ['<rules><rule name="R"><conditionset><condition name="Weight" minimum="550"/></conditionset><sub name="n" with="o"/></rule></rules>'] } };
+  const plain = resolveExportTarget(font, { kind: 'instance', location: { wght: 600 } }), swapped = resolveExportTarget(swapping, { kind: 'instance', location: { wght: 600 } });
+  assert.deepEqual(swapped.problems, []);
+  assert.deepEqual(xs(swapped.layers.n), xs(plain.layers.o));
   const r = await compileVariable(font, {});
   assert.ok(r.notes.some((n) => n.includes('1 glyph is missing from some masters and varies only between the masters that have it: o (Bold).')), r.notes.join('\n'));
   // The path runs the other way round in Semi, so between it and Light it has no area.

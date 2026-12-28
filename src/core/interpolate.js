@@ -330,8 +330,11 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
  */
 export function lackingAt(font, g, location, axes, used) {
   if (font.masters.every((m) => g.layers[m.id])) return [];
-  const all = glyphSources(font, g);
-  if (all.length === font.masters.length) return used.filter(({ m }) => !g.layers[m.id]).map(({ m }) => m.name);
+  const at = (/** @type {GlyphSource} */ s) => axes.map((a) => s.location[a.tag] ?? a.default).join();
+  const sources = glyphSources(font, g), drawn = new Set(sources.filter((s) => s.layer).map(at));
+  if (sources.length === font.masters.length) return used.filter(({ m }) => !g.layers[m.id]).map(({ m }) => m.name);
+  // An intermediate layer at the place of a master that lacks the glyph is its drawing there.
+  const all = sources.filter((s) => s.layer || !drawn.has(at(s)));
   const ws = designModel(all.map((s) => s.location), axes).weights(location);
   return all.filter((s, i) => !s.layer && Math.abs(ws[i]) > 1e-9).map((s) => s.label);
 }
