@@ -11,8 +11,37 @@ import { ulid } from '../core/ids.js';
 import { FIELD_HASH, fieldHash } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
 
+/** @import { Font } from '../core/types.js' */
+/** @import { ProposedOn } from '../core/proposedOn.js' */
+
 /** The callers a saved proposal reopens as: the doors, which propose only and may reject their own. */
 const DOOR_CALLERS = CALLER_KINDS.filter((k) => k === 'mcp' || k === 'web');
+
+/** What tells an item of a list from the others: its id, else its place. @param {unknown} v @param {number} i */
+const keyOf = (v, i) => /** @type {{ id?: string, smartId?: string } | null} */ (v)?.id ?? /** @type {{ smartId?: string } | null} */ (v)?.smartId ?? i;
+
+/** What was recorded, each number as it is now where the two are apart by no more than the digits a file drops. @param {unknown} was @param {unknown} now @returns {unknown} */
+function inDigitsOf(was, now) {
+  if (typeof was === 'number') return typeof now === 'number' && Math.abs(now - was) < 1e-6 ? now : was;
+  if (was === null || typeof was !== 'object' || now === null || typeof now !== 'object') return was;
+  if (Array.isArray(was)) {
+    if (!Array.isArray(now)) return was;
+    const there = new Map(now.map((v, i) => [keyOf(v, i), v]));
+    return was.map((v, i) => inDigitsOf(v, there.get(keyOf(v, i))));
+  }
+  return Object.fromEntries(Object.entries(was).map(([k, v]) => [k, inDigitsOf(v, /** @type {Record<string, unknown>} */ (now)[k])]));
+}
+
+/**
+ * The font a proposal was made on, its glyphs with the numbers that the font has now. The record holds every digit of them and a glyph's
+ * file does not, so without this each number that lost some reads as a change of the designer's, and what the steps make of the one
+ * glyph and of the other is not the same number.
+ * @param {ProposedOn} on @param {Font} font @returns {ProposedOn}
+ */
+function inFontDigits(on, font) {
+  const now = new Map(Object.values(font.glyphs).map((g) => [g.id, g]));
+  return { ...on, glyphs: Object.fromEntries(Object.entries(on.glyphs).map(([id, g]) => [id, inDigitsOf(g, now.get(id))])) };
+}
 
 /** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
 const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint']);
@@ -83,7 +112,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     if (rec.on !== undefined) checkProposedOn(rec.on);
     const other = Array.isArray(rec.steps) && restoreOverChanged(session.font, rec.steps);
     if (other) throw Object.assign(new Error(`${other}, so it was closed. Restore the checkpoint again`), { closed: true });
-    const font = rec.on && fontProposedOn(rec.on, session.font, asOpened, rec.fields);
+    const font = rec.on && fontProposedOn(inFontDigits(rec.on, session.font), session.font, asOpened, rec.fields);
     // The glyph that was in view may be gone; its steps then name their own.
     const glyph = font && !glyphNamed(font, rec.defaultGlyph) ? Object.keys(font.glyphs)[0] : rec.defaultGlyph;
     // One saved before #1057 can have an address in a step, with the name its master had then.
