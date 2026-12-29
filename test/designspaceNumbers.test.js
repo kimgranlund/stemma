@@ -259,7 +259,13 @@ async function follow(s, line, mapped) {
     assert.match(problem, /Set it again in the Masters pane$/);
     if (way[0] === 'axes') form(way.at(-1) === 'minimum' ? { minimum: mapped ? '90' : '290' } : { maximum: mapped ? '950' : '750' });
     else if (problem.startsWith('the layer')) edit({ op: 'setIntermediate', args: { id: 'i1', location: { wght: 410 } } });
-    else edit({ op: 'setMaster', args: { master, location: { wght: { 'm-light': 310, 'm-bold': 690 }[/** @type {string} */ (master)] ?? 510 } } });
+    else {
+      const to = { 'm-light': 310, 'm-bold': 690 }[/** @type {string} */ (master)] ?? 510;
+      edit({ op: 'setMaster', args: { master, location: { wght: to } } });
+      const { files, designspace } = writeSources(s.font, 'S');
+      assert.equal(readSources(files, designspace).font.masters.find((/** @type {any} */ m) => m.id === master).location.wght, to, `${problem}: the place stays`);
+      return files;
+    }
   }
   return writeSources(s.font, 'S').files;
 }
@@ -370,6 +376,12 @@ test('a dimension on no axis is said and left out, and makes no axis of its own 
     assert.deepEqual(font.masters.map((/** @type {any} */ m) => m.location), [{ wght: 300 }, { wght: 300 }]);
     assert.deepEqual([saved.match(/<axis /g).length, saved.match(/<dimension [^>]*>/g)], [1, [at('300'), at('300')]]);
   }
+  assert.equal(reread(place('Bold', '<dimension name="" xvalue=" "/>')).said[0], `Bold: its place names empty text, which is no axis of the font, so its empty text was left out, ${left}`);
+  // All that such a dimension says is lost, and each part has its place.
+  assert.deepEqual(reread(place('Bold', '<dimension name="Wieght" uservalue="6" xvalue="700" yvalue="8"/>')).problems[0].places?.map((p) => [p.at?.at(-1), p.was]), [['xvalue', '700'], ['uservalue', '6'], ['yvalue', '8'], ['name', 'Wieght']]);
+  // A dimension with no name is on an axis with no name, as before and as in fontTools.
+  const noNames = reread((t) => t.replace(/(<axis [^>]*?)name="Weight" /, '$1').replaceAll('<dimension name="Weight"', '<dimension'));
+  assert.deepEqual([noNames.said, noNames.font.masters.map((/** @type {any} */ m) => m.location)], [[], [{ wght: 300 }, { wght: 700 }]]);
   // Beside a place that is right, only the stray one is left out.
   const both = reread(place('Bold', `<dimension name="Width" xvalue="90"/>${at('700')}`));
   assert.deepEqual([both.said.length, both.font.masters[1].location], [1, { wght: 700 }]);

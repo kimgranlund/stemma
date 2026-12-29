@@ -65,7 +65,7 @@ const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { childre
 });
 
 /** Whether a dimension is on none of the file's axes. A file that lists no axis has them by the names on its dimensions. @param {string | undefined} name @param {{ name?: string, tag?: string }[]} axes */
-const isOnNone = (name, axes) => name === undefined || (axes.length > 0 && !axes.some((a) => isOnAxis(name, a)));
+const isOnNone = (name, axes) => (axes.length > 0 || name === undefined) && !axes.some((a) => isOnAxis(name, a));
 
 /** An <axis>'s children as written. @param {string} text the file's @param {XmlElement} el */
 const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '');
@@ -159,11 +159,12 @@ export function soundAxis(file, text, root, el, id, sourceEls, home, problems) {
  * @param {string} file @param {XmlElement} root @param {XmlElement} el its source @param {Written} place @returns {OpeningProblem}
  */
 const strayPlace = (file, root, el, { raw, key, name, el: d }) => {
-  // The save leaves out both what the file says there: the number and the name.
+  // The save leaves out all the file says there: its numbers and its name.
   const at = (/** @type {string} */ k) => ({ kind: /** @type {const} */ ('unread'), file, at: [...wayTo(root, d), k] });
-  const lost = [...(raw === undefined ? [] : [{ ...at(key), was: raw }]), ...(name === undefined ? [] : [{ ...at('name'), was: name }])];
+  const lost = [...new Set([key, 'xvalue', 'uservalue', 'yvalue', 'name'])].flatMap((k) => (d.attrs[k] === undefined ? [] : [{ ...at(k), was: d.attrs[k] }]));
+  const said = (/** @type {string} */ text) => (text.trim() === '' ? 'empty text' : text);
   return {
-    file, problem: `${nameOf(el.attrs)}: ${name === undefined ? 'a dimension of its place has no name' : `its place names ${name}, which is no axis of the font`}, so ${raw === undefined ? 'it' : `its ${raw}`} was left out, and an axis with no other number there is at its default. ${IN_PANE}`,
+    file, problem: `${nameOf(el.attrs)}: ${name === undefined ? 'a dimension of its place has no name' : `its place names ${said(name)}, which is no axis of the font`}, so ${raw === undefined ? 'it' : `its ${said(raw)}`} was left out, and an axis with no other number there is at its default. ${IN_PANE}`,
     fix: 'The next save writes the file as the font is now.', ...(lost.length ? { altered: true } : {}), places: lost.length ? lost : [at(key)],
   };
 };
@@ -179,13 +180,13 @@ export function soundPlace(file, root, el, axes) {
   const location = {};
   const written = writtenPlaces(el);
   const unread = written.flatMap(({ raw, key, name, el: d }, i) => {
-    if (name === undefined || isOnNone(name, axes)) return [strayPlace(file, root, el, { raw, key, name, el: d })];
-    const axis = axes.find((a) => isOnAxis(name, a)), v = writableNumber(raw), again = written.slice(i + 1).some((w) => w.name === name);
+    if (isOnNone(name, axes)) return [strayPlace(file, root, el, { raw, key, name, el: d })];
+    const axis = axes.find((a) => isOnAxis(name, a)), on = axis?.tag ?? `${name}`, v = writableNumber(raw), again = written.slice(i + 1).some((w) => w.name === name);
     const used = Number.isNaN(v) ? axis?.designDefault : v;
-    if (used !== undefined) location[axis?.tag ?? name] = used;
+    if (used !== undefined) location[on] = used;
     if (!Number.isNaN(v)) return [];
     const to = again ? { left: LAST_USED, mend: IN_PANE } : { used, mend: IN_PANE };
-    return [problemOf(file, `${nameOf(el.attrs)}: its place on ${name}`, raw, [...wayTo(root, d), key], to)];
+    return [problemOf(file, `${nameOf(el.attrs)}: its place on ${name ?? on}`, raw, [...wayTo(root, d), key], to)];
   });
   return { location, unread };
 }

@@ -170,10 +170,11 @@ function instancesOf(font, axes) {
 }
 
 /**
- * Whether the name on a dimension or a condition is an axis's: its name, or its tag. One with no name is on no axis, also not on one with no tag.
+ * Whether the name on a dimension or a condition is an axis's: its name, or its tag. One with no name is on an axis with no name, as in
+ * fontTools (designspaceLib 4.69.1, run 29 December 2026), and never on one for having no tag.
  * @param {string | undefined} name @param {{ name?: string, tag?: string }} axis
  */
-export const isOnAxis = (name, axis) => name !== undefined && (name === axis.name || name === axis.tag);
+export const isOnAxis = (name, axis) => name === axis.name || (name !== undefined && name === axis.tag);
 
 /**
  * One <instance> as a record. Each coordinate stays in the space it was written in
@@ -233,8 +234,8 @@ export function readRules(font, axes = designAxes(font)) {
       for (const cs of bare.length ? [...sets, { children: bare }] : sets) {
         const set = [];
         for (const c of elements(/** @type {any} */ (cs), 'condition')) {
-          if (c.attrs.name === undefined) { bad = 'a condition that names no axis'; continue; }
-          const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((a) => a.tag === c.attrs.name);
+          const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(c.attrs.name, a));
+          if (!axis && c.attrs.name === undefined) { bad = 'a condition that names no axis'; continue; }
           if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
           const min = c.attrs.minimum == null ? null : numberOfText(c.attrs.minimum);
           const max = c.attrs.maximum == null ? null : numberOfText(c.attrs.maximum);
