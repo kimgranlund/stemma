@@ -171,10 +171,10 @@ function instancesOf(font, axes) {
 
 /**
  * Whether the name on a dimension or a condition is an axis's: its name, or its tag. One with no name is on an axis with no name, as in
- * fontTools (designspaceLib 4.69.1, run 29 December 2026), and never on one for having no tag.
- * @param {string | undefined} name @param {{ name?: string, tag?: string }} axis
+ * fontTools (designspaceLib 4.69.1, run 29 December 2026), but on none where some axis has no tag: which one was meant is not to tell.
+ * @param {string | undefined} name @param {{ name?: string, tag?: string }} axis @param {{ name?: string, tag?: string }[]} axes all of the file
  */
-export const isOnAxis = (name, axis) => name === axis.name || (name !== undefined && name === axis.tag);
+export const isOnAxis = (name, axis, axes) => (name === undefined ? axis.name === undefined && axes.every((a) => a.tag !== undefined) : name === axis.name || name === axis.tag);
 
 /**
  * One <instance> as a record. Each coordinate stays in the space it was written in
@@ -192,7 +192,7 @@ export function readInstance(text, el, axes, id, links) {
   if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'uses a yvalue (anisotropic location)' };
   const location = /** @type {Record<string, any>} */ ({});
   for (const d of dims) {
-    const axis = axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(d.attrs.name, a));
+    const axis = axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(d.attrs.name, a, axes));
     if (!axis) return { ...base, unsupported: d.attrs.name === undefined ? 'uses a dimension with no name' : `uses a dimension ${d.attrs.name} that names no axis` };
     const key = d.attrs.xvalue != null ? 'xvalue' : 'uservalue', text = d.attrs[key];
     if (text == null) continue;
@@ -234,7 +234,7 @@ export function readRules(font, axes = designAxes(font)) {
       for (const cs of bare.length ? [...sets, { children: bare }] : sets) {
         const set = [];
         for (const c of elements(/** @type {any} */ (cs), 'condition')) {
-          const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(c.attrs.name, a));
+          const axis = axes.find((a) => c.attrs.name !== undefined && a.name === c.attrs.name) ?? axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(c.attrs.name, a, axes));
           if (!axis && c.attrs.name === undefined) { bad = 'a condition that names no axis'; continue; }
           if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
           const min = c.attrs.minimum == null ? null : numberOfText(c.attrs.minimum);
