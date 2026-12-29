@@ -39,7 +39,7 @@ import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { Font, Glyph, Treatment } from '../core/types.js' */
 
 /** Why a target of a treatment got none. @typedef {{ glyph: string, target: string, reason: string }} Skipped */
-/** A stroke ending, tagged or inferred. @typedef {{ segment: string, nodes?: string[], part?: string }} Ending */
+/** A stroke ending, tagged or inferred. @typedef {NonNullable<NonNullable<Glyph['anatomy']>['endings']>[number]} Ending */
 /** Where a treatment goes: by glyph name, then by the target's id. tags: endings the designer has yet to confirm; ranIn: where the selector ran. @typedef {{ byGlyph: Map<string, Map<string, Treatment['target']>>, selector: unknown, skipped?: Skipped[], tags?: Map<string, Ending[]>, ranIn?: string }} Collected */
 /** The treatments to try on each glyph, by its name. @typedef {Record<string, { id: string, type: string, target: Treatment['target'], params: Record<string, unknown> }[]>} Fresh */
 
@@ -300,7 +300,7 @@ export function editTools(shared) {
       return { byGlyph, tags, skipped, selector: set.selector ?? null };
     }
     if (Array.isArray(target)) {
-      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, /** @type {string} */ (a.id));
+      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, /** @type {string} */ (a.id ?? a.path));
       return { byGlyph, tags, skipped, selector: null };
     }
     const sel = parseQueued(target, 'apply');

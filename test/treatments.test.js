@@ -27,18 +27,26 @@ const inkOutlineOf = (layer) => inkOutline(layer).layer;
 const fresh = (glyph = 'v') => createSession({ font: createSampleFont(), glyph });
 const SHARP = 'all / all >> corner[concave][sharp]';
 
-test('every treatment has an example, which a wrong parameter is answered with, and it runs as it is written', async () => {
+test('every treatment has an example, which a wrong parameter is answered with, and it runs as it is written where the sample font has what it names', async () => {
   for (const [type, T] of Object.entries(treatments)) {
+    assert.ok(EXAMPLES[type], `${type} has an example`);
     /** @type {[string, unknown, Record<string, unknown>]} */
     const said = new Function('apply', `return ${EXAMPLES[type]}`)((/** @type {unknown[]} */ ...a) => a);
     assert.equal(said[0], type);
     assert.deepEqual(validate(T.params, said[2], 'params'), [], type);
     await assert.rejects(fresh().tools.apply(type, undefined, { nonsense: 1 }), (/** @type {Error} */ err) => err.message.endsWith(`Example: ${EXAMPLES[type]}`));
-    // The other examples name a result set or a glyph that the sample font has not.
-    if (['fillLines', 'inline', 'roundCorner', 'roundEnding', 'chamfer', 'serif'].includes(type)) {
+    // These three name a result set or a glyph that the sample font has not.
+    if (!['inkTrap', 'cornerComponent', 'headComponent'].includes(type)) {
       const r = await fresh('n').tools.apply(...said, { plan: true });
       assert.ok(r.planned && r.steps > 0, type);
     }
+  }
+});
+
+test('a path given to a treatment of stroke endings is named in the answer', async () => {
+  for (const type of ['serif', 'roundEnding']) {
+    const r = await fresh('n').tools.apply(type, ['n/Regular/p1'], {}, { plan: true });
+    assert.deepEqual(r.skipped, [{ glyph: 'n', target: 'p1', reason: 'p1 is not a stroke ending of n' }]);
   }
 });
 
