@@ -6,7 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
-import { replayScript, readScriptHeader, ANSWER_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, ANSWER_MARK, ANSWER_FORMAT } from '../src/agent/scriptFile.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const trap = (depth) => `apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth ${depth} --propose`;
@@ -109,14 +109,14 @@ test('a refused answer replays as it went, and one saved before the others staye
   assert.equal(text.split(ANSWER_MARK).length, 2, 'the refused answer alone has the line');
   assert.ok(!committed.includes(ANSWER_MARK) && committed.includes('\n# failed (person) answer\n'), 'the copy git keeps says that one failed, which no replay runs');
   assert.equal(readScriptHeader(committed)?.format, 3);
-  assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+  assert.equal(readScriptHeader(text)?.format, ANSWER_FORMAT);
   assert.ok(text.includes(`\n${ANSWER_MARK}\n# failed (person): answer $q1 1\n`), text);
   const replay = async (/** @type {string} */ t) => { const to = fresh(); const { failures } = await replayScript(t, { registry, run: (line, o) => runCommand(to, line, o) }); return { to, failures }; };
   const again = await replay(text);
   assert.deepEqual([again.failures, widths(again.to)], [[], [720, 800]]);
   assert.equal((await again.to.scriptFile()).text.split(ANSWER_MARK).length, 2, 'the replay writes the line too');
   // Without the line the answer rejects $p2, so the second accept takes $p1: what 0.3.0 wrote gives the font it gave.
-  const old = await replay(text.replace(`${ANSWER_MARK}\n`, '').replace(`# stemma-script ${NEWEST_FORMAT}`, '# stemma-script 3'));
+  const old = await replay(text.replace(`${ANSWER_MARK}\n`, '').replace(`# stemma-script ${ANSWER_FORMAT}`, '# stemma-script 3'));
   assert.deepEqual([old.failures, widths(old.to)], [[], [700, 800]]);
   // A click on the card writes the same, and nothing of it stays for the next act.
   const card = fresh();

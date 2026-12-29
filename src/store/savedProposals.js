@@ -10,6 +10,7 @@ import { restoreOverChanged } from '../core/intermediateList.js';
 import { ulid } from '../core/ids.js';
 import { FIELD_HASH, fieldHash } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
+import { isRename, keepingLinks } from '../core/styleMap.js';
 
 /** @import { Font } from '../core/types.js' */
 /** @import { ProposedOn } from '../core/proposedOn.js' */
@@ -116,7 +117,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     // The glyph that was in view may be gone; its steps then name their own.
     const glyph = font && !glyphNamed(font, rec.defaultGlyph) ? Object.keys(font.glyphs)[0] : rec.defaultGlyph;
     // One saved before #1057 can have an address in a step, with the name its master had then.
-    const steps = Array.isArray(rec.steps) ? rec.steps.map((/** @type {any} */ st) => (st?.args ? { ...st, args: localizeNested(st.args) } : st)) : rec.kind === 'redraw' ? [] : rec.steps;
+    const asked = Array.isArray(rec.steps) ? rec.steps.map((/** @type {any} */ st) => (st?.args ? { ...st, args: localizeNested(st.args) } : st)) : rec.kind === 'redraw' ? [] : rec.steps;
+    // One saved before names followed a rename says nothing of it, and leaves them (#1230).
+    const leaves = Array.isArray(asked) && rec.links !== 'follow' && asked.some((st) => isRename(st) && st.args?.links === undefined), steps = leaves ? keepingLinks(asked) : asked;
     const r = session.tools.edit(steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(rec.kind === 'redraw' ? { redrawRecord: rec.redraw ?? null } : {}), ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
     const p = session.state.proposals.get(r.proposal);
     p.record = rec;
@@ -144,7 +147,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
       if (was && was !== g && fieldHash(await subLayerHashes(was, inBoth)) !== fieldHash(await subLayerHashes(g, inBoth))) changedSince.push(name);
     }
     for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
-    return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}), ...(rec.on ? {} : { note: 'saved by an earlier Stemma: what changed between the proposal and this open cannot be told, so look at it before you accept it' }) };
+    const notes = [...(rec.on ? [] : ['what changed between the proposal and this open cannot be told, so look at it before you accept it']), ...(leaves ? ['other names made of the old one, such as those that link styles, keep it; propose the rename again to change them too'] : [])];
+    return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}), ...(notes.length ? { note: `saved by an earlier Stemma: ${notes.join('; ')}` } : {}) };
   }
 
   /**

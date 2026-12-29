@@ -16,6 +16,7 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning, and mark and mkmk from the anchors, varying with the masters).
 
+import { postscriptName } from '../core/styleMap.js';
 import { exportTargets, blendedBetween, glyphsWithout, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { fontLayout } from './features.js';
 import { designAxes, mapToUser, readRules, fitsAxis } from '../formats/designspace.js';
@@ -30,7 +31,7 @@ import { pairingMismatch } from '../core/checks.js';
 import { designspaceProblems } from '../core/designspace.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
-import { boundsUnion, resolveInfo, checkFixedInfo, FIXED_RANGE, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
+import { boundsUnion, resolveInfo, checkFixedInfo, FIXED_RANGE, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { categoriesOf, variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
@@ -758,7 +759,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const familyName = font.familyName ?? info.familyName;
   return {
     font: {
-      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : italicFilePart(familyName, italicWord)}-VF.${cubic ? 'otf' : 'ttf'}`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
+      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix ?? '')}` : italicFilePart(familyName, italicWord)}-VF.${cubic ? 'otf' : 'ttf'}`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
       axes: fAxes.map(({ tag, min, default: d, max }) => ({ tag, min, default: d, max })),
       instances: instances.map((i) => i.styleName),
     },

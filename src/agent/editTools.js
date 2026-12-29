@@ -15,6 +15,7 @@ import { validate } from '../core/schema.js';
 import { treatments, treatmentDefaults, targetId, SOURCED, relevantParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
+import { isRename, keepingLinks } from '../core/styleMap.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { clearGlyph, treatmentsOf } from './clearGlyph.js';
@@ -377,6 +378,11 @@ export function editTools(shared) {
       // An old op name still works for one release; the step's result says what it is called now.
       const renames = [];
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
+      // Which names a rename reaches (#1230): a script from before they followed has no line that says so, and gives what it gave.
+      if (steps.some(isRename)) {
+        if (replay && !shared.script.linksFollow()) steps = keepingLinks(steps);
+        else if (!plan) shared.script.noteLinks();
+      }
       const normalized = normalizeSteps(steps, allMasters);
       const defaultGlyph = glyph ?? s.glyph;
       if (!glyphNamed(font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(font, defaultGlyph);

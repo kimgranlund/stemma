@@ -16,6 +16,7 @@ import {
 } from '../core/designspace.js';
 import { mustMaster, mustBeValid, withAxes } from './master.js';
 import { xmlText, xmlAttr } from './util.js';
+import { links, Tally, instanceNames, instanceFamily } from './linkNames.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const axisRef = { type: 'string', description: 'An axis, by id (axis1) or tag (wdth)' };
@@ -278,7 +279,7 @@ export function register(registry) {
       type: 'object',
       properties: {
         instance: instanceRef, styleName: { type: 'string' }, familyName: { type: 'string' },
-        location: coords, space, linkedMaster: { type: ['string', 'null'] },
+        location: coords, space, linkedMaster: { type: ['string', 'null'] }, links,
       },
       required: ['instance'],
       additionalProperties: false,
@@ -289,7 +290,8 @@ export function register(registry) {
     run(font, args, ctx) {
       const was = { ...font };
       const inst = mustInstance(font, args.instance, ctx);
-      const next = dropSource({ ...inst });
+      const tally = new Tally(), family = instanceFamily(font, inst);
+      const next = dropSource({ ...(args.links === 'keep' ? inst : instanceNames(inst, { family: [family, args.familyName ?? family], style: args.styleName }, tally)) });
       if (args.styleName != null) next.styleName = args.styleName;
       if (args.familyName != null) next.familyName = args.familyName;
       if (args.linkedMaster === null && inst.linkedMaster) {
@@ -304,7 +306,7 @@ export function register(registry) {
       }
       font.designspace = { ...withAxes(font), instances: (font.designspace?.instances ?? []).map((/** @type {any} */ i) => (i.id === inst.id ? next : i)) };
       mustBeValid(font, ctx, was);
-      return { instance: describeInstance(font, next) };
+      return { instance: describeInstance(font, next), ...tally.said };
     },
   });
 

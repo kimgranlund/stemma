@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, WHOLE_FORMAT, KEEP_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, LINKS_MARK, WHOLE_FORMAT, KEEP_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { SKELETONS } from '../src/draw/skeletons.js';
 import { createMemoryFS } from '../src/store/fs.js';
@@ -155,9 +155,9 @@ test('a script saved before replays to the font it gave, the full copy and the c
   await run(s, 'system redraw O n --fresh', 'system set stem=170 --master Black --case upper', 'system redraw', 'draw I', 'system redraw E u --fresh', 'undo', 'system redraw V --fresh');
   await before(add('Heavy', 1000, 'Black'));
   await run(s, 'system set stem=70 --case upper --master Light', 'system redraw', 'edit [{"op":"deleteMaster","args":{"master":"Black"}}] -- Gone', 'system redraw', 'system redraw H --fresh');
-  const file = await s.scriptFile();
+  // Nor was there a line that says the names of a new master follow its own (#1230).
+  const file = Object.fromEntries(Object.entries(await s.scriptFile()).map(([k, t]) => [k, t.replaceAll(`${LINKS_MARK}\n`, '').replace(/^# stemma-script \d+/, `# stemma-script ${KEEP_FORMAT}`)]));
   assert.ok(!file.text.includes(WHOLE_MARK) && file.text.includes(KEEP_MARK));
-  assert.equal(readScriptHeader(file.text)?.format, KEEP_FORMAT);
   for (const [name, text] of Object.entries(file)) for (const bare of [false, true]) {
     // Before corrections were kept, a letter named was drawn over without the flag.
     const t = await replay(bare ? text.replaceAll(' --fresh', '') : text);
@@ -204,9 +204,11 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
     await run(s, 'draw T');
     const file = await s.scriptFile();
     assert.ok(file.text.includes(`${WHOLE_MARK}\n`), name);
-    assert.equal(readScriptHeader(file.text)?.format, WHOLE_FORMAT, name);
+    // A master that is added has a line of its own, which only format 11 reads (#1230).
+    const format = file.text.includes(LINKS_MARK) ? NEWEST_FORMAT : WHOLE_FORMAT;
+    assert.equal(readScriptHeader(file.text)?.format, format, name);
     // The committed copy never runs a refused act again, so its line goes too.
-    assert.equal(readScriptHeader(file.committed)?.format === WHOLE_FORMAT, !refused, name);
+    assert.equal(file.committed.includes(`${WHOLE_MARK}\n`), !refused, name);
     for (const text of [file.text, file.committed]) {
       const t = await replay(text);
       assert.equal(outlines(t), outlines(s), name);

@@ -12,7 +12,7 @@
 /** @typedef {{ image: string, x?: number, y?: number, height?: number, opacity?: number }} AddImageArgs */
 /** @typedef {{ styleName: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string }} AddInstanceArgs */
 /** @typedef {{ glyph: string, master: string, location: Record<string, any>, copy?: "interpolate" | "master" }} AddIntermediateArgs */
-/** @typedef {{ name: string, location: Record<string, any>, from?: string, copy?: "outlines" | "empty" | "interpolate", metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, id?: string }} AddMasterArgs */
+/** @typedef {{ name: string, location: Record<string, any>, from?: string, copy?: "outlines" | "empty" | "interpolate", metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, id?: string, links?: "follow" | "keep" }} AddMasterArgs */
 /** @typedef {Record<string, any>} AddMissingAnchorsArgs */
 /** @typedef {{ points: Array<Array<any>>, closed?: boolean }} AddPathArgs */
 /** @typedef {{ id: string, points: Array<Array<any>>, closed?: boolean }} AddPathPointsArgs */
@@ -78,19 +78,19 @@
 /** @typedef {{ master: string }} SetDefaultMasterArgs */
 /** @typedef {{ target: string, recipe: { enabled?: boolean, angle: number, overlap?: "remove" | "keep", styleName?: string, styleMapStyleName?: "italic" | "bold italic", postscriptFontName?: string, swaps?: Array<Array<string>> } | null }} SetDerivedStyleArgs */
 /** @typedef {{ glyph: string, layers: Record<string, any> }} SetDrawnOutlineArgs */
-/** @typedef {{ familyName: string }} SetFamilyNameArgs */
+/** @typedef {{ familyName: string, links?: "follow" | "keep" }} SetFamilyNameArgs */
 /** @typedef {{ tags: Array<string> | null, add?: boolean }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
 /** @typedef {{ glyph: string, label?: number | null, tags?: Array<string>, note?: string }} SetGlyphPropertiesArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
-/** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
+/** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null, links?: "follow" | "keep" }} SetInstanceArgs */
 /** @typedef {{ id: string, location?: Record<string, any>, name?: string, blend?: string, orMaster?: boolean }} SetIntermediateArgs */
 /** @typedef {{ glyphs: Array<string>, side: "left" | "right", group: string | null }} SetKerningGroupArgs */
 /** @typedef {{ first: string, second: string, value: number, masters?: "all" | Array<string> }} SetKerningPairArgs */
 /** @typedef {{ from: string, to: string, take?: "outlines" | "bearings" | "layer", mode?: "replace" | "append" }} SetLayerFromArgs */
 /** @typedef {{ typoAscender?: number | null, typoDescender?: number | null, typoLineGap?: number | null, hheaAscender?: number | null, hheaDescender?: number | null, hheaLineGap?: number | null, winAscent?: number | null, winDescent?: number | null, useTypoMetrics?: boolean }} SetLineMetricsArgs */
 /** @typedef {{ masters: Record<string, any>, defaultMaster?: string }} SetLocationsArgs */
-/** @typedef {{ master: string, name?: string, location?: Record<string, any>, metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, zones?: { ascender?: number | null, capHeight?: number | null, xHeight?: number | null, baseline?: number | null, descender?: number | null } }} SetMasterArgs */
+/** @typedef {{ master: string, name?: string, location?: Record<string, any>, metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, zones?: { ascender?: number | null, capHeight?: number | null, xHeight?: number | null, baseline?: number | null, descender?: number | null }, links?: "follow" | "keep" }} SetMasterArgs */
 /** @typedef {{ glyph: string, side: "left" | "right", key: { glyph: string, side?: "left" | "right", factor?: number, offset?: number } | { value: number } | null, master?: string }} SetMetricsKeyArgs */
 /** @typedef {{ ids: Array<string>, type: "corner" | "smooth" | "g2" | "toggle", keepShape?: boolean }} SetNodeTypeArgs */
 /** @typedef {{ order: Array<string> }} SetPathOrderArgs */

@@ -8,6 +8,7 @@
 // src/export/cffWrite.js. No export loads opentype.js; the proof reader
 // (src/export/proof.js) does.
 
+import { postscriptName } from '../core/styleMap.js';
 import { lackingNote, exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
@@ -76,11 +77,6 @@ export function weightRule(axes, masterValues = []) {
   return { kind: 'names', note: `OS/2 weight class comes from each style name (Thin 100, Light 300, Regular 400, Bold 700, Black 900 and so on): the wght axis has no map, and its values (${a.min} to ${a.max}) are not weight classes. Add an axis map, or set the weight class in font info, to choose it.` };
 }
 
-
-/** PostScript name: printable ASCII without spaces or []{}()<>/%, at most 63 characters. */
-export function postscriptName(s) {
-  return s.normalize('NFKD').replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '').slice(0, 63);
-}
 
 /** A target's PostScript name, as resolveInfo makes it: its own, else the preferred family and subfamily. */
 export function psNameOf(font, target, info) {
@@ -460,6 +456,15 @@ export function clashMessage(clashes) {
   return `export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name, postscriptFontName or filename, or export one with --only <id>.`;
 }
 
+/** @typedef {{ styleName?: string, familyName?: string, styleMapFamilyName?: string }} LinkedTarget */
+
+/** What an export says of fonts whose name that links styles does not start with their family's, as an earlier rename left it (#1230). @param {LinkedTarget[]} targets */
+function strayLinkNote(targets) {
+  const stray = targets.filter((t) => t.styleMapFamilyName != null && !`${t.styleMapFamilyName} `.startsWith(`${t.familyName} `));
+  if (!stray.length) return null;
+  return `${stray.map((t) => t.styleName).join(', ')}: the name that links styles is ${[...new Set(stray.map((t) => `"${t.styleMapFamilyName}"`))].join(', ')}, which does not start with the family's, "${stray[0].familyName}". If it is left over from a rename, rename the family back to the old name and then to the new one again.`;
+}
+
 /**
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
@@ -474,7 +479,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   for (const p of derived.problems) problems.push(p);
   const targets = [...own, ...derived.targets];
   const chosen = selectTargets(targets, { only, masters, leftOut });
-  const fonts = [], failed = [], notes = new Set(problems);
+  const fonts = [], failed = [], notes = new Set(problems), done = /** @type {LinkedTarget[]} */ ([]);
   const twins = only || masters ? new Map() : instanceTwins(targets);
   if (twins.size) {
     const names = targets.filter((t) => twins.has(t.id)).map((t) => t.styleName);
@@ -492,6 +497,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
       const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, autohint, whole, now, axes });
       f.notes.forEach((n) => notes.add(n));
       fonts.push(f);
+      done.push(t);
     } catch (err) {
       failed.push({ font: t.styleName, reason: err.message });
     }
@@ -499,6 +505,8 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   // Two fonts with one file name would overwrite each other in the zip (or on disk): refuse, naming both.
   const clashes = fileNameClashes(fonts);
   if (clashes.length) throw new Error(clashMessage(clashes));
+  const stray = strayLinkNote(done);
+  if (stray) notes.add(stray);
   notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');
   if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
   const def = defaultMasterOf(font);

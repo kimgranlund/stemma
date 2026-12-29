@@ -31,7 +31,7 @@ import { strayLayers } from '../core/interpolate.js';
 import { fileNameClashes } from './sources.js';
 import { cannotVary, compileVariable, libFontInfo, variableFontInfo, endlessAxis } from './variable.js';
 import { normalizeDerived, italicSuffix, drawnItalicWord } from './derive.js';
-import { postscriptName } from './compile.js';
+import { postscriptName } from '../core/styleMap.js';
 
 /** The outlines: quadratics (glyf and gvar) or the cubics as drawn (CFF2). @typedef {'ttf' | 'cff'} Flavor */
 /** @typedef {{ tag: string, name: string, min: number, max: number, default: number }} RangeAxis */
