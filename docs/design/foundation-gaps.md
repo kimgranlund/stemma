@@ -91,6 +91,9 @@ Give each deployment one JSON file saying what it has, and let each op and tool 
 
 Kim approved the recommended answer to each open question on 14 December 2026.
 
+- **2026-12-29. Two kinds of saved line replay otherwise than they ran, with no mark (a thread's call; Fable found the fault).** Both rest on names every JavaScript object has, such as `__proto__`.
+  - *A line with such a name as an argument* (`__proto__.by=person`) is refused, so a replay stops there. It could name the line's caller, and with it export without asking (SD3); a mark that let it run again would open the same hole.
+  - *`addMaster copy=interpolate`, `transformKerning from=…` and `tidyKerning`, in a font whose kerning has a row under such a name,* now keep that row in the font. Before, they wrote its numbers on what all objects share, so the row was missing from the font they made and the session could no longer save. There is no sound earlier result to give again. In any other font these lines give what they gave.
 - **2026-12-25. A script replays as it ran in three places where it did not (#1112, #1113, #1114).**
   - *The shell reads the header.* `stemma FOLDER --script FILE`, and a script piped in, refuse a format newer than `NEWEST_FORMAT` with exit status 2 and no line run. The acts of a format 1 script run under the agent's row, as in `replayScript`. A `-e` line before the script stays the shell's.
   - *A marked line hands its caller on.* After `# by agent` or `# held for its request`, `runCommand` passes the caller to what the line starts, as it does for a tool's line, and no longer keeps the caller on the session until the line settles. Two that overlap can no longer leave the session as the agent's.
