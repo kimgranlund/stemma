@@ -10,7 +10,7 @@
 import { checkCompatibility } from './checks.js';
 import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, everyLayer } from './model.js';
 import { glyphNameOf } from './ids.js';
-import { resolveBindings, liveGlyphs } from './bindings.js';
+import { resolveBindings, liveGlyphs, carryGlyphLists, usersOfAll } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
 /** @import { Registry } from './registry.js' */
@@ -437,10 +437,20 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   const out = fromStarts(opts, first, (starts, watch) => {
     failed = [];
     const up = Object.entries(starts).map(([gid, at]) => { const n = /** @type {string} */ (names.get(gid)); return [n, atCounters(font.glyphs[n], at)]; });
-    return runFontSteps(registry, up.length ? { ...font, glyphs: { ...font.glyphs, ...Object.fromEntries(up) } } : font, masterId, steps, opts.onFail ? { ...opts, onFail: (step) => { failed.push(step); } } : opts, watch);
+    const from = up.length ? { ...font, glyphs: { ...font.glyphs, ...Object.fromEntries(up) } } : font, raised = up.map(([n]) => /** @type {string} */ (n));
+    if (raised.length) carryGlyphLists(from, font, raised);
+    const r = runFontSteps(registry, from, masterId, steps, opts.onFail ? { ...opts, onFail: (step) => { failed.push(step); } } : opts, watch);
+    // What changed is told against the caller's font, where a glyph raised before the first step is another one too.
+    return raised.length && r.touched ? { ...r, touched: inFontOrder(r.font, [...r.touched, ...raised]) } : r;
   });
   failed.forEach((step) => opts.onFail?.(step));
   return out;
+}
+
+/** Names, each once, in the font's order. @param {Font} font @param {string[]} names */
+function inFontOrder(font, names) {
+  const set = new Set(names);
+  return set.size < 2 ? [...set] : Object.keys(font.glyphs).filter((n) => set.has(n));
 }
 
 /**
@@ -463,12 +473,15 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
   const ranOn = [];
   /** @type {string | null} */
   let lastCreated = null;
+  /** The glyphs that steps on a glyph ran on, or null once a step on the font ran, which can change any. @type {Set<string> | null} */
+  let on = new Set(), failed = false;
   for (const step of steps) {
     try {
       checkStep(step);
       const def = registry.get(step.op);
       registry.admit(step.op);
       if (def.scope === 'font') {
+        on = null;
         const named = step.args?.glyph;
         ranOn.push({ id: named == null ? null : glyphNamed(current, named)?.id, on: null });
         let r = def.fn(current, step.args ?? {}, { font: current, masterId });
@@ -510,21 +523,33 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
       if (lift) r = run(atCounters(g, lift));
       ranOn.push({ id: gid, on: r.on });
       current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
+      on?.add(name);
       warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
     } catch (err) {
       // A run that will be thrown away goes on, to find the starts of the other glyphs.
       if (!opts.onFail && !watch?.stale()) throw err;
+      failed = true;
       opts.onFail?.(step);
     }
   }
   // Placements bound live to anchors follow what the steps changed, in the same edit (src/core/bindings.js).
-  const touched = Object.keys(current.glyphs).filter((n) => current.glyphs[n] !== font.glyphs[n]);
+  const touched = (on ? inFontOrder(current, [...on]) : Object.keys(current.glyphs)).filter((n) => current.glyphs[n] !== font.glyphs[n]);
+  /** @type {string[]} */
+  let followed = [];
+  if (on && touched.length) {
+    // Made for the font given and handed on from it: whoever takes the result has that font's lists to go by, and not this run's.
+    if (liveGlyphs(font).size) usersOfAll(font);
+    carryGlyphLists(current, font, touched);
+  }
   if (touched.length && liveGlyphs(current, font, touched).size) {
-    const b = resolveBindings(current, touched);
-    // Carry the cached set to the resolved font, so the next edit needn't walk every glyph.
-    if (b.font !== current) liveGlyphs(b.font, current, b.changed);
+    // After steps on a glyph the list of glyphs is a copy that the last of them made; an operation on the font can give back the one it had,
+    // and a step that failed after that copy was given it to read.
+    const b = resolveBindings(current, touched, { own: !!on && !failed });
+    // Carry the lists to the resolved font, so the next edit needn't walk every glyph.
+    if (b.font !== current) carryGlyphLists(b.font, current, b.changed);
     current = b.font;
+    followed = b.changed;
     for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }
-  return { font: current, warnings, created, renamed, results, gave, ranOn };
+  return { font: current, warnings, created, renamed, results, gave, ranOn, touched: on ? inFontOrder(current, [...touched, ...followed]) : null };
 }
