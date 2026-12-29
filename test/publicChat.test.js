@@ -132,9 +132,9 @@ test('the limit is of bytes: two-byte letters pass at it, and one byte more does
   const room = limits.requestBytes - shell('').length, full = 'é'.repeat(Math.floor(room / 2)) + 'x'.repeat(room % 2);
   assert.equal(Buffer.byteLength(shell(full)), limits.requestBytes);
   assert.deepEqual([(await setup().ask(shell(full))).status, (await setup().ask(shell(`${full}x`))).status], [200, 413]);
-  // A body that never ends is let go at the limit.
+  // A body three times as long is let go at the limit.
   let given = 0;
-  const endless = new ReadableStream({ pull(c) { given += 1024; c.enqueue(new Uint8Array(1024).fill(32)); } });
+  const endless = new ReadableStream({ pull(c) { given += 1024; c.enqueue(new Uint8Array(1024).fill(32)); if (given > 3 * limits.requestBytes) c.close(); } });
   assert.equal((await setup().ask(endless)).status, 413);
   assert.ok(given < limits.requestBytes + 10 * 1024, `${given} bytes were read`);
 });
@@ -269,22 +269,68 @@ test('closing the page ends the call to the API', async () => {
   assert.deepEqual([(await Promise.race([res, soon])).status, ended, sent.length, log], [499, true, 1, []]);
 });
 
-test('the workflow deploys by hand and from main alone, in the environment that holds the secrets, and hands each to the steps that need it', () => {
-  const lines = linesOf('.github/workflows/public-chat.yml'), [head, ...steps] = lines.join('\n').split(/\n      - (?=name:)/), named = Object.fromEntries(steps.map((s) => [s.match(/^name: (.+)/)?.[1], s]));
-  assert.deepEqual(head.split('\n'), [
-    'name: Public chat', 'on:', '  workflow_dispatch:', 'permissions:', '  contents: read', 'concurrency:', '  group: public-chat', '  cancel-in-progress: false',
-    'jobs:', '  deploy:', "    if: github.ref == 'refs/heads/main'", '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    environment: cloudflare', '    steps:',
-  ], 'by hand, from main, with the right to read alone, and no secret for every step');
-  // Every way a secret is spelled counts: which steps name one at all, and what they do with it.
-  assert.deepEqual(steps.filter((s) => /secrets/i.test(s.replace(/^name: .+/, ''))).map((s) => s.match(/^name: (.+)/)?.[1]), ['The three secrets are set', 'Deploy the Worker', 'Give the Worker its key']);
-  const token = ['        env:', '          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}', '          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}'], at = '        working-directory: gateway/public';
-  assert.deepEqual([...named['The three secrets are set'].matchAll(/\$\{\{ .+ \}\}/g)].map(([s]) => s), ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', KEY].map((k) => `\${{ secrets.${k} != '' }}`), 'the first learns whether each is there, and no value');
-  assert.deepEqual(named['Deploy the Worker'].split('\n'), ['name: Deploy the Worker', at, ...token, '        run: ./node_modules/.bin/wrangler deploy']);
-  assert.deepEqual(named['Give the Worker its key'].split('\n'), ['name: Give the Worker its key', at, ...token, `          ${KEY}: \${{ secrets.${KEY} }}`, `        run: printf '%s' "$${KEY}" | ./node_modules/.bin/wrangler secret put ${KEY}`], 'the key goes through a pipe, into no file');
-  assert.deepEqual(named['Install Wrangler'].split('\n'), ['name: Install Wrangler', at, '        run: npm ci --ignore-scripts --no-audit --no-fund'], 'from the lock file alone');
-  assert.match(named['Check out main'], /\n          persist-credentials: false$/);
-  assert.ok(steps.every((s) => !/\bnpx\b/.test(s)) && Object.keys(named).indexOf('Test the Worker') < Object.keys(named).indexOf('Install Wrangler'));
+/** The workflow without its comments. It is held whole: any line of it could hand a secret to something that should not have it, or deploy another branch's code. */
+const WORKFLOW = `name: Public chat
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: public-chat
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: The three secrets are set
+        env:
+          HAS_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: \${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_KEY: \${{ secrets.STEMMA_ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_TOKEN$HAS_ACCOUNT$HAS_KEY" != truetruetrue ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and STEMMA_ANTHROPIC_API_KEY in the environment cloudflare."
+            exit 1
+          fi
+      - name: Test the Worker
+        run: node --test test/publicChat.test.js
+      - name: Write its instructions and tools
+        run: node gateway/public/build.mjs
+      - name: Install Wrangler
+        working-directory: gateway/public
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Deploy the Worker
+        working-directory: gateway/public
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./node_modules/.bin/wrangler deploy
+      - name: Give the Worker its key
+        working-directory: gateway/public
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STEMMA_ANTHROPIC_API_KEY: \${{ secrets.STEMMA_ANTHROPIC_API_KEY }}
+        run: printf '%s' "$STEMMA_ANTHROPIC_API_KEY" | ./node_modules/.bin/wrangler secret put STEMMA_ANTHROPIC_API_KEY`;
+
+test('the workflow deploys by hand and from main alone, after the tests, and hands each secret to the steps that need it', () => {
+  assert.deepEqual(linesOf('.github/workflows/public-chat.yml'), WORKFLOW.split('\n'));
+  // What the text above says, so that nobody changes both without meaning it.
+  const steps = WORKFLOW.split(/\n      - (?=name:)/).slice(1), named = (/** @type {RegExp} */ told) => steps.filter((s) => told.test(s)).map((s) => s.match(/^name: (.+)/)?.[1]);
+  assert.deepEqual(named(/\$\{\{ *secrets\.\w+ *\}\}/), ['Deploy the Worker', 'Give the Worker its key'], 'the steps that get a value');
+  assert.deepEqual(named(new RegExp(`secrets\\.${KEY} *\\}\\}`)), ['Give the Worker its key'], 'the key goes to one step, through a pipe and into no file');
   const lock = JSON.parse(readFileSync(new URL('../gateway/public/package-lock.json', import.meta.url), 'utf8')).packages;
   assert.ok(Object.entries(lock).every(([name, p]) => !name || (/^https:\/\/registry\.npmjs\.org\//.test(p.resolved) && p.integrity)), 'every package has its hash');
-  assert.ok(steps.flatMap((s) => [...s.matchAll(/uses: (.+)/g)]).every(([, u]) => /@[0-9a-f]{40}$/.test(u)), 'actions are pinned by hash');
+  assert.ok([...WORKFLOW.matchAll(/uses: (.+)/g)].every(([, u]) => /@[0-9a-f]{40}$/.test(u)), 'actions are pinned by hash');
 });
