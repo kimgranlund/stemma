@@ -56,7 +56,7 @@ import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layer
 /** @import { OpeningProblem, ReadPlace } from './openingReport.js' */
 /** @import { FileFaults } from './fileFaults.js' */
 /** An intermediate layer, in font.designspace.intermediates (above). @typedef {{ id: string, name: string, master: string, location: Record<string, number>, layer?: string, sourceName?: string, extra?: string[] }} Intermediate */
-/** A parsed element (src/formats/xml.js). @typedef {{ name: string, attrs: Record<string, string>, children: unknown[] }} XmlElement */
+/** @import { XmlElement } from '../formats/xml.js' */
 /** The ids a save writes in the designspace's lib. @typedef {{ axisIds: string[], instanceIds: string[], links: Record<string, string>, intermediateIds: string[], defaultMaster?: string }} DesignspaceIds */
 /** A master with what its UFO kept, as every master read from one has. @typedef {Master & { ufo: NonNullable<Master['ufo']> & { dir: string } }} ReadMaster */
 /** A font as readSources gives it. @typedef {Omit<Font, 'masters'> & { masters: ReadMaster[], defaultMaster: string, designspace: NonNullable<Font['designspace']> }} ReadFont */
@@ -401,7 +401,7 @@ function writeInstances(font, axes, instances) {
       if (linked) { lines.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(linked.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`); continue; }
       const c = inst.location?.[a.tag];
       if (!c) continue;
-      const v = c.design ?? c.user;
+      const v = /** @type {number} */ (c.design ?? c.user); // or none, written as text
       // One that is no number goes back as the file had it (readInstance).
       lines.push(`        <dimension${attrString({ name: a.name, [c.design != null || c.user === undefined ? 'xvalue' : 'uservalue']: Number.isFinite(v) ? formatNumber(v) : c.text ?? formatNumber(v) })}/>`);
     }
@@ -464,13 +464,14 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const stop = (/** @type {string} */ message) => fileError(designspacePath, new Error(message));
   const text = readOf(designspacePath, () => toText(tree.get(designspacePath)));
   if (text == null) throw stop(`The designspace ${designspacePath} is missing.`);
-  const root = readOf(designspacePath, () => parseXML(text));
+  const root = /** @type {XmlElement} */ (readOf(designspacePath, () => parseXML(text))); // with no faults to go past, readOf throws
   if (root.name !== 'designspace') throw stop(`${designspacePath} is not a designspace file.`);
   const dsDir = dirname(designspacePath);
 
   const axesEl = firstElement(root, 'axes');
   const libEl = firstElement(root, 'lib');
-  const libDict = libEl && firstElement(libEl, 'dict') ? readOf(designspacePath, () => fromElement(firstElement(libEl, 'dict'))) : {};
+  const libDictEl = libEl && firstElement(libEl, 'dict');
+  const libDict = libDictEl ? readOf(designspacePath, () => fromElement(libDictEl)) : {};
   const ids = libDict[DESIGNSPACE_LIB_KEY] ?? {};
   /** @type {XmlElement[]} */
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
@@ -498,11 +499,11 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     };
   });
   report.problems.push(...ruleProblems(designspacePath, root), ...designspaceLibProblems(designspacePath, root));
-  /** unsupported: why one is kept as written. @type {(Omit<InstanceRecord, 'unsupported'> & { unsupported?: string })[]} */
+  /** @type {import('./designspaceNumbers.js').ReadInstance[]} */
   let instances = [];
   /** @type {XmlElement[]} */
   let instanceEls = [];
-  const extra = /** @type {XmlElement[]} */ (elements(root)).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => {
+  const extra = elements(root).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => {
     if (el.name !== 'instances') return sourceOf(text, el);
     instanceEls = elements(el, 'instance');
     instances = instanceEls.map((ie, i) => readInstance(text, ie, axes, ids.instanceIds?.[i] ?? `inst${i + 1}`, ids.links ?? {}));
@@ -521,7 +522,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   for (const el of sourceEls) {
     const { location, unread } = soundPlace(designspacePath, root, el, axes);
     // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
-    const extra = /** @type {XmlElement[]} */ (elements(el)).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
+    const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
     // A sparse layer source (a Glyphs brace layer as glyphsLib writes it) becomes an intermediate below.
     (masterEls.includes(el) ? sources : layerSources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, unread, atDefault: atDefault.includes(el), extra, el, raw: sourceOf(text, el) });
   }

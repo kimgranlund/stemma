@@ -19,15 +19,20 @@ import { elements, firstElement, formatNumber, numberOfText, writableNumber } fr
 import { mapToDesign, mapToUser } from '../formats/designspace.js';
 import { axisMap, withAxisMap, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 
+/** @import { XmlElement } from '../formats/xml.js' */
+/** @import { Font, Master } from '../core/types.js' */
+/** @import { AxisRecord, InstanceRecord } from '../core/designspace.js' */
+/** What was read of an <axis>, with its default in design coordinates (soundAxis). @typedef {AxisRecord & { designDefault: number }} ReadAxis */
+/** What was read of an <instance>; unsupported: why it is kept as written. @typedef {Omit<InstanceRecord, 'unsupported'> & { unsupported?: string }} ReadInstance */
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
-/** @typedef {{ raw: string | undefined, key: string, name: string, el: any }} Written a place's number on one axis: its text, the attribute that has it, the dimension's name and its element */
+/** @typedef {{ raw: string | undefined, key: string, name: string, el: XmlElement }} Written a place's number on one axis: its text, the attribute that has it, the dimension's name and its element */
 
 const IN_FILE = 'Set it in the file and open the font again', IN_PANE = 'Set it again in the Masters pane';
 
 /**
  * The way to an element, as the reader of what a save loses names it (lostItems.js), so that a place explains its line there:
  * each element's name, with its number in the file where the one above has more of that name.
- * @param {any} from @param {any} el @returns {string[]}
+ * @param {XmlElement} from @param {XmlElement} el @returns {string[]}
  */
 export function wayTo(from, el) {
   const step = elements(from).find((c) => c.start <= el.start && el.end <= c.end);
@@ -52,23 +57,23 @@ function problemOf(file, what, raw, at, { used, by = '', left = 'it was left out
   };
 }
 
-/** The numbers of a <source>'s or an <instance>'s location, a repeated name's too. @param {any} el @returns {Written[]} */
-const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { children: [] }, 'dimension').map((/** @type {any} */ d) => {
+/** The numbers of a <source>'s or an <instance>'s location, a repeated name's too. @param {XmlElement} el @returns {Written[]} */
+const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { children: [] }, 'dimension').map((d) => {
   const key = d.attrs.xvalue != null || d.attrs.uservalue == null ? 'xvalue' : 'uservalue';
   return { raw: d.attrs[key], key, name: d.attrs.name, el: d };
 });
 
-/** Whether a dimension's name is an axis's: its name, or its tag. @param {string} name @param {{ name: string, tag: string }} axis */
+/** Whether a dimension's name is an axis's: its name, or its tag. @param {string} name @param {{ name?: string, tag?: string }} axis */
 const isOn = (name, axis) => name === axis.name || name === axis.tag;
 
-/** An <axis>'s children as written. @param {string} text the file's @param {any} el */
+/** An <axis>'s children as written. @param {string} text the file's @param {XmlElement} el */
 const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '');
 
 /**
  * The sources at the default of every axis by the numbers as they are written: one that is none is at no place, and empty
  * text is 0. With a map a default that is none is at the last point, and without one no source is there.
- * @param {string} text the file's @param {any[]} axisEls @param {any[]} sourceEls the masters'
- * @param {boolean} [orNone] a place that is no number, or has no value, counts as the default, which stands in for it @returns {any[]}
+ * @param {string} text the file's @param {XmlElement[]} axisEls @param {XmlElement[]} sourceEls the masters'
+ * @param {boolean} [orNone] a place that is no number, or has no value, counts as the default, which stands in for it @returns {XmlElement[]}
  */
 export function sourcesAtDefault(text, axisEls, sourceEls, orNone = false) {
   const axes = axisEls.map((el) => ({ name: el.attrs.name, tag: el.attrs.tag, at: mapToDesign({ inner: axisInner(text, el) }, Number(el.attrs.default)) }));
@@ -82,7 +87,7 @@ export function sourcesAtDefault(text, axisEls, sourceEls, orNone = false) {
  * The default master by the places alone: the first at the default, or else the first. isTold: whether the file's own numbers
  * tell it, which they do not when an axis's default is none or no master is there. standsIn: where every default is a number
  * and no master is there, the one master whose bad place stands in there.
- * @param {string} text the file's @param {any[]} axisEls @param {any[]} sourceEls the masters' @returns {{ el: any, isTold: boolean, standsIn?: any }}
+ * @param {string} text the file's @param {XmlElement[]} axisEls @param {XmlElement[]} sourceEls the masters' @returns {{ el: XmlElement, isTold: boolean, standsIn?: XmlElement }}
  */
 export function defaultByPlace(text, axisEls, sourceEls) {
   const [there] = sourcesAtDefault(text, axisEls, sourceEls), isSound = axisEls.every((a) => !Number.isNaN(writableNumber(a.attrs.default)));
@@ -92,14 +97,14 @@ export function defaultByPlace(text, axisEls, sourceEls) {
 
 /**
  * The line where the ids of the glyphs, and not the numbers, tell the default master.
- * @param {string} file @param {any} root @param {any} el its source @param {string} id @param {string} name @returns {OpeningProblem}
+ * @param {string} file @param {XmlElement} root @param {XmlElement} el its source @param {string} id @param {string} name @returns {OpeningProblem}
  */
 export const defaultByIds = (file, root, el, id, name) => ({
   file, problem: `the numbers do not tell which master is the default, so it is ${name}, whose files hold the ids of the glyphs. To take another, make it the default in the Masters pane`,
   fix: 'A save keeps it the default.', places: [{ kind: 'changed', file, at: wayTo(root, el), used: id }],
 });
 
-/** The last finite place a source gives on an axis, or none. @param {any} el @param {any} axis its element @returns {number[]} */
+/** The last finite place a source gives on an axis, or none. @param {XmlElement} el @param {XmlElement} axis its element @returns {number[]} */
 const placeOn = (el, axis) => writtenPlaces(el).filter((w) => isOn(w.name, axis.attrs)).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
 
 /** What was done with a number when the file has another for that axis after it. */
@@ -112,15 +117,15 @@ const nameOf = ({ layer, stylename, name, filename }) => (layer ? `the layer ${l
  * An axis's range, each limit a number, its children as written, and its default in design coordinates. A discrete axis
  * (designspace 5) lists its values instead of a minimum and maximum (fontTools designspaceLib DiscreteAxisDescriptor,
  * 4.62, read 13 December 2026): its range runs from the smallest value to the largest, and the values are kept so the axis is written back as it was.
- * @param {string} file @param {string} text the file's @param {any} root its root element @param {any} el an <axis> @param {string} id its
- * @param {any[]} sourceEls the masters' @param {any} home the default master's @param {OpeningProblem[]} problems added to
+ * @param {string} file @param {string} text the file's @param {XmlElement} root its root element @param {XmlElement} el an <axis> @param {string} id its
+ * @param {XmlElement[]} sourceEls the masters' @param {XmlElement} home the default master's @param {OpeningProblem[]} problems added to
  * @returns {{ minimum: number, maximum: number, default: number, values?: number[], inner: string, designDefault: number }}
  */
 export function soundAxis(file, text, root, el, id, sourceEls, home, problems) {
   const { attrs } = el, name = attrs.name ?? attrs.tag, at = wayTo(root, el), maps = elements(el, 'map');
-  const pairs = maps.map((/** @type {any} */ m) => [writableNumber(m.attrs.input), writableNumber(m.attrs.output)]);
+  const pairs = maps.map((m) => [writableNumber(m.attrs.input), writableNumber(m.attrs.output)]);
   // The pairs that are numbers, for what stands in; the axis keeps them all.
-  const sound = { inner: pairs.filter((/** @type {number[]} */ p) => p.every(Number.isFinite)).map(([u, d]) => `<map input="${u}" output="${d}"/>`).join('') };
+  const sound = { inner: pairs.filter((p) => p.every(Number.isFinite)).map(([u, d]) => `<map input="${u}" output="${d}"/>`).join('') };
   for (const [i, m] of maps.entries()) for (const k of ['input', 'output']) {
     if (Number.isNaN(writableNumber(m.attrs[k]))) problems.push(problemOf(file, `the ${name} axis: the ${k} of pair ${i + 1} of its map`, m.attrs[k], [...wayTo(root, m), k], { left: 'no variable font can be exported', altered: false, mend: 'Set the map again in the Masters pane' }));
   }
@@ -149,7 +154,7 @@ export function soundAxis(file, text, root, el, id, sourceEls, home, problems) {
 
 /**
  * A source's location with a number on every axis it names, and the lines about those that were none.
- * @param {string} file @param {any} root @param {any} el a <source> @param {{ tag: string, name: string, designDefault: number }[]} axes
+ * @param {string} file @param {XmlElement} root @param {XmlElement} el a <source> @param {{ tag: string, name: string, designDefault: number }[]} axes
  * @returns {{ location: Record<string, number>, unread: OpeningProblem[] }}
  */
 export function soundPlace(file, root, el, axes) {
@@ -169,7 +174,7 @@ export function soundPlace(file, root, el, axes) {
 
 /**
  * The lines about instances whose place is no number. One that follows a master has the master's place, which a save writes over its own.
- * @param {string} file @param {any} root @param {any[]} all the <instance> elements @param {any[]} records what was read of each
+ * @param {string} file @param {XmlElement} root @param {XmlElement[]} all the <instance> elements @param {ReadInstance[]} records what was read of each
  * @param {{ tag: string, name: string, default: number }[]} axes @param {{ id: string, name: string }[]} masters @returns {OpeningProblem[]}
  */
 export const instanceProblems = (file, root, all, records, axes, masters) => all.flatMap((el, i) => {
@@ -185,7 +190,7 @@ export const instanceProblems = (file, root, all, records, axes, masters) => all
   });
 });
 
-/** The lines about the limits of the rules' conditions that are no numbers; an infinite one is open on that side. @param {string} file @param {any} root the designspace @returns {OpeningProblem[]} */
+/** The lines about the limits of the rules' conditions that are no numbers; an infinite one is open on that side. @param {string} file @param {XmlElement} root the designspace @returns {OpeningProblem[]} */
 export function ruleProblems(file, root) {
   const all = elements(firstElement(root, 'rules') ?? { children: [] }, 'rule');
   return all.flatMap((rule) => [...elements(rule, 'conditionset').flatMap((set) => elements(set, 'condition')), ...elements(rule, 'condition')]
@@ -196,20 +201,20 @@ export function ruleProblems(file, root) {
 /** How far off the default the default master's place can be written by rounding alone, behind a map, in design units. */
 const ROUNDED = 0.001;
 
-/** An axis's map without the pairs that are no numbers. @param {any} axis */
+/** An axis's map without the pairs that are no numbers. @param {{ inner?: string }} axis */
 const soundMap = (axis) => ({ inner: withAxisMap('', axisMap(axis).filter((p) => p.every(Number.isFinite))) });
 
 /**
  * The default master a save named in the designspace's lib (writeDesignspace) wins over the places. The line about one that
  * names nobody, or a master the places do not have at the default of every axis, as after another program moved the
  * default; null for none. The defaults of the axes then follow the master that is kept, as they do when it is moved.
- * @param {string} file @param {any} root @param {any[]} axisEls @param {any[]} axes what was read of each
- * @param {string | undefined} named the id in the file @param {any} font @param {string | null} placed the id of the first master at the default
+ * @param {string} file @param {XmlElement} root @param {XmlElement[]} axisEls @param {ReadAxis[]} axes what was read of each
+ * @param {string | undefined} named the id in the file @param {Font} font @param {string | null} placed the id of the first master at the default
  * @returns {OpeningProblem | null}
  */
 export function namedDefault(file, root, axisEls, axes, named, font, placed) {
   if (named === undefined) return null;
-  const masterOf = (/** @type {string | null} */ id) => font.masters.find((/** @type {any} */ m) => m.id === id);
+  const masterOf = (/** @type {string | null | undefined} */ id) => /** @type {Master} */ (font.masters.find((m) => m.id === id));
   const kept = masterOf(font.defaultMaster), other = placed && masterOf(placed).name;
   /** @type {import('../core/problemIds.js').ProblemPlace} */
   const key = { kind: 'unread', file, at: ['lib', DESIGNSPACE_LIB_KEY, 'defaultMaster'], was: String(named), used: kept.id };
@@ -221,7 +226,7 @@ export function namedDefault(file, root, axisEls, axes, named, font, placed) {
   /** @type {import('../core/problemIds.js').ProblemPlace[]} */
   const places = [];
   for (const [i, a] of axes.entries()) {
-    const was = axisEls[i].attrs.default, at = kept.location[a.tag];
+    const was = axisEls[i].attrs.default, at = /** @type {Record<string, number>} */ (kept.location)[a.tag];
     if (Math.abs(at - a.designDefault) <= ROUNDED) continue;
     a.default = Number(formatNumber(mapToUser(soundMap(a), at)));
     Object.assign(a, { minimum: Math.min(a.minimum, a.default), maximum: Math.max(a.maximum, a.default) });
@@ -236,7 +241,7 @@ export function namedDefault(file, root, axisEls, axes, named, font, placed) {
 
 /**
  * A step that moves the default needs a map to say where that is: the lines with one say to set a bad map first.
- * @param {OpeningProblem[]} problems of the axes and the masters @param {any[]} axes @param {string} defaultMaster
+ * @param {OpeningProblem[]} problems of the axes and the masters @param {ReadAxis[]} axes @param {string} defaultMaster
  */
 export function sayMapFirst(problems, axes, defaultMaster) {
   if (axes.every((a) => axisMap(a).flat().every(Number.isFinite))) return;

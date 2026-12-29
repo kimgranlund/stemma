@@ -212,7 +212,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     versionMajor: info.versionMajor ?? 1,
     versionMinor: info.versionMinor ?? 0,
   };
-  const lostRules = readRules(font).rules.filter((/** @type {{ subs: [string, string][] }} */ r) => r.subs.some(([, to]) => !isBracket(to)));
+  const lostRules = readRules(font).rules.filter((r) => r.subs.some(([, to]) => !isBracket(to)));
   if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: a .glyphs file keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written): one block of code, not separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
