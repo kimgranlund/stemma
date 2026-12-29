@@ -241,10 +241,10 @@ test('a Glyphs custom parameter of another type is named as Glyphs has it, and t
   const glyphs = (/** @type {string} */ font, /** @type {string} */ master) => readGlyphs(`{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; ${font} fontMaster = ({ id = m1; name = Light; ${master} }); glyphs = (); }`);
   const type = (/** @type {any} */ r) => /openTypeOS2Type<\/key>\s*<array>([\s\S]*?)<\/array>/.exec([...r.tree].find(([p]) => p.endsWith('fontinfo.plist'))[1])?.[1].replace(/\s/g, '');
   const family = glyphs(param('3'), ''), own = glyphs(param('(2)'), param('3'));
-  assert.deepEqual(family.report.unreadable.map((/** @type {any} */ p) => p.problem), ['the font: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in Glyphs and open the file again']);
-  assert.deepEqual(own.report.unreadable.map((/** @type {any} */ p) => p.problem), ['Light: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in Glyphs and open the file again']);
+  assert.deepEqual(family.report.unreadable.map((/** @type {any} */ p) => p.problem), ['the font: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in the app that made the .glyphs file and open the file again']);
+  assert.deepEqual(own.report.unreadable.map((/** @type {any} */ p) => p.problem), ['Light: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in the app that made the .glyphs file and open the file again']);
   assert.deepEqual([type(family), type(own)], ['<integer>3</integer>', '<integer>2</integer>'], 'what Glyphs has with none, and what the font says');
   const setting = readGlyphs(`{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ axesValues = (100); id = m1; name = Light; }, { axesValues = (200); id = m2; name = Bold; }); instances = ({ name = Regular; type = variable; ${param('3')} }); glyphs = (); }`);
-  assert.deepEqual(setting.report.unreadable.map((/** @type {any} */ p) => p.problem), ['the variable font setting Regular: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in Glyphs and open the file again']);
+  assert.deepEqual(setting.report.unreadable.map((/** @type {any} */ p) => p.problem), ['the variable font setting Regular: the custom parameter fsType is a number, not a list of numbers, so it was left out. Mend it in the app that made the .glyphs file and open the file again']);
   assert.ok(!String([...setting.tree].find(([p]) => p.endsWith('.designspace'))[1]).includes('openTypeOS2Type'));
 });

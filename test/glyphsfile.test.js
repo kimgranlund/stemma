@@ -682,7 +682,7 @@ test('an upright beside an italic stays upright, also when the italic is the def
 
 test('the line on an unreadable italic angle says what the master has now, and to mend it in Glyphs (#1237)', () => {
   const said = (/** @type {(string | null)[]} */ angles, /** @type {string[]} */ names) => { const { report } = readGlyphs(slantedFile(angles, { names })); return report.unreadable.map((/** @type {any} */ u) => [u.problem, u.fix, u.places[0].used]); };
-  const fix = 'Mend it in Glyphs and open the file again.', was = (/** @type {string} */ m) => `${m}: the italic angle was NaN, which is not a number a font can hold, `;
+  const fix = 'Mend it in the app that made the .glyphs file and open the file again.', was = (/** @type {string} */ m) => `${m}: the italic angle was NaN, which is not a number a font can hold, `;
   assert.deepEqual(said(['9.5', 'abc'], ['Light Italic', 'Bold']), [[`${was('Bold')}and is now 0. ${fix.slice(0, -1)}`, fix, 0]]);
   assert.deepEqual(said(['9.5', 'abc'], ['Light Italic', 'Bold Italic']), [[`${was('Bold Italic')}so it was left out. ${fix.slice(0, -1)}`, fix, undefined]], 'an italic is not made upright');
   assert.deepEqual(said(['0', 'abc'], ['Light', 'Bold']), [[`${was('Bold')}so it was left out. ${fix.slice(0, -1)}`, fix, undefined]], 'nothing leans, so nothing is said of a slant');

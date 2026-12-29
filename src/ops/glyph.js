@@ -295,7 +295,7 @@ export function register(registry) {
     name: 'renameGlyphs',
     namespace: 'glyph',
     scope: 'font',
-    summary: 'Find and replace in the names of several glyphs at once (Glyphs\' batch rename). An empty find appends replace; regex allows \\1 back-references. All or none are renamed.',
+    summary: 'Find and replace in the names of several glyphs at once. An empty find appends replace; regex allows \\1 back-references. All or none are renamed.',
     args: {
       type: 'object',
       properties: {
@@ -450,7 +450,7 @@ export function register(registry) {
       const bad = [...(tags ?? []).filter((/** @type {string} */ t) => TAG_CONTROL.test(t)), ...(note && NOTE_CONTROL.test(note) ? [note] : [])][0];
       if (bad !== undefined) return ctx.fail(`${JSON.stringify(bad)} has a control character, which a saved glyph file cannot hold`);
       const comma = (tags ?? []).find((/** @type {string} */ t) => t.includes(','));
-      if (comma !== undefined) return ctx.fail(`the tag ${JSON.stringify(comma)} has a comma; Glyphs does not allow one in a tag`);
+      if (comma !== undefined) return ctx.fail(`the tag ${JSON.stringify(comma)} has a comma; a tag cannot hold one`);
       if (note && !note.trim()) return ctx.fail('a note of only spaces; give an empty note to clear it');
       const next = { ...g };
       if (label !== undefined) { if (label === null) delete next.label; else next.label = label; }

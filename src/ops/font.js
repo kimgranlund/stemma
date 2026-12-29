@@ -364,7 +364,7 @@ export function register(registry) {
     name: 'setFeaturesFromNames',
     namespace: 'font',
     scope: 'font',
-    summary: 'Turn on (tags, or ["all"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i), as Glyphs does; features.fea wins where it defines one. No outline moves.',
+    summary: 'Turn on (tags, or ["all"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i); features.fea wins where it defines one. No outline moves.',
     args: {
       type: 'object',
       properties: {

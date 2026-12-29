@@ -111,7 +111,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     if (smart && format === 'ufo') notes.push(`${smart} glyph${smart === 1 ? ' uses' : 's use'} smart components; the UFOs get them drawn out into outlines, while the project keeps them live.`);
     const traced = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.backgroundImage)).length;
     if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
-    if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
+    if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the .glyphs export leaves the images behind.`);
     if (f.fonts || f.variable) notes.push(...brokenPlacementNotes(font));
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {

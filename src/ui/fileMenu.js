@@ -100,7 +100,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
           <div role="group" aria-labelledby="open-files">
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button></div>
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button></div>
-            <div class="pane-row"><button type="button" class="row-pick" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button></div>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-glyphs" title="Import a .glyphs file (format 2 or 3), or a zipped .glyphspackage, as a new project">Import .glyphs file…</button></div>
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button></div>
           </div>
         </div>

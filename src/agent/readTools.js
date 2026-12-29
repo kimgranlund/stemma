@@ -296,7 +296,7 @@ export function readTools(shared) {
         for (const p of v.problems) problems.add(`${masterName(mid)}: ${standIns([p])}`);
         return layerBounds(layer, v.font);
       };
-      const note = 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.';
+      const note = 'width is the advance width (what "how wide" means); left and right are the sidebearings; bounds is the outline box.';
       /** @param {string} name @param {string} mid @param {any} bounds */
       const row = (name, mid, bounds) => {
         const layer = layerInView(s.font.glyphs[name], mid);

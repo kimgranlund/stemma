@@ -124,10 +124,10 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       layers.push(gl);
       // Smart layers: layers of the master, at their poles (src/core/smart.js).
       const smart = g.smartLayers?.[m.id] ?? [];
-      if (smart.length && !g.axes?.length) throw new Error(`${g.name} has smart layers but no smart axis, so a Glyphs file could not say what each of them is for. Add its axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer), and export again. Nothing was written.`);
+      if (smart.length && !g.axes?.length) throw new Error(`${g.name} has smart layers but no smart axis, so a .glyphs file could not say what each of them is for. Add its axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer), and export again. Nothing was written.`);
       smart.forEach((sl) => {
         const at = (g.axes ?? []).map((a) => sl.location?.[a.name]);
-        if (at.every((v) => v === undefined)) throw new Error(`${g.name}: smart layer ${sl.smartId} has no place on ${(g.axes ?? []).map((a) => a.name).join(' or ')}, so a Glyphs file would hold it as a plain layer. Put it at its place (setSmartLayerLocation) or remove it (deleteSmartLayer), and export again. Nothing was written.`);
+        if (at.every((v) => v === undefined)) throw new Error(`${g.name}: smart layer ${sl.smartId} has no place on ${(g.axes ?? []).map((a) => a.name).join(' or ')}, so a .glyphs file would hold it as a plain layer. Put it at its place (setSmartLayerLocation) or remove it (deleteSmartLayer), and export again. Nothing was written.`);
         layers.push({ ...glyphsLayer(m.id, sl, sl, notes), associatedMasterId: m.id, layerId: `${m.id}.${sl.smartId}`, name: smartLayerName(g, sl), partSelection: poles(g, sl, notes) });
       });
     }
@@ -165,7 +165,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     });
   }
   for (const n of skippedTreatments(label, skipped, { omitSkipped })) notes.add(n);
-  if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines, which are not meant to interpolate: Glyphs pairs lines by their order, so it will find those masters incompatible or blend the wrong lines.`);
+  if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines, which are not meant to interpolate: a program that opens the file pairs lines by their order, so it will find those masters incompatible or blend the wrong lines.`);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
   const kerningLTR = /** @type {Record<string, Record<string, Record<string, number>>>} */ ({});
@@ -213,11 +213,11 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     versionMinor: info.versionMinor ?? 0,
   };
   const lostRules = readRules(font).rules.filter((/** @type {{ subs: [string, string][] }} */ r) => r.subs.some(([, to]) => !isBracket(to)));
-  if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: Glyphs keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
-  if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
+  if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: a .glyphs file keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
+  if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); the file shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
   const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;
-  if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as Glyphs metrics keys.`);
+  if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as metrics keys.`);
   return { text: writeOpenStep(doc), doc, notes: [...notes] };
 }
 
@@ -229,7 +229,7 @@ function poles(g, layer, notes) {
     if (v === undefined) continue;
     if (v === a.min) out[a.name] = 1;
     else if (v === a.max) out[a.name] = 2;
-    else notes.add(`${g.name}: a smart layer sits between the ends of ${a.name}; Glyphs 3 files can only say bottom or top, so it is written with no pole on that axis.`);
+    else notes.add(`${g.name}: a smart layer sits between the ends of ${a.name}; a .glyphs file can only say bottom or top, so it is written with no pole on that axis.`);
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -360,12 +360,12 @@ function variableSettings(font, axes, notes) {
     const name = vf.attrs.name ?? 'Regular';
     const subsets = elements(firstElement(vf, 'axis-subsets') ?? { children: [] }, 'axis-subset');
     const full = subsets.length === axes.length && axes.every((a) => subsets.some((/** @type {{ attrs: Record<string, string> }} */ s) => s.attrs.name === a.name && Object.keys(s.attrs).length === 1));
-    if (!full) { notes.add(`The variable font ${name} spans part of the axes, which a Glyphs variable font setting cannot say, so it is left out.`); continue; }
+    if (!full) { notes.add(`The variable font ${name} spans part of the axes, which a .glyphs file cannot say, so it is left out.`); continue; }
     const lib = firstElement(vf, 'lib');
     const { info, problem } = libFontInfo(lib ? sourceOf(xml, lib) : null);
     if (problem) notes.add(`The variable font ${name} loses its own font info: ${problem}.`);
     const { properties, customParameters, left } = variableSettingFromInfo(plainNumbers(info ?? {}));
-    if (left.length) notes.add(`The variable font ${name} loses font info Glyphs has no field for: ${left.join(', ')}.`);
+    if (left.length) notes.add(`The variable font ${name} loses font info a .glyphs file has no field for: ${left.join(', ')}.`);
     const glyphsName = `${font.familyName}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');
     if (vf.attrs.filename != null && vf.attrs.filename !== glyphsName) customParameters.unshift({ name: 'fileName', value: vf.attrs.filename });
     out.push({ customParameters: customParameters.length ? customParameters : undefined, name, properties: properties.length ? properties : undefined, type: 'variable' });

@@ -133,7 +133,7 @@ function axesForFvar(font, axes) {
     // ("mapping output values must be in ascending order", varLib/__init__.py _add_avar, 4.69.1, read 13 December 2026).
     const pairs = axisMap(a);
     const back = pairs.findIndex(([, d], i) => i > 0 && d < pairs[i - 1][1]);
-    if (back > 0) throw new Error(`export variable: the ${a.name ?? a.tag} axis map goes back down (user ${pairs[back - 1][0]} is design ${pairs[back - 1][1]}, user ${pairs[back][0]} is design ${pairs[back][1]}); fontmake refuses it too. Fix the axis map (in Glyphs, the masters' and instances' Axis Location values) so design values rise with user values.`);
+    if (back > 0) throw new Error(`export variable: the ${a.name ?? a.tag} axis map goes back down (user ${pairs[back - 1][0]} is design ${pairs[back - 1][1]}, user ${pairs[back][0]} is design ${pairs[back][1]}); fontmake refuses it too. Fix the axis map (in a .glyphs file, the masters' and instances' Axis Location values) so design values rise with user values.`);
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
     const far = farValues(font, a, [user.min, user.default, user.max]);
     if (far) throw new Error(`export variable: ${far}`);
@@ -673,7 +673,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   for (const [s, id] of extra) nameRecords[id] = s;
   const wght = fvarAxes.find((a) => a.tag === 'wght');
   if (wght && !axisMap(wght).length && !weightValuesAreClasses(wght.user, font.masters.map((m) => m.location?.wght).filter((v) => v != null))) {
-    notes.add(`The weight axis has no axis map, so it runs from ${wght.user.min} to ${wght.user.max} in the font, the masters' design values; CSS and apps expect weights such as 100 to 900. Add an axis map (in Glyphs, the Axis Location parameter) to fix it.`);
+    notes.add(`The weight axis has no axis map, so it runs from ${wght.user.min} to ${wght.user.max} in the font, the masters' design values; CSS and apps expect weights such as 100 to 900. Add an axis map (in a .glyphs file, the Axis Location parameter) to fix it.`);
   }
   if (axes.some((a) => /<labels[\s>]/.test(a.inner ?? ''))) notes.add('The designspace axis labels are not read yet; STAT names each axis value from the named instances instead.');
 

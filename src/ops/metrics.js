@@ -80,7 +80,7 @@ export function register(registry) {
     name: 'setMetricsKey',
     namespace: 'metrics',
     scope: 'font',
-    summary: 'Link a sidebearing to another glyph\'s (a spacing link; Glyphs calls it a metrics key): key { glyph: "H", side, factor, offset } makes the target factor × that sidebearing + offset, key { value: 60 } fixes it, key null removes the link. side defaults to the same side; the glyph itself with the other side mirrors it. Without master the link is shared by every master; with master it is that master\'s own and wins over the shared one. The sidebearing itself changes only on a refresh (spacing refresh).',
+    summary: 'Link a sidebearing to another glyph\'s (a spacing link, or metrics key): key { glyph: "H", side, factor, offset } makes the target factor × that sidebearing + offset, key { value: 60 } fixes it, key null removes the link. side defaults to the same side; the glyph itself with the other side mirrors it. Without master the link is shared by every master; with master it is that master\'s own and wins over the shared one. The sidebearing itself changes only on a refresh (spacing refresh).',
     args: {
       type: 'object',
       properties: {
