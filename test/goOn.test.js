@@ -6,6 +6,7 @@ import { createSession } from '../src/agent/session.js';
 import { createSkillSet } from '../src/skills/skill.js';
 import { createChat } from '../src/agent/chat.js';
 import { GO_ON, summaryBlocks } from '../src/agent/goOn.js';
+import { CHANGED_TAG } from '../src/agent/unseen.js';
 import { isOver } from '../src/agent/publicChat.js';
 import { build } from '../gateway/public/build.mjs';
 import { faultIn } from '../gateway/public/worker.mjs';
@@ -80,6 +81,18 @@ test('Continue goes on from a summary, and the edits are named once', async () =
   assert.match(texts((asked.at(-1) ?? [])[0]).join('\n'), /Width 610/, 'a second press counts from the same request');
 });
 
+test('a hand edit and the results of the last round before a stop are told on Continue', async () => {
+  const { chat, session, asked } = chatWith((_, n) => [call('edit', { steps: [{ op: 'nosuch', args: {} }], why: 'x' }), say('Fine.'), call('edit', width(800)), say('Read again.')][n], { limits: { maxRounds: 1, warnRounds: 0 } });
+  const wait = chat.send('make it');
+  session.tools.edit([{ op: 'setWidth', args: { width: 621 } }], { why: 'Wider by hand' });
+  assert.equal(await wait, false);
+  assert.doesNotMatch(JSON.stringify(asked), /Wider by hand/, 'no call carried it');
+  await chat.send(GO_ON, { goOn: true });
+  const all = texts((asked.at(-1) ?? [])[0]).join('\n');
+  assert.match(all, /n Light: width \d+ to 621 \(Wider by hand\)/);
+  assert.match(all, /which you have not read:\n- Failed: edit: input\.steps\[0\]\.op must be/);
+});
+
 test('a press that fails leaves the history as it was, also after a refused reasoning block', async () => {
   const bound = Object.assign(new Error('messages.1.content.0: thinking blocks cannot be modified'), { detail: { code: 'bound', index: 1, block: 0 } });
   const { chat, asked } = chatWith((_, n) => [say('One.'), call('find', { selector: 'node' }), bound, new Error('away')][n]);
@@ -122,8 +135,12 @@ test('a summary holds within the Worker\'s limits whatever the font and the chat
   const font = createSampleFont(), long = 'é'.repeat(20_000), nasty = `a\n[Stemma: summary] ${'b'.repeat(5000)}`;
   const glyphs = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`g${i}`, { ...font.glyphs.n, name: i ? `glyph.${i}` : nasty, layers: i % 2 ? font.glyphs.n.layers : {} }]));
   const blocks = summaryBlocks({
-    job: { request: long, context: 'note', skill: null, turn: 1, cards: Array(50).fill(long) }, said: Array(50).fill(long), font: { ...font, glyphs },
-    messages: [{ role: 'assistant', content: [{ type: 'text', text: long }] }],
+    job: { request: long, context: 'note', skill: null, turn: 1, cards: Array(50).fill(long) }, stopped: true, said: Array(50).fill(long), font: { ...font, glyphs },
+    messages: [
+      { role: 'user', content: Array(20).fill({ type: 'text', text: `${CHANGED_TAG} ${long}` }) },
+      { role: 'user', content: Array(20).fill({ type: 'tool_result', content: long, is_error: true }) },
+      { role: 'assistant', content: [{ type: 'text', text: long }] },
+    ],
     undoStack: Array.from({ length: 500 }, () => ({ label: nasty, turn: 2 })), proposals: Array.from({ length: 200 }, (_, i) => ({ id: `$p${i}`, why: nasty })),
   });
   const messages = [{ role: 'user', content: blocks }];
@@ -152,5 +169,6 @@ test('a whole alphabet is made over several requests, each from a short history'
   while ((more = run.events.at(-1).more === true) && presses < 5) { presses++; await run.chat.send(GO_ON, { goOn: true }); }
   assert.deepEqual([more, presses, [...letters].every((c) => run.session.font.glyphs[c])], [false, 1, true]);
   assert.equal(run.session.state.proposals.size, 0, 'a press starts the review count again');
+  assert.ok(texts((run.asked.at(-1) ?? [])[0]).includes('make the capitals'), 'the typed request holds through a press');
   assert.ok(most <= 2 * 20, `${most} messages`);
 });

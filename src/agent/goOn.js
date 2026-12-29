@@ -3,10 +3,11 @@
 // Glyph names, labels and reasons can come from a font's files, so each is one line of bounded length, and every part
 // the page writes starts with a tag, so none of it reads as the designer's words.
 
-import { nameList, oneLine } from './unseen.js';
+import { CHANGED_TAG, nameList, oneLine } from './unseen.js';
 
 /** @import { Font } from '../core/types.js' */
-/** @typedef {{ role: string, content: string | readonly { type: string, text?: string }[] }} Message */
+/** @typedef {{ type: string, text?: string, content?: unknown, is_error?: boolean }} Block */
+/** @typedef {{ role: string, content: string | readonly Block[] }} Message */
 
 /**
  * The request a chat is working on, as it was sent. turn: its number, which its edits carry; context: the note of the
@@ -20,6 +21,8 @@ export const GO_ON = 'Continue';
 const CUT_TAG = '[Stemma: the answer was too long]', SUMMARY_TAG = '[Stemma: summary]';
 /** The most characters of the agent's last words, and of the designer's earlier messages and the cards' together. */
 const LAST_CHARS = 2000, EARLIER_CHARS = 4000;
+/** The most characters of one result the agent never read, and of all of them, and of the notes of changes by others. */
+const RESULT_CHARS = 1500, RESULTS_CHARS = 8000, CHANGES_CHARS = 6000;
 /** The newest edits and the open proposals a summary names, and how many glyph names it lists before LIST_CHARS does. */
 const EDITS = 60, OPEN = 10, NAMES = 500;
 
@@ -53,12 +56,25 @@ function lastWords(messages) {
   return '';
 }
 
+/** @param {Message} m @returns {readonly Block[]} */
+const blocksOf = (m) => (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content);
+/** @param {unknown} content */
+const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((c) => c?.text ?? '').join('\n') : '');
+
+/**
+ * What a stop at a limit left unread: the results of the last answer's calls. A history that ends in the page's own
+ * closing note has them in the message before it.
+ * @param {readonly Message[]} messages
+ */
+const unreadResults = (messages) => blocksOf(messages[messages.length - 2] ?? { role: 'user', content: [] }).filter((c) => c.type === 'tool_result')
+  .map((c) => { const t = resultText(c.content); return `- ${c.is_error ? 'Failed: ' : ''}${t.length > RESULT_CHARS ? `${t.slice(0, RESULT_CHARS)}… (cut)` : t}`; });
+
 /**
  * The summary, as text blocks in place of the history. The request is whole, in a block of its own, last but for the
  * line that says to go on.
- * @param {{ job: Job, said: readonly string[], messages: readonly Message[], font: Font, undoStack: readonly { label: string, turn?: number, proposedIn?: number }[], proposals: Iterable<{ id: string, why: string }> }} from said: the designer's messages before the request
+ * @param {{ job: Job, stopped: boolean, said: readonly string[], messages: readonly Message[], font: Font, undoStack: readonly { label: string, turn?: number, proposedIn?: number }[], proposals: Iterable<{ id: string, why: string }> }} said: the designer's messages before the request; stopped: a limit stopped the request, so its last results went to no call
  */
-export function summaryBlocks({ job, said, messages, font, undoStack, proposals }) {
+export function summaryBlocks({ job, stopped, said, messages, font, undoStack, proposals }) {
   /** @type {string[]} */
   const drawn = [], empty = /** @type {string[]} */ ([]);
   for (const g of Object.values(font.glyphs)) {
@@ -75,10 +91,14 @@ export function summaryBlocks({ job, said, messages, font, undoStack, proposals 
     ...(open.length ? [`- Proposals that wait for the designer, not to be made again (${open.length}): ${open.slice(0, OPEN).map((p) => `${p.id} ${oneLine(p.why)}`).join('; ')}.`] : []),
   ].join('\n');
   const block = (/** @type {string} */ text) => ({ type: 'text', text });
+  const unread = stopped ? newest(unreadResults(messages), RESULTS_CHARS) : [];
+  const changes = newest(messages.flatMap((m) => (m.role === 'user' ? blocksOf(m) : [])).flatMap((c) => (c.text?.startsWith(CHANGED_TAG) ? [c.text] : [])), CHANGES_CHARS);
   const last = lastWords(messages), earlier = newest(said, EARLIER_CHARS), cards = newest(job.cards, EARLIER_CHARS);
   return [
     block(facts),
     ...(last ? [block(`${SUMMARY_TAG} Your own last words, from their end:\n${last}`)] : []),
+    ...(unread.length ? [block(`${SUMMARY_TAG} The results of your last calls, which you have not read:\n${unread.join('\n')}`)] : []),
+    ...(changes.length ? [block(`${SUMMARY_TAG} What others changed since the conversation began, oldest first:\n${changes.join('\n')}`)] : []),
     ...(earlier.length ? [block(`${SUMMARY_TAG} The designer's messages before the request, oldest first:\n${earlier.map((t) => `- ${t}`).join('\n')}`)] : []),
     block(`${SUMMARY_TAG} The request you are working on, as the designer sent it, is the next block${job.context ? ', and the note that went with it comes after' : ''}.`),
     ...(job.request ? [block(job.request)] : []),

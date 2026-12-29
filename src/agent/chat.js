@@ -182,6 +182,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     job: null,
     /** @type {readonly string[]} what the person typed before it */
     said: [],
+    stopped: false, // the newest kept request was stopped at a limit, so its last results went to no call
     active: new Map(), // skills loaded in this request: name -> record. They limit the tools until the request ends.
   };
 
@@ -387,7 +388,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const keepImages = () => { if (imageLines.length) { chat.transcript.splice(imageAt, 0, ...imageLines); imageLines.forEach((l, k) => session.noteLine?.(l.cli, scriptAt + k)); } };
     // Each is followed by its name, so a step can place it to trace over (addImage).
     for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
-    if (folded) blocks.push(...summaryBlocks({ job: folded, said: chat.said, messages: chat.messages, font: session.font, undoStack: session.state?.undoStack ?? [], proposals: session.state?.proposals?.values() ?? [] }));
+    if (folded) blocks.push(...summaryBlocks({ job: folded, stopped: chat.stopped, said: chat.said, messages: chat.messages, font: session.font, undoStack: session.state?.undoStack ?? [], proposals: session.state?.proposals?.values() ?? [] }));
     blocks.push(...viewBlocks(view, folded ? [] : chat.messages));
     // What others changed since the agent was last told, ahead of the words that may be about it.
     session.unseen?.begin();
@@ -404,9 +405,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     let warned = false, cuts = 0;
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
     let turnNo = chat.turn = null; // not the last answer's, should the start fail
-    /** The chat keeps this request: its messages, and what Continue goes on with. @param {import('./goOn.js').Message[]} messages */
-    const keep = (messages) => {
+    /** The chat keeps this request: its messages, and what Continue goes on with. @param {import('./goOn.js').Message[]} messages @param {boolean} stopped */
+    const keep = (messages, stopped) => {
       chat.messages = messages;
+      chat.stopped = stopped;
       kept = chat.kept = true;
       if (!going) {
         if (fromCard && chat.job) chat.job = { ...chat.job, cards: [...chat.job.cards, request] };
@@ -418,6 +420,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       keepImages();
     };
     try {
+      if (folded) emit({ type: 'step', label: 'Going on from a summary of this chat' });
       turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
@@ -426,7 +429,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
-          keep([...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }]);
+          keep([...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }], true);
           emit({ type: 'error', code, message: note });
           return false;
         };
@@ -517,7 +520,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];
-        keep(pending);
+        keep(pending, false);
         emit({ type: 'complete', stopReason: turn.stopReason, ...(warned || turn.stopReason === 'max_tokens' ? { more: true } : {}), model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
       }
@@ -542,7 +545,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   return {
     send,
     stop() { chat.controller?.abort(); },
-    reset() { if (!chat.busy) { chat.messages = []; chat.job = null; chat.said = []; chat.transcript = []; session.unseen?.reset(); } },
+    reset() { if (!chat.busy) { chat.messages = []; chat.job = null; chat.said = []; chat.stopped = false; chat.transcript = []; session.unseen?.reset(); } },
     get messages() { return chat.messages; },
     get transcript() { return chat.transcript; },
     get busy() { return chat.busy; },

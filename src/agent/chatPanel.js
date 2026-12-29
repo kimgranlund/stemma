@@ -436,6 +436,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     turnPick = settings.pick();
     endTrace(); turnFont = session.font;
     showBusy(true);
+    const offered = goOnRow !== null;
     goOnRow?.remove(); goOnRow = null; more = false;
     // The request that goes on has the selection it was sent with.
     const attached = goOn ? null : session.selectionContext?.() ?? null;
@@ -463,7 +464,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
     // On the public page a message that was not answered (a limit, a full chat, no connection) goes back in the box, ahead of a draft typed meanwhile.
     if (!chat.kept && live && lastError && lastError !== 'stopped' && !goOn) putBack(text);
-    if (more || (goOn && !chat.kept)) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
+    if (more || (offered && !chat.kept)) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
     sendWaiting(kept);
   }
 

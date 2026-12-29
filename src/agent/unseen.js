@@ -17,6 +17,8 @@ import { fieldLabel, PROJECT_FIELDS } from '../core/projectFields.js';
 /** @typedef {{ was: any, why: string[] }} Item a changed value as the agent last knew it, and the steps that changed it */
 /** @typedef {{ label: string, by?: import('../core/policy.js').CallerKind, glyphs: Record<string, { before: any, after: any }>, masters?: { before: any[], after: any[] } | null, meta?: any, order?: { before: string[], after: string[] } }} UndoStep an undo step, as far as this file reads it */
 
+/** How the note of changes starts, so the chat finds those it sent. */
+export const CHANGED_TAG = '[Changed since you last looked, not by you.';
 /** How many lines one note says; the rest wait for the next one. */
 const LINES = 10;
 /** How many points, pairs or fields one line names before it counts the rest. */
@@ -268,7 +270,7 @@ export function createUnseen({ font }) {
       for (const l of said) for (const k of l.keys) told(k);
       const rest = lines.length - said.length;
       return [
-        '[Changed since you last looked, not by you. What you read before about these is out of date.]',
+        `${CHANGED_TAG} What you read before about these is out of date.]`,
         ...said.map((l) => `- ${l.text}`),
         ...(rest ? [`- and ${rest} more change${rest === 1 ? '' : 's'}, listed next time.`] : []),
       ].join('\n');
