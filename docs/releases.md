@@ -36,12 +36,12 @@ Fonts can go further: onto a website, into a variable font with the curves you d
 - **Choosing a variant that can no longer land leaves the others open,** and says why. The others were rejected.
 - **An upright whose slant angle cannot be read stays upright** beside an italic.
 - **A smart part with no axis is refused by name** in a `.glyphs` export.
+- **In Firefox a save or an export no longer waits** until you answer the browser's question about keeping data (#1242).
 
 ### Known to be wrong
 
 What 0.3.0 lists still holds, but for the redraw that did not say what it spaced again. Also:
 
-- In Firefox a save or an export waits until you answer the browser's question about keeping data (#1242).
 - In a `.glyphs` file a few marks get a wrong width: names with two suffixes, and some Khmer, Telugu and Kannada signs (#1241).
 - When you rename a family opened from a `.glyphs` file, its static fonts keep the old name in the place many Windows apps read (#1230).
 - Some below-base forms, among them about 18 Kannada ones, are no longer attached to their base in exported fonts; the export names each (#1233).
