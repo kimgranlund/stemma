@@ -90,16 +90,17 @@ test('each copy of the logo is the one design-system/identity.js draws, in the c
   // On the page the mark follows the theme: the spine alone has a color of its own.
   const page = own('about.html'), art = page.slice(page.indexOf('<!-- mark -->'), page.indexOf('<!-- /mark -->'));
   assert.deepEqual([...new Set(art.match(/#[0-9a-f]{6}|var\(--\w+\)/g))].sort(), ['#eb4719', 'var(--ink)', 'var(--panel)']);
-  assert.match(art, /<svg [^>]*aria-hidden="true"/);
+  assert.match(art, /<svg [^>]*width="32" height="32"[^>]*aria-hidden="true"/);
+  assert.match(page, /header svg \{ width: 32px; height: 32px;/, 'shown at the size it is drawn for');
+  assert.ok(art.includes('stroke-width="2.45"') && art.includes('stroke-width="0.78"') && !art.includes('M31,16'), 'the 32 px mark, without the icon\'s frame');
   assert.throws(() => withMark('<header></header>'), /no place for the mark/);
 });
 
-test('every page a person opens has the tab icon', () => {
+test('the main page, the about page and the comparison of editors have the tab icon', () => {
   for (const [page, href] of [['index.html', 'src/ui/favicon.svg'], ['about.html', 'src/ui/favicon.svg'], ['design-system/editors.html', '../src/ui/favicon.svg']]) {
     assert.ok(String(read(page)).includes(`<link rel="icon" type="image/svg+xml" href="${href}">`), page);
   }
-  // The guide draws its own from the same source as it opens (mountIdentity, design-system/identity-check.mjs).
-  assert.match(String(read('design-system/index.html')), /<link rel="icon"/);
+  // The guide draws its own from the same source as it opens, which design-system/identity-check.mjs holds.
 });
 
 test('validate runs the check, which fails for a page or a picture changed alone, and writes the page again', async () => {
