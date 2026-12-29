@@ -1,6 +1,6 @@
 # Stemma
 
-An agentic type design editor, modelled on Glyphs, that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker, and things are addressed by stable id (`n/Bold/p2/n14`), never by point index. Its purpose and principles, with ids (P-001) that reviews cite, are in [docs/INTENT.md](docs/INTENT.md). Where each kind of knowledge is defined (designer words, the code's own words, rules, decisions), and the short operating facts every session needs, is in [CONTEXT.md](CONTEXT.md).
+Stemma is an agentic type design editor that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker, and things are addressed by stable id (`n/Bold/p2/n14`), never by point index. Its purpose and principles, with ids (P-001) that reviews cite, are in [docs/INTENT.md](docs/INTENT.md). Where each kind of knowledge is defined (designer words, the code's own words, rules, decisions), and the short operating facts every session needs, is in [CONTEXT.md](CONTEXT.md).
 
 ## Before you change anything
 

@@ -1,5 +1,5 @@
 {
-  "description": "The product's own texts, for the pages and the picture a shared link shows (scripts/build-texts.mjs).",
+  "description": "The product's own texts: the main page's head, the picture a shared link shows, and the sentences that stand in the other pages, the README, the intent and the package (scripts/build-texts.mjs).",
   "site": "https://kimgranlund.github.io/stemma/",
   "page": {
     "title": "Stemma: a co-pilot for type designers",
@@ -10,5 +10,17 @@
   "card": {
     "line": "A co-pilot for type designers",
     "alt": "The Stemma mark, a curve with two peaks and its handles, beside the words Stemma, a co-pilot for type designers"
-  }
+  },
+  "about": {
+    "title": "Stemma, taken apart like a letter",
+    "description": "The architecture of Stemma, a type design editor, explained with its own drawings."
+  },
+  "guide": {
+    "title": "Design system · Stemma",
+    "description": "The controls, colors, type and drawing marks of Stemma, shown with the editor’s own code."
+  },
+  "intent": "Stemma is an agentic type design editor that runs in the browser.",
+  "storage": "Fonts are kept in the browser's private file system.",
+  "package": "A co-pilot for type designers: an editor in the browser that measures, finds and draws when you ask.",
+  "license": "Stemma has no license yet: you may read the code, but not copy or reuse it. The parts it includes from others keep their own licenses."
 }

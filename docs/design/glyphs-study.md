@@ -168,7 +168,7 @@ Stemma should build a small, typed set of path operations first. Both the canvas
 
 Kim Granlund decided these on 11 December 2026.
 
-- **Platform:** Stemma is a browser app that can be installed and works offline. Its tools run as JS functions and Web Workers.
+- **Platform:** Stemma is a browser app ("that can be installed and works offline" was withdrawn on 28 December 2026, [INTENT.md](../INTENT.md)). Its tools run as JS functions and Web Workers.
 - **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties. .glyphs files come in through import and export.
 - **Agent autonomy:** the agent edits directly, with undo. Above the review threshold (settled decision SD3, `docs/INDEX.md`) it proposes changes for you to accept.
 - **Curves:** v1 is cubic only. Quadratics are read and preserved, and Hobby curves come later.
