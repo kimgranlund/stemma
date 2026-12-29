@@ -135,7 +135,7 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## An edit goes through the glyphs it changed
 
-Planned for #991, 28 December 2026. Not built.
+Built for #991, 28 December 2026.
 
 A nudge changes one glyph and those bound to it, and yet the list of all glyphs is gone through about ten times: to find what the steps changed, who has a live placement, who uses whom, what differs between two fonts, which ids are taken and which glyph has none. In 3,000 glyphs that is nearly all of what a nudge costs. A font is immutable, so what is known of the one before holds for every glyph the edit did not touch.
 
@@ -157,10 +157,11 @@ A nudge changes one glyph and those bound to it, and yet the list of all glyphs 
 - a glyph that is made gets the id main gives it, also in a replayed script;
 - a gesture whose placements could not follow before it either still says nothing of them, and one that loses an anchor by the gesture is told.
 
-It changes `src/core/`, so it is a pull request in the Deep lane with a dated entry below.
+**As built.** The fallback was not needed. What was, and the plan did not see: a run makes both lists for the font it was given and hands them on from there. Made for its own result they were lost each time, since a session lists the glyphs anew from the font it had.
 
 ## Decisions
 
+- **2026-12-28. An edit goes through the glyphs it changed and no others (#991).** A run names what it touched, and the lists of who follows an anchor and who places whom are handed on from font to font. A run with an operation on the font still compares every glyph, since such an operation can change any. An accept does too, since it can run on another font than the proposal did. Where a list cannot be handed on it is made again, never guessed.
 - **2026-12-28. A letter that is drawn again takes its intermediate and smart layers along (#1206).** `draw --replace` and `system redraw --fresh` put each stroke into those layers as the master draws it, at the origin, and set the sidebearings in the masters alone. So an intermediate layer held one master's strokes at the left edge, with nothing said, and a variable font was wrong there.
   - *An intermediate layer is drawn as the masters blend there.* Both commands draw over all hand work, so it has none left to keep, and the font is then as it is without the layer. It keeps its id, name and place, and the answer says that it was drawn again. Taking the layer out was the other way: it gives the same font, and the designer would have to add it again to go on.
   - *How.* `setIntermediate` has `blend`, a glyph whose layer there is drawn again. It goes by the layer's id, so a proposal finishes the layer where it is when it is accepted, and never makes one. A proposal to draw a letter that lost such a layer meanwhile is stale and closes. One whose letter got a layer is refused too, and stays open. The blend is of the masters rounded to the font's grid, as a commit leaves them; masters that sit off the grid are up to half a step away from it.
