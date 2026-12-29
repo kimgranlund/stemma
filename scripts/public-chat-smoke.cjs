@@ -51,7 +51,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
   });
   chatAt = (await listen(chat)) + PATH;
 
-  const browser = await engine.launch(), box = '#chat textarea', errors = [];
+  const browser = await engine.launch(), box = '#chat form.composer textarea', errors = [];
   const open = async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
     page.on('pageerror', (e) => errors.push(e.message));
