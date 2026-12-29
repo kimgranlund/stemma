@@ -103,7 +103,14 @@ test('no other program of the repo names the Messages API or its libraries, so a
   for (const dir of ['bin', 'design-system', 'evals', 'gateway', 'scripts', 'src', 'test', '.github', '.']) for (const f of /** @type {string[]} */ (readdirSync(new URL(dir, root), { recursive: dir !== '.' }))) {
     if (/\.(m?js|cjs|json|ya?ml|py|sh)$/.test(f) && !f.includes('node_modules') && !f.startsWith('vendor/') && /api\.anthropic\.com|['"]x-api-key['"]\s*:|@anthropic-ai\/|(import|from) anthropic\b/.test(readFileSync(new URL(`${dir}/${f}`, root), 'utf8'))) callers.push(`${dir}/${f}`);
   }
-  assert.deepEqual(callers, ['gateway/upstream.mjs', 'test/gateway.test.js'], 'and this file, which hands it a stand-in');
+  assert.deepEqual(callers, ['gateway/send.mjs', 'test/gateway.test.js'], 'and this file, which hands it a stand-in');
+});
+
+test('the checks and the one function that sends the key use nothing of Node, so a Worker can run them', () => {
+  for (const f of ['send.mjs', 'requestCheck.mjs']) {
+    const code = readFileSync(new URL(`../gateway/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(code, /\bfrom ['"]|\bimport\s*[('"]|\b(process|Buffer|require|setImmediate|__dirname|global)\b/, f);
+  }
 });
 
 test('the body sent upstream comes from the gateway, not the page', () => {
