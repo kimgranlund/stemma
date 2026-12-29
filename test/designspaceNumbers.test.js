@@ -6,6 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
 import { createSession } from '../src/agent/session.js';
 import { compileVariable } from '../src/export/variable.js';
+import { readRules } from '../src/formats/designspace.js';
 import { runCommand } from '../src/agent/cli.js';
 import { mastersModel, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 
@@ -55,6 +56,8 @@ test('open, save, open, save: the default master, the glyphs\' ids and their axe
       ['BML', 'm-light', place('Bold', at(v))], ['MBL', 'm-light', place('Medium', at(v))], ['LMB', 'm-light', place('Light', at(v))], ['BML', 'm-light', place('Light', at(v))],
     ])),
     ['BML', 'm-light', place('Bold', '<dimension name="Weight"/>')],
+    // One on no axis is no place at the default, whoever is listed first (#1266).
+    ...['<dimension xvalue="700"/>', '<dimension name="Wieght" xvalue="700"/>'].map((d) => /** @type {[string, string, any]} */ (['BML', 'm-light', place('Bold', d)])),
     ['BML', 'm-light', place('Bold', `${at('650')}${at('7OO')}`)],
     ['BML', 'm-light', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))], // with a map the default stays 300, where Light is put
     ['MLB', 'm-light', (t) => t.replace('default="300"', 'default="5OO"')],
@@ -184,7 +187,7 @@ test('a file whose numbers tell the default master is taken at its word, whateve
 });
 
 test('with no ids to tell, the one master whose bad place stands in at the default is it, so a second save moves nothing', () => {
-  for (const [order, change] of /** @type {[string, (t: string) => string][]} */ ([['BML', place('Light', at('3OO'))], ['BML', place('Light', '<dimension name="Weight"/>')], ['BML', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))]])) {
+  for (const [order, change] of /** @type {[string, (t: string) => string][]} */ ([['BML', place('Light', at('3OO'))], ['BML', place('Light', '<dimension name="Weight"/>')], ['BML', place('Light', '<dimension name="Wieght" xvalue="300"/>')], ['BML', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))]])) {
     let { files, designspace } = idsOnly(family(order, change));
     const { font: first } = readSources(files, designspace), want = limits(first);
     for (const round of [1, 2, 3]) {
@@ -222,6 +225,7 @@ const RULE = '<rules><rule name="R"><condition name="Weight" maximum="6OO"/><sub
 const FAULTS = [
   ['Light', place('Light', at('3OO'))], ['Medium', place('Medium', at('5OO'))], ['Bold', place('Bold', at('7OO'))],
   ['Bold', place('Bold', at('1e305'))], ['Bold', place('Bold', at(''))], ['Bold', place('Bold', '<dimension name="Weight"/>')], ['Bold', place('Bold', at('7OO') + at('650'))],
+  ['Bold', place('Bold', '<dimension xvalue="700"/>')], ['Light', place('Light', '<dimension name="Wieght" xvalue="300"/>')], ['Medium', place('Medium', '<dimension/>')],
   ['layer', (t) => t.replace('xvalue="400"', 'xvalue="4OO"')],
   ['minimum', limit('minimum', '3OO')], ['minimum', limit('minimum')], ['maximum', limit('maximum', '7OO')], ['maximum', limit('maximum')],
   ['default', limit('default', '3OO')], ['default', limit('default')], ['default', (t) => inLib('<key>defaultMaster</key><string>m-light</string>')(limit('default', '700')(t))],
@@ -261,7 +265,7 @@ async function follow(s, line, mapped) {
 }
 
 test('the step each line prints works, and with two faults at once the lines work in either order', async () => {
-  const about = (/** @type {any} */ p) => p.problem.split(/ (?:was|has no|is) /)[0];
+  const about = (/** @type {any} */ p) => p.problem.split(/ (?:was|has no|is|names) /)[0];
   for (const mapped of [false, true]) {
     const base = mapped ? axis(FULL, MAP) : (/** @type {string} */ t) => t;
     const faults = FAULTS.filter(([has]) => mapped || has !== 'map');
@@ -351,6 +355,41 @@ test('an axis goes as far as its map, or its masters and other limits, and its d
   assert.deepEqual([none.font.designspace.axes[0].values, none.said.length], [[300], 1]);
   // A number too large for the writer, which multiplies by a million, would be written as Infinity.
   assert.doesNotMatch(reread(axis('minimum="300" maximum="1e305" default="300"')).saved, /Infinity/);
+});
+
+test('a dimension on no axis is said and left out, and makes no axis of its own (#1266)', () => {
+  const left = 'and an axis with no other number there is at its default. Set it again in the Masters pane';
+  const nameless = place('Bold', '<dimension xvalue="700"/>'), noTag = (/** @type {string} */ t) => t.replace(/(<axis [^>]*?)tag="wght" /, '$1');
+  for (const [dimension, line] of [
+    ['<dimension xvalue="700"/>', `Bold: a dimension of its place has no name, so its 700 was left out, ${left}`],
+    ['<dimension name="Wieght" xvalue="700"/>', `Bold: its place names Wieght, which is no axis of the font, so its 700 was left out, ${left}`],
+    ['<dimension/>', `Bold: a dimension of its place has no name, so it was left out, ${left}`],
+  ]) {
+    const { font, said, saved } = reread(place('Bold', dimension));
+    assert.deepEqual(said, [line]);
+    assert.deepEqual(font.masters.map((/** @type {any} */ m) => m.location), [{ wght: 300 }, { wght: 300 }]);
+    assert.deepEqual([saved.match(/<axis /g).length, saved.match(/<dimension [^>]*>/g)], [1, [at('300'), at('300')]]);
+  }
+  // Beside a place that is right, only the stray one is left out.
+  const both = reread(place('Bold', `<dimension name="Width" xvalue="90"/>${at('700')}`));
+  assert.deepEqual([both.said.length, both.font.masters[1].location], [1, { wght: 700 }]);
+  // An axis with no tag does not take the dimension with no name for its own.
+  assert.match(reread((t) => noTag(nameless(t))).said[0], /^Bold: a dimension of its place has no name, so its 700 was left out/);
+  // A file that lists no axis has its axes by the names on the dimensions, as before.
+  const bare = reread((t) => t.replace(/<axes>[^]*<\/axes>/, ''));
+  assert.deepEqual([bare.said, bare.font.masters.map((/** @type {any} */ m) => m.location)], [[], [{ Weight: 300 }, { Weight: 700 }]]);
+});
+
+test('an instance or a rule that names no axis is on none, also where an axis has no tag (#1266)', () => {
+  const noTag = (/** @type {string} */ t) => t.replace(/(<axis [^>]*?)tag="wght" /, '$1');
+  const xml = '<rules><rule name="R"><condition minimum="500"/><sub name="n" with="o"/></rule></rules><instances><instance stylename="A"><location><dimension xvalue="500"/></location></instance></instances>';
+  for (const tag of [(/** @type {string} */ t) => t, noTag]) {
+    const { font, saved } = reread((t) => tag(t.replace('</designspace>', `${xml}</designspace>`)));
+    assert.equal(font.designspace.instances[0].unsupported, 'uses a dimension with no name');
+    assert.ok(saved.includes('<location><dimension xvalue="500"/></location>'), 'a save keeps it as written');
+    const { rules, problems } = readRules(font);
+    assert.deepEqual([rules, problems], [[], ['Rule R has a condition that names no axis, so it is left out.']]);
+  }
 });
 
 test('an instance\'s place and a rule\'s limit are said and stay as the file has them', async () => {

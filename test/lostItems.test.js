@@ -443,6 +443,7 @@ const FOUND = {
   'the place of an instance that follows a master': ['sources/StemmaTest.designspace | unread: instances instance location dimension xvalue=wide'],
   'an axis with no number for its maximum': ['sources/StemmaTest.designspace | unread: axes axis maximum=7OO'],
   'a master\'s place that is no number': ['sources/StemmaTest.designspace | unread: sources source place 2 location dimension xvalue=7OO'],
+  'a master\'s place on no axis': ['sources/StemmaTest.designspace | unread: sources source place 2 location dimension name=Wieght; sources source place 2 location dimension xvalue=700'],
   'a designspace as Stemma wrote one with no place for Bold': ['sources/StemmaTest.designspace | unread: axes axis minimum=NaN; axes axis maximum=Infinity; sources source place 3 location dimension xvalue=NaN'],
   'a layer\'s place, and axis limits that are empty or missing': ['sources/StemmaTest.designspace | unread: axes axis maximum=; sources source place 4 location dimension xvalue=5OO'],
   'a glyph that differs in two masters': [

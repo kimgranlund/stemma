@@ -5,6 +5,7 @@
 //                                         ends; for a default, the place of the default master
 //   one of an axis's listed values        left out
 //   the place of a master or a layer      the axis's default, as for a place the file does not give
+//   a place on none of the axes           left out, with the name it has (#1266)
 //   a pair of an axis's map, an instance's place, a rule's limit   kept as written, so a save loses nothing of it; an instance
 //                                         that follows a master has that one's place
 //
@@ -16,7 +17,7 @@
 // Exports: wayTo, sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst.
 
 import { elements, firstElement, formatNumber, numberOfText, writableNumber } from '../formats/xml.js';
-import { mapToDesign, mapToUser } from '../formats/designspace.js';
+import { isOnAxis, mapToDesign, mapToUser } from '../formats/designspace.js';
 import { axisMap, withAxisMap, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 
 /** @import { XmlElement } from '../formats/xml.js' */
@@ -25,7 +26,7 @@ import { axisMap, withAxisMap, DESIGNSPACE_LIB_KEY } from '../core/designspace.j
 /** What was read of an <axis>, with its default in design coordinates (soundAxis). @typedef {AxisRecord & { designDefault: number }} ReadAxis */
 /** What was read of an <instance>; unsupported: why it is kept as written. @typedef {Omit<InstanceRecord, 'unsupported'> & { unsupported?: string }} ReadInstance */
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
-/** @typedef {{ raw: string | undefined, key: string, name: string, el: XmlElement }} Written a place's number on one axis: its text, the attribute that has it, the dimension's name and its element */
+/** @typedef {{ raw: string | undefined, key: string, name: string | undefined, el: XmlElement }} Written a place's number on one axis: its text, the attribute that has it, the dimension's name and its element */
 
 const IN_FILE = 'Set it in the file and open the font again', IN_PANE = 'Set it again in the Masters pane';
 
@@ -63,22 +64,23 @@ const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { childre
   return { raw: d.attrs[key], key, name: d.attrs.name, el: d };
 });
 
-/** Whether a dimension's name is an axis's: its name, or its tag. @param {string} name @param {{ name?: string, tag?: string }} axis */
-const isOn = (name, axis) => name === axis.name || name === axis.tag;
+/** Whether a dimension is on none of the file's axes. A file that lists no axis has them by the names on its dimensions. @param {string | undefined} name @param {{ name?: string, tag?: string }[]} axes */
+const isOnNone = (name, axes) => name === undefined || (axes.length > 0 && !axes.some((a) => isOnAxis(name, a)));
 
 /** An <axis>'s children as written. @param {string} text the file's @param {XmlElement} el */
 const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '');
 
 /**
  * The sources at the default of every axis by the numbers as they are written: one that is none is at no place, and empty
- * text is 0. With a map a default that is none is at the last point, and without one no source is there.
+ * text is 0. A source with a dimension on no axis is at no place on an axis it does not name. With a map a default that is none is at the last point, and without one no source is there.
  * @param {string} text the file's @param {XmlElement[]} axisEls @param {XmlElement[]} sourceEls the masters'
- * @param {boolean} [orNone] a place that is no number, or has no value, counts as the default, which stands in for it @returns {XmlElement[]}
+ * @param {boolean} [orNone] a place that is no number, has no value or is on no axis counts as the default, which stands in for it @returns {XmlElement[]}
  */
 export function sourcesAtDefault(text, axisEls, sourceEls, orNone = false) {
   const axes = axisEls.map((el) => ({ name: el.attrs.name, tag: el.attrs.tag, at: mapToDesign({ inner: axisInner(text, el) }, Number(el.attrs.default)) }));
   return sourceEls.filter((s) => axes.every((a) => {
-    const own = writtenPlaces(s).filter((w) => isOn(w.name, a)).pop();
+    const written = writtenPlaces(s), own = written.filter((w) => isOnAxis(w.name, a)).pop();
+    if (!own && written.some((w) => isOnNone(w.name, axes))) return orNone;
     return (own ? Number(own.raw ?? 0) : a.at) === a.at || (orNone && !!own && Number.isNaN(writableNumber(own.raw)));
   }));
 }
@@ -105,7 +107,7 @@ export const defaultByIds = (file, root, el, id, name) => ({
 });
 
 /** The last finite place a source gives on an axis, or none. @param {XmlElement} el @param {XmlElement} axis its element @returns {number[]} */
-const placeOn = (el, axis) => writtenPlaces(el).filter((w) => isOn(w.name, axis.attrs)).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
+const placeOn = (el, axis) => writtenPlaces(el).filter((w) => isOnAxis(w.name, axis.attrs)).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
 
 /** What was done with a number when the file has another for that axis after it. */
 const LAST_USED = 'the last one the file has for that axis is used';
@@ -153,7 +155,22 @@ export function soundAxis(file, text, root, el, id, sourceEls, home, problems) {
 }
 
 /**
- * A source's location with a number on every axis it names, and the lines about those that were none.
+ * The line about a place that is on none of the axes. Which axis it was meant for is not to tell, so it is not guessed.
+ * @param {string} file @param {XmlElement} root @param {XmlElement} el its source @param {Written} place @returns {OpeningProblem}
+ */
+const strayPlace = (file, root, el, { raw, key, name, el: d }) => {
+  // The save leaves out both what the file says there: the number and the name.
+  const at = (/** @type {string} */ k) => ({ kind: /** @type {const} */ ('unread'), file, at: [...wayTo(root, d), k] });
+  const lost = [...(raw === undefined ? [] : [{ ...at(key), was: raw }]), ...(name === undefined ? [] : [{ ...at('name'), was: name }])];
+  return {
+    file, problem: `${nameOf(el.attrs)}: ${name === undefined ? 'a dimension of its place has no name' : `its place names ${name}, which is no axis of the font`}, so ${raw === undefined ? 'it' : `its ${raw}`} was left out, and an axis with no other number there is at its default. ${IN_PANE}`,
+    fix: 'The next save writes the file as the font is now.', ...(lost.length ? { altered: true } : {}), places: lost.length ? lost : [at(key)],
+  };
+};
+
+/**
+ * A source's location with a number on every axis it names, and the lines about those that were none. A dimension on none of the
+ * axes is left out, as fontTools leaves it (designspaceLib readLocationElement, 4.69.1, read 29 December 2026): kept, it made an axis of its own.
  * @param {string} file @param {XmlElement} root @param {XmlElement} el a <source> @param {{ tag: string, name: string, designDefault: number }[]} axes
  * @returns {{ location: Record<string, number>, unread: OpeningProblem[] }}
  */
@@ -162,7 +179,8 @@ export function soundPlace(file, root, el, axes) {
   const location = {};
   const written = writtenPlaces(el);
   const unread = written.flatMap(({ raw, key, name, el: d }, i) => {
-    const axis = axes.find((a) => isOn(name, a)), v = writableNumber(raw), again = written.slice(i + 1).some((w) => w.name === name);
+    if (name === undefined || isOnNone(name, axes)) return [strayPlace(file, root, el, { raw, key, name, el: d })];
+    const axis = axes.find((a) => isOnAxis(name, a)), v = writableNumber(raw), again = written.slice(i + 1).some((w) => w.name === name);
     const used = Number.isNaN(v) ? axis?.designDefault : v;
     if (used !== undefined) location[axis?.tag ?? name] = used;
     if (!Number.isNaN(v)) return [];
@@ -181,9 +199,9 @@ export const instanceProblems = (file, root, all, records, axes, masters) => all
   const { id, styleName, linkedMaster, unsupported } = records[i], written = writtenPlaces(el);
   if (unsupported) return [];
   return written.flatMap(({ raw, key, name, el: d }, k) => {
-    const axis = axes.find((a) => isOn(name, a));
+    const axis = axes.find((a) => isOnAxis(name, a));
     if (raw === undefined || !axis || !Number.isNaN(writableNumber(raw))) return [];
-    const again = written.slice(k + 1).some((w) => w.raw !== undefined && isOn(w.name, axis));
+    const again = written.slice(k + 1).some((w) => w.raw !== undefined && isOnAxis(w.name, axis));
     const to = linkedMaster ? { left: `it has the place of ${masters.find((m) => m.id === linkedMaster)?.name}, the master it follows`, mend: 'To place it apart, unlink it in the Masters pane' }
       : { left: again ? LAST_USED : 'the instance has no place', altered: false, mend: `Set it on the command line, for example: edit setInstance instance=${id} location.${axis.tag}=${formatNumber(axis.default)} -- Place the instance` };
     return [problemOf(file, `the instance ${styleName}: its place on ${name}`, raw, [...wayTo(root, d), key], to)];

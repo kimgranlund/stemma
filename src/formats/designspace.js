@@ -170,6 +170,12 @@ function instancesOf(font, axes) {
 }
 
 /**
+ * Whether the name on a dimension or a condition is an axis's: its name, or its tag. One with no name is on no axis, also not on one with no tag.
+ * @param {string | undefined} name @param {{ name?: string, tag?: string }} axis
+ */
+export const isOnAxis = (name, axis) => name !== undefined && (name === axis.name || name === axis.tag);
+
+/**
  * One <instance> as a record. Each coordinate stays in the space it was written in
  * (xvalue design, uservalue user). An instance placed by a location label, or with a
  * yvalue, is kept as written and marked unsupported: it is never edited, but for the name of an axis that is renamed.
@@ -185,8 +191,8 @@ export function readInstance(text, el, axes, id, links) {
   if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'uses a yvalue (anisotropic location)' };
   const location = /** @type {Record<string, any>} */ ({});
   for (const d of dims) {
-    const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
-    if (!axis) return { ...base, unsupported: `uses a dimension ${d.attrs.name} that names no axis` };
+    const axis = axes.find((/** @type {{ name: string, tag: string }} */ a) => isOnAxis(d.attrs.name, a));
+    if (!axis) return { ...base, unsupported: d.attrs.name === undefined ? 'uses a dimension with no name' : `uses a dimension ${d.attrs.name} that names no axis` };
     const key = d.attrs.xvalue != null ? 'xvalue' : 'uservalue', text = d.attrs[key];
     if (text == null) continue;
     const v = writableNumber(text);
@@ -227,6 +233,7 @@ export function readRules(font, axes = designAxes(font)) {
       for (const cs of bare.length ? [...sets, { children: bare }] : sets) {
         const set = [];
         for (const c of elements(/** @type {any} */ (cs), 'condition')) {
+          if (c.attrs.name === undefined) { bad = 'a condition that names no axis'; continue; }
           const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((a) => a.tag === c.attrs.name);
           if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
           const min = c.attrs.minimum == null ? null : numberOfText(c.attrs.minimum);
