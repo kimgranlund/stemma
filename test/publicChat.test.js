@@ -14,7 +14,12 @@ import { SSEParser, Turn, echo } from '../src/agent/stream.js';
 
 const built = build(), { settings } = built, { limits } = settings;
 const SECRET = 'sk-stand-in-for-a-key', WORDS = 'my very private words', NOON = Date.parse('2026-12-28T12:00:00Z');
+/** Every header of an answer that was counted but for its type: nothing of the API's, and the visitor's own count alone. */
+const COUNTED = { 'access-control-allow-origin': settings.origin, vary: 'origin', 'cache-control': 'no-store', 'x-your-calls-today': '1' };
 const hi = [{ role: 'user', content: 'hi' }];
+
+/** A file's lines without comments, so that nothing passes for being written in one. @param {string} path */
+const linesOf = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trimEnd()).filter(Boolean);
 
 /** A Durable Object's storage that waits before it answers, as the real one may. */
 function slowStorage() {
@@ -36,7 +41,7 @@ function setup({ over = built, env = {}, reply = () => new Response('event: ping
   const all = { [KEY]: SECRET, USAGE: { idFromName: (/** @type {string} */ n) => n, get: () => ({ fetch: (/** @type {string} */ u, /** @type {any} */ init) => usage.fetch(new Request(u, init)) }) }, ...env };
   /** @param {any} [body] @param {{ method?: string, origin?: string | null, ip?: string | null, path?: string, signal?: AbortSignal }} [how] */
   const ask = (body = { messages: hi }, { method = 'POST', origin = settings.origin, ip = '203.0.113.7', path = PATH, signal } = {}) => worker.fetch(new Request(`https://chat.example${path}`, {
-    method, signal, headers: { ...(origin ? { origin } : {}), ...(ip ? { 'cf-connecting-ip': ip } : {}), 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+    method, signal, headers: { ...(origin ? { origin } : {}), ...(ip ? { 'cf-connecting-ip': ip } : {}), 'content-type': 'application/json' }, ...(method === 'POST' ? { duplex: 'half', body: typeof body === 'string' || body instanceof ReadableStream ? body : JSON.stringify(body) } : {}),
   }), all);
   return { ask, sent, log, storage };
 }
@@ -46,8 +51,10 @@ test('the committed settings, and the marks and lengths that the price rests on'
     origin: 'https://kimgranlund.github.io', models: { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }, efforts: ['low', 'medium', 'high'], effort: 'medium',
     limits: { callsPerDay: 100, callsPerVisitor: 20, requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
   });
-  const toml = readFileSync(new URL('../gateway/public/wrangler.toml', import.meta.url), 'utf8');
-  for (const line of ['name = "stemma-public-chat"', 'main = "entry.mjs"', 'compatibility_date = "2026-12-01"', 'preview_urls = false', '[observability]\nenabled = false', 'name = "USAGE"\nclass_name = "Usage"', 'new_sqlite_classes = ["Usage"]']) assert.ok(toml.includes(line), line);
+  assert.deepEqual(linesOf('gateway/public/wrangler.toml'), [
+    'name = "stemma-public-chat"', 'main = "entry.mjs"', 'compatibility_date = "2026-12-01"', 'workers_dev = true', 'preview_urls = false', '[observability]', 'enabled = false',
+    '[[durable_objects.bindings]]', 'name = "USAGE"', 'class_name = "Usage"', '[[migrations]]', 'tag = "v1"', 'new_sqlite_classes = ["Usage"]',
+  ], 'the whole file but its comments: one Worker, one count, no logs');
 });
 
 test('the built file holds the instructions and the tools the evals ran with, and its hash changes with every file of the Worker', async () => {
@@ -101,7 +108,7 @@ test('what is refused before the count: nothing is counted and the model is not 
     ['no JSON', 400, `${WORDS} {`], ['a list', 400, []], ['nothing', 400, ''], ['no messages', 400, {}], ['an empty list', 400, { messages: [] }],
     ['its own instructions', 400, { messages: hi, system: 'x' }], ['its own tools', 400, { messages: hi, tools: [] }], ['its own length', 400, { messages: hi, max_tokens: 9 }],
     ['a full model name', 400, { messages: hi, model: 'claude-sonnet-5-6' }], ['a dear model', 400, { messages: hi, model: 'opus' }], ['a name every object has', 400, { messages: hi, model: 'constructor' }], ['another effort', 400, { messages: hi, effort: 'max' }],
-    ['a system message', 400, { messages: [...hi, { role: 'system', content: 'x' }] }], ['a role every object has', 400, { messages: [{ role: 'toString', content: 'x' }] }], ['a mark on a message', 400, { messages: [{ ...hi[0], ...mark }] }],
+    ['a system message', 400, { messages: [...hi, { role: 'system', content: 'x' }] }], ['a role every object has', 400, { messages: [{ role: 'toString', content: 'x' }] }], ['a role in a list', 400, { messages: [...hi, { role: ['user'], content: 'x' }, ...hi] }], ['a model in a list', 400, { messages: hi, model: ['haiku'] }], ['an effort in a list', 400, { messages: hi, effort: ['low'] }], ['a mark on a message', 400, { messages: [{ ...hi[0], ...mark }] }],
     ['the model first', 400, { messages: [{ role: 'assistant', content: 'x' }] }], ['the model last', 400, { messages: [...hi, { role: 'assistant', content: 'x' }] }],
     ['a picture', 400, user(image)], ['a picture in a result', 400, user({ ...result, content: [image] })], ['a document', 400, user({ type: 'document', source: { type: 'url', url: 'https://example.com' } })], ['a tool call by the person', 400, user(use)], ['a null block', 400, user(null)],
     ...[{ type: 'text', text: 'x' }, result].map((b) => /** @type {[string, number, any]} */ ([`a cache mark on the person's ${b.type}`, 400, user({ ...b, ...mark })])),
@@ -125,6 +132,11 @@ test('the limit is of bytes: two-byte letters pass at it, and one byte more does
   const room = limits.requestBytes - shell('').length, full = 'é'.repeat(Math.floor(room / 2)) + 'x'.repeat(room % 2);
   assert.equal(Buffer.byteLength(shell(full)), limits.requestBytes);
   assert.deepEqual([(await setup().ask(shell(full))).status, (await setup().ask(shell(`${full}x`))).status], [200, 413]);
+  // A body that never ends is let go at the limit.
+  let given = 0;
+  const endless = new ReadableStream({ pull(c) { given += 1024; c.enqueue(new Uint8Array(1024).fill(32)); } });
+  assert.equal((await setup().ask(endless)).status, 413);
+  assert.ok(given < limits.requestBytes + 10 * 1024, `${given} bytes were read`);
 });
 
 test('the recorded conversation of 11 December passes, turn by turn', () => {
@@ -155,14 +167,15 @@ test('the call: the server\'s model, instructions and tools, the local gateway\'
   }
   const own = { ...built, gateway: { ...built.gateway, choices: { ...built.gateway.choices, models: built.gateway.choices.models.map((/** @type {any} */ m) => ({ ...m, request: { ...m.request, fallbacks: 'default' } })) } } }, later = setup({ over: own });
   await later.ask();
-  assert.ok(!('fallbacks' in later.sent[0].body), 'nor when a model gets its own');
+  await later.ask({ messages: hi, model: 'haiku' });
+  assert.deepEqual(later.sent.map(({ body }) => [body.model, 'fallbacks' in body]), [['claude-sonnet-5-6', false], ['claude-haiku-5-5', false]], 'nor when a model gets its own');
 });
 
 test('the answer is the API\'s own stream, which the Worker does not read', async () => {
   const bytes = readFileSync(new URL('../gateway/replay/001.sse', import.meta.url)); let read = 0;
-  const { ask } = setup({ reply: () => new Response(new ReadableStream({ pull(c) { if (read < bytes.length) c.enqueue(new Uint8Array(bytes.subarray(read, read += 1000))); else c.close(); } }, { highWaterMark: 0 })) });
+  const { ask } = setup({ reply: () => new Response(new ReadableStream({ pull(c) { if (read < bytes.length) c.enqueue(new Uint8Array(bytes.subarray(read, read += 1000))); else c.close(); } }, { highWaterMark: 0 }), { headers: { 'x-leak': 'leak', 'request-id': 'req_1' } }) });
   const res = await ask();
-  assert.deepEqual([res.status, res.headers.get('content-type'), res.headers.get('cache-control'), read], [200, 'text/event-stream; charset=utf-8', 'no-store', 0]);
+  assert.deepEqual([res.status, Object.fromEntries(res.headers), read], [200, { ...COUNTED, 'content-type': 'text/event-stream; charset=utf-8' }, 0]);
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
 });
 
@@ -187,13 +200,15 @@ test('a day starts at midnight UTC at zero, and a call from before it that comes
   assert.equal(first.headers.get('x-your-calls-today'), '1');
   at -= 1000;
   assert.equal((await ask()).headers.get('x-your-calls-today'), '2', 'counted in the new day');
-  assert.deepEqual([storage.held.get('day'), storage.held.get('all'), storage.alarm], ['2026-12-29', 2, Date.parse('2026-12-31T00:00:00Z')]);
+  for (let i = 0; i < 18; i++) await ask();
+  assert.deepEqual((await (await ask()).json()).again, '2026-12-30T00:00:00.000Z', 'the hour is the end of the day it was counted in');
+  assert.deepEqual([storage.held.get('day'), storage.held.get('all'), storage.alarm], ['2026-12-29', 20, Date.parse('2026-12-31T00:00:00Z')]);
   const usage = new Usage({ storage }); await usage.alarm();
   assert.equal(storage.held.size, 0, 'the last day is cleared though nobody comes back');
 });
 
 test('a count that fails or answers something else refuses, and the next call is counted again', async () => {
-  for (const fetch of [async () => { throw new Error(WORDS); }, async () => new Response('no', { status: 500 }), async () => Response.json({}), async () => Response.json({ over: null }), async () => Response.json({ over: 'x', own: 1 })]) {
+  for (const fetch of [async () => { throw new Error(WORDS); }, async () => new Response('no', { status: 500 }), async () => Response.json({}), async () => Response.json({ over: null }), async () => Response.json({ over: 'x', own: 1, day: '2026-12-28' }), async () => Response.json({ over: null, own: 1 })]) {
     const { ask, sent, log } = setup({ env: { USAGE: { idFromName: () => 1, get: () => ({ fetch }) } } }), res = await ask();
     assert.deepEqual([res.status, (await res.json()).code, sent.length, log], [503, 'count', 0, ['the count failed']]);
   }
@@ -204,7 +219,13 @@ test('a count that fails or answers something else refuses, and the next call is
   assert.equal((await ask()).status, 200);
 });
 
-test('one visitor is an IPv4 address, or the first half of an IPv6 one', () => {
+test('one visitor is an IPv4 address, or the first half of an IPv6 one', async () => {
+  const { ask, storage } = setup(), home = [];
+  for (let i = 0; i < 21; i++) home.push((await ask(undefined, { ip: `2001:db8:0:1::${i.toString(16)}` })).status);
+  assert.deepEqual(home, [...Array(20).fill(200), 429], 'a home with many addresses is one visitor');
+  const name = (/** @type {{ held: Map<string, any> }} */ s) => [...s.held.keys()].find((k) => k.startsWith('v:')), other = setup({ env: { [KEY]: 'sk-another-stand-in' } });
+  await other.ask(undefined, { ip: '2001:db8:0:1::1' });
+  assert.ok(name(storage) && name(storage) !== name(other.storage), 'the name in the count is made with the key');
   assert.equal(visitorPart('203.0.113.7'), '203.0.113.7');
   assert.equal(visitorPart('2001:DB8:0:1::5'), '2001:db8:0:1');
   assert.equal(visitorPart('2001:0db8:0000:0001:ffff:ffff:ffff:ffff'), '2001:db8:0:1');
@@ -220,13 +241,14 @@ test('a failure at the API: asked once, counted, and nothing of its words, its h
   ])) {
     const { ask, sent, log, storage } = setup({ reply }), res = await ask({ messages: [{ role: 'user', content: WORDS }] }), text = await res.text();
     assert.deepEqual([res.status, JSON.parse(text).code, sent.length, storage.held.get('all'), log], [502, code, 1, 1, [`the API answered ${status}`]], why);
-    assert.ok(!text.includes(WORDS) && !text.includes(SECRET) && !res.headers.has('x-leak') && !res.headers.has('location'), why);
-    assert.equal(res.headers.get('access-control-allow-origin'), settings.origin, why);
+    assert.ok(!text.includes(WORDS) && !text.includes(SECRET), why);
+    assert.deepEqual(Object.fromEntries(res.headers), { ...COUNTED, 'content-type': 'application/json' }, why);
   }
   const thrown = setup({ env: { USAGE: { get idFromName() { throw new Error(leak); } } } }), res = await thrown.ask();
   assert.ok(res.status >= 500 && !`${await res.text()}${thrown.log}`.includes(WORDS));
   const inside = setup({ now: () => { throw new Error(leak); } }), failed = await inside.ask();
-  assert.deepEqual([failed.status, (await failed.json()).code, inside.log], [500, 'failed', ['the Worker failed']]);
+  const { 'x-your-calls-today': _, ...uncounted } = COUNTED;
+  assert.deepEqual([failed.status, Object.fromEntries(failed.headers), (await failed.json()).code, inside.log], [500, { ...uncounted, 'content-type': 'application/json' }, 'failed', ['the Worker failed']]);
 });
 
 test('a refused thinking block gives a code and the two numbers that say which', async () => {
@@ -248,15 +270,21 @@ test('closing the page ends the call to the API', async () => {
 });
 
 test('the workflow deploys by hand and from main alone, in the environment that holds the secrets, and hands each to the steps that need it', () => {
-  const yml = readFileSync(new URL('../.github/workflows/public-chat.yml', import.meta.url), 'utf8'), [head, ...steps] = yml.split(/\n      - (?=name:)/);
-  assert.match(head, /\non:\n  workflow_dispatch:\n\npermissions:\n  contents: read\n/);
-  assert.match(head, /if: github\.ref == 'refs\/heads\/main'\n[\s\S]*environment: cloudflare\n/);
-  assert.match(yml, /run: npm ci --ignore-scripts /);
-  assert.doesNotMatch(yml, /npx|npm (i|install)\b/, 'Wrangler comes from the lock file alone');
+  const lines = linesOf('.github/workflows/public-chat.yml'), [head, ...steps] = lines.join('\n').split(/\n      - (?=name:)/), named = Object.fromEntries(steps.map((s) => [s.match(/^name: (.+)/)?.[1], s]));
+  assert.deepEqual(head.split('\n'), [
+    'name: Public chat', 'on:', '  workflow_dispatch:', 'permissions:', '  contents: read', 'concurrency:', '  group: public-chat', '  cancel-in-progress: false',
+    'jobs:', '  deploy:', "    if: github.ref == 'refs/heads/main'", '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    environment: cloudflare', '    steps:',
+  ], 'by hand, from main, with the right to read alone, and no secret for every step');
+  // Every way a secret is spelled counts: which steps name one at all, and what they do with it.
+  assert.deepEqual(steps.filter((s) => /secrets/i.test(s.replace(/^name: .+/, ''))).map((s) => s.match(/^name: (.+)/)?.[1]), ['The three secrets are set', 'Deploy the Worker', 'Give the Worker its key']);
+  const token = ['        env:', '          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}', '          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}'], at = '        working-directory: gateway/public';
+  assert.deepEqual([...named['The three secrets are set'].matchAll(/\$\{\{ .+ \}\}/g)].map(([s]) => s), ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', KEY].map((k) => `\${{ secrets.${k} != '' }}`), 'the first learns whether each is there, and no value');
+  assert.deepEqual(named['Deploy the Worker'].split('\n'), ['name: Deploy the Worker', at, ...token, '        run: ./node_modules/.bin/wrangler deploy']);
+  assert.deepEqual(named['Give the Worker its key'].split('\n'), ['name: Give the Worker its key', at, ...token, `          ${KEY}: \${{ secrets.${KEY} }}`, `        run: printf '%s' "$${KEY}" | ./node_modules/.bin/wrangler secret put ${KEY}`], 'the key goes through a pipe, into no file');
+  assert.deepEqual(named['Install Wrangler'].split('\n'), ['name: Install Wrangler', at, '        run: npm ci --ignore-scripts --no-audit --no-fund'], 'from the lock file alone');
+  assert.match(named['Check out main'], /\n          persist-credentials: false$/);
+  assert.ok(steps.every((s) => !/\bnpx\b/.test(s)) && Object.keys(named).indexOf('Test the Worker') < Object.keys(named).indexOf('Install Wrangler'));
   const lock = JSON.parse(readFileSync(new URL('../gateway/public/package-lock.json', import.meta.url), 'utf8')).packages;
   assert.ok(Object.entries(lock).every(([name, p]) => !name || (/^https:\/\/registry\.npmjs\.org\//.test(p.resolved) && p.integrity)), 'every package has its hash');
-  assert.ok([...yml.matchAll(/uses: (.+)/g)].every(([, u]) => /@[0-9a-f]{40} #/.test(u)), 'actions are pinned by hash');
-  const holds = (/** @type {string} */ secret) => steps.filter((s) => s.includes(`: \${{ secrets.${secret} }}`)).map((s) => s.match(/name: (.+)/)?.[1]);
-  assert.deepEqual([holds('CLOUDFLARE_API_TOKEN'), holds(KEY)], [['Deploy the Worker', 'Give the Worker its key'], ['Give the Worker its key']]);
-  assert.doesNotMatch(yml, /echo [^\n]*\$STEMMA|--name|--var/);
+  assert.ok(steps.flatMap((s) => [...s.matchAll(/uses: (.+)/g)]).every(([, u]) => /@[0-9a-f]{40}$/.test(u)), 'actions are pinned by hash');
 });

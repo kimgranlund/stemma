@@ -50,11 +50,11 @@ const BLOCKS = {
 /** What is wrong with a request, in words of our own that hold none of the visitor's, or null. @param {any} body @param {any} settings */
 export function faultIn(body, settings) {
   if (!plain(body) || !only(body, ['messages', 'model', 'effort'])) return 'The page sends only messages, a model and an effort.';
-  if (body.model !== undefined && !Object.hasOwn(settings.models, body.model)) return `The model must be one of ${Object.keys(settings.models).join(', ')}.`;
+  if (body.model !== undefined && !(typeof body.model === 'string' && Object.hasOwn(settings.models, body.model))) return `The model must be one of ${Object.keys(settings.models).join(', ')}.`;
   if (body.effort !== undefined && !settings.efforts.includes(body.effort)) return `The effort must be one of ${settings.efforts.join(', ')}.`;
   if (!Array.isArray(body.messages)) return 'messages must be a non-empty list';
   for (const m of body.messages) {
-    if (!plain(m) || !Object.hasOwn(BLOCKS, m.role) || !only(m, ['role', 'content'])) return 'A message holds a role, user or assistant, and its content.';
+    if (!plain(m) || typeof m.role !== 'string' || !Object.hasOwn(BLOCKS, m.role) || !only(m, ['role', 'content'])) return 'A message holds a role, user or assistant, and its content.';
     if (typeof m.content !== 'string' && !(Array.isArray(m.content) && m.content.every((/** @type {any} */ b) => plain(b) && BLOCKS[m.role](b)))) return 'A message holds text, tool calls and their results, and the model\'s own reasoning.';
   }
   const { messages, messageChars, requestBytes } = settings.limits;
@@ -127,13 +127,13 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
     try {
       const res = await env.USAGE.get(env.USAGE.idFromName('all')).fetch('https://usage/', { method: 'POST', body: JSON.stringify({ day, visitor: await visitorName(ip, key), perVisitor: limits.callsPerVisitor, perDay: limits.callsPerDay }) });
       count = await res.json();
-      if (!res.ok || !Number.isSafeInteger(count?.own) || ![null, 'visitor', 'day'].includes(count.over)) throw new Error('no count');
+      if (!res.ok || !Number.isSafeInteger(count?.own) || !/^\d{4}-\d\d-\d\d$/.test(count.day) || ![null, 'visitor', 'day'].includes(count.over)) throw new Error('no count');
     } catch {
       log('the count failed');
       return say(503, { code: 'count', error: 'This request could not be counted, so it was not sent.' });
     }
     if (count.over) {
-      const again = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
+      const again = new Date(Date.parse(`${count.day}T00:00:00Z`) + 86_400_000).toISOString();
       return say(429, { code: 'limit', whose: count.over, again, error: `${count.over === 'visitor' ? 'You have used' : 'The visitors of this page have used'} all of today's answers in this chat.` });
     }
     // The visitor's own count, to see by hand that it is right. No page reads it, and the day's total is told to nobody.

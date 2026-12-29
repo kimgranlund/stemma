@@ -18,7 +18,6 @@ The local model gateway: holds the API key, adds the model, the system prompt an
 | File | What it is |
 |---|---|
 | `build.mjs` | Writes built.mjs, which the Worker carries: its settings, the instructions, the tools and the part of the gateway's config that a call needs. |
-| `built.mjs` | Written by gateway/public/build.mjs. |
 | `config.json` |  |
 | `entry.mjs` | The Worker's entry (wrangler.toml, main). |
 | `package-lock.json` |  |
