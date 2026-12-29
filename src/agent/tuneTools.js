@@ -3,7 +3,8 @@
 // goes through edit, as one undo step or a proposal.
 
 import { planRecipes } from './recipes.js';
-import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed, sourceTargets, splitTarget } from '../core/model.js';
+import { keepApart } from './apartNames.js';
+import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed, rowOf, sourceTargets, splitTarget } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams, relevantParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
@@ -55,11 +56,12 @@ export function tuneTools(shared) {
         const { steps, blocked } = refreshSteps(s.font, mids, { glyphs: names });
         if (blocked.length) return { refreshed: false, blocked: blocked.map((b) => ({ ...b, master: masterName(b.master) })), note: 'Nothing changed: fix or remove these links, then refresh again.' };
         if (!steps.length) return { refreshed: false, note: 'Every linked sidebearing already matches its link.' };
+        keepApart({ replay: shared.whoNow().replay, script: shared.script }, steps.map((st) => st.glyph));
         const r = /** @type {any} */ (shared.tools.edit(steps, { why: why || 'Refresh spacing links' }));
         const achieved = {};
         for (const st of steps) {
           const m = layerMetrics(layerInView(s.font.glyphs[st.glyph], st.master), s.font);
-          (achieved[st.glyph] ??= {})[masterName(st.master)] = { left: round(m.left), right: round(m.right), target: st.args };
+          rowOf(achieved, st.glyph)[masterName(st.master)] = { left: round(m.left), right: round(m.right), target: st.args };
         }
         return { refreshed: !!r.applied, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : {}), undoLabel: r.undoLabel, order: steps.map((st) => `${st.glyph}/${masterName(st.master)}`), achieved, warnings: r.warnings };
       }

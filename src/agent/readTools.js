@@ -4,8 +4,9 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
+import { parseAddress, rowOf, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
 import { blendOf } from './blendWay.js';
+import { keepApart } from './apartNames.js';
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { smartProblems } from '../core/smart.js';
@@ -219,6 +220,7 @@ export function readTools(shared) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
         const unknown = glyphs.filter((n) => !glyphNamed(s.font, n));
         if (unknown.length) throw noGlyph(s.font, unknown);
+        keepApart({ replay: shared.whoNow().replay, script: shared.script }, glyphs);
         const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
         const key = Object.keys(measures).find((k) => measures[k] === m);
         return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
@@ -226,10 +228,10 @@ export function readTools(shared) {
           if (m === measures.handleBalance) {
             /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
             const by = {};
-            for (const r of results) (by[r.glyph] ??= {})[masterName(r.master)] = r.values;
+            for (const r of results) rowOf(by, r.glyph)[masterName(r.master)] = r.values;
             return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
           }
-          for (const r of results) (perGlyph[r.glyph] ??= {})[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
+          for (const r of results) rowOf(perGlyph, r.glyph)[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
           return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
         });
       }

@@ -12,7 +12,7 @@
 // The session reports every glyph pair whose value an edit changes, per master.
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems } from '../core/kerning.js';
-import { masterById, glyphNamed } from '../core/model.js';
+import { masterById, glyphNamed, isSharedRow } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -148,6 +148,8 @@ export function register(registry) {
             // A pair on a group this master does not have would never apply here.
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
             if (keep && kerning[l]?.[r] !== undefined) continue;
+            // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
+            if (isSharedRow(kerning, l)) return ctx.fail(`${src.name} has kerning under the name ${l}, which Stemma cannot copy. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then copy the kerning`, l);
             (kerning[l] ??= {})[r] = scale(v);
             n++;
           }
@@ -231,12 +233,13 @@ export function register(registry) {
             if (same(values(pairs), before)) { redundant++; continue; }
             // Move it there when the pairs it covered keep their values and no other pair loses a value a record
             // gave it; pairs with no record take the value, which is what Compress is for.
-            if ((nl !== l || nr !== r) && kerning[nl]?.[nr] === undefined) {
+            if ((nl !== l || nr !== r) && !isSharedRow(kerning, nl) && kerning[nl]?.[nr] === undefined) {
               (kerning[nl] ??= {})[nr] = v;
               const after = values(others);
               if (same(values(pairs), before) && after.every((/** @type {number | null} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
+            if (isSharedRow(kerning, l)) return ctx.fail(`the kerning of ${l} in ${m.name} cannot be put back under that name, so nothing is compressed. Rename the glyph first, or leave out compress`, l);
             (kerning[l] ??= {})[r] = v;
           }
         }

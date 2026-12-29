@@ -10,7 +10,7 @@
 // before (src/core/designspace.js) and fails with no change when it makes a new
 // fault; a fault the font already had does not stop it, so each can be mended apart.
 
-import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
+import { clone, makeLayer, defaultMasterOf, isSharedRow } from '../core/model.js';
 import { recordWithCopy, recordWithout } from '../core/skeleton.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
 import { mastersAt, blendLayers, meetings, sourcesAt, wayOf, waysDiffer } from '../core/interpolate.js';
@@ -227,6 +227,8 @@ function blendAt(font, location, from, id, ctx) {
     /** @type {Record<string, Record<string, number>>} */
     const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
+      // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
+      if (isSharedRow(k, l)) return ctx.fail(`${m.name} has kerning under the name ${l}, which Stemma cannot blend. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then add the master`, l);
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }

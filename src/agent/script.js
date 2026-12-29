@@ -21,12 +21,12 @@
 //   rec.restart()                          // another font opened: the saved file starts here
 //   await rec.file({ registry, project })  // the saved file: header and the acts since restart
 
-import { settingsOf } from '../core/model.js';
+import { settingsOf, rowOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, readSeqLine } from './scriptFile.js';
+import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, APART_MARK, readSeqLine } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
@@ -110,6 +110,8 @@ export function scriptRecorder(s, { masterName }) {
   /** 'tried': only a run that lands nothing noted it. @type {boolean | 'tried'} */
   let blendNoted = false;
   let blendQueued = false;
+  /** The same for APART_MARK: this act gathered values for a glyph with a name every object has; on replay, the mark was read. */
+  let apartNoted = false, apartQueued = false;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
   /** The digest of the font it starts from, as it was when it started (digestLater). */
@@ -178,20 +180,20 @@ export function scriptRecorder(s, { masterName }) {
      * again for the accept the script goes on to (src/core/policy.js). Every act of a caller that changes
      * nothing (ci) is marked the same way, so the script says who ran it and a replay refuses what was refused.
      * 'request': held for what its chat request had changed before it, which a replay cannot count, so the mark says so.
-     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request' }} [opts]
+     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request', sharedName?: string }} [opts] sharedName: the name every object has that the act failed over
      */
-    record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
+    record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false, sharedName } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
-      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted, holds = holdsNoted, refused = answerNoted, follows = linksNoted, asFont = blendNoted;
+      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted, holds = holdsNoted, refused = answerNoted, follows = linksNoted, asFont = blendNoted, apart = apartNoted || sharedName !== undefined;
       minted = [];
       queued.clear();
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; apartNoted = false; apartQueued = false;
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
       const seqLine = Object.keys(seq).length ? { line: oneLine(`# seq ${JSON.stringify(seq)}`), by } : null;
-      const markLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : []), ...(holds ? [HOLDS_MARK] : []), ...(refused ? [ANSWER_MARK] : []), ...(follows ? [LINKS_MARK] : []), ...(asFont === true || (asFont && error) ? [BLEND_MARK] : [])].map((l) => ({ line: l, by }));
+      const markLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : []), ...(holds ? [HOLDS_MARK] : []), ...(refused ? [ANSWER_MARK] : []), ...(follows ? [LINKS_MARK] : []), ...(asFont === true || (asFont && error) ? [BLEND_MARK] : []), ...(apart ? [APART_MARK] : [])].map((l) => ({ line: l, by }));
       const mark = held === 'request' ? HELD_MARK : `# by ${by}`;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
@@ -273,7 +275,7 @@ export function scriptRecorder(s, { masterName }) {
         from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; apartNoted = false; apartQueued = false;
     },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row; hold: HELD_MARK was read, so it is held too. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld(caller = 'agent', hold = false) { heldNext = { by: caller, hold }; },
@@ -299,9 +301,9 @@ export function scriptRecorder(s, { masterName }) {
       return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
-    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; },
+    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; apartNoted = false; apartQueued = false; },
     /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
-    noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
+    noteSeq(glyph, target, start) { rowOf(seqNoted, glyph)[target] = start; },
     /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
     queueSeq(text) { seqQueued = readSeqLine(text); },
     /** The act's redraw was given a letter edited by hand by name, without --fresh. */
@@ -342,8 +344,14 @@ export function scriptRecorder(s, { masterName }) {
     queueBlend() { blendQueued = true; },
     /** Whether BLEND_MARK stood before the act that is running. */
     blendsAsFont() { return blendQueued; },
-    /** Replay: a comment that is no mark stands between the "# seq" line, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, ANSWER_MARK, LINKS_MARK or BLEND_MARK and an act (a failed act the shell does not run again), so it ends them. */
-    dropMarks() { seqQueued = null; keepQueued = false; wholeQueued = false; betweenQueued = false; answerQueued = false; linksQueued = false; blendQueued = false; },
+    /** The act gathered values for a glyph with a name every object has. */
+    noteApart() { apartNoted = true; },
+    /** Replay: APART_MARK was read, for the act that follows it. */
+    queueApart() { apartQueued = true; },
+    /** Whether APART_MARK stood before the act that is running. */
+    keepsApart() { return apartQueued; },
+    /** Replay: a comment that is no mark stands between the "# seq" line, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK or APART_MARK and an act (a failed act the shell does not run again), so it ends them. */
+    dropMarks() { seqQueued = null; keepQueued = false; wholeQueued = false; betweenQueued = false; answerQueued = false; linksQueued = false; blendQueued = false; apartQueued = false; },
     /** What a "# seq" line gave the act that is running, by glyph name and layer, or null. */
     seqLine() { return seqQueued; },
     /** How many entries the script holds: a place to put a note later. */

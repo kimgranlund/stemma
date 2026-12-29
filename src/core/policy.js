@@ -113,6 +113,8 @@ export function decide(caller, act, settings) {
   if (!Object.hasOwn(POLICY, caller)) throw new Error(`decide: no caller kind ${JSON.stringify(caller)}; give one of ${CALLER_KINDS.join(', ')}`);
   if (!act || typeof act !== 'object') throw new Error('decide: give the act, such as { glyphs: 3, ops: ["moveNodes"] } or { read: true }');
   if (!settings?.reviewThreshold || !Array.isArray(settings.alwaysPropose)) throw new Error("decide: give the font's settings.agent, with reviewThreshold.glyphs and alwaysPropose");
+  // Only what the caller of decide gave, never what every object shares (#1276).
+  act = Object.assign(Object.create(null), act);
   const row = POLICY[caller];
   if (act.read) {
     if (act.export || act.ops?.length || act.glyphs || act.pairs || act.unseen) throw new Error('decide: a read changes nothing, so it takes no export, ops, glyphs, pairs or unseen; give those as an edit or an export');

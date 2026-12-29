@@ -8,8 +8,9 @@
 //   belowFloor(p, name, fl)       whether an accept runs a glyph again though it did not change
 //   refusedForIds(...)            why an accept that runs steps again is refused for a glyph, or null
 
-import { everyLayer } from '../core/model.js';
+import { everyLayer, rowOf } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
+import { keepApart } from './apartNames.js';
 import { idsIn, numbersIn, pointsOf, RESTORES } from '../core/compose.js';
 
 /** The glyph with that id among a proposal's, or null. @param {Record<string, any>} glyphs p.before or p.after @param {string} gid @returns {any} */
@@ -102,8 +103,9 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
     },
     onLift: (/** @type {string} */ gid, /** @type {string} */ t, /** @type {number} */ n) => {
       const name = glyphNameOf(s.font, gid);
+      keepApart({ replay, script }, [gid, name]);
       if (name != null && !quiet) script.noteSeq(name, t, n);
-      if (into) (into[gid] ??= {})[t] = n;
+      if (into) rowOf(into, gid)[t] = n;
     },
   };
 }
