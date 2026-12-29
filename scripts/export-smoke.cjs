@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Browser check of OTF and TTF export. Needs Playwright with Chromium (not a
 // dependency of this repo). Start the server first: npm start
-//   node scripts/export-smoke.cjs [url] [outDir]
+//   node scripts/export-smoke.cjs [url] [outDir]      SMOKE_BROWSER=webkit or firefox runs it in that one
 // Checks: the header's Stemma > Export menu lists OpenType and TrueType; a
 // click downloads a zip of one font per master, built in the store worker; an
 // TrueType export of Bold by the agent holds a proposal that writes nothing
@@ -10,18 +10,22 @@
 // lists the variable font, and Chromium lays "nov" out with the variable font
 // at each master's weight with that master's advance widths, and the ink of an
 // "n" is that of the master's own outline, for the TrueType one and for the
-// one with CFF2 outlines. The downloaded files are left in outDir for scripts/check-fonts.py.
+// one with CFF2 outlines, each packed for a website as well (WOFF2), which the
+// window's check box gives too. The downloaded files are left in outDir for scripts/check-fonts.py.
 
-const { chromium } = require('playwright');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { [process.env.SMOKE_BROWSER ?? 'chromium']: engine } = require('playwright');
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
 (async () => {
   const url = process.argv[2] ?? 'http://localhost:5173/';
   const out = process.argv[3] ?? '/tmp/stemma-export-smoke';
   mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1400, height: 860 }, acceptDownloads: true });
+  // A profile on disk: WebKit gives a private window no file storage, and so no project to export.
+  const profile = mkdtempSync(join(tmpdir(), 'stemma-export-smoke-'));
+  const browser = await engine.launchPersistentContext(profile, { viewport: { width: 1400, height: 860 }, acceptDownloads: true });
+  const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -39,6 +43,18 @@ const { join } = require('node:path');
   const zipPath = join(out, dl.suggestedFilename());
   await dl.saveAs(zipPath);
   console.log(`ok header export downloaded ${dl.suggestedFilename()}`);
+
+  // The check box packs the same choice for a website, and is there for a font format alone.
+  await page.click('summary.brand');
+  await page.click('[data-act="show-export"]');
+  await page.check('[name="stemma-format"][value="ufo"]');
+  if (!await page.isDisabled('[data-act="export-web"]')) fail('"For a website" can be chosen for the UFO zip');
+  await page.check('[name="stemma-format"][value="variable"]');
+  await page.check('[data-act="export-web"]');
+  await page.screenshot({ path: join(out, 'export-window.png') });
+  const [web] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-form"] [type="submit"]')]);
+  if (!/-VF\.woff2$/.test(web.suggestedFilename())) fail(`the check box gave ${web.suggestedFilename()}`);
+  else console.log(`ok the check box gives ${web.suggestedFilename()}`);
 
   // The agent's export is held (a person's own line is not, src/core/policy.js); nothing downloads until the person accepts.
   let downloaded = false;
@@ -78,11 +94,11 @@ const { join } = require('node:path');
   }
   // The variable font: one file, and at each master's wght Chromium's widths are that master's.
   // A font with no outlines has the right widths too, so the ink is measured against the master's outline on the same canvas.
-  for (const format of ['variable', 'variable-otf']) {
+  for (const [format, woff2] of [['variable', false], ['variable-otf', false], ['variable', true], ['variable-otf', true]]) {
   if (!labels.includes(`Variable font (${format === 'variable' ? '.ttf' : '.otf'})`)) fail(`menu has no ${format}: ${labels}`);
-  const vf = await page.evaluate(async (format) => {
-    const r = await stemma.files.store.exportFile({ projectId: stemma.session.font.project.manifest.id, format });
-    const family = `Smoke-${format}`, face = new FontFace(family, r.bytes);
+  const vf = await page.evaluate(async ({ format, woff2 }) => {
+    const r = await stemma.files.store.exportFile({ projectId: stemma.session.font.project.manifest.id, format, options: { woff2 } });
+    const family = `Smoke-${format}${woff2 ? '-web' : ''}`, face = new FontFace(family, r.bytes);
     await face.load();
     document.fonts.add(face);
     const font = stemma.session.font;
@@ -123,16 +139,20 @@ const { join } = require('node:path');
     });
     canvas.remove();
     return { status: face.status, file: r.fileName, rows, bytes: [...r.bytes] };
-  }, format);
-  writeFileSync(join(out, vf.file), Buffer.from(vf.bytes));
+  }, { format, woff2 });
+  // Both flavours packed have one name, so the second is kept under its format's.
+  writeFileSync(join(out, woff2 ? `${format}-${vf.file}` : vf.file), Buffer.from(vf.bytes));
+  if (woff2 !== (Buffer.from(vf.bytes.slice(0, 4)).toString('latin1') === 'wOF2') || woff2 !== vf.file.endsWith('.woff2')) fail(`${format}: ${vf.file} is ${woff2 ? 'not ' : ''}a WOFF2 font`);
   for (const r of vf.rows) {
+    // WebKit on a Mac draws text about 1.5% heavier than the same outline, a plain font as much as a packed one.
     if (vf.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`${format} ${r.master}: ${vf.status}, "nov" ${r.width} wide, want ${r.want}`);
-    else console.log(`ok Chromium loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
-    if (!r.drawn || Math.abs(r.ink - r.drawn) > r.drawn * 0.005) fail(`${format} ${r.master}: an "n" has ${r.ink} px of ink, its outline ${r.drawn}`);
+    else console.log(`ok ${process.env.SMOKE_BROWSER ?? 'chromium'} loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
+    if (!r.drawn || Math.abs(r.ink - r.drawn) > r.drawn * (process.env.SMOKE_BROWSER === 'webkit' ? 0.03 : 0.005)) fail(`${format} ${r.master}: an "n" has ${r.ink} px of ink, its outline ${r.drawn}`);
     else console.log(`ok ${vf.file} at wght ${r.wght}: an "n" has ${r.ink} px of ink, ${r.master}'s outline ${r.drawn}`);
   }
   }
   await page.screenshot({ path: join(out, 'export-menu.png') });
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();
+  rmSync(profile, { recursive: true, force: true });
 })();

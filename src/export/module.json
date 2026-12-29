@@ -24,6 +24,7 @@
     "readFont.js",
     "sources.js",
     "variable.js",
-    "variableFonts.js"
+    "variableFonts.js",
+    "woff2.js"
   ]
 }

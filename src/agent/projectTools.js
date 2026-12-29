@@ -108,10 +108,10 @@ export function projectTools(shared) {
      * running caller has them (asksDesigner), so a line the agent runs gets what its tool call gets. The agent (the default) cannot drop unsaved changes, delete a project, free
      * storage or accept an export (id: its $p), and its export is always a proposal: those steps cannot be undone, or write outside the
      * editor, so they are the person's.
-     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string, section?: string, as?: string, from?: number }} [req]
+     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string, section?: string, as?: string, from?: number }} [req]
      * @param {{ by?: 'agent' | 'person' }} [who]
      */
-    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars, section, as, from } = {}, { by = 'agent' } = {}) {
+    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, woff2, masters, propose, direct, permanently, master, unitsPerEm, chars, section, as, from } = {}, { by = 'agent' } = {}) {
       const f = shared.api.files;
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
@@ -165,7 +165,7 @@ export function projectTools(shared) {
         }
           return f.export({
           format, only, keepOverlaps, omitSkipped, autohint,
-          ...(masters ? { masters } : {}),
+          ...(masters ? { masters } : {}), ...(woff2 ? { woff2 } : {}),
           // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
           // A CI run's export is judged on its own row, which writes the files with no proposal (src/core/policy.js).
           ...(readOnly ? { caller: running } : person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller, propose: true }),

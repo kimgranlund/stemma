@@ -32,7 +32,8 @@ const END = '<!-- end of generated part -->';
 const CONTEXT_HAND_WORDS = 80;
 /** The most entries the root CONTEXT.md's Facts list holds; past that, a fact belongs in a file of its own. */
 export const FACTS_MAX = 30;
-const SKIP = new Set(['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md', '.DS_Store', 'node_modules', 'runs', 'replay', 'fixtures']);
+const SKIP = new Set(['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md', '.DS_Store', 'node_modules', 'runs', 'replay', 'fixtures',
+  'built.mjs']); // gateway/public/build.mjs writes it and git ignores it, so an index with it would be stale in a clean checkout
 
 /** The key folders: every folder in src/, and the top-level ones (bin/ since issue #366, design-system/ since #1019). */
 export function keyFolders(root = ROOT) {

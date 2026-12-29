@@ -203,5 +203,8 @@ test('what a glyph\'s character says about it being a mark', () => {
     'ring.case': {}, 'ringcomb.case': {}, 'pua.alt': {}, hookcomb: {}, '.notdef': {}, 'both.x.y': {}, 'ka-khmer.below': {}, 'ka-khmer.sub': { category: 'Mark' }, 'ka-khmer.ss01': { category: 'Letter' },
   };
   assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 400)), ['ring', 'ka-khmer', 'ring.case', 'ka-khmer.ss01']);
+  // The standing form of a vowel sign has the width of a letter (#1235); one the data does not have goes by its base, and one that says it is a mark is one.
+  const vowel = { 'fatha-ar': { unicodes: [0x64E] }, 'fatha-ar.isol': {}, 'fatha-ar.ss01': {}, 'cakra-java': { unicodes: [0xA9BF] }, 'cakra-java.isol': {}, 'damma-ar': { unicodes: [0x64F] }, 'damma-ar.isol': { category: 'Mark' }, 'sukun-ar.isol': { unicodes: [0x652] } };
+  assert.deepEqual([420, 0].map((w) => Object.keys(vowel).filter((n) => spacingByCharacter(n, vowel, w))), [['fatha-ar.isol', 'cakra-java.isol'], []]);
   assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 0)), ['ring', 'ka-khmer'], 'an alternate with no width is a mark; an encoded glyph goes by its character');
 });

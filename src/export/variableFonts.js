@@ -53,7 +53,7 @@ function designspaceBase(font) {
 }
 
 /** A font's file name without its extension. @param {string} fileName */
-const stemOf = (fileName) => fileName.replace(/\.[ot]tf$/i, '');
+const stemOf = (fileName) => fileName.replace(/\.(?:[ot]tf|woff2)$/i, '');
 
 /** A file stem that macOS and Windows can both store, or the reason it cannot be one. */
 function safeStem(stem, what, ext = 'ttf') {

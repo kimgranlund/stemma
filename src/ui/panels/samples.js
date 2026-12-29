@@ -189,7 +189,7 @@ function Pane({ session, ui }) {
       </form>
       <h3>Compare with a downloaded file</h3>
       <p class="small muted">Compare runs on the last build of this session. To check the file you received, pick it here; it is named by its SHA-256, not its file name.</p>
-      <label>Font file <input type="file" data-act="pick" accept=".otf,.ttf,font/otf,font/ttf" onChange=${pick} /></label>
+      <label>Font file <input type="file" data-act="pick" accept=".otf,.ttf,.woff2,font/otf,font/ttf,font/woff2" onChange=${pick} /></label>
       <Show when=${error}><p class="small" role="alert">${error}</p></Show>
       <Show when=${compared}>${() => {
         const c = compared();

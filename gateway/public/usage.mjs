@@ -6,25 +6,25 @@
 const DAY = 86_400_000;
 
 /**
- * Counts one call for a visitor and for everyone, both or neither. over says whose limit is reached; own is the visitor's count of the day.
+ * Counts one call for a visitor and for everyone, both or neither. over says whose limit is reached; own is the visitor's count of the day, and day the one it was counted in.
  * @param {UsageStorage} storage
  * @param {{ day: string, visitor: string, perVisitor: number, perDay: number }} ask day as 2026-12-28
- * @returns {Promise<{ over: 'visitor' | 'day' | null, own: number }>}
+ * @returns {Promise<{ over: 'visitor' | 'day' | null, own: number, day: string }>}
  */
 export async function take(storage, { day, visitor, perVisitor, perDay }) {
   const held = await storage.get('day');
   // A call stamped before midnight and counted after it belongs to the new day: it may not clear that day's counts.
   if (held !== undefined && day < held) day = held;
   if (held !== day) {
-    await storage.deleteAll(); // the alarm goes with it, so it is set again below
+    await storage.deleteAll();
     await storage.put({ day });
     await storage.setAlarm(Date.parse(`${day}T00:00:00Z`) + 2 * DAY);
   }
   const all = (await storage.get('all')) ?? 0, own = (await storage.get(`v:${visitor}`)) ?? 0;
-  if (own >= perVisitor) return { over: 'visitor', own };
-  if (all >= perDay) return { over: 'day', own };
+  if (own >= perVisitor) return { over: 'visitor', own, day };
+  if (all >= perDay) return { over: 'day', own, day };
   await storage.put({ all: all + 1, [`v:${visitor}`]: own + 1 });
-  return { over: null, own: own + 1 };
+  return { over: null, own: own + 1, day };
 }
 
 export class Usage {

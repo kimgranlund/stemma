@@ -79,7 +79,7 @@ const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 
-/** Report a number that cannot be read, or more of one thing. at: where in the Glyphs file, by its own names and ids; was: its text; said: what the line says for it, its text when left out; glyph is a name here. @typedef {(what: string, places: { at: string[], was: string, said?: string, used?: number, glyph?: string, master?: string }[], left?: string, layer?: boolean) => void} Unread left: what was left out, when it is more than the number; layer: whether that is a layer, which Stemma then does not have */
+/** Report a number that cannot be read, or more of one thing. at: where in the Glyphs file, by its own names and ids; was: its text; said: what the line says for it, its text when left out; glyph is a name here. @typedef {(what: string, places: { at: string[], was: string, said?: string, used?: number, glyph?: string, master?: string }[], left?: string, layer?: boolean, inGlyphs?: boolean) => void} Unread left: what was left out, when it is more than the number; layer: whether that is a layer, which Stemma then does not have */
 
 /** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {Unread} unread @returns {number[]} */
 const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u, i) => {
@@ -117,10 +117,10 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   /** Numbers the file has that a font cannot hold, each left out or replaced. @type {import('../openingReport.js').OpeningProblem[]} */
   const unreadable = [];
   /** @type {Unread} */
-  const unread = (what, places, left = 'it was left out', layer = false) => {
+  const unread = (what, places, left = 'it was left out', layer = false, inGlyphs = layer) => {
     const said = places.map(({ was, said: v = was }) => (v.trim() === '' ? 'empty' : v)).join(' and '), [{ used }] = places;
-    const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. Set it again${layer ? ' there' : ''}`;
-    unreadable.push({ file: fileName, problem, fix: layer ? 'Mend it in Glyphs and open the file again.' : 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
+    const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. ${inGlyphs && !layer ? 'Mend it in Glyphs and open the file again' : `Set it again${layer ? ' there' : ''}`}`;
+    unreadable.push({ file: fileName, problem, fix: inGlyphs ? 'Mend it in Glyphs and open the file again.' : 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
   };
   /** @param {any} obj @param {string} what */
   const listed = (obj, what) => { if (Array.isArray(obj.customParameters ?? [])) return obj; skip(`${what} custom parameters that are no list`); return { ...obj, customParameters: undefined }; };
@@ -359,7 +359,13 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, [{ at: ['master', m.id, key], was, said: v, master: m.id }]))));
+    // An upright whose angle cannot be read beside an italic gets 0, as a blank one does. No command sets an angle, so it is mended in Glyphs.
+    const upright = mixed && !m.info.styleMapStyleName;
+    const sound = soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => {
+      const angle = key === 'italicAngle';
+      unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, [{ at: ['master', m.id, key], was, said: v, master: m.id, ...(angle && upright ? { used: 0 } : {}) }], undefined, false, angle);
+    });
+    tree.set(`${ufo}/fontinfo.plist`, writePlist(upright ? { ...sound, italicAngle: 0 } : sound));
     /** @type {Lib} */
     const lib = { 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     if (skipExport.length) lib['public.skipExportGlyphs'] = skipExport;
@@ -537,7 +543,7 @@ export const ORIGINAL_WIDTH_KEY = 'com.schriftgestaltung.Glyphs.originalWidth';
  * What an italic master's font info says of its slant (#1228), as glyphsLib 6.17.2 writes it (builder/masters.py, names.py, read
  * 28 December 2026): the angle with its sign turned, since a lean to the right is above 0 in Glyphs and below 0 in a UFO, and the
  * names that link it to its upright: Light Italic is the Italic of "Family Light". A master is italic by its angle or by its name.
- * An angle that cannot be read is passed on to be named and left out, and makes no italic. An upright gets no names, and its angle
+ * An angle that cannot be read is passed on to be named, and makes no italic: it is left out, or 0 for an upright beside an italic (#1237). An upright gets no names, and its angle
  * of 0 only in a file where another master leans, so the files of an upright family are what they were.
  * @param {string} family @param {string} name @param {unknown} lean the angle in Glyphs, text when it cannot be read
  * @param {boolean} mixed whether some master of the file leans @returns {Record<string, unknown>}
@@ -555,6 +561,8 @@ const leans = (lean) => typeof lean === 'number' && Number.isFinite(lean) && lea
 
 /** Names Glyphs' glyph data files as nonspacing marks (src/vendor/glyphdata), looked up as glyphsLib's glyphdata does: name, then alternative name. */
 const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
+/** The names the data has as a letter or a spacing mark, though their base is such a mark: fatha-ar.isol stands alone, with the width of a letter (#1235). */
+const NO_MARK_NAMES = new Set(glyphData.spacing);
 
 /**
  * Whether Glyphs exports a glyph as a nonspacing mark, with no advance width (glyphsLib 6.17.2 builder/glyph.py,
@@ -573,6 +581,7 @@ function nonspacingMark(name, g, codePoints) {
   // glyphsLib looks the whole name up first (ka-khmer.below is a mark, ka-khmer a letter), then the name without its suffix
   // (dotabove-ar.ss01 reads dotabove-ar);
   // a ligature whose first part is a mark is a mark (Glyphs 2.6, glyphsLib _construct_category).
+  if (NO_MARK_NAMES.has(name)) return false;
   const base = name.split('.')[0];
   if (MARK_NAMES.has(name) || MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));
