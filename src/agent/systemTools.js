@@ -25,6 +25,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
+import { blendOf } from './blendWay.js';
 import { callerLabel, decide } from '../core/policy.js';
 import { settingsOf, glyphNamed, masterById, targetSpelling } from '../core/model.js';
 import { respacedIn, respacedLine } from '../core/redrawShown.js';
@@ -41,6 +42,7 @@ import { recipesOf, recipeMatrix } from '../core/letterRecipes.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
+/** @import { RunBlend } from '../core/compose.js' */
 /** @import { Piece } from './systemFit.js' */
 /** @import { Draws, LeavesOut } from './redrawLetter.js' */
 /** @import { HeldRedraw } from './redrawRecord.js' */
@@ -114,10 +116,10 @@ const where = (kase, master) => { const w = [kase, master].filter(Boolean).join(
 export function systemTools(shared) {
   const { s } = shared;
   // Why a held redraw would come out otherwise now, for the accept (commitTools.js), which gives what it would write and the counters it runs with.
-  shared.redrawOtherwise = (/** @type {{ redraw: HeldRedraw, master: string, allMasters?: boolean, viewDefault?: boolean }} */ p, /** @type {Parameters<typeof otherwise>[3]} */ landed, /** @type {object} */ counters) => otherwise(s.font, p.redraw, (steps) => {
-    const { font } = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...counters });
+  shared.redrawOtherwise = (/** @type {{ redraw: HeldRedraw, master: string, allMasters?: boolean, viewDefault?: boolean }} */ p, /** @type {Parameters<typeof otherwise>[3]} */ landed, /** @type {object} */ counters, /** @type {RunBlend} */ blending) => otherwise(s.font, p.redraw, (steps) => {
+    const { font } = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...counters, ...blending });
     return Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g === s.font.glyphs[n] ? g : shared.finish(s.font.glyphs[n], g)]));
-  }, landed);
+  }, landed, blending);
   return {
     /**
      * The system spec: show it, set values in it, name heights and widths letters share, redraw the
@@ -322,9 +324,9 @@ export function systemTools(shared) {
     /** @type {string[]} */
     const refused = [];
     // A saved script from before corrections were kept drew over them, and says nothing (KEEP_MARK).
-    const read = { older, overHand: Boolean(shared.whoNow().replay) && !shared.script.keeps(), between: readsBetween(shared) };
+    const read = { older, overHand: Boolean(shared.whoNow().replay) && !shared.script.keeps(), between: readsBetween(shared) }, blending = blendOf(shared, { quiet: plan });
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
-      const isNamed = named.includes(name), r = workOutLetter(s.font, name, { named: isNamed, read, fresh: over });
+      const isNamed = named.includes(name), r = workOutLetter(s.font, name, { named: isNamed, read, fresh: over, blending });
       if (r.keeps && !plan) shared.script.noteKeep();
       if (r.finishes && !plan) shared.script.noteBetween();
       if (r.kind === 'refused') refused.push(`${name}: ${r.error}`);

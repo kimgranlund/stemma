@@ -3,7 +3,7 @@
 // changed on the letter), so the accept works it out again and lands it only where every letter comes out as the designer was shown it.
 //
 //   keepRedraw(font, asked, read, drawn, leftOut)   what the proposal keeps (redrawRecord.js)
-//   otherwise(font, held, run, landed)              why the same redraw would come out otherwise now, a clause each; none when it would not
+//   otherwise(font, held, run, landed, blending)              why the same redraw would come out otherwise now, a clause each; none when it would not
 //
 // Glyphs and masters are kept by id, so a rename in between stops nothing. What was left out is shown, and not compared: a letter that the
 // proposal does not draw may change meanwhile.
@@ -16,7 +16,7 @@ import { layerOutlines } from './redrawRecord.js';
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { ByMaster, LeftOut, Respaced } from '../core/redrawShown.js' */
 /** @import { Draws, LeavesOut, Outcome, RedrawRead } from './redrawLetter.js' */
-/** @import { Step } from '../core/compose.js' */
+/** @import { RunBlend, Step } from '../core/compose.js' */
 /** @import { HeldLetter, HeldRedraw } from './redrawRecord.js' */
 
 /** A step with the masters it names by id, since a master can get another name while it waits: a stroke has a value for each by name. @param {Font} font @param {Step} step @returns {Step} */
@@ -76,9 +76,10 @@ function notDrawn(r) {
  * @param {Font} font the font now @param {HeldRedraw} held
  * @param {(steps: Step[]) => Record<string, Glyph>} run the glyphs as steps leave them, each as it would land
  * @param {{ glyphs: Record<string, Glyph | null | undefined>, respaced: Respaced[] }} landed what the accept would write, by the names glyphs have now
+ * @param {RunBlend} blending how the accept blends (blendWay.js)
  * @returns {string[]}
  */
-export function otherwise(font, held, run, landed) {
+export function otherwise(font, held, run, landed, blending) {
   /** @type {string[]} */
   const out = [];
   /** @type {{ name: string, letter: HeldLetter, outcome: Draws }[]} */
@@ -88,7 +89,7 @@ export function otherwise(font, held, run, landed) {
     if (name === null || !font.glyphs[name]) { out.push(`${letter.name} is not in the font any more`); continue; }
     /** @type {Outcome} */
     let outcome;
-    try { outcome = workOutLetter(font, name, { named: !!held.asked.letters?.includes(letter.glyph), read: held.read, fresh: held.asked.fresh }); } catch (err) { outcome = { kind: 'refused', error: /** @type {Error} */ (err).message }; }
+    try { outcome = workOutLetter(font, name, { named: !!held.asked.letters?.includes(letter.glyph), read: held.read, fresh: held.asked.fresh, blending }); } catch (err) { outcome = { kind: 'refused', error: /** @type {Error} */ (err).message }; }
     if (outcome.kind !== 'draws') { out.push(`${name} ${notDrawn(outcome)}`); continue; }
     drawn.push({ name, letter, outcome });
   }

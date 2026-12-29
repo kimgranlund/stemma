@@ -55,7 +55,7 @@ export function register(registry) {
     run(layer, { left, right }, ctx) {
       if (left === undefined && right === undefined) return ctx.fail('give left, right or both');
       // On an intermediate layer the components count as the font draws them there (#251 follow-up).
-      const box = layerBounds(layer, componentsToEdit(ctx.env?.font, ctx.env?.target, layer, ctx.fail));
+      const box = layerBounds(layer, componentsToEdit(layer, ctx));
       if (!box) return ctx.fail(`${layer.glyph} draws nothing in this master, so it has no sidebearings; set its width with setWidth`);
       const before = { left: box.xMin, right: layer.width - box.xMax };
       let rsb = before.right;

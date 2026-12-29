@@ -233,6 +233,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueAnswer: () => script.queueAnswer(),
     /** A replayed LINKS_MARK: the names that are made of the old one follow the next act's rename (runCommand). */
     queueLinks: () => script.queueLinks(),
+    /** A replayed BLEND_MARK: the next act blends a glyph between masters as the font has it (runCommand). */
+    queueBlend: () => script.queueBlend(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),

@@ -427,7 +427,7 @@ test('a drawing that waits is not accepted over a part its letter was given mean
   assert.deepEqual([swap.accepted, swap.stale], [[], ['H']], 'its own component gone, the drawing is stale without this');
   // Two letters: the other can land without it.
   const two = await waiting(), font = two.s.font;
-  const both = two.s.tools.edit(['H', 'I'].flatMap((name) => drawSteps(font, name, font.glyphs[name].skeleton.skeleton).steps.map((st) => ({ glyph: name, ...st }))), { toolSteps: true, propose: true, why: 'Both' }).proposal;
+  const both = two.s.tools.edit(['H', 'I'].flatMap((name) => drawSteps(font, name, font.glyphs[name].skeleton.skeleton, { blending: {} }).steps.map((st) => ({ glyph: name, ...st }))), { toolSteps: true, propose: true, why: 'Both' }).proposal;
   give['a component'](two.s, 'H');
   refused(two.s, both, /accept the rest without H, or reject/);
   assert.deepEqual(two.s.tools.commit(both, { exceptGlyphs: ['H'] }).accepted, ['I']);
@@ -435,7 +435,7 @@ test('a drawing that waits is not accepted over a part its letter was given mean
   const { skeleton } = font.glyphs.H.skeleton;
   for (const step of [{ op: 'setWidth', glyph: 'H', args: { width: 400 } }, { op: 'setSkeleton', args: { glyph: 'H', skeleton } }]) {
     const other = await waiting();
-    const { proposal } = other.s.tools.edit([...drawSteps(font, 'I', font.glyphs.I.skeleton.skeleton).steps.map((st) => ({ glyph: 'I', ...st })), step], { toolSteps: true, propose: true, why: 'Waits' });
+    const { proposal } = other.s.tools.edit([...drawSteps(font, 'I', font.glyphs.I.skeleton.skeleton, { blending: {} }).steps.map((st) => ({ glyph: 'I', ...st })), step], { toolSteps: true, propose: true, why: 'Waits' });
     give['a component'](other.s, 'H');
     assert.ok(other.s.tools.commit(proposal).accepted.includes('H'), step.op);
   }

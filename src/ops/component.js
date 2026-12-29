@@ -88,7 +88,7 @@ export function register(registry) {
       if (live && args.useWidth) comp.bind = { ...(comp.bind ?? { mode: 'live' }), width: true };
       (layer.components ??= []).push(comp);
       // On an intermediate layer, the base's width there (its own drawing, or blended there).
-      if (args.useWidth) layer.width = componentsToEdit(font, ctx.env.target, { components: [comp] }, ctx.fail).glyphs[args.base].layers[/** @type {string} */ (layer.masterId)].width;
+      if (args.useWidth) layer.width = componentsToEdit({ components: [comp] }, ctx).glyphs[args.base].layers[/** @type {string} */ (layer.masterId)].width;
       if (comp.bind?.anchor) {
         // Place it now, even when it is not live: a one-time placement by anchor.
         const probe = { ...layer, components: layer.components.map((c) => (c === comp ? { ...c, bind: { mode: 'live', anchor: comp.bind.anchor } } : c)) };
@@ -197,7 +197,7 @@ export function register(registry) {
       if (!chosen.length) { ctx.warn('noComponents', 'this layer has no components to decompose'); return { created: [] }; }
       const created = [];
       // On an intermediate layer the bases are flattened as the font draws them there, as the canvas shows them.
-      const bases = componentsToEdit(font, ctx.env.target, { components: chosen }, ctx.fail);
+      const bases = componentsToEdit({ components: chosen }, ctx);
       for (const comp of chosen) {
         // A mirrored path (an odd number of mirroring transforms, nested ones included)
         // runs the other way; turn it back.

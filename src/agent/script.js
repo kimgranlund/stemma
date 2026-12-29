@@ -26,7 +26,7 @@ import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, readSeqLine } from './scriptFile.js';
+import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, readSeqLine } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
@@ -106,6 +106,10 @@ export function scriptRecorder(s, { masterName }) {
   let answerNoted = false, answerQueued = false;
   /** The same for LINKS_MARK: this act renames, or adds a master, and other names follow; on replay, the mark was read. */
   let linksNoted = false, linksQueued = false;
+  /** The same for BLEND_MARK: this act blended a glyph where the older way gives another drawing; on replay, the mark was read. */
+  /** 'tried': only a run that lands nothing noted it. @type {boolean | 'tried'} */
+  let blendNoted = false;
+  let blendQueued = false;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
   /** The digest of the font it starts from, as it was when it started (digestLater). */
@@ -179,15 +183,15 @@ export function scriptRecorder(s, { masterName }) {
     record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
-      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted, holds = holdsNoted, refused = answerNoted, follows = linksNoted;
+      const ids = minted, seq = seqNoted, keeps = keepNoted, whole = wholeNoted, between = betweenNoted, holds = holdsNoted, refused = answerNoted, follows = linksNoted, asFont = blendNoted;
       minted = [];
       queued.clear();
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false;
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
       const seqLine = Object.keys(seq).length ? { line: oneLine(`# seq ${JSON.stringify(seq)}`), by } : null;
-      const markLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : []), ...(holds ? [HOLDS_MARK] : []), ...(refused ? [ANSWER_MARK] : []), ...(follows ? [LINKS_MARK] : [])].map((l) => ({ line: l, by }));
+      const markLines = [...(keeps ? [KEEP_MARK] : []), ...(whole ? [WHOLE_MARK] : []), ...(between ? [BETWEEN_MARK] : []), ...(holds ? [HOLDS_MARK] : []), ...(refused ? [ANSWER_MARK] : []), ...(follows ? [LINKS_MARK] : []), ...(asFont === true || (asFont && error) ? [BLEND_MARK] : [])].map((l) => ({ line: l, by }));
       const mark = held === 'request' ? HELD_MARK : `# by ${by}`;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
@@ -269,7 +273,7 @@ export function scriptRecorder(s, { masterName }) {
         from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
-      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false;
+      seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false;
     },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row; hold: HELD_MARK was read, so it is held too. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld(caller = 'agent', hold = false) { heldNext = { by: caller, hold }; },
@@ -295,7 +299,7 @@ export function scriptRecorder(s, { masterName }) {
       return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
-    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; },
+    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; },
     /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
     noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
     /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
@@ -332,8 +336,14 @@ export function scriptRecorder(s, { masterName }) {
     queueLinks() { linksQueued = true; },
     /** Whether LINKS_MARK stood before the act that is running. */
     linksFollow() { return linksQueued; },
-    /** Replay: a comment that is no mark stands between the "# seq" line, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, ANSWER_MARK or LINKS_MARK and an act (a failed act the shell does not run again), so it ends them. */
-    dropMarks() { seqQueued = null; keepQueued = false; wholeQueued = false; betweenQueued = false; answerQueued = false; linksQueued = false; },
+    /** The act blended a glyph as the font has it, where the older way gives another drawing. */
+    noteBlend(quiet = false) { blendNoted = quiet ? blendNoted || 'tried' : true; },
+    /** Replay: BLEND_MARK was read, for the act that follows it. */
+    queueBlend() { blendQueued = true; },
+    /** Whether BLEND_MARK stood before the act that is running. */
+    blendsAsFont() { return blendQueued; },
+    /** Replay: a comment that is no mark stands between the "# seq" line, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, ANSWER_MARK, LINKS_MARK or BLEND_MARK and an act (a failed act the shell does not run again), so it ends them. */
+    dropMarks() { seqQueued = null; keepQueued = false; wholeQueued = false; betweenQueued = false; answerQueued = false; linksQueued = false; blendQueued = false; },
     /** What a "# seq" line gave the act that is running, by glyph name and layer, or null. */
     seqLine() { return seqQueued; },
     /** How many entries the script holds: a place to put a note later. */

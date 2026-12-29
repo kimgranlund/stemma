@@ -229,7 +229,7 @@ export function outlineTools(shared) {
       const draw = (layer, mid, target = mid) => {
         const d = drawOutSmart(s.font, { ...liveOf(layer, target).layer, masterId: mid });
         if (!d.components?.length) return d;
-        const at = componentsAt(s.font, target, layer, 'font');
+        const at = componentsAt(s.font, target, layer, 'font', true);
         for (const p of at.problems) problems.add(standIns([p]));
         return { ...d, paths: [...d.paths, ...componentPaths(d, at.font)], components: [] };
       };

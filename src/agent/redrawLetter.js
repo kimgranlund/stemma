@@ -1,6 +1,6 @@
 // What a redraw would do to one letter, worked out on a font alone (docs/design/chat-commands.md, "An MCP client proposes a redraw").
 //
-//   workOutLetter(font, name, { named, read, fresh })   -> an outcome, one of
+//   workOutLetter(font, name, { named, read, fresh, blending })   -> an outcome, one of
 //     { kind: 'draws', steps, ... }     the steps that draw it, and what they do to hand work
 //     { kind: 'unchanged' }             it is already as the system draws it
 //     { kind: 'leftOut', reason, ... }  a redraw does not draw it, though it could be asked to otherwise
@@ -18,7 +18,7 @@ import { copiedMasters, editedSinceDrawn, olderRecord } from '../core/skeleton.j
 import { drawSteps } from './editTools.js';
 import { LAYERS_OF_ITS_OWN, layersOfItsOwn, redrawInPlace, redrawKeepingHand } from './redrawInPlace.js';
 /** @import { Font, Glyph } from '../core/types.js' */
-/** @import { Step } from '../core/compose.js' */
+/** @import { RunBlend, Step } from '../core/compose.js' */
 /** @import { ByMaster } from '../core/redrawShown.js' */
 
 /**
@@ -37,10 +37,10 @@ import { LAYERS_OF_ITS_OWN, layersOfItsOwn, redrawInPlace, redrawKeepingHand } f
 
 /**
  * @param {Font} font @param {string} name a glyph with a stored skeleton
- * @param {{ named: boolean, read: RedrawRead, fresh: boolean }} asked named: it was asked for by its name. fresh: --fresh, over all hand work
+ * @param {{ named: boolean, read: RedrawRead, fresh: boolean, blending: RunBlend }} asked named: it was asked for by its name. fresh: --fresh, over all hand work. blending: how the act blends (blendWay.js)
  * @returns {Outcome & Reading}
  */
-export function workOutLetter(font, name, { named, read, fresh: over }) {
+export function workOutLetter(font, name, { named, read, fresh: over, blending }) {
   const now = /** @type {Glyph} */ (glyphNamed(font, name)), g = read.older ? { ...now, skeleton: olderRecord(now.skeleton) } : now;
   const rec = /** @type {NonNullable<Glyph['skeleton']>} */ (g.skeleton);
   // Live treatments target this outline's nodes and junctions, which stay only where the letter's points move in place.
@@ -70,15 +70,15 @@ export function workOutLetter(font, name, { named, read, fresh: over }) {
     try { sk = compileRecipe(from, recipes, font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
   }
   try {
-    const fresh = drawSteps(font, name, sk, { held: rec.values, between: finishes });
+    const fresh = drawSteps(font, name, sk, { held: rec.values, between: finishes, blending });
     /** @type {{ steps: Step[], warnings: Draws['warnings'], small?: ByMaster, straight?: ByMaster } | null} */
     let inPlace = null;
     if (keeps) {
-      const r = redrawKeepingHand(font, g, sk, fresh);
+      const r = redrawKeepingHand(font, g, sk, fresh, blending);
       if ('cannot' in r) return { kind: 'cannot', why: r.cannot, would: r.would, keeps, finishes };
       inPlace = r;
     } else if (!edited.length) {
-      const r = redrawInPlace(font, g, sk, fresh);
+      const r = redrawInPlace(font, g, sk, fresh, blending);
       if (!r) inPlace = null;
       else if ('lost' in r) return { kind: 'leftOut', reason: 'stops', layers: treated, lost: r.lost, treatments: r.treatments, keeps, finishes };
       else inPlace = r;

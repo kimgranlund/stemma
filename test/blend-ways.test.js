@@ -1,5 +1,5 @@
 // The two ways a glyph is blended (#1215): the font blend, which interpolate shows and an export builds, as fontmake does, and the
-// edit blend, which the operations write. The font blend is held to static fonts of fontmake 3.12.2 (`static` in
+// edit blend, which the operations wrote until #1218 and an older script still gets (test/blendOlder.test.js). The font blend is held to static fonts of fontmake 3.12.2 (`static` in
 // test/fixtures/export/expected-variable.json, written by scripts/make-variable-fixture.py); the edit blend to the
 // numbers the operations gave at 658baa5c, before there were two.
 import { test } from 'node:test';
@@ -15,6 +15,8 @@ import { resolveExportTarget } from '../src/export/sources.js';
 import { compileFonts } from '../src/export/compile.js';
 import { compileVariable } from '../src/export/variable.js';
 import { createSession } from '../src/agent/session.js';
+import { registry } from '../src/kernel/index.js';
+import { runStepsOnFont } from '../src/core/compose.js';
 import { handleTask } from '../src/workers/tasks.js';
 import { designspacePreview } from '../src/agent/designspacePreview.js';
 import { shaper } from './support/harfbuzz.js';
@@ -83,11 +85,10 @@ function shortFont() {
 }
 const xs = (/** @type {Layer | undefined} */ layer) => (layer?.paths ?? []).flatMap((p) => [p.points[0].x, p.points[1].x]).map((x) => Math.round(x * 1000) / 1000);
 
-test('the operations give what they gave past the last drawing and where a master lacks it', () => {
+test('asked for the older way, the operations give what they gave past the last drawing and where a master lacks it', () => {
   const out = /** @type {Record<string, any>} */ ({});
   const run = (/** @type {string} */ what, /** @type {any[]} */ steps, /** @type {(f: any) => any} */ read) => {
-    const s = createSession({ font: shortFont(), glyph: 'o' });
-    try { const r = /** @type {any} */ (s.tools.edit(steps, { why: what, allMasters: true })); if (r.proposal) s.tools.commit(r.proposal); out[what] = read(s.font); } catch (err) { out[what] = /** @type {Error} */ (err).message.split('\n')[0]; }
+    try { out[what] = read(runStepsOnFont(registry, shortFont(), 'Light', steps, { defaultGlyph: 'o', allMasters: true, blend: 'older' }).font); } catch (err) { out[what] = /** @type {Error} */ (err).message.split('\n')[0]; }
   };
   const between = (/** @type {string} */ g) => (/** @type {any} */ f) => Object.values(f.glyphs[g].intermediates ?? {}).map((l) => [l.width, xs(l)]);
   for (const wght of [600, 700, 800, 900]) {
@@ -106,7 +107,7 @@ test('the operations give what they gave past the last drawing and where a maste
   assert.deepEqual(JSON.parse(JSON.stringify(out)), EDIT_BLEND);
 });
 
-test('the proof heights an edit waits for are measured in the edit blend, and an operation asks for it by name', () => {
+test('the proof heights an edit waits for are measured in the edit blend, and an operation takes the way of its run', () => {
   // o is 500 high in Light, 700 in Semi and missing in Bold. Tall moves past Bold: 500 high in the edit blend, 550 in the font blend, and Medium is 520.
   const before = shortFont();
   Object.assign(before.designspace.axes[0], { tag: 'HGHT', name: 'Height' });
@@ -118,11 +119,11 @@ test('the proof heights an edit waits for are measured in the edit blend, and an
   const after = structuredClone(before);
   after.designspace.instances[1].location.HGHT.user = 800;
   assert.match(designspacePreview(before, after, 'o')?.held.join('\n') ?? '', /^Tall .* measures 500 on o, shorter than Medium .* at 520/);
-  // A call with no way gets the font blend, so in src/ops each one says which.
+  // A call with no way gets the font blend, so in src/ops each one takes its run's, or the other to compare the two.
   const ops = fileURLToPath(new URL('../src/ops/', import.meta.url));
   const calls = readdirSync(ops).filter((f) => f.endsWith('.js')).flatMap((f) => readFileSync(join(ops, f), 'utf8').split('\n').filter((l) => /\b(glyphAt|sourcesAt|weightedSources|mastersAt|designModel)\(/.test(l)));
-  assert.equal(calls.length, 4);
-  for (const l of calls) assert.match(l, /'edit'\)/);
+  assert.equal(calls.length, 6);
+  for (const l of calls) assert.match(l, /, (way|wayOf\(ctx\.env\)|way === 'font' \? 'edit' : 'font')\)/);
 });
 
 test('a static font names a glyph that a master lacks, a caller that wants whole fonts gets none, and one past the last master says so', async () => {

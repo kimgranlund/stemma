@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, LINKS_MARK, WHOLE_FORMAT, KEEP_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, WHOLE_MARK, KEEP_MARK, LINKS_MARK, WHOLE_FORMAT, KEEP_FORMAT, LINKS_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { SKELETONS } from '../src/draw/skeletons.js';
 import { createMemoryFS } from '../src/store/fs.js';
@@ -205,7 +205,7 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
     const file = await s.scriptFile();
     assert.ok(file.text.includes(`${WHOLE_MARK}\n`), name);
     // A master that is added has a line of its own, which only format 11 reads (#1230).
-    const format = file.text.includes(LINKS_MARK) ? NEWEST_FORMAT : WHOLE_FORMAT;
+    const format = file.text.includes(LINKS_MARK) ? LINKS_FORMAT : WHOLE_FORMAT;
     assert.equal(readScriptHeader(file.text)?.format, format, name);
     // The committed copy never runs a refused act again, so its line goes too.
     assert.equal(file.committed.includes(`${WHOLE_MARK}\n`), !refused, name);

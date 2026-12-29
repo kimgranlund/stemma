@@ -13,11 +13,12 @@
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
 import { recordWithCopy, recordWithout } from '../core/skeleton.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
-import { mastersAt, blendLayers, meetings, sourcesAt } from '../core/interpolate.js';
+import { mastersAt, blendLayers, meetings, sourcesAt, wayOf, waysDiffer } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
 import { links, Tally, masterOfStyle, copiedInfo } from './linkNames.js';
 /** @import { Registry } from '../core/registry.js' */
+/** @import { Layer } from '../core/types.js' */
 
 const METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 const masterRef = { type: 'string', description: 'A master, by id or name' };
@@ -128,25 +129,33 @@ function blendAt(font, location, from, id, ctx) {
     if (v != null && (v < a.min - 1e-9 || v > a.max + 1e-9)) return ctx.fail(`${a.tag} ${v} is outside the axis (${a.min} to ${a.max}, design coordinates); interpolate blends inside it only. Use copy "outlines" to start from one master`);
   }
   const at = Object.fromEntries(axes.map((a) => [a.tag, location[a.tag] ?? a.default]));
-  /** @type {{ m: any, w: number }[]} */
-  const used = mastersAt(font, at, axes, 'edit');
+  const way = wayOf(ctx.env), used = mastersAt(font, at, axes, way);
+  // The same masters by the other way: where their weights are the same, only a glyph with layers of its own, or one that a master lacks, can differ.
+  let differs = false;
+  if (ctx.env.onBlend) {
+    const other = mastersAt(font, at, axes, way === 'font' ? 'edit' : 'font');
+    differs = other.length !== used.length || used.some((u, i) => u.m !== other[i].m || u.w !== other[i].w);
+  }
   // The donor of everything that does not blend: the named master, else the one with the most weight.
   const donor = from != null ? mustMaster(font, from, ctx) : used.reduce((b, u) => (u.w > b.w ? u : b)).m;
-  const ws = used.map((u) => u.w);
   /** @param {(m: any) => number} get */
   const mix = (get) => used.reduce((s, { m, w }) => s + w * get(m), 0);
   /** @type {Record<string, any>} */
   const glyphs = /** @type {Record<string, any>} */ ({});
   /** @type {string[]} */
-  const notBlended = [], treatmentsDiffer = [], anchorsDropped = [];
+  const notBlended = [], anchorsDropped = [];
+  /** Whose live treatments a glyph has, where they differ. @type {{ name: string, of: string }[]} */
+  const treatmentsDiffer = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     // A glyph with intermediate layers blends through them, as export draws it here (src/core/interpolate.js).
-    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used, 'edit');
+    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used, way);
+    const alone = g.smartLayers && g.intermediates ? { ...g, intermediates: undefined } : g; // a smart part's smart layers blend as its masters do
+    if (ctx.env.onBlend) differs ||= (!!g.intermediates || font.masters.some((/** @type {any} */ m) => !g.layers[m.id])) && [g, alone].some((x) => waysDiffer(font, x, at, axes));
     // Layers of the glyph at one place leave it nothing to blend, so it starts as the donor's drawing and is named; for any other cause nothing is made (#934).
     if (problem && !meetings(font, name, axes).length) return ctx.fail(problem);
     const src = here.map((x) => x.layer);
     const gws = here.map((x) => x.w);
-    const base = g.layers[donor.id];
+    let base = g.layers[donor.id];
     const r = problem ? { reason: problem } : src.some((l) => !l) ? { reason: 'missing in a master the location needs' } : blendLayers(src, gws, name);
     if (r.reason || !r.layer) {
       notBlended.push(`${name} (${r.reason}${base ? `; it has ${donor.name}'s drawing` : '; it is empty'})`);
@@ -156,13 +165,17 @@ function blendAt(font, location, from, id, ctx) {
     const b = /** @type {any} */ (r.layer);
     // Ids come from the first contributing layer; seq must stay past every id any of them issued.
     const idSource = src[0];
+    // What does not blend comes from the donor, or where that has no drawing of the glyph from the heaviest source that has (#1218).
+    const lender = base || way === 'edit' ? null : here.reduce((a, x) => (x.w > a.w ? x : a));
+    if (!base) differs = true; // also where that donor takes no part in the blend
+    base ??= lender?.layer;
     const seq = Math.max(...src.map((l) => l.seq ?? 0), base?.seq ?? 0);
     const firstAnchors = new Map((idSource.anchors ?? []).map((/** @type {any} */ a) => [a.name, a]));
     const anchors = (b.anchors ?? []).map((/** @type {any} */ a) => ({ ...firstAnchors.get(a.name), id: a.id, name: a.name, x: round3(a.x), y: round3(a.y) }));
     const names = new Set(src.flatMap((l) => (l.anchors ?? []).map((/** @type {any} */ a) => a.name)));
     if (names.size > anchors.length) anchorsDropped.push(`${name} (${[...names].filter((n) => !anchors.some((/** @type {any} */ a) => a.name === n)).join(', ')})`);
     const heights = src.map((l) => l.height);
-    if (!src.every((l) => sameTreatments(l, base))) treatmentsDiffer.push(name);
+    if (!src.every((l) => sameTreatments(l, base))) treatmentsDiffer.push({ name, of: lender ? lender.label : donor.name });
     const { idEpoch: _e, seq: _s, ...rest } = clone(base ?? makeLayer(name, id, b.width));
     const layer = {
       ...rest, masterId: id, width: round3(b.width), seq, ...(idSource.idEpoch ? { idEpoch: idSource.idEpoch } : {}),
@@ -180,20 +193,27 @@ function blendAt(font, location, from, id, ctx) {
     if (!layer.components.length && !base?.components) delete layer.components;
     // Smart layers blend by id, as export draws a part at this location.
     let smart = null;
-    const sls = used.map(({ m }) => g.smartLayers?.[m.id] ?? []);
+    /** @type {{ masterId: string, w: number }[]} */
+    const parts = (g.smartLayers && sourcesAt(font, alone, at, axes, used, way).src) || [];
+    /** @type {(Layer & { id?: string })[][]} */
+    const sls = parts.map((x) => g.smartLayers[x.masterId] ?? []);
     if (sls.some((x) => x.length)) {
       const ok = sls.every((x) => x.length === sls[0].length && x.every((/** @type {any} */ l, /** @type {number} */ n) => l.id === sls[0][n].id));
       const mixed = ok ? sls[0].map((/** @type {any} */ l0, /** @type {number} */ n) => {
-        const rr = blendLayers(sls.map((x) => x[n]), ws, name);
+        const rr = blendLayers(sls.map((x) => x[n]), parts.map((x) => x.w), name);
         if (rr.reason || !rr.layer) return null;
         const bl = /** @type {any} */ (rr.layer);
         return { ...clone(l0), masterId: id, width: round3(bl.width), paths: bl.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: round3(q.x), y: round3(q.y) })) })), ...(bl.anchors ? { anchors: bl.anchors.map((/** @type {any} */ a) => ({ ...a, x: round3(a.x), y: round3(a.y) })) } : {}) };
       }) : [];
       if (ok && mixed.every(Boolean)) smart = mixed;
-      else notBlended.push(`${name} (its smart layers differ between masters; they are ${donor.name}'s)`);
+      else {
+        notBlended.push(`${name} (its smart layers differ between masters; they are ${lender ? lender.label : donor.name}'s)`);
+        if (lender) smart = clone(g.smartLayers[lender.masterId] ?? []).map((/** @type {Layer} */ l) => ({ ...l, masterId: id }));
+      }
     }
     glyphs[name] = { status: 'blended', layer, smart };
   }
+  if (differs) ctx.env.onBlend?.();
   const metricKeys = METRICS.filter((k) => used.every(({ m }) => Number.isFinite(m.metrics?.[k])));
   const metricsAt = Object.fromEntries(metricKeys.map((k) => [k, Math.round(mix((m) => m.metrics[k]))]));
   const zoneKeys = METRICS.filter((k) => used.every(({ m }) => Number.isFinite(m.zones?.[k])));
@@ -206,7 +226,7 @@ function blendAt(font, location, from, id, ctx) {
   if (used.every(({ m }) => m.kerning) && sameGroups) {
     /** @type {Record<string, Record<string, number>>} */
     const k = /** @type {Record<string, any>} */ ({});
-    for (const { m } of used) for (const [l, row] of Object.entries(m.kerning)) for (const r of Object.keys(row)) {
+    for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }
@@ -302,7 +322,8 @@ export function register(registry) {
       const list = (/** @type {string[]} */ xs) => `${xs.slice(0, 20).join(', ')}${xs.length > 20 ? `, and ${xs.length - 20} more` : ''}`;
       if (missing.length) ctx.warn('incompleteCoverage', `${missing.length} glyph${missing.length === 1 ? ' has' : 's have'} no ${donor.name} layer, so ${missing.length === 1 ? 'it gets' : 'they get'} an empty one in ${args.name}: ${list(missing)}`);
       if (blend?.notBlended.length) ctx.warn('notBlended', `not blended in ${args.name}: ${list(blend.notBlended)}`);
-      if (blend?.treatmentsDiffer.length) ctx.warn('treatmentsFromDonor', `live treatments differ between the masters ${args.name} blends; it has ${donor.name}'s in ${list(blend.treatmentsDiffer)}`);
+      const differing = /** @type {{ name: string, of: string }[]} */ (blend?.treatmentsDiffer ?? []);
+      if (differing.length) ctx.warn('treatmentsFromDonor', `live treatments differ between the masters ${args.name} blends; it has ${[...new Set(differing.map((x) => x.of))].map((of) => `${of}'s in ${list(differing.filter((x) => x.of === of).map((x) => x.name))}`).join(', and ')}`);
       if (blend?.anchorsDropped.length) ctx.warn('anchorsDropped', `anchors not in every master ${args.name} blends were left out: ${list(blend.anchorsDropped)}`);
       if (blend?.kerningOnDisk) ctx.warn('kerningCopied', `kerning was ${donor.kerning ? `copied from ${donor.name}` : `left out, as ${donor.name} has none`}, not blended: the masters' kerning groups differ, or one has no kerning`);
       if (blend?.used.some((/** @type {{ w: number }} */ { w }) => w < -1e-9)) ctx.warn('extrapolated', `${args.name} sits outside the region its masters span, so its blend extrapolates (weights ${blend.used.map((/** @type {{ m: any, w: number }} */ { m, w }) => `${m.name} ${+w.toFixed(3)}`).join(', ')})`);

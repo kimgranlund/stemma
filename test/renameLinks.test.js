@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, LINKS_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, LINKS_MARK, LINKS_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { defaultMasterOf } from '../src/core/model.js';
@@ -286,7 +286,7 @@ for (const [name, [font, act]] of Object.entries(SCRIPTS)) test(`a script replay
   const s = fresh(lean(font));
   await act(s);
   const { text, committed } = await s.scriptFile();
-  assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+  assert.equal(readScriptHeader(text)?.format, LINKS_FORMAT);
   assert.ok(text.includes(`${LINKS_MARK}\n`));
   for (const t of [text, committed]) {
     const to = await replay(t, lean(font));

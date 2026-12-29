@@ -268,7 +268,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     drag.steps = stepsFor(e, p);
     if (!drag.steps.length) return;
     try {
-      const r = runStepsOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.steps, { allMasters: session.state.allMasters || undefined, env: { font: session.font } });
+      const r = runStepsOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.steps, { allMasters: session.state.allMasters || undefined, env: { font: session.font }, blend: 'font' });
       drag.shown = r.glyph;
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {

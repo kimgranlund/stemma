@@ -196,7 +196,7 @@ export function register(registry) {
         return { created };
       }
       // Centred on the ink as drawn at this layer: components on an intermediate layer as the font draws them there.
-      for (const d of defaultAnchors(glyph, layer, master, componentsToEdit(font, ctx.env.target, layer, ctx.fail), side)) {
+      for (const d of defaultAnchors(glyph, layer, master, componentsToEdit(layer, ctx), side)) {
         if (have.has(d.name)) continue;
         const a = { id: newId(layer, 'a'), name: d.name, x: d.x, y: d.y };
         (layer.anchors ??= []).push(a);

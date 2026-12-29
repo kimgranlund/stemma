@@ -6,6 +6,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { seqFloorOf } from './seqFloor.js';
+import { blendOf } from './blendWay.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
@@ -34,7 +35,7 @@ import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
 import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
-/** @import { Step } from '../core/compose.js' */
+/** @import { RunBlend, Step } from '../core/compose.js' */
 /** @import { Font, Glyph } from '../core/types.js' */
 
 /** What an edit held for its request's total asks for, so the designer is not shown a card for every glyph after it. */
@@ -46,12 +47,13 @@ const ONE_EDIT = 'Put what is left of this request in one edit, so the designer 
  * was, moved only as far as the letter's left edge moved. Where the edge lands is read from the drawing, rounded as a
  * commit rounds it: on a coarse grid that is not where the sidebearing asked.
  * @param {any} font @param {any} g the glyph before @param {any[]} drawn the steps that draw it @param {string[]} others the smart layers they space too
+ * @param {RunBlend} blending how the act blends (blendWay.js)
  */
-function anchorsBack(font, g, drawn, others) {
+function anchorsBack(font, g, drawn, others, blending) {
   const layersOf = (/** @type {Glyph} */ x) => Object.fromEntries(everyLayer(x)), was = layersOf(g);
   const held = [...font.masters.map((/** @type {{ id: string }} */ m) => m.id), ...others].filter((t) => was[t]?.anchors?.length);
   if (!held.length) return [];
-  const now = layersOf(runStepsOnFont(registry, font, font.masters[0].id, drawn, { defaultGlyph: g.name }).font.glyphs[g.name]);
+  const now = layersOf(runStepsOnFont(registry, font, font.masters[0].id, drawn, { defaultGlyph: g.name, ...blending }).font.glyphs[g.name]);
   const { rounding } = settingsOf(font).font;
   return held.flatMap((target) => {
     const layer = was[target], from = layerBounds(layer, font);
@@ -101,13 +103,13 @@ function betweenSteps(font, g, drawn) {
  * @param {any} font
  * @param {string} name
  * @param {any} sk
- * @param {{ codePoint?: number | null, held?: Record<string, Record<string, number>>, between?: boolean }} [options]
+ * @param {{ codePoint?: number | null, held?: Record<string, Record<string, number>>, between?: boolean, blending: RunBlend }} options
  *   codePoint: the new glyph's, if
  *   any; held: by master id, the values the glyph was drawn with, which a redraw keeps unless the spec sets them;
- *   between: finish the letter's intermediate and smart layers too
+ *   between: finish the letter's intermediate and smart layers too; blending: how the act blends (blendWay.js)
  * @returns {{ steps: any[], compiled: ReturnType<typeof compileSkeleton> }}
  */
-export function drawSteps(font, name, sk, { codePoint = null, held, between = false } = {}) {
+export function drawSteps(font, name, sk, { codePoint = null, held, between = false, blending }) {
   const steps = [];
   const g = glyphNamed(font, name);
   if (!g) {
@@ -118,7 +120,7 @@ export function drawSteps(font, name, sk, { codePoint = null, held, between = fa
   steps.push(...compiled.steps);
   const { smart, blends } = g && between ? betweenSteps(font, g, compiled.steps) : { smart: [], blends: [] };
   steps.push(...smart);
-  if (g) steps.push(...anchorsBack(font, g, steps, smart.map((st) => st.master)), ...blends);
+  if (g) steps.push(...anchorsBack(font, g, steps, smart.map((st) => st.master), blending), ...blends);
   steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, system: compiled.system, drawn: true } });
   return { steps, compiled };
 }
@@ -353,9 +355,10 @@ export function editTools(shared) {
      * redraw: a redraw that waits for the designer (heldRedraw.js), whose steps it runs in place of any given, for system redraw alone; redrawRecord: the same from a saved record, not yet looked at.
      * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, reopened?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, redraw?: import('./redrawRecord.js').HeldRedraw, redrawRecord?: unknown, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
+     * blend: for a saved proposal opened again, the way it was made with (blendWay.js).
+     * @param {{ blend?: 'font' | 'older', why?: string, toolSteps?: boolean, reopened?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, redraw?: import('./redrawRecord.js').HeldRedraw, redrawRecord?: unknown, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, reopened = false, line = false, refuseHeld = false, on, redraw: made, redrawRecord, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, reopened = false, line = false, refuseHeld = false, on, redraw: made, redrawRecord, blend, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
       const { caller, turn, hold, replay } = given ? { caller: given, turn: givenTurn, hold: givenHold, replay: givenReplay } : shared.whoNow();
@@ -394,7 +397,9 @@ export function editTools(shared) {
       // A counter does not fall below an open proposal's start (#1034); a proposal opened again runs on the font it was made on, with the counters it had.
       /** @type {Record<string, Record<string, number>>} */
       const starts = {};
-      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })) });
+      const way = blendOf(shared, { replay, own: blend, quiet: plan || reopened });
+      let blendMatters = false;
+      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })), blend: way.blend, onBlend: () => { blendMatters = true; way.onBlend(); } });
       const { before, after } = diffGlyphs(font, r.font, r.touched);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
@@ -415,6 +420,8 @@ export function editTools(shared) {
         ...fieldRecord(font, r.font), masterIds: font.masters.map((/** @type {any} */ m) => m.id), styleResults: r.results.filter((/** @type {any} */ x) => x.op === 'setDerivedStyle'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r),
         ranOn: r.ranOn,
+        // How it blends a glyph between masters, for an accept that runs it again, and whether the two ways gave it other layers (blendWay.js).
+        blend: way.blend, ...(blendMatters ? { blendMatters } : {}),
         // The counters its run started from where a lift raised them, by glyph id and layer (seqFloor.js).
         ...(Object.keys(starts).length ? { starts } : {}),
         warnings: Object.keys(after).length > 1 ? namedWarnings(summarizeWarnings, warnings, hasFontOps) : summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
@@ -701,7 +708,7 @@ export function editTools(shared) {
       const g = glyphNamed(s.font, name);
       if (g && !replace && everyLayer(g).some(([, l]) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-      const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp, between: finishesBetween(shared, g, plan) });
+      const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp, between: finishesBetween(shared, g, plan), blending: blendOf(shared, { quiet: plan }) });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });

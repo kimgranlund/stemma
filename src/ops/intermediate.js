@@ -10,7 +10,7 @@
 
 import { clone, roundLayer, settingsOf } from '../core/model.js';
 import { sameLoc } from '../core/intermediateList.js';
-import { blendLayers, sourcesAt } from '../core/interpolate.js';
+import { blendLayers, sourcesAt, wayOf, waysDiffer } from '../core/interpolate.js';
 import { mustGlyph } from './util.js';
 import { mustMaster, designAxesOf, sameTreatments } from './master.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -65,27 +65,26 @@ function placeOf(font, master, given, ctx) {
  * The glyph's drawing at `loc` as it is drawn there now (through any intermediates it already has),
  * rounded to thousandths; or the master's own layer. Point ids and live treatments come from one layer the blend
  * uses, so every treatment finds its target and the new layer matches the others: the master's where it takes part, or the
- * heaviest that does. Treatments are not blended; where the layers' differ, a warning says whose it has.
+ * heaviest that does, as for a glyph that its master lacks. Treatments are not blended; where the layers' differ, a warning says whose it has.
  * @param {any} font @param {any} g @param {any} master @param {Record<string, number>} loc @param {string} copy @param {any} ctx
  */
 function startingLayer(font, g, master, loc, copy, ctx) {
-  const own = g.layers[master.id];
-  if (!own) return ctx.fail(`${g.name} has no layer in ${master.name}, so it has nothing to start the intermediate from`);
+  const own = g.layers[master.id], way = wayOf(ctx.env), axes = designAxesOf(font);
+  if (copy !== 'master' && ctx.env.onBlend && (!own || waysDiffer(font, g, loc, axes))) ctx.env.onBlend();
+  if (!own && (copy === 'master' || way === 'edit')) return ctx.fail(`${g.name} has no layer in ${master.name}, so it has nothing to start the intermediate from`);
   if (copy === 'master') return clone(own);
-  const axes = designAxesOf(font);
-  const { src, problem } = sourcesAt(font, g, loc, axes, undefined, 'edit');
+  const { src, problem } = sourcesAt(font, g, loc, axes, undefined, way);
   if (!src) return ctx.fail(problem ?? '');
   if (src.some((s) => !s.layer)) return ctx.fail(`${g.name} is missing in a master this location needs; use copy "master" to start from ${master.name}'s drawing`);
   const r = blendLayers(src.map((s) => s.layer), src.map((s) => s.w), g.name);
   if (r.reason || !r.layer) return ctx.fail(`${g.name} can't be blended at ${braceName(axes, loc)} (${r.reason}); use copy "master" to start from ${master.name}'s drawing`);
   const b = /** @type {any} */ (r.layer);
-  const { treatments: _own, ...base } = clone(own);
   const parts = src.filter((s) => Math.abs(s.w) > 1e-9);
   const from = parts.find((s) => s.layer === own) ?? parts.reduce((a, s) => (s.w > a.w ? s : a));
-  const first = /** @type {any} */ (from.layer);
+  const first = /** @type {any} */ (from.layer), { treatments: _own, ...base } = clone(own ?? first);
   if (!parts.every((s) => sameTreatments(s.layer, first))) ctx.warn('treatmentsFromDonor', `live treatments differ between the layers ${g.name} blends at ${braceName(axes, loc)}; the new layer has ${from.label}'s, so its drawing may change there`);
   return {
-    ...base, width: round3(b.width), seq: Math.max(own.seq ?? 0, ...src.map((s) => s.layer.seq ?? 0)),
+    ...base, width: round3(b.width), seq: Math.max(own?.seq ?? 0, ...src.map((s) => s.layer.seq ?? 0)),
     ...(first.treatments?.length ? { treatments: clone(first.treatments) } : {}),
     paths: b.paths.map((/** @type {any} */ p, /** @type {number} */ i) => ({ ...first.paths[i], points: p.points.map((/** @type {any} */ q, /** @type {number} */ j) => ({ ...first.paths[i].points[j], x: round3(q.x), y: round3(q.y) })) })),
     ...(b.anchors ? { anchors: b.anchors.map((/** @type {any} */ a) => ({ ...a, x: round3(a.x), y: round3(a.y) })) } : {}),
@@ -107,14 +106,16 @@ function mustIntermediate(font, ref, ctx) {
  * and the blend of what is not rounded yet is a little off.
  * @param {Font} font @param {{ id: string, name: string, master: string, location: Record<string, number> }} im @param {string} glyph
  * @param {boolean} orMaster take the master's drawing where the masters do not blend
- * @param {{ warn: (code: string, message: string) => void, fail: (message: string) => never }} ctx
+ * @param {{ env: { blend?: 'font' | 'older', onBlend?: () => void }, warn: (code: string, message: string) => void, fail: (message: string) => never }} ctx
  */
 function drawAgain(font, im, glyph, orMaster, ctx) {
   const g = mustGlyph(font, glyph, ctx), m = mustMaster(font, im.master, ctx);
   if (!g.intermediates?.[im.id]) return ctx.fail(`${glyph} has no layer in the intermediate ${im.name} (${im.id}). Its intermediate layers: ${Object.keys(g.intermediates ?? {}).join(', ') || 'none'}`);
   const { intermediates, ...own } = g, { rounding } = settingsOf(font).font;
   const layers = rounding.enabled ? Object.fromEntries(Object.entries(own.layers).map(([mid, l]) => [mid, roundLayer(l, rounding.grid)])) : own.layers;
-  const from = { ...own, layers }, { src, problem } = sourcesAt(font, from, im.location, designAxesOf(font), undefined, 'edit');
+  const from = { ...own, layers }, { src, problem } = sourcesAt(font, from, im.location, designAxesOf(font), undefined, wayOf(ctx.env));
+  // Said here too: where this way takes the master's drawing, the other can blend.
+  if (ctx.env.onBlend && waysDiffer(font, from, im.location, designAxesOf(font))) ctx.env.onBlend();
   const reason = !src ? problem : !src.every((s) => s.layer) ? 'a master has no layer of it' : blendLayers(src.map((s) => s.layer), src.map((s) => s.w), glyph).reason;
   if (reason && !orMaster) return ctx.fail(`${glyph} can't be blended at ${im.name} (${reason}); use orMaster true to draw the layer as ${m.name}`);
   const master = !!reason;

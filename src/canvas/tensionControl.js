@@ -70,7 +70,7 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
     const v = Number(input.value);
     out.value = fmt(v);
     try {
-      const r = runOnGlyph(session.registry, session.glyph, session.state.master, step(drag.segment, v), { allMasters: session.state.allMasters || undefined });
+      const r = runOnGlyph(session.registry, session.glyph, session.state.master, step(drag.segment, v), { allMasters: session.state.allMasters || undefined, blend: 'font' });
       drag.value = v;
       drag.shown = r.glyph;
       session.canvas.preview(r.glyph);

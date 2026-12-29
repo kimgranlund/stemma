@@ -57,6 +57,7 @@ import { pictureTools } from './pictureTools.js';
 import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
 import { lookupTools } from './lookupTools.js';
+import { blendFrom as wayOfAct } from './blendWay.js';
 import { referenceTools } from './referenceTools.js';
 import { systemTools } from './systemTools.js';
 import { lineTools } from './lineTools.js';
@@ -76,10 +77,11 @@ import { SurfaceRefusal } from '../core/registry.js';
 const MODEL_TOOLS = createModelTools(registry);
 
 /**
- * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[], toolNeeds?: Record<string, string[]> }} [opts]
+ * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[], toolNeeds?: Record<string, string[]>, blendFrom?: import('./blendWay.js').BlendFrom | null }} [opts]
  *   toolNeeds: needs that stand in for what the tools declare, so a test can show a refusal while no tool declares one
+ *   blendFrom: for a scratch session, the act it was made for, whose way of blending it takes (blendWay.js)
  */
-export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [], toolNeeds = {} } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [], toolNeeds = {}, blendFrom = null } = {}) {
   const { s, highlightSet } = createState({ font, pool, glyph, master, unknownWords, skills });
   const listeners = new Set();
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
@@ -194,7 +196,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // What the chat's agent has not been told of the changes others made (unseen.js).
     unseen: { ...unseen, moved: stepMoved },
     // A session to try something in (explain), made here so that the command line never imports this file.
-    scratch: (/** @type {any} */ opts) => createSession(opts),
+    scratch: (/** @type {any} */ opts) => createSession({ ...opts, blendFrom: wayOfAct(shared) }),
+    blendFrom,
     nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...pictureTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared), ...lineTools(shared) };
