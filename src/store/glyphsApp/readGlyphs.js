@@ -574,10 +574,10 @@ function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
   const kind = markKind(name), own = codePoints.get(name);
   if (g.subCategory != null) {
-    // A subcategory alone makes no mark of a letter: glyphsLib takes the category from the data then.
+    // A subcategory alone makes no mark of a letter: glyphsLib takes the category from the data then, and from the character for a name the data lacks.
     const chars = (own?.length ? own : codePoints.get(name.split('.')[0]) ?? []).map((cp) => String.fromCodePoint(cp));
-    const letter = g.category == null && (kind ? kind === 'letter' : chars.length > 0 && !chars.some((c) => /[\p{M}\p{Sk}]/u.test(c)));
-    return String(g.subCategory) === 'Nonspacing' && !letter;
+    const mark = g.category != null || (kind ? kind !== 'letter' : chars.some((c) => /[\p{M}\p{Sk}]/u.test(c)));
+    return String(g.subCategory) === 'Nonspacing' && mark;
   }
   if (kind) return kind === 'nonspacing';
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));

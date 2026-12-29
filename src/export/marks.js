@@ -10,7 +10,7 @@
 // Names that are not attachment chains are left out with a note: ligature
 // anchors (top_1), carets (caret_1) and cursive entry/exit.
 
-import { attaches, markKind } from './markNames.js';
+import { attaches, formKind } from './markNames.js';
 import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
@@ -24,12 +24,12 @@ function anchorRow(gid, glyph, a) {
 const PRIVATE = /\p{Co}/u;
 const MARK = /\p{M}/u;
 
-/** A font's own word on its glyphs (UFO 3, lib.plist, public.openTypeCategories): mark, base, ligature, component or unassigned. @typedef {Record<string, string>} Categories */
-const CATEGORIES = 'public.openTypeCategories';
+/** A font's own word on its glyphs (UFO 3, lib.plist, public.openTypeCategories, https://unifiedfontobject.org/versions/ufo3/lib.plist/, checked 28 December 2026): mark, base, ligature, component or unassigned; it need not name them all. @typedef {Record<string, string>} Categories */
+const CATEGORIES = 'public.openTypeCategories', VALUES = ['unassigned', 'base', 'mark', 'ligature', 'component'];
 /** @param {Record<string, unknown> | undefined} lib a UFO's lib @returns {Categories} */
 export function categoriesOf(lib) {
   const said = lib?.[CATEGORIES];
-  return said && typeof said === 'object' ? /** @type {Categories} */ (said) : {};
+  return said && typeof said === 'object' ? /** @type {Categories} */ (Object.fromEntries(Object.entries(said).filter(([, v]) => VALUES.includes(v)))) : {};
 }
 /** What a glyph's own subcategory says of a mark. @type {Record<string, import('./markNames.js').MarkKind>} */
 const SUBCATEGORIES = { Nonspacing: 'nonspacing', 'Spacing Combining': 'combining' };
@@ -38,8 +38,8 @@ const SUBCATEGORIES = { Nonspacing: 'nonspacing', 'Spacing Combining': 'combinin
  * Whether a glyph takes room of its own, so it is no mark whatever anchors it carries: a text engine gives a mark no width
  * (issue #1227). What the font itself says comes first: public.openTypeCategories, then a category Mark with a subcategory.
  * Then its character: ï and the spacing ring take room. A form with no character of its own (Idieresis.ss02) goes by the
- * glyph it is a form of, unless Glyphs' glyph data knows its name (markNames.js), or its category or a width of 0 says that it
- * is a mark. A private-use character says nothing, nor does a glyph with none.
+ * glyph it is a form of, unless Glyphs' glyph data knows the form (markNames.js) and the font has no category for it, or its
+ * category or a width of 0 says that it is a mark. A private-use character says nothing, nor does a glyph with none.
  * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null, subCategory?: string | null }>} glyphs @param {number} [width] @param {Categories} [categories]
  */
 export function takesRoom(name, glyphs, width, categories = {}) {
@@ -48,8 +48,8 @@ export function takesRoom(name, glyphs, width, categories = {}) {
   if (glyph?.category === 'Mark' && glyph.subCategory) return !attaches(SUBCATEGORIES[glyph.subCategory] ?? null);
   if (!own.length) {
     if (at < 0 || width === 0 || glyph?.category === 'Mark') return false;
-    const kind = markKind(name);
-    if (kind) return !attaches(kind);
+    const form = glyph?.category == null ? formKind(name) : null;
+    if (form) return !attaches(form);
   }
   const chars = (own.length ? own : glyphs[name.slice(0, at)]?.unicodes ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
   return chars.length > 0 && !chars.some((c) => MARK.test(c));
