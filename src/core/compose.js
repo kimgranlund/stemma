@@ -418,8 +418,7 @@ export const RESTORES = ['restoreGlyphs', 'restoreProject'];
  * @param {Font} font
  * @param {string} masterId the default layer target
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void, replay?: boolean } & SeqFloor} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
- *   replay: the steps ran before, in a saved script or proposal, and give what they gave then: a font operation that has come to refuse them since reads it as ctx.env.replay
+ * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void } & SeqFloor} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
@@ -472,8 +471,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
       if (def.scope === 'font') {
         const named = step.args?.glyph;
         ranOn.push({ id: named == null ? null : glyphNamed(current, named)?.id, on: null });
-        const run = (/** @type {Font} */ font) => def.fn(font, step.args ?? {}, { font, masterId, ...(opts.replay ? { replay: true } : {}) });
-        let r = run(current);
+        let r = def.fn(current, step.args ?? {}, { font: current, masterId });
         if (watch) {
           /** @type {Record<string, any>} */
           const up = {};
@@ -482,7 +480,8 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
             if (was && was !== g && was.id && was.id === /** @type {any} */ (g).id) { const lift = watch.rose(was.id, was, g); if (lift) up[n] = atCounters(was, lift); }
           }
           if (Object.keys(up).length) {
-            r = run({ ...current, glyphs: { ...current.glyphs, ...up } });
+            const at = { ...current, glyphs: { ...current.glyphs, ...up } };
+            r = def.fn(at, step.args ?? {}, { font: at, masterId });
           }
         }
         current = r.font;

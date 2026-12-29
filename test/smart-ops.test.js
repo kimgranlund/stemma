@@ -541,36 +541,34 @@ test('a stale rename of an axis offers no accept that would part it from its val
 });
 
 const PART = '_part.stem';
-/** The acts that led to a part with smart layers and no axis before #1222: the layer goes where the master sits, and then the last axis can go. */
-const LOST = ['s1 to the master', 'no axis'].map((why, i) => `edit ${JSON.stringify([i ? { op: 'deleteGlyphAxis', args: { glyph: PART, name: 'height' } } : { op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: { height: 0 } } }])} --why "${why}"`);
+/** The steps that lead to a part with smart layers and no axis (#1222): the layer goes where the master sits, and then the last axis can go. */
+const LOSE = [{ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: { height: 0 } } }, { op: 'deleteGlyphAxis', args: { glyph: PART, name: 'height' } }];
+/** Run them on a session, each as an act, and give what each warns of. @param {any} s @returns {string[]} */
+const lose = (s) => LOSE.map((step) => (s.tools.edit([step], { why: step.op }).warnings ?? []).join(' '));
 
-/** A script saved by an earlier version, replayed on a session. @param {any} s @param {string[]} lines */
-async function replayed(s, lines) {
-  const { failures } = await replayScript(['# stemma-script 3', ...lines].join('\n'), { registry, run: (/** @type {string} */ line, /** @type {any} */ opts) => runCommand(s, line, opts) });
-  assert.deepEqual(failures, []);
-}
-
-test('a smart layer cannot be moved to where the master layer sits, and a script saved when it could still gives the font it gave', async () => {
+test('a smart layer put where the master layer sits is told, at once and on opening, and a script or proposal with that move gives the font it gave', async () => {
   const s = await session(), at = (/** @type {any} */ t) => t.font.masters.map((/** @type {any} */ m) => t.font.glyphs[PART].smartLayers[m.id][0].location);
   const move = (/** @type {number} */ height, /** @type {any} */ opts = {}) => s.tools.edit([{ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: { height } } }], { why: 'move', ...opts });
-  const before = s.font;
-  for (const opts of [{}, { propose: true }, { plan: true }]) assert.throws(() => move(0, opts), /the master layer of _part\.stem already sits at \{"height":0\}.*deleteSmartLayer/);
-  assert.equal(s.font, before);
-  move(50);
-  assert.deepEqual(at(s), s.font.masters.map(() => ({ height: 50 })), 'a place of its own is taken');
-  assert.deepEqual(smartProblems(s.font), []);
-  const old = await session();
-  await replayed(old, LOST.slice(0, 1));
-  assert.deepEqual(at(old), old.font.masters.map(() => ({ height: 0 })));
-  await replayed(old, LOST.slice(1));
-  assert.equal(old.font.glyphs[PART].axes, undefined);
-  const kept = move(0, { propose: true, on: { font: s.font } });
-  assert.ok(kept.proposal, 'a proposal saved when it could opens again as it was');
+  assert.doesNotMatch((move(50).warnings ?? []).join(' '), /sharesPlace/, 'a place of its own is taken');
+  assert.deepEqual([at(s), smartProblems(s.font)], [s.font.masters.map(() => ({ height: 50 })), []]);
+  assert.match(move(0).warnings.join(' '), /sharesPlace.*smart layer s1 sits where the master layer does, so placements draw _part\.stem at its master shape; .*deleteSmartLayer/);
+  assert.deepEqual(at(s), s.font.masters.map(() => ({ height: 0 })));
+  const [p, ...more] = smartProblems(s.font);
+  assert.deepEqual([p.problem, more], ['smart layer s1 sits where the master layer does (Light, Regular, Bold)', []]);
+  assert.match(p.fix, /a place of its own \(setSmartLayerLocation\), or remove it \(deleteSmartLayer\)/);
+  // The move waits as a proposal, another edit lands, and the accept runs it again: it lands as it always did.
+  const t = await session(), { proposal } = t.tools.edit([LOSE[0]], { propose: true });
+  t.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Another' } }]);
+  assert.deepEqual(t.tools.commit(proposal).accepted, [PART]);
+  assert.deepEqual(at(t), at(s));
+  const line = `edit ${JSON.stringify([LOSE[0]])} --why "s1 to the master"`, u = await session();
+  const { failures } = await replayScript(['# stemma-script 3', line].join('\n'), { registry, run: (/** @type {string} */ l, /** @type {any} */ opts) => runCommand(u, l, opts) });
+  assert.deepEqual([failures, at(u)], [[], at(s)]);
 });
 
 test('an axis given back says that the smart layers have no place on it, and an open lists a part with smart layers and no axis', async () => {
-  const s = await session();
-  await replayed(s, LOST);
+  const s = await session(), said = lose(s);
+  assert.match(said[1], /noAxisLeft.*_part\.stem has no axis left, so its smart layer s1 says nothing any more; remove it with deleteSmartLayer, or undo/);
   const [p, ...more] = smartProblems(s.font);
   assert.deepEqual([p.glyph, more], [PART, []]);
   assert.match(p.problem, /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)$/);
@@ -583,6 +581,8 @@ test('an axis given back says that the smart layers have no place on it, and an 
   assert.match(r.warnings.join(' '), /noPlaceOnAxis.*on height, smart layer s1 sits where the master layers do, at 100; give it its place with setSmartLayerLocation/);
   const fresh = s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'A', name: 'Tall', min: 0, max: 100 } }], { why: 'new' });
   assert.doesNotMatch((fresh.warnings ?? []).join(' '), /noPlaceOnAxis/, 'a glyph with no smart layer has nothing to put in place');
+  const second = (await session()).tools.edit([{ op: 'addGlyphAxis', args: { glyph: PART, name: 'Tall', min: 0, max: 100 } }, { op: 'deleteGlyphAxis', args: { glyph: PART, name: 'Tall' } }], { why: 'one more axis' });
+  assert.doesNotMatch((second.warnings ?? []).join(' '), /noPlaceOnAxis|noAxisLeft/, 'a layer with a place on another axis has lost nothing');
 });
 
 test('a part whose smart axis is gone but not its smart layers is refused by name in a .glyphs export, and both ways out that it names work', async () => {
@@ -592,8 +592,11 @@ test('a part whose smart axis is gone but not its smart layers is refused by nam
   const edit = (/** @type {string} */ op, /** @type {any} */ args) => s.tools.edit([{ op, args: { glyph: part, ...args } }], { allMasters: true, why: op });
   const id = s.font.glyphs[part].smartLayers[s.font.masters[0].id][0].smartId, before = poles();
   assert.ok(before.length && before.every(Boolean));
+  edit('addGlyphAxis', { name: 'Tall', min: 0, max: 100 });
+  assert.deepEqual(poles(), before, 'a layer with a place on one axis of two is written');
+  s.tools.history('undo');
   assert.equal(id, 's1');
-  await replayed(s, LOST);
+  lose(s);
   const refused = /^Error: _part\.stem has smart layers but no smart axis, .*addGlyphAxis.*setSmartLayerLocation.*deleteSmartLayer/;
   assert.throws(poles, refused);
   assert.throws(() => written({ ...s.font, glyphs: { ...s.font.glyphs, [part]: { ...s.font.glyphs[part], axes: [] } } }), refused);

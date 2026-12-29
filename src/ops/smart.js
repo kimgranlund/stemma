@@ -9,7 +9,7 @@
 // like structural edits. A glyph object is replaced, never changed in place.
 
 import { clone, componentUsers, mapLayers } from '../core/model.js';
-import { isSmart, layerLocation } from '../core/smart.js';
+import { isSmart, layerLocation, sharedSmartPlace } from '../core/smart.js';
 import { mustGlyph } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -86,7 +86,7 @@ export function register(registry) {
       font.glyphs[glyph] = { ...g, axes: [...(g.axes ?? []), { name, min, max }] };
       // An axis given back after deleteGlyphAxis does not bring back where the layers sat on it.
       const ids = smartIds(g);
-      if (ids.length) ctx.warn('noPlaceOnAxis', `on ${name}, ${ids.length === 1 ? `smart layer ${ids[0]} sits` : `the smart layers ${ids.join(', ')} sit`} where the master layers do, at ${max}; give ${ids.length === 1 ? 'it' : 'each'} its place with setSmartLayerLocation`);
+      if (ids.length && !g.axes?.length) ctx.warn('noPlaceOnAxis', `on ${name}, ${ids.length === 1 ? `smart layer ${ids[0]} sits` : `the smart layers ${ids.join(', ')} sit`} where the master layers do, at ${max}; give ${ids.length === 1 ? 'it' : 'each'} its place with setSmartLayerLocation`);
       return { axes: font.glyphs[glyph].axes };
     },
   });
@@ -157,6 +157,8 @@ export function register(registry) {
       if (g.smartLayers) next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => withLocation(l, rekey(l.location, name, null)))]));
       font.glyphs[glyph] = next;
       mapPlacements(font, glyph, (values) => rekey(values, name, null));
+      const ids = axes.length ? [] : smartIds(g);
+      if (ids.length) ctx.warn('noAxisLeft', `${glyph} has no axis left, so its ${ids.length === 1 ? `smart layer ${ids[0]} says` : `smart layers ${ids.join(', ')} say`} nothing any more; remove ${ids.length === 1 ? 'it' : 'them'} with deleteSmartLayer, or undo: adding the axis again brings back neither the places on it nor the values of the placements`);
       return { axes };
     },
   });
@@ -212,11 +214,12 @@ export function register(registry) {
         if (l.smartId !== id) return l;
         const full = { ...layerLocation(g, l, g.layers[mid]), ...loc };
         if (ls.some((o) => o !== l && glyphAxesEqual(layerLocation(g, o, g.layers[mid]), full))) return ctx.fail(`another smart layer already sits at ${JSON.stringify(full)}`);
-        // Two layers at one place cannot be drawn between (addSmartLayer refuses it too). A script saved before this was refused gives the font it gave (#1222).
-        if (!ctx.env.replay && glyphAxesEqual(layerLocation(g, g.layers[mid]), full)) return ctx.fail(`the master layer of ${glyph} already sits at ${JSON.stringify(full)}; to be rid of ${id}, use deleteSmartLayer`);
         return { ...l, location: full };
       })]));
       font.glyphs[glyph] = { ...g, smartLayers };
+      // addSmartLayer refuses this place. Here it is told and not refused: saved scripts and proposals did it, on the way to delete the axis or through the corner to another place (#1222).
+      const met = font.masters.map((m) => sharedSmartPlace(font.glyphs[glyph], m.id)).find(Boolean);
+      if (met) ctx.warn('sharesPlace', `${met}, so placements draw ${glyph} at its master shape; give ${id} a place of its own, or remove it with deleteSmartLayer`);
     },
   });
 

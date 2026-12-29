@@ -76,8 +76,6 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
     return mine;
   };
   return {
-    /** The act is a replayed line's, and gives what it gave when it was written (runStepsOnFont). */
-    replay,
     /** The glyph as the accept's own proposal shows it. @param {string} gid */
     shown: (gid) => glyphIn(own.after, gid),
     /**
