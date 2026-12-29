@@ -261,7 +261,7 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
  * @param {GlyphsDoc} src the .glyphs document
  * @param {{ name: string }[]} kept the designspace axes
  * @param {string} family the font's family name
- * @returns {{ name: string, number: number, filename: string, axes: string[], info: Record<string, any>, mapped: Set<string> }[]} number: which instance of the file it is, from 1
+ * @returns {{ name: string, number: number, filename: string, axes: string[], info: Record<string, unknown>, mapped: Set<string> }[]} number: which instance of the file it is, from 1
  */
 export function variableFontSettings(src, kept, family) {
   return (src.instances ?? []).map((inst, i) => ({ inst, number: i + 1 })).filter(({ inst }) => inst.type === 'variable' && String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0').map(({ inst, number }) => {

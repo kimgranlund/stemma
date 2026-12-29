@@ -19,6 +19,7 @@ import { glyphFileName } from '../glif.js';
 import { passFault, readOf } from '../fileFaults.js';
 
 /** @import { GlyphsGlyph } from './types.js' */
+/** @import { OpenStepValue } from './openstep.js' */
 
 /**
  * Where a package is in a tree of paths: the folder that holds fontinfo.plist and
@@ -40,15 +41,16 @@ export function findPackage(paths) {
 
 /**
  * A package (tree: Map of path -> bytes or text, root from findPackage) -> parsed .glyphs data.
- * @param {Map<string, any>} tree @param {string | null} [root] @param {import('../fileFaults.js').FileFaults} [faults] goes on past a file that cannot be read, which it gets
- * @returns {any}
+ * @param {Map<string, string | Uint8Array>} tree @param {string | null} [root] @param {import('../fileFaults.js').FileFaults} [faults] goes on past a file that cannot be read, which it gets
+ * @returns {Record<string, unknown>}
  */
 export function readPackage(tree, root = findPackage([...tree.keys()]), faults) {
   if (root == null) throw new Error('No .glyphspackage here: it needs fontinfo.plist and a glyphs folder of .glyph files.');
-  const read = (/** @type {string} */ p, of = (/** @type {any} */ v) => v) => { const at = join(root, p), d = tree.get(at); return readOf(at, () => of(d == null ? null : parseOpenStep(toText(d))), faults); };
-  const doc = read('fontinfo.plist', (v) => { if (!v || typeof v !== 'object') throw new Error(`${root || 'The package'}: this is not a .glyphspackage's fontinfo.plist.`); return v; }) ?? {};
-  const at = read('order.plist', (order) => new Map((order ?? []).map((/** @type {any} */ name, /** @type {number} */ i) => [String(name), i]))) ?? new Map();
-  const ui = read('UIState.plist');
+  /** What of makes of a file's data, which is null where the package has no such file. @template T @param {string} p @param {(v: OpenStepValue | null) => T} of */
+  const read = (p, of) => { const at = join(root, p), d = tree.get(at); return readOf(at, () => of(d == null ? null : parseOpenStep(toText(d))), faults); };
+  const doc = /** @type {Record<string, unknown>} */ (read('fontinfo.plist', (v) => { if (!v || typeof v !== 'object') throw new Error(`${root || 'The package'}: this is not a .glyphspackage's fontinfo.plist.`); return v; }) ?? {});
+  const at = read('order.plist', (order) => new Map(/** @type {OpenStepValue[]} */ (order ?? []).map((name, i) => [String(name), i]))) ?? new Map();
+  const ui = /** @type {Record<string, OpenStepValue> | null | undefined} */ (read('UIState.plist', (v) => v));
   if (ui && typeof ui === 'object') {
     if (ui.displayStrings && !ui.DisplayStrings) { ui.DisplayStrings = ui.displayStrings; delete ui.displayStrings; }
     Object.assign(doc, ui);
@@ -62,7 +64,8 @@ export function readPackage(tree, root = findPackage([...tree.keys()]), faults) 
     if (g && typeof g === 'object' && g.glyphname != null) glyphs.push(g);
     else passFault(p, new Error(`${p} is not a glyph of a .glyphspackage.`), faults);
   }
-  const key = (/** @type {GlyphsGlyph} */ g) => (at.has(String(g.glyphname)) ? [0, at.get(String(g.glyphname)), ''] : [1, 0, String(g.glyphname)]);
+  /** @returns {[number, number, string]} */
+  const key = (/** @type {GlyphsGlyph} */ g) => (at.has(String(g.glyphname)) ? [0, /** @type {number} */ (at.get(String(g.glyphname))), ''] : [1, 0, String(g.glyphname)]);
   glyphs.sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
   doc.glyphs = glyphs;
   return doc;
