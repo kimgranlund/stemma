@@ -121,7 +121,8 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     await extra.close();
     ok('a cut answer says so, a request out of calls is a problem and stays sent, and a message too long goes back');
 
-    for (let i = 0; i < built.settings.limits.messages / 2 - 2; i++) { const n = bodies.length + 1; await send(page, `m${i}`); await said(page, `Answer ${n}.`); }
+    // The chat holds 6 messages by now, so this many more questions and answers fill it.
+    for (let i = 0; i < built.settings.limits.messages / 2 - 3; i++) { const n = bodies.length + 1; await send(page, `m${i}`); await said(page, `Answer ${n}.`); }
     const before = asked;
     await send(page, 'the last');
     await page.waitForSelector('#chat button:has-text("Start a new chat")', { timeout: 15000 });
