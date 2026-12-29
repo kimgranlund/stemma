@@ -126,6 +126,8 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const smart = g.smartLayers?.[m.id] ?? [];
       if (smart.length && !g.axes?.length) throw new Error(`${g.name} has smart layers but no smart axis, so a Glyphs file could not say what each of them is for. Add its axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer), and export again. Nothing was written.`);
       smart.forEach((sl) => {
+        const at = (g.axes ?? []).map((a) => sl.location?.[a.name]);
+        if (at.every((v) => v === undefined)) throw new Error(`${g.name}: smart layer ${sl.smartId} has no place on ${(g.axes ?? []).map((a) => a.name).join(' or ')}, so a Glyphs file would hold it as a plain layer. Put it at its place (setSmartLayerLocation) or remove it (deleteSmartLayer), and export again. Nothing was written.`);
         layers.push({ ...glyphsLayer(m.id, sl, sl, notes), associatedMasterId: m.id, layerId: `${m.id}.${sl.smartId}`, name: smartLayerName(g, sl), partSelection: poles(g, sl, notes) });
       });
     }
