@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { runStepsOnFont } from '../src/core/compose.js';
-import { liveGlyphs, usersOfAll } from '../src/core/bindings.js';
+import { carryGlyphLists, liveGlyphs, usersOfAll } from '../src/core/bindings.js';
 import { makeLayer } from '../src/core/model.js';
 import { registry } from '../src/kernel/index.js';
 import { profileFont } from './helpers.js';
@@ -61,8 +61,10 @@ test('the lists handed on through a row of edits are the ones made anew (#991)',
   assert.ok(usersOfAll(s.font).get('Unew')?.includes('Ubound') && !usersOfAll(s.font).has('U'));
   does('after a glyph is deleted', () => edit([{ op: 'deleteGlyph', args: { glyph: 'Uloose' } }]));
   does('after the delete is undone', () => s.tools.history('undo'));
+  does('after a placement is bound live', () => edit([{ op: 'setComponentBinding', glyph: 'Uloose', args: { id: 'c2', mode: 'live', anchor: 'top' } }], { allMasters: true }));
+  assert.ok(liveGlyphs(s.font).has('Uloose'));
   const { proposal } = edit([{ op: 'moveAnchor', glyph: 'Unew', args: { id: 'a1', dx: 5, dy: 0 } }], { propose: true });
-  does('after an accept', () => s.tools.commit({ proposal }));
+  does('after an accept', () => s.tools.commit(proposal, { byPerson: true }));
 });
 
 test('the users are listed anew when the glyphs take another order', () => {
@@ -74,6 +76,23 @@ test('the users are listed anew when the glyphs take another order', () => {
   assert.deepEqual(usersOfAll(s.font).get('U'), ['Uloose', 'Ubound']);
 });
 
+test('the users are not handed on past a glyph that came or went', () => {
+  const font = accentedFont(), { Uloose, ...rest } = font.glyphs, less = { ...font, glyphs: rest };
+  for (const [was, is, want] of /** @type {[Any, Any, string[]][]} */ ([[font, less, ['Ubound']], [less, font, ['Ubound', 'Uloose']]])) {
+    const prev = unread(was), next = unread(is);
+    usersOfAll(prev);
+    carryGlyphLists(next, prev, ['Uloose']);
+    assert.deepEqual(usersOfAll(next).get('U'), want);
+  }
+});
+
+test('a drag says a placement can no longer follow once, not at each step after', () => {
+  const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' }));
+  const { warnings } = s.canvas.commitSteps([{ op: 'deleteAnchor', args: { id: 'a1' } }], 'Delete');
+  assert.match(warnings.map((/** @type {Any} */ w) => w.message ?? w).join('\n'), /Ubound c2: nothing placed before mark has a top anchor/);
+  assert.deepEqual(s.canvas.commitSteps([{ op: 'setWidth', args: { width: 410 } }], 'Width').warnings, []);
+});
+
 /** The names whose record differs, by going through every glyph. @param {Any} a @param {Any} b */
 const differ = (a, b) => [...new Set([...Object.keys(b.glyphs), ...Object.keys(a.glyphs)])].filter((n) => a.glyphs[n] !== b.glyphs[n]);
 
@@ -82,8 +101,8 @@ const withIds = (font) => ({ ...font, glyphs: Object.fromEntries(Object.entries(
 
 test('a run names every glyph whose record is another one than in the font it was given', () => {
   const font = withIds(accentedFont()), master = font.masters[0].id;
-  const move = (/** @type {string} */ glyph) => ({ op: 'moveAnchor', glyph, args: { id: 'a1', dx: 3, dy: 0 } });
-  for (const [steps, want] of /** @type {[Any[], string[]][]} */ ([[[move('U')], ['U', 'Ubound']], [[move('mark'), move('U')], ['U', 'mark', 'Ubound']], [[], []]])) {
+  const move = (/** @type {string} */ glyph, dx = 3) => ({ op: 'moveAnchor', glyph, args: { id: 'a1', dx, dy: 0 } });
+  for (const [steps, want] of /** @type {[Any[], string[]][]} */ ([[[move('U')], ['U', 'Ubound']], [[move('mark', 5), move('U')], ['U', 'mark', 'Ubound']], [[], []]])) {
     const r = /** @type {Any} */ (runStepsOnFont(registry, font, master, steps, { allMasters: true }));
     assert.deepEqual(r.touched, want);
     assert.deepEqual(r.touched, differ(font, r.font));
@@ -98,7 +117,7 @@ test('a glyph raised before a run that is made again is named, also where its st
   let runs = 0, layers = Infinity;
   const once = { ...registry.get('insertNode'), fn: (/** @type {Any[]} */ ...a) => { if (runs++ >= layers) throw new Error('Only the first run'); return /** @type {Any} */ (registry.get('insertNode')).fn(...a); } };
   const own = /** @type {Any} */ ({ ...registry, get: (/** @type {string} */ op) => (op === 'insertNode' ? once : registry.get(op)) });
-  const font = withIds(accentedFont()), master = font.masters[0].id, seg = font.glyphs.U.layers[master].paths[0].segments[0].id;
+  const font = withIds(accentedFont()), master = font.masters[0].id, seg = font.glyphs.U.layers[master].paths[0].points[1].id.replace('n', 's');
   /** @type {Any[]} */
   const failed = [], lifts = [];
   layers = 2; // one layer, tried as it is and raised
