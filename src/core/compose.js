@@ -10,7 +10,7 @@
 import { checkCompatibility } from './checks.js';
 import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, everyLayer } from './model.js';
 import { glyphNameOf } from './ids.js';
-import { resolveBindings, liveGlyphs, carryGlyphLists } from './bindings.js';
+import { resolveBindings, liveGlyphs, carryGlyphLists, usersOfAll } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
 /** @import { Registry } from './registry.js' */
@@ -535,7 +535,11 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
   const touched = (on ? inFontOrder(current, [...on]) : Object.keys(current.glyphs)).filter((n) => current.glyphs[n] !== font.glyphs[n]);
   /** @type {string[]} */
   let followed = [];
-  if (on) carryGlyphLists(current, font, touched);
+  if (on && touched.length) {
+    // Made for the font given and handed on from it: whoever takes the result has that font's lists to go by, and not this run's.
+    if (liveGlyphs(font).size) usersOfAll(font);
+    carryGlyphLists(current, font, touched);
+  }
   if (touched.length && liveGlyphs(current, font, touched).size) {
     const b = resolveBindings(current, touched);
     // Carry the lists to the resolved font, so the next edit needn't walk every glyph.

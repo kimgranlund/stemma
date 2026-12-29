@@ -86,6 +86,13 @@ test('the lists handed on through a row of edits are the ones made anew (#991)',
   does('after an accept', () => s.tools.commit(proposal, { byPerson: true }));
 });
 
+test('the lists are made once and then handed on, from the first nudge', () => {
+  const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' })), nudge = () => s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 1, dy: 0 } }], 'Nudge');
+  const first = s.font;
+  for (let i = 0; i < 3; i++) nudge();
+  assert.equal(usersOfAll(s.font), usersOfAll(first), 'the very list that the first nudge made');
+});
+
 test('the users are listed anew when the glyphs take another order', () => {
   const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' }));
   usersOfAll(s.font);
