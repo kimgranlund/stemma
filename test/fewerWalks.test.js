@@ -107,6 +107,16 @@ test('the first placement bound in a font with none bound goes to its anchor at 
   listsStand(s.font, 'after the first placement is bound');
 });
 
+test('the font a failed step was given to read stays as it was, where the run goes on and moves what follows', () => {
+  /** @type {Any} */
+  let read = null;
+  const def = { scope: 'path', masters: 'one', effects: {}, fn: (/** @type {Any} */ _, /** @type {Any} */ __, /** @type {Any} */ env) => { read = env.font; throw new Error('reads and fails'); } };
+  const fails = /** @type {Any} */ ({ ...registry, get: (/** @type {string} */ op) => (op === 'reads' ? def : registry.get(op)), admit: (/** @type {string} */ op) => (op === 'reads' ? undefined : registry.admit(op)) });
+  const font = accentedFont(), x = (/** @type {Any} */ f) => f.glyphs.Ubound.layers['m-light'].components[1].transform[4];
+  const r = runStepsOnFont(fails, font, 'm-light', [{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }, { op: 'reads', args: {} }], { defaultGlyph: 'U', onFail: () => {} });
+  assert.deepEqual([x(r.font), x(read), read.glyphs === r.font.glyphs], [7, 0, false]);
+});
+
 test('the lists are made once and then handed on, from the first nudge', () => {
   const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' })), nudge = () => s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 1, dy: 0 } }], 'Nudge');
   const first = s.font;
