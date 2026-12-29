@@ -26,6 +26,7 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `infoLimits.js` | What a font's tables hold of a UFO's font info, and the refusal that names a value they cannot hold (#966). |
 | `iup.js` | IUP (interpolation of untouched points) for gvar deltas: the deltas a renderer infers from the points around them, and the optimiser that leaves out every delta it can infer … |
 | `layout.js` | OpenType layout tables (GSUB, GPOS, GDEF) from lookups: the binary side of the feature compiler, shared by features.fea's lookups (feaBuild.js) and the ones Stemma generates … |
+| `markNames.js` | What Glyphs' glyph data calls a glyph, by its name: a mark or no mark. |
 | `marks.js` | Mark attachment for the static writer (issue #82): GPOS mark-to-base and mark-to-mark lookups and GDEF glyph classes, built from the anchors of the layers being exported, the same … |
 | `module.json` | The folder's manifest: tier io, may import core, pathops, treatments, vocab, vendor, formats; runs in page, worker, node. |
 | `outlines.js` | Font outlines from Stemma layers: components resolved, quadratic source curves read as TrueType splines, overlaps removed, directions set, and the result rounded for CFF (cubic, … |

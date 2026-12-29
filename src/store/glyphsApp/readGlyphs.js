@@ -41,7 +41,7 @@ import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js'
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import { featureLabels } from './featureLabels.js';
-import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
+import { calledMark, markKind } from '../../export/markNames.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
@@ -559,15 +559,10 @@ function slantInfo(family, name, lean, mixed) {
 /** Whether an italic angle is a number that leans. @param {unknown} lean */
 const leans = (lean) => typeof lean === 'number' && Number.isFinite(lean) && lean !== 0;
 
-/** Names Glyphs' glyph data files as nonspacing marks (src/vendor/glyphdata), looked up as glyphsLib's glyphdata does: name, then alternative name. */
-const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
-/** The names the data has as a letter or a spacing mark, though their base is such a mark: fatha-ar.isol stands alone, with the width of a letter (#1235). */
-const NO_MARK_NAMES = new Set(glyphData.spacing);
-
 /**
  * Whether Glyphs exports a glyph as a nonspacing mark, with no advance width (glyphsLib 6.17.2 builder/glyph.py,
  * read 13 December 2026: category "Mark" and subcategory "Nonspacing", from the glyph or from Glyphs' glyph data).
- * src/vendor/glyphdata has the names that Glyphs' data calls nonspacing marks; any other glyph is read from Unicode: a nonspacing
+ * src/export/markNames.js knows what that data calls a mark, by name; any other glyph is read from Unicode: a nonspacing
  * mark (Mn) by its own code point, else by the code point of the glyph its name starts with (acutecomb.case reads
  * acutecomb, brevecomb-cy reads brevecomb), and a ligature of marks (dieresiscomb_acutecomb) when every part is one.
  * A name that neither knows (dot-xx) keeps its width.
@@ -577,15 +572,13 @@ const NO_MARK_NAMES = new Set(glyphData.spacing);
  */
 function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
-  if (g.subCategory != null) return String(g.subCategory) === 'Nonspacing';
-  // glyphsLib looks the whole name up first (ka-khmer.below is a mark, ka-khmer a letter), then the name without its suffix
-  // (dotabove-ar.ss01 reads dotabove-ar);
-  // a ligature whose first part is a mark is a mark (Glyphs 2.6, glyphsLib _construct_category).
-  if (NO_MARK_NAMES.has(name)) return false;
-  const base = name.split('.')[0];
-  if (MARK_NAMES.has(name) || MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
+  const kind = markKind(name), own = codePoints.get(name);
+  if (g.subCategory != null) {
+    // A subcategory alone makes no mark of a letter: glyphsLib takes the category from the data then, by the name, or by the character for a name the data lacks.
+    return String(g.subCategory) === 'Nonspacing' && (g.category != null || calledMark(name, (n) => codePoints.get(n)));
+  }
+  if (kind) return kind === 'nonspacing';
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));
-  const own = codePoints.get(name);
   if (own?.length) return own.every(isMn);
   // A part is looked up as written, then without a script suffix (brevecomb-cy reads brevecomb).
   const mn = (/** @type {string} */ p) => [p, p.replace(/-[a-z]+$/, '')].some((q) => { const cps = codePoints.get(q); return !!cps?.length && cps.every(isMn); });

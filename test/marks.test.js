@@ -6,10 +6,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './support/files.js';
 import { compileFonts } from '../src/export/compile.js';
+import { defaultMasterOf } from '../src/core/model.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { makeGPOS } from '../src/export/tables.js';
 import { compileVariable } from '../src/export/variable.js';
-import { spacingByCharacter } from '../src/export/marks.js';
+import { categoriesOf, takesRoom } from '../src/export/marks.js';
+import { calledMark, markKind } from '../src/export/markNames.js';
+import { guessCategory } from '../src/core/unicode.js';
+import { readSources, writeSources } from '../src/store/ufo.js';
 import { shaper } from './support/harfbuzz.js';
 import { readGPOS, readGDEFClasses, placeMarks } from './support/gpos.js';
 
@@ -202,9 +206,74 @@ test('what a glyph\'s character says about it being a mark', () => {
     ring: { unicodes: [0x2DA] }, ringcomb: { unicodes: [0x30A] }, both: { unicodes: [0xB4, 0x301] }, pua: { unicodes: [0xF6C3] }, 'ka-khmer': { unicodes: [0x1780], category: 'Letter' },
     'ring.case': {}, 'ringcomb.case': {}, 'pua.alt': {}, hookcomb: {}, '.notdef': {}, 'both.x.y': {}, 'ka-khmer.below': {}, 'ka-khmer.sub': { category: 'Mark' }, 'ka-khmer.ss01': { category: 'Letter' },
   };
-  assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 400)), ['ring', 'ka-khmer', 'ring.case', 'ka-khmer.ss01']);
+  assert.deepEqual(Object.keys(font).filter((n) => takesRoom(n, font, 400)), ['ring', 'ka-khmer', 'ring.case', 'ka-khmer.ss01']);
   // The standing form of a vowel sign has the width of a letter (#1235); one the data does not have goes by its base, and one that says it is a mark is one.
   const vowel = { 'fatha-ar': { unicodes: [0x64E] }, 'fatha-ar.isol': {}, 'fatha-ar.ss01': {}, 'cakra-java': { unicodes: [0xA9BF] }, 'cakra-java.isol': {}, 'damma-ar': { unicodes: [0x64F] }, 'damma-ar.isol': { category: 'Mark' }, 'sukun-ar.isol': { unicodes: [0x652] } };
-  assert.deepEqual([420, 0].map((w) => Object.keys(vowel).filter((n) => spacingByCharacter(n, vowel, w))), [['fatha-ar.isol', 'cakra-java.isol'], []]);
-  assert.deepEqual(Object.keys(font).filter((n) => spacingByCharacter(n, font, 0)), ['ring', 'ka-khmer'], 'an alternate with no width is a mark; an encoded glyph goes by its character');
+  assert.deepEqual([420, 0].map((w) => Object.keys(vowel).filter((n) => takesRoom(n, vowel, w))), [['fatha-ar.isol', 'cakra-java.isol'], []]);
+  assert.deepEqual(Object.keys(font).filter((n) => takesRoom(n, font, 0)), ['ring', 'ka-khmer'], 'an alternate with no width is a mark; an encoded glyph goes by its character');
+});
+
+test('below-base forms with a width, with more suffixes, and a glyph the UFO calls a mark, stay under their base in a static and a variable font (#1233)', async () => {
+  const { session: s } = setup();
+  const letter = (/** @type {string} */ glyph, /** @type {string} */ code) => [{ op: 'createGlyph', args: { glyph, unicodes: [code], width: 600 } }, { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 500 } }, { op: 'addAnchor', args: { name: 'bottom', x: 300, y: 0 } }];
+  const form = (/** @type {string} */ glyph) => [{ op: 'createGlyph', args: { glyph, width: 400 } }, { op: 'addRectangle', args: { x: 20, y: -200, width: 100, height: 180 } }, { op: 'addAnchor', args: { name: '_bottom', x: 70, y: 0 } }];
+  const marks = ['ta-kannada.below', 'pa-kannada.below.alt', 'ka-khmer.below.alt', 'a.under'], letters = ['kha-kannada.below', 'ka-khmer.below', 'ka-khmer.below2'];
+  s.tools.edit([...letter('kha-kannada', 'U+0C96'), ...letter('ta-kannada', 'U+0CA4'), ...letter('pa-kannada', 'U+0CAA'), ...letter('ka-khmer', 'U+1780'), ...[...marks, ...letters].flatMap(form)], { why: 'Forms below' });
+  s.font.glyphs['ka-khmer.below2'].category = 'Letter'; // the font's own word on the glyph comes before what its name says
+  const master = defaultMasterOf(s.font);
+  master.ufo = { ...master.ufo, lib: { ...master.ufo?.lib, 'public.openTypeCategories': { 'a.under': 'mark', 'ka-khmer.below': 'base' } } };
+  const vf = await compileVariable(s.font, { now: Date.UTC(2026, 11, 28) }), still = await light(s, 'ttf');
+  for (const [bytes, notes] of /** @type {const} */ ([[still.f.bytes, still.notes], [vf.font.bytes, vf.notes]])) {
+    const order = shaper(bytes).glyphOrder, { tables } = readSfnt(bytes), id = (/** @type {string} */ n) => order.indexOf(n), classes = readGDEFClasses(tables.get('GDEF'));
+    assert.deepEqual([...marks, ...letters].map((n) => classes.get(id(n)) === 3), [true, true, true, true, false, false, false]);
+    for (const [base, below] of [['ta-kannada', marks[0]], ['pa-kannada', marks[1]], ['ka-khmer', marks[2]], ['ka-khmer', marks[3]]]) {
+      const [k, m] = placeMarks(readGPOS(tables.get('GPOS')), classes, [base, below].map(id), new Map([[id(base), 600], [id(below), 0]]));
+      assert.deepEqual([m.x - k.x, m.y - k.y], [230, 0], below);
+    }
+    const said = notes.filter((/** @type {string} */ n) => /incoming anchor/.test(n));
+    assert.ok(said.length === 1 && letters.every((n) => said[0].includes(n)) && !marks.some((n) => said[0].split(/, | have/).includes(n)), said.join(' | '));
+  }
+});
+
+test('what a name says of a mark is what glyphsLib 6.17.2 says, and the glyph itself comes before its name (#1233, #1241)', () => {
+  // glyphsLib's category and subcategory for each: Mark with Nonspacing, Mark with Spacing Combining, another Mark, no Mark.
+  const said = {
+    nonspacing: ['acutecomb', 'acutecomb.case.alt', 'ka-khmer.below', 'ka-khmer.below.ss01', 'dotabove-ar_dotabove-ar', 'dieresiscmb', 'repha_ka-kawi', 'dieresiscomb_ka-kawi', 'fatha-ar_a'],
+    combining: ['ta-kannada.below', 'ta-kannada.below.alt', 'halant-kannada'],
+    spacing: ['kha-kannada.below', 'kha-kannada.below.alt', 'circumflex', 'caron.alt', 'fatha-ar.isol', 'fatha-ar.isol.ss01', 'aaMatra-telugu', 'repha_aaSignAlternate-kawi'],
+    letter: ['aa-khmer', 'aq-khmer.ss01', 'fatha-ar.medi.ss01', 'aaMatra-deva', 'asciicircum', 'tilde.tag'],
+  };
+  for (const [kind, names] of Object.entries(said)) assert.deepEqual(names.map(markKind), names.map(() => kind));
+  assert.deepEqual(['a', 'ka-khmer', 'ka-khmer.alt', 'nothing.known', '_part.fatha-ar', '_bar-yezidi.ss01', 'a_acutecomb', 'aa_ka-khmer', '.notdef'].map(markKind), Array(9).fill(null));
+  const mark = (/** @type {string} */ subCategory) => ({ category: 'Mark', subCategory });
+  const font = { 'fatha-ar.isol': mark('Nonspacing'), 'fatha-ar.fina': mark('Spacing'), 'b.below': mark('Spacing Combining'), b: { unicodes: [98] }, c: { unicodes: [99], ...mark('Nonspacing') } };
+  assert.deepEqual(Object.keys(font).filter((n) => takesRoom(n, font, 400)), ['fatha-ar.fina', 'b']);
+  assert.deepEqual(['c', 'b', 'toString'].map((n) => takesRoom(n, font, 400, { c: 'base', b: 'mark' })), [true, false, false], 'public.openTypeCategories has the first word');
+  // A form's own category comes before the data and its base; a subcategory alone says what kind of mark, where the data calls the glyph one.
+  const own = { 'fatha-ar': { unicodes: [0x64e] }, 'fatha-ar.isol': { category: 'Letter' }, 'fatha-ar.medi': { category: 'Symbol' }, 'fatha-ar.ss01': { category: 'Letter', subCategory: 'Nonspacing' }, 'kha-kannada': { unicodes: [0xc96] }, 'kha-kannada.below': { subCategory: 'Spacing Combining' }, 'kha-kannada.swash': { subCategory: 'Spacing Combining' }, 'fatha-ar.fina': { subCategory: 'Spacing' }, modifier: { unicodes: [0x2c6], ...guessCategory([0x2c6]), subCategory: 'Nonspacing' }, sign: { category: 'Letter' }, myacute: { unicodes: [0xb4] }, 'myacute.alt': { subCategory: 'Spacing Combining' }, 'myacute.ss01': { subCategory: 'Spacing' } };
+  assert.deepEqual(Object.keys(own).filter((n) => !takesRoom(n, own, 400)), ['fatha-ar', 'kha-kannada.below', 'sign', 'myacute.alt'], 'an encoded glyph goes by its character, and a name with no character and no suffix by its anchor alone');
+  // The name comes before the character, and the character is the data's to judge where it lacks the name.
+  assert.deepEqual([['aa-khmer', 0x301], ['zz', 0x2c6], ['zz', 0x2c7], ['zz', 0x5e], ['zz', 0x17b5], ['zz', 0x301], ['zz', 0x41]].map(([n, c]) => calledMark(/** @type {string} */ (n), () => [/** @type {number} */ (c)])), [false, true, true, false, false, true, false]);
+  // Not as glyphsLib, which knows A as a letter: only names that could be taken for a mark are kept from the data.
+  assert.equal(calledMark('A', () => [0x301]), true);
+  // A form whose base alone the data knows goes by the base's character, as before: an alternate of a vowel sign is a mark, an alternate of a letter none.
+  const forms = { 'aaMatra-telugu': { unicodes: [0xc3e] }, 'aaMatra-telugu.alt': {}, 'ka-khmer': { unicodes: [0x1780] }, 'ka-khmer.alt': {}, 'ta-kannada.below': { category: 'Letter' }, 'ta-kannada': { unicodes: [0xca4] }, 'kha-kannada.swash': { category: 'Mark' }, 'acutecomb.case': {} };
+  assert.deepEqual(Object.keys(forms).filter((n) => takesRoom(n, forms, 400)), ['ka-khmer', 'ka-khmer.alt', 'ta-kannada.below', 'ta-kannada']);
+  assert.deepEqual([categoriesOf({ 'public.openTypeCategories': { a: 'mark', b: 'Mark', c: 1, d: 'base' } }), categoriesOf({ 'public.openTypeCategories': 'mark' }), categoriesOf(undefined)], [{ a: 'mark', d: 'base' }, {}, {}], 'a word the specification does not have says nothing');
+});
+
+test("the categories in the default master's lib.plist are read from the files, wherever that master stands in the list, and reach both kinds of font (#1233)", async () => {
+  const { session: s } = setup();
+  s.tools.edit([{ op: 'createGlyph', args: { char: 'a', width: 600 } }, { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 500 } }, { op: 'addAnchor', args: { name: 'bottom', x: 300, y: 0 } },
+    { op: 'createGlyph', args: { glyph: 'a.under', width: 400 } }, { op: 'addRectangle', args: { x: 20, y: -200, width: 100, height: 180 } }, { op: 'addAnchor', args: { name: '_bottom', x: 70, y: 0 } }], { why: 'A form below' });
+  const said = async (/** @type {boolean} */ onDefault) => {
+    for (const m of s.font.masters) m.ufo = { ...m.ufo, lib: { ...m.ufo?.lib, 'public.openTypeCategories': { 'a.under': (m === defaultMasterOf(s.font)) === onDefault ? 'mark' : 'base' } } };
+    const { files, designspace } = writeSources(s.font, 'T'), font = readSources(files, designspace).font;
+    font.masters.push(font.masters.shift()); // the default master is not the first
+    assert.notEqual(font.masters[0].id, font.defaultMaster);
+    const vf = await compileVariable(font, { now: 0 }), still = (await compileFonts(font, { format: 'ttf', masters: true, now: 0 })).fonts;
+    return [vf.font.bytes, ...still.map((/** @type {any} */ f) => f.bytes)].map((bytes) => { const gdef = readSfnt(bytes).tables.get('GDEF'); return !!gdef && readGDEFClasses(gdef).get(shaper(bytes).glyphOrder.indexOf('a.under')) === 3; });
+  };
+  const [marks, letters] = [await said(true), await said(false)];
+  assert.ok(marks.length > 2 && marks.every(Boolean) && !letters.some(Boolean), JSON.stringify([marks, letters]));
 });
