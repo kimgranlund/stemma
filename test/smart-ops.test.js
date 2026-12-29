@@ -556,6 +556,14 @@ test('a smart layer put where the master layer sits is told, at once and on open
   const [p, ...more] = smartProblems(s.font);
   assert.deepEqual([p.problem, more], ['smart layer s1 sits where the master layer does (Light, Regular, Bold)', []]);
   assert.match(p.fix, /a place of its own \(setSmartLayerLocation\), or remove it \(deleteSmartLayer\)/);
+  const small = await session(), axis = small.font.glyphs[PART].axes[0], placed = small.font.glyphs[PART].smartLayers[small.font.masters[0].id][0].location.height;
+  const less = small.tools.edit([{ op: 'setGlyphAxis', args: { glyph: PART, name: 'height', min: placed, max: placed + 50 } }], { why: 'a smaller range' });
+  assert.notEqual(axis.min, placed);
+  assert.match(less.warnings.join(' '), /sharesPlace.*smart layer s1 sits where the master layer does/);
+  // A file can hold two smart layers at one place, which no operation makes.
+  const twice = structuredClone((await session()).font), first = twice.masters[0].id, layers = twice.glyphs[PART].smartLayers[first];
+  layers.push({ ...structuredClone(layers[0]), smartId: 's2' });
+  assert.deepEqual(smartProblems(twice).map((x) => x.problem), ['smart layers s1 and s2 sit at one place (Light)']);
   // The move waits as a proposal, another edit lands, and the accept runs it again: it lands as it always did.
   const t = await session(), { proposal } = t.tools.edit([LOSE[0]], { propose: true });
   t.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Another' } }]);

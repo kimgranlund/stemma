@@ -61,6 +61,12 @@ function mapPlacements(font, part, fn) {
   }
 }
 
+/** Say so when a part's smart layer now sits where the master layer or another does. @param {{ masters: { id: string }[] }} font @param {Glyph} g @param {{ warn: (code: string, message: string) => void }} ctx */
+function warnShared(font, g, ctx) {
+  const met = font.masters.map((m) => sharedSmartPlace(g, m.id)).find(Boolean);
+  if (met) ctx.warn('sharesPlace', `${met}, so placements draw ${g.name} at its master shape; give the smart layer a place of its own, or remove it with deleteSmartLayer`);
+}
+
 const withLocation = (layer, loc) => {
   const out = { ...layer };
   if (loc && Object.keys(loc).length) out.location = loc; else delete out.location;
@@ -128,6 +134,7 @@ export function register(registry) {
         if (v?.[to] != null && clamp(v[to]) !== v[to]) { clamped++; return { ...v, [to]: clamp(v[to]) }; }
         return v;
       });
+      warnShared(font, font.glyphs[glyph], ctx); // a smaller range can move the master layer onto a smart layer
       if (clamped) ctx.warn('valuesClamped', `${clamped} placement value${clamped === 1 ? ' was' : 's were'} clamped to ${next.min} to ${next.max}`);
       return { axis: next };
     },
@@ -218,8 +225,7 @@ export function register(registry) {
       })]));
       font.glyphs[glyph] = { ...g, smartLayers };
       // addSmartLayer refuses this place. Here it is told and not refused: saved scripts and proposals did it, on the way to delete the axis or through the corner to another place (#1222).
-      const met = font.masters.map((m) => sharedSmartPlace(font.glyphs[glyph], m.id)).find(Boolean);
-      if (met) ctx.warn('sharesPlace', `${met}, so placements draw ${glyph} at its master shape; give ${id} a place of its own, or remove it with deleteSmartLayer`);
+      warnShared(font, font.glyphs[glyph], ctx);
     },
   });
 
