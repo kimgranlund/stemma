@@ -15,6 +15,7 @@ import { openedMessage } from '../src/store/openingReport.js';
 import { componentPaths, everyLayer, masterById } from '../src/core/model.js';
 import { smartProblems } from '../src/core/smart.js';
 import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
+import { setup } from './support/files.js';
 
 const FIX = fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url));
 
@@ -499,6 +500,61 @@ test('a range that changes as h or its placement goes parts nothing; nor do a re
   was.axes.reverse();
   const { proposal } = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { [part]: was } } }, { op: 'setComponentValues', args: { id, values: { height: 60 } }, glyph: 'h' }], { propose: true, allMasters: true });
   for (const glyphs of [[part], ['h']]) assert.deepEqual(s.tools.commit(proposal, { glyphs, trial: true }).accepted, glyphs);
+});
+
+test('a restore of a part in which two axes had each other\'s names does not land without the glyph that places it (#1177)', async () => {
+  const part = '_part.stem', axis = (/** @type {string} */ name, /** @type {any} */ more) => ({ op: 'setGlyphAxis', args: { glyph: part, name, ...more } });
+  const swap = [axis('height', { rename: 'x' }), axis('Depth', { rename: 'height' }), axis('x', { rename: 'Depth' })];
+  const drawnAt = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => JSON.stringify(drawn(s.font, 'h', m.id)));
+  const add = (/** @type {string} */ name) => ({ op: 'addGlyphAxis', args: { glyph: part, name, min: 0, max: 100 } }), gone = (/** @type {string} */ name) => ({ op: 'deleteGlyphAxis', args: { glyph: part, name } });
+  const place = (/** @type {number} */ height) => ({ op: 'setSmartLayerLocation', args: { glyph: part, id: 's1', location: { height } } });
+  const cut = { op: 'deleteSmartLayer', args: { glyph: part, id: 's1' } };
+  const h = (/** @type {Record<string, number | null>} */ values) => (/** @type {string} */ id) => ({ op: 'setComponentValues', args: { id, values }, glyph: 'h' });
+  /** The proposal of a restore over what came `since`, of a part with these axes after height and these `layers` more, on which h sets these values. */
+  const restored = async (/** @type {string[]} */ axes, /** @type {Record<string, number>} */ values, /** @type {any[]} */ since, /** @type {any[]} */ layers = []) => {
+    const t = setup({ font: structuredClone((await session()).font) }), s = t.session, id = stemOf(s.font, s.font.masters[0].id).id;
+    s.tools.edit([...axes.map(add), ...layers, h({ height: null, ...values })(id)], { allMasters: true });
+    const shape = drawnAt(s);
+    await t.run('checkpoint Good');
+    s.tools.edit(since.map((step) => (typeof step === 'function' ? step(id) : step)), { allMasters: true });
+    const { proposal, changed } = await t.files.restore({ checkpoint: 'Good', caller: 'mcp' });
+    return { s, shape, proposal, part: [part], hosts: changed.filter((/** @type {string} */ n) => n !== part) };
+  };
+  const chain = [axis('height', { rename: 'Tall' }), axis('Depth', { rename: 'height' })], turn = [axis('height', { rename: 'x' }), axis('Depth', { rename: 'height' }), axis('Wide', { rename: 'Depth' }), axis('x', { rename: 'Wide' })];
+  const wide = { op: 'addSmartLayer', args: { glyph: part, location: { Wide: 0 } } }, trade = [axis('Depth', { rename: 'x' }), axis('Wide', { rename: 'Depth' }), axis('x', { rename: 'Wide' })];
+  for (const [what, axes, values, since, layers] of /** @type {[string, string[], Record<string, number>, any[], any[]?][]} */ ([
+    ['swapped, both set', ['Depth'], { height: 60, Depth: 20 }, swap], ['swapped, the first set', ['Depth'], { height: 60 }, swap], ['swapped, the second set', ['Depth'], { Depth: 20 }, swap],
+    ['three in a round', ['Depth', 'Wide'], { height: 60, Depth: 20, Wide: 10 }, turn],
+    ['the next one takes the name', ['Depth'], { Depth: 20 }, chain],
+    ['the same, and a new axis under the name that is free', ['Depth'], { Depth: 20 }, [...chain, add('Depth')]],
+    ['swapped, and a new axis', ['Depth'], { Depth: 20 }, [...swap, add('Wide')]],
+    ['one deleted, and the one before takes its name', ['Depth'], { height: 60 }, [gone('Depth'), axis('height', { rename: 'Depth' })]],
+    ['one deleted, and the one after takes its name', ['Depth'], { Depth: 20 }, [place(0), gone('height'), axis('Depth', { rename: 'height' })]],
+    ['the same, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, gone('height'), axis('Depth', { rename: 'height' })]],
+    ['swapped, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, ...swap]],
+    ['two alike but for a layer, which is deleted, and swapped', ['Depth', 'Wide'], { Depth: 20 }, [{ op: 'deleteSmartLayer', args: { glyph: part, id: 's2' } }, ...trade], [wide]],
+    ['one before it deleted, and a layer made on it, which may tell them apart', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), { op: 'addSmartLayer', args: { glyph: part, location: { Depth: 50 } } }, h({ Depth: 40 })]],
+  ])) {
+    const { s, shape, proposal, ...sides } = await restored(axes, values, since, layers), before = s.font;
+    assert.ok(sides.hosts.includes('h'), what);
+    for (const [side, glyphs] of [['hosts', sides.hosts], ['part', sides.part]]) {
+      assert.throws(() => s.tools.commit(proposal, { glyphs }), /because the axis (height|Depth|Wide) of _part\.stem and the values set on it in .*h.* change together/, `${what}: ${side}`);
+      assert.ok(s.font === before && s.state.proposals.has(proposal), 'nothing changed');
+    }
+    s.tools.commit(proposal, { glyphs: [...sides.hosts, part] });
+    assert.deepEqual(drawnAt(s), shape, what);
+  }
+  // An axis that is the one it was: each side lands alone, though the value on it changed too.
+  for (const [what, axes, values, since] of /** @type {[string, string[], Record<string, number>, any[]][]} */ ([
+    ['its range changed', ['Depth'], { height: 60 }, [axis('height', { max: 200 }), h({ height: 80 })]],
+    ['a layer has another place on it', ['Depth'], { height: 60 }, [place(90), h({ height: 80 })]],
+    ['one before it deleted', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), h({ Depth: 40 })]],
+    ['one before it deleted, and a layer that sits on neither', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), cut, h({ Depth: 40 })]],
+    ['one before it deleted and another made', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), add('Other'), h({ Depth: 40 })]],
+  ])) {
+    const { s, proposal, part: of, hosts } = await restored(axes, values, since);
+    for (const glyphs of [hosts, of]) assert.deepEqual(s.tools.commit(proposal, { glyphs, trial: true }).accepted, glyphs, what);
+  }
 });
 
 test('and so is one that would land a value without the axis it is for; a value that had no axis before stops nothing (#1162)', async () => {
