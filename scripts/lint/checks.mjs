@@ -494,13 +494,13 @@ const silentCatch = {
 };
 
 /**
- * The calls to addEventListener in a source file, each with its argument text (strings,
+ * The calls to addEventListener, or to what another pattern names, in a source file, each with its argument text (strings,
  * template literals and comments skipped while matching brackets).
- * @param {string} text
+ * @param {string} text @param {RegExp} [call] the call up to and with its bracket
  */
-export function listenerCalls(text) {
+export function listenerCalls(text, call = /addEventListener\(/g) {
   const out = [];
-  for (const m of text.matchAll(/addEventListener\(/g)) {
+  for (const m of text.matchAll(call)) {
     let depth = 0, i = m.index + m[0].length - 1, quote = null, line = false, block = false;
     const commas = [];
     for (; i < text.length; i++) {
@@ -518,7 +518,8 @@ export function listenerCalls(text) {
     const args = text.slice(m.index + m[0].length, i);
     const third = commas.length >= 2 ? text.slice(commas[1] + 1, i) : '';
     const receiver = text.slice(Math.max(0, m.index - 30), m.index).match(/([\w$]+)\??\.$/)?.[1] ?? null;
-    out.push({ args, third, receiver, line: text.slice(0, m.index).split('\n').length });
+    const fifth = commas.length >= 4 ? text.slice(commas[3] + 1, i).replace(/,\s*$/, '') : '';
+    out.push({ args, third, fifth, receiver, line: text.slice(0, m.index).split('\n').length });
   }
   return out;
 }
@@ -564,6 +565,39 @@ const noIndexAddress = {
   scan: (files) => files.flatMap(({ file, text }) => [...text.matchAll(/\.points\[\s*\d+\s*\]/g)]
     .map(() => ({ key: file, message: `${file}: a point read by a fixed index; address points by id` }))),
   bad: [{ file: 'src/agent/a.js', text: 'const p = path.points[3];\n' }],
+};
+
+// S7: a run of steps outside src/core and src/ops says how it blends: blend in its options, or a spread whose name holds it (...blending, ...blendOf(shared)).
+/** Whether a call's options, its fifth argument, say it themselves: what stands in strings, brackets or a step says nothing. @param {string} options */
+const saysBlend = (options) => {
+  const bare = withoutComments(options).replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, "''").trim();
+  let own = bare.replace(/^\{([\s\S]*)\}$/, '$1');
+  if (own === bare) return /^(?:blending|blendOf\([\s\S]*\))$/.test(bare);
+  for (let was = ''; was !== own;) { was = own; own = own.replace(/\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}/g, '~'); }
+  return own.split(',').some((part) => /^\s*(?:\.\.\.blend(?:ing|Of~)|blend|blend\s*:(?!\s*(?:undefined|null|void)\b)[\s\S]+)\s*$/.test(part));
+};
+const blendWay = {
+  name: 'blend-way',
+  criteria: 'S7',
+  input: (root) => readSources(root, ['src/agent', 'src/canvas']),
+  scan: (files) => files.flatMap(({ file, text }) => listenerCalls(text, /\brun(?:StepsOnFont|StepsOnGlyph|OnGlyph)\(/g)
+    .filter((c) => !saysBlend(c.fifth))
+    .map((c) => ({ key: file, message: `${file}:${c.line}: runs steps and does not say how it blends a glyph between masters; pass blendOf(shared) (src/agent/blendWay.js), or blend: 'font' in a preview` }))),
+  bad: [
+    { file: 'src/agent/bare.js', text: 'const r = runStepsOnFont(registry, s.font, m, steps, { allMasters });\n' },
+    { file: 'src/agent/comment.js', text: 'runOnGlyph(registry, g, m, step, {\n  allMasters, // blend: as before\n});\n' },
+    { file: 'src/canvas/nested.js', text: "runStepsOnGlyph(registry, g, m, [step(a, ')')]);\nblendOf(shared);\n" },
+    { file: 'src/agent/step.js', text: "runStepsOnFont(registry, f, m, [{ op: 'setIntermediate', args: { id: 'i1', blend: 'box' } }]);\n" },
+    { file: 'src/agent/none.js', text: 'runStepsOnFont(registry, f, m, steps, { blend: undefined });\n' },
+    { file: 'src/agent/one.js', text: "runOnGlyph(registry, g, m, { op: 'setIntermediate', args: { id: 'i1', blend: 'box' } });\n" },
+    { file: 'src/agent/null.js', text: 'runOnGlyph(registry, g, m, step, { blend: null });\n' },
+    { file: 'src/agent/inner.js', text: "runOnGlyph(registry, g, m, step, { env: { font, blend: 'font' }, why: ', blend: x' });\n" },
+    { file: 'src/agent/steps.js', text: 'runStepsOnFont(registry, f, m, steps, blendedSteps);\n' },
+    { file: 'src/agent/also.js', text: "runOnGlyph(registry, g, m, step, { allMasters, blend });\nrunOnGlyph(registry, g, m, step, { blend:way });\nrunStepsOnFont(registry, f, m, steps, blendOf(shared, { quiet: true }));\n" },
+    { file: 'src/agent/good.js', text: "runStepsOnFont(registry, f, m, steps, { ...counters, ...blending });\nrunStepsOnFont(registry, f, m, steps, blending);\nrunOnGlyph(registry, g, m, step, { blend: 'font' });\nrunStepsOnFont(registry, f, m, steps, { ...blendOf(shared) });\nimport { runStepsOnFont } from './x.js';\n" },
+  ],
+  exact: true,
+  expect: ['src/agent/bare.js', 'src/agent/comment.js', 'src/canvas/nested.js', 'src/agent/step.js', 'src/agent/none.js', 'src/agent/one.js', 'src/agent/null.js', 'src/agent/inner.js', 'src/agent/steps.js'],
 };
 
 const noDirectGeometry = {
@@ -1381,5 +1415,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, explicitAny, tsOff, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, otherApps, terms, rubricRules,
+  unusedExports, deps, explicitAny, tsOff, silentCatch, noIndexAddress, noDirectGeometry, blendWay, signalWrites, listenerSignal, glossary, otherApps, terms, rubricRules,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, cssLayers, opEvals];

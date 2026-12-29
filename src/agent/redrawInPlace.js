@@ -1,8 +1,8 @@
 // How system redraw moves the points of a letter nobody edited instead of drawing it afresh, so point ids, live
 // treatments and what names them stay (docs/design/glyph-creation.md, decision of 25 December 2026).
 //
-//   redrawInPlace(font, g, sk, fresh)       -> { steps, warnings } | { lost, treatments } | null
-//   redrawKeepingHand(font, g, sk, fresh)   -> { steps, warnings, small, straight } | { cannot, would }
+//   redrawInPlace(font, g, sk, fresh, blending)       -> { steps, warnings } | { lost, treatments } | null
+//   redrawKeepingHand(font, g, sk, fresh, blending)   -> { steps, warnings, small, straight } | { cannot, would }
 //                                              the same for a letter edited by hand, its corrections kept on it (handKept.js)
 //     sk      the skeleton the letter would be drawn from now
 //     fresh   what drawSteps gives for it: the steps of today's redraw, and its compiled strokes
@@ -24,6 +24,7 @@ import { compileSkeleton } from '../draw/index.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { clearGlyph } from './clearGlyph.js';
 import { handCount, samePoints, withHand } from './handKept.js';
+/** @import { RunBlend } from '../core/compose.js' */
 
 /** The cut at each end of every stroke, as addStroke reads them. @param {any[]} steps */
 const cutsOf = (steps) => JSON.stringify(steps.filter((st) => st.op === 'addStroke').map(({ args: { cap = 'butt', closed } }) => (closed ? null : Array.isArray(cap) ? cap : [cap, cap])));
@@ -45,9 +46,9 @@ export function keepsOtherSystem(font, g) {
  * where that is not the letter the stored hashes say. The case's values come out of the system spec for it. Curve and terminal are the font's:
  * each is tried as it is by default and as the spec has it now. Those kept with the letter are tried last, only where they are neither
  * (keepsOtherSystem): a drawing found without them is the one found before they were kept, cuts and all, and the one a saved script without WHOLE_MARK finds.
- * @param {any} font @param {any} g @param {any} sk @returns {{ glyph: any, cuts: string } | null}
+ * @param {any} font @param {any} g @param {any} sk @param {RunBlend} blending @returns {{ glyph: any, cuts: string } | null}
  */
-function asDrawn(font, g, sk) {
+function asDrawn(font, g, sk, blending) {
   const { drawn = {}, values } = g.skeleton;
   const { masters: _values, curve, terminal, ...system } = settingsOf(font).font.system ?? {};
   const curves = curve === undefined ? [{}] : [{}, { curve }], ends = terminal === undefined ? [{}] : [{}, { terminal }];
@@ -58,7 +59,7 @@ function asDrawn(font, g, sk) {
     let steps, again;
     try {
       ({ steps } = compileSkeleton(alone, sk, { glyph: g.name, held: values }));
-      again = runStepsOnFont(registry, { ...alone, glyphs: { [g.name]: g } }, font.masters[0].id, [...clearGlyph(g), ...steps], { defaultGlyph: g.name }).font.glyphs[g.name];
+      again = runStepsOnFont(registry, { ...alone, glyphs: { [g.name]: g } }, font.masters[0].id, [...clearGlyph(g), ...steps], { defaultGlyph: g.name, ...blending }).font.glyphs[g.name];
     } catch { continue; } // it could not be drawn like this, so it was not
     const is = drawnOutlines(again, font);
     if (font.masters.every((/** @type {any} */ m) => is[m.id] === drawn[m.id])) return { glyph: landed(font, g, again), cuts: cutsOf(steps) };
@@ -103,10 +104,10 @@ function outlineStep(font, g, next) {
 /** A letter's record without what says no more than how it came by its values: an unmoved letter is unchanged whatever they are. @param {any} rec */
 const withoutLabels = ({ system: _s, copied: _c, ...rec }) => rec;
 
-/** What the steps would leave of a letter: nothing to do where it is already so, or the treatments that would stop drawing. @param {any} font @param {any} g @param {any[]} steps @returns {{ steps: any[] } | { lost: string, treatments: Record<string, string[]> }} */
-function checked(font, g, steps) {
+/** What the steps would leave of a letter: nothing to do where it is already so, or the treatments that would stop drawing. @param {any} font @param {any} g @param {any[]} steps @param {RunBlend} blending @returns {{ steps: any[] } | { lost: string, treatments: Record<string, string[]> }} */
+function checked(font, g, steps, blending) {
   const { masters } = font;
-  const moved = landed(font, g, runStepsOnFont(registry, font, masters[0].id, steps, { defaultGlyph: g.name }).font.glyphs[g.name]);
+  const moved = landed(font, g, runStepsOnFont(registry, font, masters[0].id, steps, { defaultGlyph: g.name, ...blending }).font.glyphs[g.name]);
   const plain = (/** @type {any} */ x) => [masters.map((/** @type {any} */ m) => [x.layers[m.id].width, x.layers[m.id].paths, x.layers[m.id].anchors]), withoutLabels(x.skeleton)];
   if (sameValues(plain(moved), plain(g))) return { steps: [] };
   const before = notDrawn(font, g);
@@ -118,9 +119,9 @@ function checked(font, g, steps) {
   return { lost: lost.map((t) => `${t.id} in ${t.master} (${t.reason})`).join(', '), treatments };
 }
 
-/** The new drawing as it lands, and what drawing it said. Masters that do not match halfway through the strokes are no warning: edit looks for those in the result. @param {any} font @param {any} g @param {{ steps: any[] }} fresh */
-function newDrawing(font, g, fresh) {
-  const run = runStepsOnFont(registry, font, font.masters[0].id, fresh.steps, { defaultGlyph: g.name });
+/** The new drawing as it lands, and what drawing it said. Masters that do not match halfway through the strokes are no warning: edit looks for those in the result. @param {any} font @param {any} g @param {{ steps: any[] }} fresh @param {RunBlend} blending */
+function newDrawing(font, g, fresh, blending) {
+  const run = runStepsOnFont(registry, font, font.masters[0].id, fresh.steps, { defaultGlyph: g.name, ...blending });
   return { next: landed(font, g, run.font.glyphs[g.name]), warnings: run.warnings.filter((w) => w.code !== 'incompatible') };
 }
 
@@ -134,16 +135,16 @@ const alike = (font, a, b) => font.masters.every((/** @type {any} */ m) => shape
 
 /**
  * The steps that redraw a letter by moving its points, or why it cannot be (the header above). The letter is as drawn in every master.
- * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh
+ * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh @param {RunBlend} blending how the act blends (blendWay.js)
  * @returns {{ steps: any[], warnings: any[] } | { lost: string, treatments: Record<string, string[]> } | null}
  */
-export function redrawInPlace(font, g, sk, fresh) {
+export function redrawInPlace(font, g, sk, fresh, blending) {
   if (otherLayers(font, g)) return null;
-  const { next, warnings } = newDrawing(font, g, fresh);
-  if (!alike(font, next, g) || asDrawn(font, g, sk)?.cuts !== cutsOf(fresh.compiled.steps)) return null;
+  const { next, warnings } = newDrawing(font, g, fresh, blending);
+  if (!alike(font, next, g) || asDrawn(font, g, sk, blending)?.cuts !== cutsOf(fresh.compiled.steps)) return null;
   const anchors = font.masters.flatMap((/** @type {any} */ m) => (next.layers[m.id].anchors ?? []).filter((/** @type {any} */ a, /** @type {number} */ i) => a.x !== g.layers[m.id].anchors[i].x)
     .map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x } })));
-  const r = checked(font, g, [outlineStep(font, g, next), ...anchors, fresh.steps[fresh.steps.length - 1]]);
+  const r = checked(font, g, [outlineStep(font, g, next), ...anchors, fresh.steps[fresh.steps.length - 1]], blending);
   return 'lost' in r ? r : { ...r, warnings: r.steps.length ? warnings : [] };
 }
 
@@ -151,21 +152,21 @@ export function redrawInPlace(font, g, sk, fresh) {
  * The steps that redraw a letter edited by hand with what the hand changed kept on it (handKept.js), or why that cannot be followed.
  * would: the points a fresh drawing would lose by master name, where the drawing they are counted against could be made again.
  * The record kept with the letter is the new drawing's, so the letter still counts as edited and the next redraw finds the same changes.
- * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh
+ * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh @param {RunBlend} blending how the act blends (blendWay.js)
  * @returns {{ steps: any[], warnings: any[], small: Record<string, string[]>, straight: Record<string, string[]> } | { cannot: string, would?: Record<string, number> }}
  */
-export function redrawKeepingHand(font, g, sk, fresh) {
+export function redrawKeepingHand(font, g, sk, fresh, blending) {
   const { drawn = {}, values = {}, system } = g.skeleton;
   if (!Object.keys(drawn).length) return { cannot: 'its outline was never drawn from its skeleton, so there is no drawing to tell hand work from' };
   const added = font.masters.filter((/** @type {any} */ m) => !drawn[m.id] || !values[m.id]).map((/** @type {any} */ m) => m.name);
   if (added.length) return { cannot: `${added.join(', ')} ${added.length === 1 ? 'was' : 'were'} added after it was drawn` };
   if (otherLayers(font, g)) return { cannot: LAYERS_OF_ITS_OWN };
-  const was = asDrawn(font, g, sk);
+  const was = asDrawn(font, g, sk, blending);
   if (!was) return { cannot: `the drawing it was corrected from cannot be made again: its recipe, a part, a named value, a height, ${system ? '' : 'the curve or terminal, '}the rounding grid or the version of Stemma has changed since` };
   const other = samePoints(was.glyph, g);
   if (other) return { cannot: other };
   const would = handCount(font, was.glyph, g);
-  const { next, warnings } = newDrawing(font, g, fresh);
+  const { next, warnings } = newDrawing(font, g, fresh, blending);
   if (!alike(font, next, g) || was.cuts !== cutsOf(fresh.compiled.steps)) return { cannot: 'the new drawing has other points, so there is no telling where the corrections go', would };
   const kept = withHand(font, was.glyph, g, next);
   if ('cannot' in kept) return { ...kept, would };
@@ -175,7 +176,7 @@ export function redrawKeepingHand(font, g, sk, fresh) {
     const by = edge(kept.glyph.layers[m.id]) - edge(g.layers[m.id]);
     return by ? (g.layers[m.id].anchors ?? []).map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x + by } })) : [];
   });
-  const r = checked(font, g, [outlineStep(font, g, next), fresh.steps[fresh.steps.length - 1], outlineStep(font, g, kept.glyph), ...anchors]);
+  const r = checked(font, g, [outlineStep(font, g, next), fresh.steps[fresh.steps.length - 1], outlineStep(font, g, kept.glyph), ...anchors], blending);
   if ('lost' in r) return { cannot: `the redraw would stop its live treatment ${r.lost} from drawing; bake or detach it first`, would };
   return { ...r, warnings: r.steps.length ? warnings : [], small: r.steps.length ? kept.small : {}, straight: r.steps.length ? kept.straight : {} };
 }

@@ -13,7 +13,7 @@ Each row has one meaning. **Aliases** are other spellings that mean the same thi
 | system spec | The values a font's letters are drawn from (stems, thin, overshoot, width factor, sidebearings, curve, terminal), set with `setSystem`. | `src/vocab/schemes/operation.json` | | |
 | measure | An L1 measure: a read-only function of the model that selectors and checks read by name. | `src/measure/` | measurement | |
 | font blend | A glyph at a place between masters as fontmake builds the font: a drawing counts up to the end of the axis, and a glyph that some masters lack is blended from the sources that have it. What `interpolate` shows and an export builds. | `src/core/interpolate.js` | `way: 'font'` | |
-| edit blend | The same as the operations write it into the font: a drawing counts up to the furthest source, and one that a master lacks is a problem. | `src/core/interpolate.js` | `way: 'edit'` | |
+| edit blend | The same as the operations wrote it into the font until #1218, and a script from before still has it: a drawing counts up to the furthest source, and one that a master lacks is a problem. | `src/core/interpolate.js` | `way: 'edit'` | |
 | font job | L3: one request run across many glyphs and masters (`apply`, `script`), often in a worker pool, still one undo step. | `docs/design/agent-tool-api.md` | | |
 | intent | L4: a request in words that the agent turns into font jobs, treatments and operations. | `docs/design/agent-tool-api.md` | | |
 | tier | A folder's rank in the import order (foundation, vendor, L0, L1, L2, L3, io, L4, ui, app); a folder imports only from its own tier or below. The architecture's L0 to L4 are tiers. | `src/*/module.json` | `layer` (the manifest key) | |

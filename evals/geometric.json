@@ -8407,6 +8407,30 @@
    ]
   },
   {
+   "id": "add-master-past-the-last-drawing",
+   "category": "masters",
+   "request": "Let the weight axis run to 900, then add a master at 800, blended from what the font has there.",
+   "glyph": "n",
+   "calls": [
+    "edit setAxis axis=wght maximum=900 -- A longer axis",
+    "edit addMaster name=Late location.wght=800 copy=interpolate -- Add Late"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Late",
+     "width": 580
+    },
+    {
+     "point": "n/Late/n4",
+     "x": 140,
+     "y": 375
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "add-master-interpolated",
    "category": "masters",
    "request": "Add a Medium master at weight 500, blended from Light and Bold.",

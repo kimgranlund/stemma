@@ -5,7 +5,7 @@
 //
 //   mastersAt(font, location, axes, way)  -> [{ m, w }] the masters a location draws from
 //   way, in each of these: 'font', the font blend, as fontmake builds the font (what interpolate shows and an export builds), or 'edit',
-//                          the edit blend, as an operation writes it into the font (docs/design/masters-and-axes.md, #1215)
+//                          the edit blend, as an operation wrote it until #1218 and an older script still has it (docs/design/masters-and-axes.md, #1215)
 //   glyphSources(font, glyph)            -> the masters and intermediate layers a glyph is drawn from
 //   weightedSources(font, g, loc, axes, used, way) -> those a glyph at a location draws from, with weights
 //   sourcesAt(font, g, loc, axes, used, way) -> { src } from the two above, or { problem, kind: 'noModel' } when nothing blends
@@ -16,8 +16,9 @@
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
-//   componentsAt(font, target, layer, way) -> { font, problems }: the font a layer's components draw from there
-//   componentsToEdit(font, target, layer, fail) -> that font, for an edit, which never keeps a stand-in
+//   componentsAt(font, target, layer, way, lacking) -> { font, problems }: the font a layer's components draw from there
+//   componentsToEdit(layer, ctx)          -> that font, for an operation, which never keeps a stand-in
+//   wayOf(env), waysDiffer(...)           -> the way a run blends, and whether the two ways draw a glyph alike at a place
 //   unplaced, standIns                    -> what a caller of componentsAt says: why it refuses, or what it drew
 
 import { designModel, normalizeValue } from './variation.js';
@@ -32,8 +33,8 @@ import { designAxesOf } from './designspace.js';
 
 /**
  * How a glyph is blended. 'font': as fontmake builds the font. A drawing counts up to the end of the axis, less and less past the last
- * one, and a glyph that some masters lack is blended from the sources that have it. 'edit': as the operations write it. A drawing counts up to
- * the furthest source, and one that a master lacks is a problem. The operations keep this one, so a saved script gives the font it gave (#1215).
+ * one, and a glyph that some masters lack is blended from the sources that have it. 'edit': as the operations wrote it until #1218. A drawing counts up to
+ * the furthest source, and one that a master lacks is a problem. A run asked for the older way (compose.js) keeps it, so a saved script gives the font it gave.
  * @typedef {'font' | 'edit'} BlendWay
  */
 /** The variation model could not be made: two sources sit at one place, or a value is not a number. @typedef {'noModel'} NoModel */
@@ -339,7 +340,21 @@ export function lackingAt(font, g, location, axes, used) {
   return all.filter((s, i) => !s.layer && Math.abs(ws[i]) > 1e-9).map((s) => s.label);
 }
 
-/** Per font, the component views componentsAt built, by target and the layer's direct bases. @type {WeakMap<object, Map<string, { font: any, problems: BaseProblem[] }>>} */
+/** The way an operation blends in the run it is in. @param {{ blend?: 'font' | 'older' } | null | undefined} env the operation's ctx.env @returns {BlendWay} */
+export const wayOf = (env) => (env?.blend === 'older' ? 'edit' : 'font');
+
+/**
+ * Whether the two ways draw a glyph from other sources at a place, or with other weights, or only one of them can: where not, they give
+ * the same drawing. Weights are compared to the last bit, since a height that is rounded can turn on it. An operation that blends says so to its run (env.onBlend), which a script and a proposal keep (#1218).
+ * @param {Font} font @param {Glyph} g @param {Record<string, number>} location @param {DesignAxis[]} axes @returns {boolean}
+ */
+export function waysDiffer(font, g, location, axes) {
+  const [a, b] = /** @type {const} */ (['font', 'edit']).map((way) => sourcesAt(font, g, location, axes, undefined, way).src);
+  if (!a || !b) return !!a !== !!b;
+  return a.length !== b.length || a.some((x, i) => x.layer !== b[i].layer || x.masterId !== b[i].masterId || x.target !== b[i].target || x.w !== b[i].w);
+}
+
+/** Per font, the component views componentsAt built, by target and the layer's direct bases; names: the glyphs it reached. @type {WeakMap<object, Map<string, { font: any, problems: BaseProblem[], names: Set<string> }>>} */
 const componentViews = new WeakMap();
 
 /**
@@ -349,21 +364,22 @@ const componentViews = new WeakMap();
  * what export does with a composite at a brace layer, so the canvas, the metrics, the Sidebearings
  * pane and the metric ops agree with the font (#251 follow-up, decided 13 December 2026). The view
  * replaces, in every base the layer reaches, the layer of the intermediate's master; any other target
- * gets the font itself. In the font blend a master's layer gets a view too: a base that the master lacks is blended there, as in the font (#1215). A base that cannot be blended there keeps its master drawing and is named in
+ * gets the font itself. With lacking, a master's layer gets a view too: a base that the master lacks is blended there, as in the font (#1215). A base that cannot be blended there keeps its master drawing and is named in
  * problems, so a caller can say so (standIns). Of kind noModel, only a picture may draw it so: a file, a grade and an
- * edit never hold a stand-in for a base that could not be placed (unplaced, componentsToEdit; #934). A base is blended there the edit way, since
- * the panes and the metric operations measure alike; interpolate asks for the font's. Cached per font, way, target and direct bases.
+ * edit never hold a stand-in for a base that could not be placed (unplaced, componentsToEdit; #934). A base is blended there the font way, on
+ * the canvas, in the panes and by the operations, but for a run that keeps the older way (wayOf). Cached per font, way, target and direct bases.
  * @param {any} font
  * @param {string | null | undefined} target
  * @param {{ components?: { base: string }[] } | null | undefined} layer
  * @param {BlendWay} [way]
- * @returns {{ font: any, problems: BaseProblem[] }}
+ * @param {boolean} [lacking] blend in a master's layer a base that the master lacks, as interpolate and an export draw it; elsewhere it is told as missing
+ * @returns {{ font: any, problems: BaseProblem[], names?: Set<string> }}
  */
-export function componentsAt(font, target, layer, way = 'edit') {
+export function componentsAt(font, target, layer, way = 'font', lacking = false) {
   const same = { font, problems: [] };
   if (!font || !layer?.components?.length || target == null) return same;
   const [mid, sid] = splitTarget(target);
-  if (!sid && way === 'edit') return same;
+  if (!sid && !lacking) return same;
   const im = sid ? (font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid) : masterById(font, mid);
   if (!im) return same;
   const key = `${way}|${target}|${[...new Set(layer.components.map((c) => c.base))].sort().join(',')}`;
@@ -395,7 +411,7 @@ export function componentsAt(font, target, layer, way = 'edit') {
       for (const c of r.layer.components ?? []) reach(c.base);
     } else if (sid) problems.push({ glyph: name, text: `${name} cannot be blended at ${im.name ?? sid} (${(r.problem ?? '').replace(/\.$/, '')})`, ...(r.kind ? { kind: r.kind } : {}) });
   }
-  const view = { font: { ...font, glyphs }, problems };
+  const view = { font: { ...font, glyphs }, problems, names };
   views.set(key, view);
   return view;
 }
@@ -407,12 +423,27 @@ export const standIns = (problems = []) => problems.map((p) => `${p.text}, so it
 export const unplaced = (problems = []) => problems.filter((p) => p.kind === 'noModel').map((p) => p.text).join('; ');
 
 /**
- * The font a layer's components draw from there, for an edit. It refuses a base that could not be placed; one whose
- * layers do not match is measured and drawn as in its master, as the canvas shows it.
- * @param {any} font @param {string | null | undefined} target @param {{ components?: { base: string }[] } | null | undefined} layer
- * @param {(message: string) => never} fail the operation's ctx.fail
+ * The font a layer's components draw from there, for an operation, blended the way its run has. It refuses a base that could not be
+ * placed; one whose layers do not match is measured and drawn as in its master, as the canvas shows it.
+ * @param {{ components?: { base: string }[] } | null | undefined} layer
+ * @param {{ env?: { font?: Font, target?: string, blend?: 'font' | 'older', onBlend?: () => void }, fail: (message: string) => never }} ctx the operation's
+ * @returns {Font}
  */
-export function componentsToEdit(font, target, layer, fail) {
-  const v = componentsAt(font, target, layer), why = unplaced(v.problems);
+export function componentsToEdit(layer, { env = {}, fail }) {
+  const { font, target } = env, v = componentsAt(font, target, layer, wayOf(env));
+  if (env.onBlend && font && v.names && viewsDiffer(font, /** @type {string} */ (target), v.names)) env.onBlend();
+  const why = unplaced(v.problems);
   return why ? fail(why) : v.font;
+}
+
+/**
+ * Whether a glyph reached from an intermediate layer's components is drawn otherwise there by the other way. One that only the other way reaches is
+ * placed by a glyph drawn otherwise, which is among the names.
+ * @param {Font} font @param {string} target @param {ReadonlySet<string>} names the glyphs that one way reached
+ */
+function viewsDiffer(font, target, names) {
+  const axes = designAxesOf(font), [mid, sid] = splitTarget(target);
+  const im = (font.designspace?.intermediates ?? []).find((/** @type {{ id: string, master: string }} */ x) => x.id === sid && x.master === mid);
+  const location = { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...masterById(font, mid)?.location, ...im?.location };
+  return [...names].some((name) => { const g = glyphNamed(font, name); return !!g && !isSmart(g) && waysDiffer(font, g, location, axes); });
 }

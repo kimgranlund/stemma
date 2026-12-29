@@ -19,7 +19,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `bindings.test.js` | Live placements follow what an edit changed, through every glyph that uses it (src/core/bindings.js). |
-| `blend-ways.test.js` | The two ways a glyph is blended (#1215): the font blend, which interpolate shows and an export builds, as fontmake does, and the edit blend, which the operations write. |
+| `blend-ways.test.js` | The two ways a glyph is blended (#1215): the font blend, which interpolate shows and an export builds, as fontmake does, and the edit blend, which the operations wrote until #1218 … |
+| `blendOlder.test.js` | A new layer is drawn as the font has it, and a script or a proposal saved before that keeps what it gave (#1218; docs/design/masters-and-axes.md, "Drawing a new layer as the font … |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
@@ -290,6 +291,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 |---|---|
 | `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests (which shape them live with HarfBuzz) and by scripts/make-alternates-fixture.mjs (which records what it … |
 | `answerWalk.js` | A seeded walk of answers and a person over the undo stack, each step on a glyph of its own, with the presence marks read after every act (test/presence.test.js). |
+| `blendCases.js` | The fonts and the acts of test/blendOlder.test.js: each place where an operation blends a glyph between masters (#1218; docs/design/masters-and-axes.md, "Drawing a new layer as … |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |

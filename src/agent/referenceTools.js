@@ -12,6 +12,7 @@ import { decodeImage, readReference, calibrate, traceReference, strokesReference
 import { vocab } from '../vocab/index.js';
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
+import { blendOf } from './blendWay.js';
 import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { leanOfMaster } from '../measure/anatomy.js';
 import { outlineQuality } from '../measure/quality.js';
@@ -22,6 +23,7 @@ import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { detachAll } from './clearGlyph.js';
 import { flattenPath } from '../core/model.js';
 
+/** @import { RunBlend } from '../core/compose.js' */
 /** @import { SpecimenRecord } from '../reference/record.js' */
 
 /** Panel kinds the model is shown, in the order crops are taken: character sets first. */
@@ -245,11 +247,11 @@ export function referenceTools(shared) {
    * place across the stroke, where the reader takes the usual one, so on a letter with contrast the two
    * differ (#549): the steps are run on a draft, and the stem is the one fill with lines finds there.
    * @param {any[]} steps the steps that draw the letter @param {ReturnType<typeof fillStep>} step
-   * @param {any} fill the reader's lineFill @param {string} glyph @param {any} master
+   * @param {any} fill the reader's lineFill @param {string} glyph @param {any} master @param {RunBlend} blending
    */
-  function weighed(steps, step, fill, glyph, master) {
+  function weighed(steps, step, fill, glyph, master, blending) {
     if (!step || !('op' in step) || step.args.params.pattern !== 'flow') return step;
-    const layer = runStepsOnFont(registry, s.font, master.id, steps, { defaultGlyph: glyph }).font.glyphs[glyph]?.layers[master.id];
+    const layer = runStepsOnFont(registry, s.font, master.id, steps, { defaultGlyph: glyph, ...blending }).font.glyphs[glyph]?.layers[master.id];
     const { params } = step.args;
     // Hairlines, so a weight taken from the wrong stem cannot be refused as too wide before the right one is known.
     const t = { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { ...params, weight: 0.1 } };
@@ -335,7 +337,7 @@ export function referenceTools(shared) {
 
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
-    const { caller, turn, hold, replay } = shared.whoNow();
+    const { caller, turn, hold, replay } = shared.whoNow(), blending = blendOf(shared, { replay });
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
@@ -369,7 +371,7 @@ export function referenceTools(shared) {
       const steps = clearing(g, glyph, input, 'trace', 'trace over them', 'the points');
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
       if (t.inline) steps.push(keepInline(glyph, t.inline));
-      const hatch = t.lineFill ? weighed(steps, fillStep(glyph, t.lineFill), t.lineFill, glyph, master) : null;
+      const hatch = t.lineFill ? weighed(steps, fillStep(glyph, t.lineFill), t.lineFill, glyph, master, blending) : null;
       if (hatch && 'op' in hatch) steps.push(hatch);
       const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn, hold, replay });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
@@ -397,7 +399,7 @@ export function referenceTools(shared) {
       // Flow lines follow one outline at a time, so strokes are joined first, as for an inline (#549).
       const fillOf = k.lineFill ? fillStep(glyph, k.lineFill) : null;
       if (fillOf && 'op' in fillOf && fillOf.args.params.pattern === 'flow' && strokes.length > 1) steps.push({ op: 'removeOverlap', glyph, args: {} });
-      const hatch = weighed(steps, fillOf, k.lineFill, glyph, master);
+      const hatch = weighed(steps, fillOf, k.lineFill, glyph, master, blending);
       if (hatch && 'op' in hatch) steps.push(hatch);
       const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn, hold, replay });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;

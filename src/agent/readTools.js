@@ -5,6 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
+import { blendOf } from './blendWay.js';
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { smartProblems } from '../core/smart.js';
@@ -339,7 +340,11 @@ export function readTools(shared) {
       // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
       const shown = layerShown(g, s.master, true);
       if (!shown) throw new Error(`${g.name} has no drawing in ${m.name}`);
-      const ink = inkOf(shown.layer, shown.target), why = unplaced(ink.problems);
+      const ink = inkOf(shown.layer, shown.target);
+      // It draws the font way; a replayed line from before #1218 is refused where it was then, or the replay would stop here (blendWay.js).
+      const { blend, onBlend } = blendOf(shared), then = unplaced(componentsAt(s.font, shown.target, shown.layer, 'edit').problems), now = unplaced(ink.problems);
+      if (!now !== !then) onBlend();
+      const why = blend === 'older' ? then : now;
       if (why) throw new Error(`${g.name} is not drawn: ${why}`);
       return layerToSVG(ink.layer, { metrics: m.metrics, desc: standIns(ink.problems) });
     },

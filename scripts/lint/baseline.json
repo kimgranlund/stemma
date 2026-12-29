@@ -1,5 +1,6 @@
 {
   "arg-names": {},
+  "blend-way": {},
   "citations": {},
   "cli-parity": {},
   "css-layers": {},
@@ -87,7 +88,7 @@
     "src/core/idEpoch.js": 6,
     "src/core/inStep.js": 10,
     "src/core/intermediateList.js": 11,
-    "src/core/interpolate.js": 18,
+    "src/core/interpolate.js": 17,
     "src/core/letterRecipes.js": 23,
     "src/core/markCloud.js": 4,
     "src/core/model.js": 29,
@@ -311,6 +312,7 @@
   },
   "op-names": {},
   "op-pairs": {},
+  "other-apps": {},
   "policy-readers": {},
   "prompt-budget": {},
   "raw-color": {},

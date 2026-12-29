@@ -284,6 +284,7 @@ As planned on 12 December 2026, about a dozen checks covered half of the first c
 | `duplicates` | M4, I4, C5 | Function bodies hashed with names and whitespace stripped; repeated literal fallbacks | 9 |
 | `unused-exports` | W4 | Exports from `src/` with no importer in `src/`, `test/` or `scripts/` | 1 or more |
 | `deps`, `silent-catch`, `no-index-address` | C1, C4, I3 | Simple greps | 0 |
+| `blend-way` | S7 | Calls of `runStepsOnFont`, `runStepsOnGlyph` and `runOnGlyph` in `src/agent/` and `src/canvas/` that do not say how they blend | 0 (added 29 December 2026) |
 | `signal-writes` | P1 | `session.state` written outside `src/agent/`; Solid imported outside `src/ui/`, `src/canvas/`, `src/app.js` and `src/agent/chatPanel.js`; a signal seeded from session state outside `src/ui/viewState.js` | 0 (added 12 December 2026) |
 | `raw-px` | U1 | A px length in a stylesheet under `src/` (but the generated `tokens.css`) or an inline style, outside comments, `@media` conditions and lines marked `raw px:` | 0 (added 15 December 2026) |
 | `raw-color` | U4 | A literal colour (hex, a colour function, a named colour) in a property value of a stylesheet under `src/` (but the generated `tokens.css` and `colors.css`) or an inline style, outside comments and lines marked `raw colour:` | 0 (added 15 December 2026) |

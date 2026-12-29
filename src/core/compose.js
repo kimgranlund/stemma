@@ -28,6 +28,14 @@ function withIntermediates(glyph) {
   return { ...glyph.layers, ...Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, l]) => [`${l.masterId}~${iid}`, l])) };
 }
 
+/**
+ * How the operations of a run blend a glyph between masters (#1218): as the font has it ('font', also where nothing is said), or 'older', as
+ * they did before, for a script or a proposal from then. onBlend hears, at each blend, that the two ways differ there. Neither is part of a step (rule A2).
+ * @typedef {{ blend?: 'font' | 'older', onBlend?: () => void }} RunBlend
+ */
+/** The part of a run's options that goes to each operation in its env. @param {RunBlend} opts @returns {RunBlend} */
+const blendEnv = ({ blend, onBlend }) => ({ ...(blend ? { blend } : {}), ...(onBlend ? { onBlend } : {}) });
+
 /** The arguments that hold an id or an address, or a list of them. */
 const ID_LISTS = ['ids', 'segments'], ID_ARGS = ['id', 'segment', 'nodeId', 'path', 'a', 'b'];
 
@@ -336,10 +344,11 @@ const atTarget = (env, target) => ({ ...(env ?? {}), target });
  * @param {Glyph} glyph
  * @param {string} masterId
  * @param {Step} step
- * @param {{ allMasters?: boolean, env?: object }} [options]
+ * @param {{ allMasters?: boolean, env?: object } & RunBlend} [options]
  * @returns {{ glyph: Glyph, undo: { op: string, args?: Record<string, any>, before: Glyph }, warnings: StepWarning[], info: Record<string, any>, on: string[] }} on: the targets of the layers it ran in
  */
-export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
+export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env: given, ...way } = {}) {
+  const env = { ...given, ...blendEnv(way) };
   checkStep(step);
   const def = registry.get(step.op);
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
@@ -381,7 +390,7 @@ export function checkStep(step) {
  * @param {Glyph} glyph
  * @param {string} masterId
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, env?: object } & SeqFloor} [opts]
+ * @param {{ allMasters?: boolean, env?: object } & SeqFloor & RunBlend} [opts]
  */
 export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
   const gid = /** @type {any} */ (glyph).id;
@@ -391,7 +400,7 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
     /** @type {StepWarning[]} */
     const warnings = [];
     for (const step of steps) {
-      const run = (/** @type {Glyph} */ g) => runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
+      const run = (/** @type {Glyph} */ g) => runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env, ...blendEnv(opts) });
       let r = run(current);
       const lift = watch?.rose(gid, current, r.glyph);
       if (lift) r = run(atCounters(current, lift));
@@ -418,7 +427,7 @@ export const RESTORES = ['restoreGlyphs', 'restoreProject'];
  * @param {Font} font
  * @param {string} masterId the default layer target
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void } & SeqFloor} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
+ * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void } & SeqFloor & RunBlend} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
@@ -484,7 +493,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
         on = null;
         const named = step.args?.glyph;
         ranOn.push({ id: named == null ? null : glyphNamed(current, named)?.id, on: null });
-        let r = def.fn(current, step.args ?? {}, { font: current, masterId });
+        let r = def.fn(current, step.args ?? {}, { font: current, masterId, ...blendEnv(opts) });
         if (watch) {
           /** @type {Record<string, any>} */
           const up = {};
@@ -494,7 +503,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
           }
           if (Object.keys(up).length) {
             const at = { ...current, glyphs: { ...current.glyphs, ...up } };
-            r = def.fn(at, step.args ?? {}, { font: at, masterId });
+            r = def.fn(at, step.args ?? {}, { font: at, masterId, ...blendEnv(opts) });
           }
         }
         current = r.font;
@@ -517,7 +526,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
       // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
       const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
       // Run again on a raised copy, it still reads other glyphs from current: only its own glyph's counters differ there, and it gets its layer itself.
-      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId }, ...blendEnv(opts) });
       let r = run(g);
       const gid = /** @type {any} */ (g).id, lift = gid ? watch?.rose(gid, g, r.glyph) : null;
       if (lift) r = run(atCounters(g, lift));

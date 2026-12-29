@@ -77,7 +77,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1009,6 +1009,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isAnswerMark(text)) { session.queueAnswer?.(); return null; }
   // Other names followed a rename; without the line a replayed one leaves them, as it did when it was saved.
   if (running.replay && isLinksMark(text)) { session.queueLinks?.(); return null; }
+  // A new layer was drawn as the font has it; without the line a replayed act draws it the older way, as it did when it was saved.
+  if (running.replay && isBlendMark(text)) { session.queueBlend?.(); return null; }
   // That a redraw waited says nothing to a replay, which holds it again by its caller; it must not end the marks before it.
   if (running.replay && isHoldsMark(text)) return null;
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it

@@ -519,9 +519,9 @@ test('intermediates: render draws a fallback master with its own components; unk
     assert.throws(() => s.tools.kerning('s o', { master: bad }), /has no intermediate layer/);
     assert.throws(() => s.tools.spacing({ master: bad }), /has no intermediate layer/);
   }
-  // A base that cannot be blended at {500} (x has no Bold drawing) is drawn as in Light, and metrics say so.
+  // A base that cannot be blended at {500} (x has one path more in Bold) is drawn as in Light, and metrics say so.
   const f2 = compositeFont();
-  f2.glyphs.x = { name: 'x', layers: { Light: makeLayer('x', 'Light', 300, [rect(20, 0, 30, 500)]) } };
+  f2.glyphs.x = { name: 'x', layers: { Light: makeLayer('x', 'Light', 300, [rect(20, 0, 30, 500)]), Bold: makeLayer('x', 'Bold', 300, [rect(20, 0, 30, 500), rect(90, 0, 30, 500)]) } };
   f2.glyphs.ss.intermediates.i1 = { ...f2.glyphs.ss.intermediates.i1, components: [{ id: 'c1', base: 'x', transform: [1, 0, 0, 1, 0, 0] }] };
   const s2 = createSession({ font: f2, glyph: 'ss' });
   const r = s2.tools.metrics(undefined, { master: 'Light~i1' });

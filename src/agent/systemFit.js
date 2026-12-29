@@ -23,6 +23,7 @@ import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { outlineLetter, letterFacets, poolLetter, median, facetTolerance, pieceSlant } from '../reference/index.js';
 import { drawSteps } from './editTools.js';
+import { blendOf } from './blendWay.js';
 
 /** The values a fit moves, with their optical bounds in stems. */
 const BOUNDS = /** @type {Record<string, [number, number]>} */ ({ thin: [0.2, 1.5], roundStem: [0.8, 1.5], diag: [0.6, 1.4], counter: [0.5, 6], spur: [0, 2] });
@@ -112,7 +113,7 @@ async function readPiece(shared, piece, master) {
  * @param {any} shared @param {{ piece?: Piece | string, master?: string, kase?: string }} opts
  */
 export async function fitSystem(shared, { piece: given, master, kase = 'upper' }) {
-  const { s } = shared;
+  const { s } = shared, blending = blendOf(shared, { quiet: true }); // taken before the first wait, as the caller is; it lands nothing
   if (kase !== 'upper' && kase !== 'lower') throw new Error(`system fit: fit one case at a time, --case upper or --case lower; got ${kase}`);
   const piece = pieceOf(given, 'fit');
   const mid = master ? resolveTarget(s.font, master) : masterOfTarget(s.master);
@@ -146,10 +147,10 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   };
   /** The letter drawn with these values in a copy of the font: its paths in this master. */
   const pathsWith = (/** @type {string} */ glyph, /** @type {Record<string, number>} */ values) => {
-    const withSpec = runStepsOnFont(registry, s.font, m.id, [{ op: 'setSystem', args: { case: kase, master: m.id, values } }]).font;
+    const withSpec = runStepsOnFont(registry, s.font, m.id, [{ op: 'setSystem', args: { case: kase, master: m.id, values } }], blending).font;
     const rec = s.font.glyphs[glyph].skeleton;
-    const steps = drawSteps(withSpec, glyph, rec.skeleton, { held: rec.values }).steps;
-    return runStepsOnFont(registry, withSpec, m.id, steps, { defaultGlyph: glyph }).font.glyphs[glyph].layers[m.id].paths;
+    const steps = drawSteps(withSpec, glyph, rec.skeleton, { held: rec.values, blending }).steps;
+    return runStepsOnFont(registry, withSpec, m.id, steps, { defaultGlyph: glyph, ...blending }).font.glyphs[glyph].layers[m.id].paths;
   };
   /** One letter's error with these values: the mean miss over its system facets, and how many. */
   const errorOf = (/** @type {string} */ glyph, /** @type {Record<string, number>} */ values) => {

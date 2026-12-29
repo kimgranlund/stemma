@@ -22,7 +22,9 @@ import { takenBases } from './takenBases.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
+import { blendOf } from './blendWay.js';
 /** @import { Font, Glyph } from '../core/types.js' */
+/** @import { RunBlend } from '../core/compose.js' */
 
 
 /**
@@ -296,16 +298,19 @@ const taken = (name) => new Error(`${name} is another glyph now`);
 /** What stale calls a glyph that is gone, where another the proposal shows has its name now. @param {string} name */
 const deleted = (name) => `${name} (deleted)`;
 
+/** What an accept says of a proposal from before #1218 whose new layers the font draws otherwise. */
+const OLDER_BLEND = 'olderBlend: a layer it draws between masters is drawn as an earlier Stemma blended it, which is not as the font has it there; to have it so, undo this and make the edit again';
+
 /** How often an accept runs an edit to leave out what fails: once to find it, once without it, and once more for what used that. Each run is the whole edit on the main thread (P-005). */
 const MOST_RUNS = 3;
 
 /**
  * An edit with no step on the font, run without the glyphs that are gone and those with a step that fails. The steps run together, since
  * one can use what another did to its own glyph. ran is null where something still fails in the last run.
- * @param {any} p @param {any} font @param {Map<string, { now: string, id: string }>} renamedSince @param {ReadonlySet<string>} gone @param {(name: string) => boolean} wanted @param {object} fl the floor of its counters (seqFloor.js)
+ * @param {any} p @param {any} font @param {Map<string, { now: string, id: string }>} renamedSince @param {ReadonlySet<string>} gone @param {(name: string) => boolean} wanted @param {object} fl the floor of its counters (seqFloor.js) @param {RunBlend} blending
  * @returns {{ cannot: Set<string>, ran: (ReturnType<typeof followSteps> & { r: ReturnType<typeof runStepsOnFont> }) | null }} cannot: by the names the proposal knows them by
  */
-function runWithout(p, font, renamedSince, gone, wanted, fl) {
+function runWithout(p, font, renamedSince, gone, wanted, fl, blending) {
   const on = (/** @type {any} */ st) => st.glyph ?? p.defaultGlyph, cannot = new Set(p.steps.map(on).filter((/** @type {string} */ n) => gone.has(n)));
   for (let run = 0; run < MOST_RUNS; run++) {
     const failed = new Set(), steps = p.steps.filter((/** @type {any} */ st) => !cannot.has(on(st)));
@@ -314,7 +319,7 @@ function runWithout(p, font, renamedSince, gone, wanted, fl) {
     let followed, r;
     try {
       followed = followSteps({ ...p, steps }, font, renamedSince, gone, wanted, failed);
-      r = runStepsOnFont(registry, font, p.master, followed.steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, onFail: (st) => { failed.add(known.get(st.glyph)); }, ...fl });
+      r = runStepsOnFont(registry, font, p.master, followed.steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, onFail: (st) => { failed.add(known.get(st.glyph)); }, ...fl, ...blending });
     } catch { break; } // what follows the steps failed: the accept runs it again, and says so
     if (!failed.size) return { cannot, ran: { ...followed, r } };
     for (const name of failed) cannot.add(name);
@@ -620,9 +625,9 @@ export function commitTools(shared) {
      * only the proposals it made.
      * trial: for commit itself, which asks what another pick would do: everything but the change.
      * @param {string} id
-     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null, replay?: boolean, trial?: boolean }} [opts] replay: a replayed line, as edit takes it
+     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null, replay?: boolean, trial?: boolean, blend?: 'font' | 'older' }} [opts] replay: a replayed line, as edit takes it; blend: the way a trial's own accept has, over the proposal's
      */
-    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller, turn: givenTurn = null, replay: givenReplay = false, trial = false } = {}) {
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller, turn: givenTurn = null, replay: givenReplay = false, trial = false, blend } = {}) {
       const { caller: who, turn, replay } = caller ? { caller, turn: givenTurn, replay: givenReplay } : shared.whoNow();
       // A caller that changes nothing is refused whatever the spelling: the person's "accept" typed in a CI run is still CI's.
       if (changesNothing(who)) throw readOnlyRefusal('commit', who, `${reject ? 'reject' : 'accept'} a proposal`);
@@ -741,13 +746,13 @@ export function commitTools(shared) {
         let to = `${at}.old`;
         while (glyphNamed(s.font, to) || p.before[to] || p.after[to]) to += '.old';
         const except = exceptGlyphs?.filter((n) => n !== name && n !== follow(name)), part = /** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ (glyphs ? { glyphs: [...glyphs, name] } : except?.length ? { exceptGlyphs: except } : {});
-        const { font } = runStepsOnFont(registry, s.font, p.master, [{ op: 'renameGlyph', args: { glyph: at, to } }], {});
+        const { font } = runStepsOnFont(registry, s.font, p.master, [{ op: 'renameGlyph', args: { glyph: at, to } }], blending);
         const other = shared.scratch({ font });
         other.state.proposals.set(p.id, p);
         // A pick with a glyph that is gone, by the name it had or gets, lands nothing, and then says which others do. The whole edit would close instead.
         const isGone = (/** @type {string} */ n) => { const id = p.after[n]?.id; return [n, id && shown.find((o) => p.before[o]?.id === id)].some((o) => o && gone.has(o) && !glyphNamed(s.font, o)); };
         const picked = part.glyphs || part.exceptGlyphs ? shown.filter((n) => n !== name && wanted(n)) : [], still = picked.some(isGone) ? picked.filter((n) => !isGone(n)) : [];
-        const lands = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => (other.tools.commit(p.id, { byPerson, caller: who, replay, ...pick, trial: true }).undoLabel ? 'too' : null);
+        const lands = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => (other.tools.commit(p.id, { byPerson, caller: who, replay, blend: way.blend, ...pick, trial: true }).undoLabel ? 'too' : null);
         const goes = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => {
           try { return lands(pick) ?? (still.length ? lands({ glyphs: pick === part ? [...still, name] : still }) : null); } catch (/** @type {any} */ err) {
             if (err.rest?.length) try { return lands({ glyphs: err.rest }); } catch { return null; }
@@ -769,6 +774,10 @@ export function commitTools(shared) {
       let said = null;
       const renamed = renamedSince.size > 0;
       const fl = seqFloorOf(s, shared.script, replay, { own: p });
+      // It blends a glyph between masters as the proposal did, unless a replayed line says that this accept did as the font does (blendWay.js).
+      const way = blendOf(shared, { replay, own: blend ?? p.blend, quiet: trial });
+      let blendMatters = false;
+      const blending = { blend: way.blend, onBlend: () => { blendMatters = true; way.onBlend(); } };
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name] || belowFloor(p, name, fl));
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
       // its steps would land on other points, so it is not rebased.
@@ -803,7 +812,7 @@ export function commitTools(shared) {
       };
       for (const name of Object.keys(p.before)) forIds(name, undefined);
       // Without a step on the font, a glyph that is gone, or that has a step that does not run any more, is left out with all its steps, and the rest lands (#1045).
-      const { cannot, ran } = rerun && !p.hasFontOps ? runWithout(p, s.font, renamedSince, gone, wanted, fl) : { cannot: new Set(), ran: null };
+      const { cannot, ran } = rerun && !p.hasFontOps ? runWithout(p, s.font, renamedSince, gone, wanted, fl, blending) : { cannot: new Set(), ran: null };
       const landing = (/** @type {string} */ name) => wanted(name) && !cannot.has(name);
       if (cannot.size) {
         names = [...new Set(Object.keys(p.after).filter(landing).flatMap(landsOn))];
@@ -816,7 +825,7 @@ export function commitTools(shared) {
         // with the glyphs it names followed to their current names.
         try {
           const { steps, relied, left } = ran ?? followSteps(p, s.font, renamedSince, gone, wanted);
-          const r = ran?.r ?? runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...fl });
+          const r = ran?.r ?? runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...fl, ...blending });
           for (const name of Object.keys(p.before)) if (!cannot.has(name)) { const at = glyphNameOf(r.font, p.before[name]?.id, name), got = at == null ? null : r.font.glyphs[at]; if (got) forIds(name, got); }
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
@@ -939,7 +948,7 @@ export function commitTools(shared) {
           const g = glyphNamed(s.font, name);
           const m = p.viewDefault && !layerInView(g, p.master) ? masterOfTarget(p.master) : p.master; // as runStepsOnFont's viewDefault
           try {
-            const r = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font }, ...fl });
+            const r = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font }, ...fl, ...blending });
             forIds(name, r.glyph);
             after[name] = r.glyph;
             const warned = r.warnings.map((w) => ({ ...w, glyph: name }));
@@ -994,7 +1003,7 @@ export function commitTools(shared) {
       if (back.length) throw refuseBack(back);
       // A redraw lands whole, and only as the designer was shown it: worked out again on the font as it is, every letter comes out the same (heldRedraw.js).
       if (p.redraw) {
-        const why = shared.redrawOtherwise(p, { glyphs: changes, respaced: spacingOfShown(s.font, changes, p) }, fl);
+        const why = shared.redrawOtherwise(p, { glyphs: changes, respaced: spacingOfShown(s.font, changes, p) }, fl, blending);
         const letters = why.length ? why : stale.length ? [`${someNames([...new Set(stale)])} changed since`] : [];
         if (letters.length) throw refuse(`is stale: ${letters.join('; ')}. Accepted, it would not be what you were shown. Reject it and ask for the redraw again.`, { code: 'stale-redraw' });
       }
@@ -1077,6 +1086,7 @@ export function commitTools(shared) {
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
       const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, s.font, said, changes, takes) : [];
+      if (lands && !replay && way.blend === 'older' && (said ? blendMatters : p.blendMatters)) warnings.push(OLDER_BLEND);
       return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**

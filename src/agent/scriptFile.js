@@ -27,7 +27,7 @@
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK and format 11 one that holds LINKS_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK and format 12 one that holds BLEND_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -54,8 +54,11 @@ export const HOLDS_FORMAT = 9;
 /** The format it writes for a file that holds ANSWER_MARK: an older reader would reject the variants that a refused answer left open. */
 export const ANSWER_FORMAT = 10;
 
-/** The newest format this module reads, and the one it writes for a file that holds LINKS_MARK: an older reader would leave the old names behind. */
-export const NEWEST_FORMAT = 11;
+/** The format it writes for a file that holds LINKS_MARK: an older reader would leave the old names behind. */
+export const LINKS_FORMAT = 11;
+
+/** The newest format this module reads, and the one it writes for a file that holds BLEND_MARK: an older reader would draw other layers. */
+export const NEWEST_FORMAT = 12;
 
 /**
  * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
@@ -109,6 +112,15 @@ export const LINKS_MARK = '# a rename reaches the names that link styles';
 /** Whether a line of a script is LINKS_MARK, as a replay reads it. @param {string} line */
 export const isLinksMark = (line) => /^#\s*a rename reaches the names that link styles$/.test(line.trim());
 
+/**
+ * The line before an act that blended a glyph between masters where the way of blending mattered (#1218), one that only looked (render, explain) or a plan that failed among them: a master lacks the glyph, or
+ * an axis runs past its last drawing. Until 29 December 2026 an operation blended otherwise there than the font does, so a replayed act without the line does too.
+ */
+export const BLEND_MARK = '# a new layer is drawn as the font has it';
+
+/** Whether a line of a script is BLEND_MARK, as a replay reads it. @param {string} line */
+export const isBlendMark = (line) => /^#\s*a new layer is drawn as the font has it$/.test(line.trim());
+
 /** Whether a line of a script is a "# seq" line. @param {string} line */
 const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
 
@@ -146,7 +158,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isLinksMark) ? NEWEST_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isBlendMark) ? NEWEST_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),

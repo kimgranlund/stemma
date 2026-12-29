@@ -120,7 +120,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const asked = Array.isArray(rec.steps) ? rec.steps.map((/** @type {any} */ st) => (st?.args ? { ...st, args: localizeNested(st.args) } : st)) : rec.kind === 'redraw' ? [] : rec.steps;
     // One saved before names followed a rename says nothing of it, and leaves them (#1230).
     const leaves = Array.isArray(asked) && rec.links !== 'follow' && asked.some((st) => isRename(st) && st.args?.links === undefined), steps = leaves ? keepingLinks(asked) : asked;
-    const r = session.tools.edit(steps, { toolSteps: true, reopened: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(rec.kind === 'redraw' ? { redrawRecord: rec.redraw ?? null } : {}), ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
+    // One saved before a new layer was drawn as the font has it says nothing of that, and draws it as it did (#1218).
+    const r = session.tools.edit(steps, { toolSteps: true, reopened: true, blend: rec.blend === 'font' ? 'font' : 'older', why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(rec.kind === 'redraw' ? { redrawRecord: rec.redraw ?? null } : {}), ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
     const p = session.state.proposals.get(r.proposal);
     p.record = rec;
     p.fileId = id; p.createdAt = rec.created;
@@ -147,7 +148,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
       if (was && was !== g && fieldHash(await subLayerHashes(was, inBoth)) !== fieldHash(await subLayerHashes(g, inBoth))) changedSince.push(name);
     }
     for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
-    const notes = [...(rec.on ? [] : ['what changed between the proposal and this open cannot be told, so look at it before you accept it']), ...(leaves ? ['other names made of the old one, such as those that link styles, keep it; propose the rename again to change them too'] : [])];
+    const notes = [...(rec.on ? [] : ['what changed between the proposal and this open cannot be told, so look at it before you accept it']), ...(leaves ? ['other names made of the old one, such as those that link styles, keep it; propose the rename again to change them too'] : []), ...(p.blend === 'older' && p.blendMatters ? ['a layer it draws between masters is drawn as that Stemma blended it, which is not as the font has it there; propose it again to have it so'] : [])];
     return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}), ...(notes.length ? { note: `saved by an earlier Stemma: ${notes.join('; ')}` } : {}) };
   }
 
