@@ -510,10 +510,10 @@ test('a restore of a part in which two axes had each other\'s names does not lan
   const place = (/** @type {number} */ height) => ({ op: 'setSmartLayerLocation', args: { glyph: part, id: 's1', location: { height } } });
   const cut = { op: 'deleteSmartLayer', args: { glyph: part, id: 's1' } };
   const h = (/** @type {Record<string, number | null>} */ values) => (/** @type {string} */ id) => ({ op: 'setComponentValues', args: { id, values }, glyph: 'h' });
-  /** The proposal of a restore over what came `since`, of a part with these axes after height, on which h sets these values. */
-  const restored = async (/** @type {string[]} */ axes, /** @type {Record<string, number>} */ values, /** @type {any[]} */ since) => {
+  /** The proposal of a restore over what came `since`, of a part with these axes after height and these `layers` more, on which h sets these values. */
+  const restored = async (/** @type {string[]} */ axes, /** @type {Record<string, number>} */ values, /** @type {any[]} */ since, /** @type {any[]} */ layers = []) => {
     const t = setup({ font: structuredClone((await session()).font) }), s = t.session, id = stemOf(s.font, s.font.masters[0].id).id;
-    s.tools.edit([...axes.map(add), h({ height: null, ...values })(id)], { allMasters: true });
+    s.tools.edit([...axes.map(add), ...layers, h({ height: null, ...values })(id)], { allMasters: true });
     const shape = drawnAt(s);
     await t.run('checkpoint Good');
     s.tools.edit(since.map((step) => (typeof step === 'function' ? step(id) : step)), { allMasters: true });
@@ -521,7 +521,8 @@ test('a restore of a part in which two axes had each other\'s names does not lan
     return { s, shape, proposal, part: [part], hosts: changed.filter((/** @type {string} */ n) => n !== part) };
   };
   const chain = [axis('height', { rename: 'Tall' }), axis('Depth', { rename: 'height' })], turn = [axis('height', { rename: 'x' }), axis('Depth', { rename: 'height' }), axis('Wide', { rename: 'Depth' }), axis('x', { rename: 'Wide' })];
-  for (const [what, axes, values, since] of /** @type {[string, string[], Record<string, number>, any[]][]} */ ([
+  const wide = { op: 'addSmartLayer', args: { glyph: part, location: { Wide: 0 } } }, trade = [axis('Depth', { rename: 'x' }), axis('Wide', { rename: 'Depth' }), axis('x', { rename: 'Wide' })];
+  for (const [what, axes, values, since, layers] of /** @type {[string, string[], Record<string, number>, any[], any[]?][]} */ ([
     ['swapped, both set', ['Depth'], { height: 60, Depth: 20 }, swap], ['swapped, the first set', ['Depth'], { height: 60 }, swap], ['swapped, the second set', ['Depth'], { Depth: 20 }, swap],
     ['three in a round', ['Depth', 'Wide'], { height: 60, Depth: 20, Wide: 10 }, turn],
     ['the next one takes the name', ['Depth'], { Depth: 20 }, chain],
@@ -531,9 +532,10 @@ test('a restore of a part in which two axes had each other\'s names does not lan
     ['one deleted, and the one after takes its name', ['Depth'], { Depth: 20 }, [place(0), gone('height'), axis('Depth', { rename: 'height' })]],
     ['the same, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, gone('height'), axis('Depth', { rename: 'height' })]],
     ['swapped, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, ...swap]],
+    ['two alike but for a layer, which is deleted, and swapped', ['Depth', 'Wide'], { Depth: 20 }, [{ op: 'deleteSmartLayer', args: { glyph: part, id: 's2' } }, ...trade], [wide]],
     ['one before it deleted, and a layer made on it, which may tell them apart', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), { op: 'addSmartLayer', args: { glyph: part, location: { Depth: 50 } } }, h({ Depth: 40 })]],
   ])) {
-    const { s, shape, proposal, ...sides } = await restored(axes, values, since), before = s.font;
+    const { s, shape, proposal, ...sides } = await restored(axes, values, since, layers), before = s.font;
     assert.ok(sides.hosts.includes('h'), what);
     for (const [side, glyphs] of [['hosts', sides.hosts], ['part', sides.part]]) {
       assert.throws(() => s.tools.commit(proposal, { glyphs }), /because the axis (height|Depth|Wide) of _part\.stem and the values set on it in .*h.* change together/, `${what}: ${side}`);
