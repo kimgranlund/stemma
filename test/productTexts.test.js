@@ -23,7 +23,7 @@ test('the main page has the texts of src/ui/product.json, and a change in either
   assert.throws(() => withTexts('<title>Stemma</title>', product), /no place for the texts/);
   // Beside them the page has no second one, which a search engine could take instead.
   const own = pageTexts(product);
-  assert.doesNotMatch(html.slice(0, html.indexOf('<body')).replace(own, ''), /<title|name="description"|property="og:|name="twitter:/);
+  assert.doesNotMatch(html.slice(0, html.indexOf('<body')).replace(own, ''), /<title|name="description"|rel="canonical"|property="og:|name="twitter:/);
 });
 
 test('the promise is the same line in the title, in the picture and in its description, and the link leads to the picture', () => {
@@ -42,10 +42,26 @@ test('the title, the description and the shared link say the same, and the marks
   assert.deepEqual(said, Array(2).fill(`${product.page.description} ${product.page.chatRecorded}`));
 });
 
+test('main\'s page names its own address and is for search engines; a preview has no canonical link and asks to be left out', async () => {
+  const head = async (/** @type {string} */ scope, /** @type {string} */ src = REPO) => { const out = await tempDir('stemma-texts-'); await buildPreview({ src, out, scope }); const page = readFileSync(join(out, 'index.html'), 'utf8'); return page.slice(0, page.indexOf('</head>')); };
+  const canonical = (/** @type {string} */ page) => [...page.matchAll(/<link[^>]*canonical[^>]*>/g)].map((m) => m[0]), hidden = '<meta name="robots" content="noindex">';
+  const [main, preview] = [await head('main'), await head('pr-7')];
+  assert.deepEqual(canonical(main), [`<link rel="canonical" href="${product.site}">`]);
+  assert.ok(!main.includes('noindex'));
+  assert.deepEqual(canonical(preview), []);
+  assert.equal(preview.split(hidden).length, 2);
+  // A branch from before this change has no address to take out, and is left out all the same.
+  const old = await tempDir('stemma-texts-');
+  cpSync(join(REPO, 'src'), join(old, 'src'), { recursive: true });
+  writeFileSync(join(old, 'index.html'), html.replace(/<link rel="canonical"[^>]*>\n/, ''));
+  assert.ok((await head('pr-8', old)).includes(hidden));
+});
+
 test('the published page says the chat plays a recording until it has a chat address', async () => {
   const page = async (/** @type {string} */ chat) => { const out = await tempDir('stemma-texts-'); await buildPreview({ src: REPO, out, scope: 'main', chat }); return readFileSync(join(out, 'index.html'), 'utf8'); };
   const [recorded, live] = [await page(''), await page('https://chat.example/v1/messages')];
   assert.ok(recorded.includes(product.page.chatRecorded) && !recorded.includes(product.page.chatLive));
+  assert.ok([recorded, live].every((page) => page.includes(`<link rel="canonical" href="${product.site}">`)));
   assert.ok(live.includes(product.page.chatLive) && !live.includes(product.page.chatRecorded));
 });
 

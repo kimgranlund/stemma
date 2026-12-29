@@ -12,7 +12,8 @@
 // a tree can't pull a file from outside itself), copies gateway/replay/*.sse to
 // replay/ (recordings only: no gateway code, settings or dotfiles), writes
 // preview.json and adds the preview's two meta tags to index.html
-// (src/preview.js reads them). --chat is the address of the public chat's Worker, for
+// (src/preview.js reads them). Every page but main's asks search engines to leave it out, and has no
+// canonical link: the one in index.html is main's address. --chat is the address of the public chat's Worker, for
 // main's page alone (docs/design/model-gateway.md); without it the chat plays the
 // recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
@@ -97,12 +98,13 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
   files.push(join(out, 'preview.json'));
 
   let html = await readFile(join(src, 'index.html'), 'utf8');
-  const metas = `<meta name="stemma-preview" content="preview.json">\n<meta name="stemma-storage-scope" content="${escAttr(scope)}">\n`;
+  const metas = `<meta name="stemma-preview" content="preview.json">\n<meta name="stemma-storage-scope" content="${escAttr(scope)}">\n${scope === 'main' ? '' : '<meta name="robots" content="noindex">\n'}`;
   if (html.includes('name="stemma-preview"')) throw new BuildError('index.html already has a stemma-preview meta tag.');
   const at = html.search(/<meta charset[^>]*>\s*/i);
   if (at < 0) throw new BuildError('index.html has no <meta charset> to put the preview tags after.');
   const end = at + html.slice(at).match(/<meta charset[^>]*>\s*/i)[0].length;
   html = html.slice(0, end) + metas + html.slice(end);
+  if (scope !== 'main') html = html.replace(/<link\b[^>]*\brel=["']?canonical\b[^>]*>\n?/gi, '');
   // Where the chat answers, the page's description no longer says that it plays a recording.
   if (chat) html = withTexts(html, JSON.parse(await readFile(join(src, 'src', 'ui', 'product.json'), 'utf8')), { live: true });
   await writeFile(join(out, 'index.html'), html);
