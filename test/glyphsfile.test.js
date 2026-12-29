@@ -662,6 +662,7 @@ test('an italic angle that cannot be read is named and left out', () => {
 test('an upright beside an italic stays upright, also when the italic is the default master (#1228)', async () => {
   for (const [angles, names, want] of /** @type {[(string | null)[], string[], unknown[]][]} */ ([
     [['9.5', null], ['Light Italic', 'Bold'], [['Light Italic', -9.5, 1000, 167, 'Italic'], ['Bold', 0, 1, 0, 'Bold'], ['Between', -4.75, 1000, 83, 'Regular']]],
+    [['9.5', 'abc'], ['Light Italic', 'Bold'], [['Light Italic', -9.5, 1000, 167, 'Italic'], ['Bold', 0, 1, 0, 'Bold'], ['Between', -4.75, 1000, 83, 'Regular']]], // cannot be read (#1237)
     [['0', '9.5'], ['Light', 'Bold Italic'], [['Light', 0, 1, 0, 'Regular'], ['Bold Italic', -9.5, 1000, 167, 'Bold Italic'], ['Between', -4.75, 1000, 83, 'Regular']]],
   ])) {
     const file = slantedFile(angles, { names }).replace('metrics = (', 'instances = ({axesValues = (115); name = Between;});\nmetrics = (');
@@ -677,6 +678,17 @@ test('an upright beside an italic stays upright, also when the italic is the def
   }
   const short = slantedFile(['9.5', null], { names: ['Light Italic', 'Bold'] }).replace(/(id = b; metricValues = \(\{pos = 800;\}),[^)]*\)/, '$1)');
   assert.deepEqual(slantOf(short).map((m) => m[1]), [-9.5, 0], 'an upright whose list of metrics stops before the angle');
+});
+
+test('the line on an unreadable italic angle says what the master has now, and to mend it in Glyphs (#1237)', () => {
+  const said = (/** @type {(string | null)[]} */ angles, /** @type {string[]} */ names) => { const { report } = readGlyphs(slantedFile(angles, { names })); return report.unreadable.map((/** @type {any} */ u) => [u.problem, u.fix, u.places[0].used]); };
+  const fix = 'Mend it in Glyphs and open the file again.', was = (/** @type {string} */ m) => `${m}: the italic angle was NaN, which is not a number a font can hold, `;
+  assert.deepEqual(said(['9.5', 'abc'], ['Light Italic', 'Bold']), [[`${was('Bold')}and is now 0. ${fix.slice(0, -1)}`, fix, 0]]);
+  assert.deepEqual(said(['9.5', 'abc'], ['Light Italic', 'Bold Italic']), [[`${was('Bold Italic')}so it was left out. ${fix.slice(0, -1)}`, fix, undefined]], 'an italic is not made upright');
+  assert.deepEqual(said(['0', 'abc'], ['Light', 'Bold']), [[`${was('Bold')}so it was left out. ${fix.slice(0, -1)}`, fix, undefined]], 'nothing leans, so nothing is said of a slant');
+  assert.deepEqual(slantOf(slantedFile(['9.5', 'abc'], { names: ['Light Italic', 'Bold Italic'] })).map((m) => m[1]), [-9.5, undefined]);
+  const noFamily = (/** @type {string[]} */ angles, /** @type {string[]} */ names) => slantOf(slantedFile(angles, { names }).replace('familyName = Lean;', 'familyName = "";')).map((m) => m[1]);
+  assert.deepEqual([noFamily(['0', '9.5'], ['Light', 'Italic']), noFamily(['9.5', 'abc'], ['Light Italic', 'Bold Italic'])], [[0, -9.5], [-9.5, undefined]], 'nor is one of a family with no name');
 });
 
 test('the italic\'s fonts and its .glyphs export have the angle (#1228)', async () => {

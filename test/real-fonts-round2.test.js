@@ -206,6 +206,7 @@ test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and t
     glyph('dieresiscomb', { unicode: 776, width: 300 }), glyph('dieresiscomb_acutecomb', { width: 330 }),
     glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('dotabove-ar.ss01', { width: 400 }),
     glyph('ka-khmer', { unicode: 6016, width: 600 }), glyph('ka-khmer.below', { width: 420 }), glyph('ka-khmer.alt', { width: 610 }),
+    glyph('fatha-ar', { unicode: 0x64e, width: 300 }), glyph('fatha-ar.isol', { width: 420 }), glyph('fatha-ar.medi', { width: 430 }), glyph('fatha-ar.ss01', { width: 440 }), glyph('shadda_fatha-ar.medi', { width: 450 }), glyph('cakra-java.isol', { width: 460 }), glyph('damma-ar.isol', { width: 470, category: 'Mark', subCategory: 'Nonspacing' }),
     glyph('dieresiscmb', { width: 300 }), glyph('dotabove-ar_dotabove-ar', { width: 500 }), glyph('dot-xx', { width: 200 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
   ] }));
   const width = (n) => Number(/<advance width="([\d.]+)"/.exec(ufoText(r, `/${n.replace(/[A-Z]/g, (c) => `${c}_`)}.glif`))[1]);
@@ -214,6 +215,8 @@ test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and t
   // #235: Glyphs' glyph data names these marks, by name, alternative name, base name or first ligature part.
   for (const n of ['dotabove-ar', 'dotabove-ar.ss01', 'dieresiscmb', 'dotabove-ar_dotabove-ar', 'ka-khmer.below']) assert.equal(width(n), 0, `${n} is a mark by its name`);
   assert.deepEqual([width('ka-khmer'), width('ka-khmer.alt')], [600, 610], 'the letter whose below form is a mark, and its alternate, keep theirs (#1231)');
+  assert.deepEqual(['fatha-ar.isol', 'fatha-ar.medi', 'shadda_fatha-ar.medi', 'cakra-java.isol'].map(width), [420, 430, 450, 460], 'a form the data has as a letter or a spacing mark keeps its width, though its base is a mark (#1235)');
+  assert.deepEqual(['fatha-ar', 'fatha-ar.ss01', 'damma-ar.isol'].map(width), [0, 0, 0], 'the mark, a form the data does not have, and one the file itself calls nonspacing');
   assert.equal(width('dot-xx'), 200, 'a name the glyph data does not know keeps its width');
   assert.match(ufoText(r, '/acutecomb.case.glif'), /com\.schriftgestaltung\.Glyphs\.originalWidth<\/key>\s*<integer>310</);
   const font = readSources(r.tree, r.designspace).font;
