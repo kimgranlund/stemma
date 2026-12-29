@@ -13,9 +13,12 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { proofRunsOf, proofGapAt } from '../core/scenes.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 
+/** @import { Intermediate } from '../store/ufo.js' */
+/** @import { Font, Glyph, Layer } from '../core/types.js' */
+
 /**
  * The view helpers over one session's state.
- * @param {any} s the session state (sessionState.js)
+ * @param {import('./sessionState.js').SessionState} s the session state (sessionState.js)
  * @param {{ masterName: (id: string) => string }} helpers
  */
 export function viewHelpers(s, { masterName }) {
@@ -23,7 +26,7 @@ export function viewHelpers(s, { masterName }) {
   // A picked gap is checked on every emit, and a drag emits many times without changing any of
   // them; the default text spells every glyph, so rebuilding it each time would cost frame time.
   // Keyed on the glyphs map, which every edit replaces (as the id index in core/ids.js is).
-  /** @type {{ glyphs: any, text: string | null, view: string, runs: readonly any[] }} */
+  /** @type {{ glyphs: Font['glyphs'] | null, text: string | null, view: string, runs: readonly any[] }} */
   let runsCache = { glyphs: null, text: null, view: '', runs: [] };
   function proofRuns() {
     const inView = s.proofText ? [] : glyphsInView();
@@ -33,7 +36,7 @@ export function viewHelpers(s, { masterName }) {
     return runsCache.runs;
   }
   /** The gap picked in Proof as it stands now, { index, pair } with current names, or null. */
-  const proofGapNow = () => proofGapAt(s.font, proofRuns(), s.proofGap);
+  const proofGapNow = () => proofGapAt(s.font, proofRuns(), /** @type {{ index: number, ids: string[] } | null} */ (s.proofGap));
   // A gap picked in Proof is an index into the proof text; when the text moves under it (the
   // glyphs in view change, a glyph is deleted, undo), drop it rather than point at another pair.
   function dropStaleProofGap() {
@@ -101,7 +104,7 @@ export function viewHelpers(s, { masterName }) {
   function selectionCounts() {
     const c = { nodes: 0, handles: 0, segments: 0, components: 0, paths: 0, other: 0 };
     for (const id of s.selection) {
-      const k = { n: 'nodes', h: 'handles', s: 'segments', c: 'components', p: 'paths' }[String(id)[0]] ?? 'other';
+      const k = /** @type {keyof typeof c} */ ({ n: 'nodes', h: 'handles', s: 'segments', c: 'components', p: 'paths' }[String(id)[0]] ?? 'other');
       c[k]++;
     }
     return { points: c.nodes + c.handles, ...c, total: s.selection.size };
@@ -111,7 +114,7 @@ export function viewHelpers(s, { masterName }) {
   function selectionSummary() {
     if (!s.selection.size) return null;
     const c = selectionCounts();
-    const n = (k, one, many) => (c[k] ? [`${c[k]} ${c[k] === 1 ? one : many}`] : []);
+    const n = (/** @type {keyof typeof c} */ k, /** @type {string} */ one, /** @type {string} */ many) => (c[k] ? [`${c[k]} ${c[k] === 1 ? one : many}`] : []);
     const parts = [...n('points', 'point', 'points'), ...n('segments', 'segment', 'segments'), ...n('components', 'component', 'components'), ...n('paths', 'path', 'paths'), ...n('other', 'item', 'items')];
     return `${parts.join(', ')} selected · ${s.glyph} / ${targetLabel(s.font, s.master)}`;
   }
@@ -129,7 +132,7 @@ export function viewHelpers(s, { masterName }) {
     if (!masterById(s.font, mid)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
     // A glyph that is gone (renamed, deleted) is checked once ensureView has followed it, not here.
     else if (sid && currentGlyph() && !layerInView(currentGlyph(), s.master)) {
-      const known = (s.font.designspace?.intermediates ?? []).find((/** @type {any} */ im) => im.id === sid && im.master === mid);
+      const known = (s.font.designspace?.intermediates ?? []).find((/** @type {Intermediate} */ im) => im.id === sid && im.master === mid);
       s.viewNote = known
         ? `${s.glyph} has no ${known.name} layer; showing ${masterById(s.font, mid)?.name ?? mid}.`
         : `The ${targetLabel(s.font, s.master)} layer is gone; showing ${masterById(s.font, mid)?.name ?? mid}.`;
@@ -154,13 +157,13 @@ export function viewHelpers(s, { masterName }) {
         defaultMaster: def.id,
         masters: s.font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {}, metrics: m.metrics ?? {}, ...(m.zones ? { zones: m.zones } : {}) })),
         axes: axes.map((a) => ({ id: a.id, tag: a.tag, name: a.name, user: [a.minimum, a.default, a.maximum], ...(axisMap(a).length ? { map: axisMap(a) } : {}), ...(a.hidden ? { hidden: true } : {}) })),
-        instances: (s.font.designspace?.instances ?? []).map((i) => (i.unsupported ? { id: i.id, styleName: i.styleName, keptAsWritten: i.unsupported }
+        instances: (s.font.designspace?.instances ?? []).map((/** @type {Parameters<typeof instanceLocation>[1] & Record<string, any>} */ i) => (i.unsupported ? { id: i.id, styleName: i.styleName, keptAsWritten: i.unsupported }
           : { id: i.id, styleName: i.styleName, design: instanceLocation(s.font, i, axes), ...(i.linkedMaster ? { linkedMaster: i.linkedMaster } : {}) })),
       },
     };
   }
 
-  /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
+  /** Keep the view on a glyph that exists; returns true when the glyph in view changed. @param {string | null} [prefer] @param {{ beforeId?: string | null }} [opts] */
   function ensureView(prefer, { beforeId = null } = {}) {
     const before = s.glyph;
     if (prefer && glyphNamed(s.font, prefer)) s.glyph = prefer;
@@ -175,7 +178,7 @@ export function viewHelpers(s, { masterName }) {
   /** @type {WeakMap<any, { font: any, masterId: string, live: any, out: any }>} inkOf's drawn layers, by source layer. */
   const drawnInk = new WeakMap();
 
-  /** The live outline of a layer: its treatments applied. Cached per layer. */
+  /** The live outline of a layer: its treatments applied. Cached per layer. @param {Layer} layer */
   function liveOf(layer, masterId = s.master, font = s.font) {
     // An intermediate layer is drawn with its master's treatment defaults, and knows which layer it is (#700).
     return liveLayer(layer, treatmentEnv(font, masterId));
@@ -187,6 +190,7 @@ export function viewHelpers(s, { masterName }) {
    * problems names the bases that could not be blended there and are drawn as in their master, so a view can say so (standIns).
    * font: the font whose glyphs the components and the treatments read, the session's by default; a
    * proposal's before or after state is the session's font with the proposal's glyphs in place.
+   * @param {Layer} layer
    */
   function inkOf(layer, masterId = s.master, font = s.font) {
     const live = liveOf(layer, masterId, font);
@@ -204,6 +208,7 @@ export function viewHelpers(s, { masterName }) {
   /**
    * Endings inferred from a glyph's outline that every master agrees on, by segment id,
    * in the default master's order: [{ segment, nodes, part: 'terminal' }].
+   * @param {Glyph} g
    */
   function inferredEndings(g) {
     const mids = s.font.masters.map((m) => m.id).filter((mid) => g.layers[mid]);
@@ -223,6 +228,7 @@ export function viewHelpers(s, { masterName }) {
    * Drop selected ids that no longer exist. epochBefore: the view's viewIdEpoch() before the change;
    * when point ids were renamed since (renamePoints, or its undo) they name other points, so the
    * selection, highlight and picked cut are dropped whole (#65).
+   * @param {string | number} [epochBefore]
    */
   function pruneSelection(epochBefore) {
     const layer = layerInView(currentGlyph(), s.master);

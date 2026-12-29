@@ -18,12 +18,23 @@ import { treatments, targetId } from '../treatments/index.js';
 import { treatmentTargets, pickTarget } from '../treatments/targets.js';
 import { round, noGlyph } from './toolOutput.js';
 
-/** shared: the session's state and helpers, built by createSession in session.js. */
+/** @import { Font, Layer } from '../core/types.js' */
+/** @import { DrawLayer } from '../core/interpolate.js' */
+
+/** shared: the session's state and helpers, built by createSession in session.js. @param {import('./sessionState.js').SessionShared} shared */
 export function outlineTools(shared) {
   const { s, whileCurrent, masterName, liveOf, inferredEndings } = shared;
 
-  /** Segments of a layer grouped by the side they face: { counterSide: [...], outerSide: [...] } as addresses. */
+  /** A place as it is asked for. @typedef {Parameters<typeof resolveLocation>[1]} PlaceAsked */
+
+  /**
+   * A glyph at one place: with a problem it is only that beside the place, else all the rest is there (glyphAtPlaces).
+   * @typedef {Extract<ReturnType<typeof glyphAtPlaces>[number], { layer: unknown }> & { problem?: string }} PlaceReport
+   */
+
+  /** Segments of a layer grouped by the side they face: { counterSide: [...], outerSide: [...] } as addresses. @param {Layer} layer @param {(path: string, id: string) => string} at */
   function sidesOf(layer, at) {
+    /** @type {{ counterSide: string[], outerSide: string[] }} */
     const out = { counterSide: [], outerSide: [] };
     for (const seg of measureLayer(layer).segments.values()) {
       const f = measures.faces.fn(layer, seg.id);
@@ -37,6 +48,8 @@ export function outlineTools(shared) {
    * by its advance, with the masters' kerning blended there when kern is true. Raw, not shaped: no
    * OpenType features run. A glyph that cannot be drawn at a place is failed there, never left out,
    * so the line's advance names what it is missing. outline: one SVG path for the whole line.
+   * @param {string} text @param {PlaceAsked[]} named
+   * @param {{ design: boolean, draw: DrawLayer, axesOut: object[], outline: boolean, kern: boolean }} opts
    */
   async function lineAt(text, named, { design, draw, axesOut, outline, kern }) {
     // One font for the whole line: every glyph, the places and the kerning are read from the same
@@ -91,10 +104,10 @@ export function outlineTools(shared) {
     };
   }
 
-  /** A layer moved right by dx, for drawing a line as one path. */
+  /** A layer moved right by dx, for drawing a line as one path. @param {Layer} layer @param {number} dx */
   const shifted = (layer, dx) => (dx ? { ...layer, paths: layer.paths.map((p) => ({ ...p, points: p.points.map((pt) => ({ ...pt, x: pt.x + dx })) })) } : layer);
 
-  /** The masters' kerning blended at a design location, as glyph pairs ('a b' -> value). */
+  /** The masters' kerning blended at a design location, as glyph pairs ('a b' -> value). @param {Font} font @param {Record<string, number>} location @param {ReturnType<typeof designAxes>} axes */
   function kerningAt(font, location, axes) {
     const out = new Map();
     for (const { m, w } of mastersAt(font, location, axes)) {
@@ -120,6 +133,7 @@ export function outlineTools(shared) {
     anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why, taper, flatTol } = {}) {
       const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
+      /** @type {{ taper?: number, flatTol?: number }} */
       const tuning = {};
       for (const [k, v, max] of /** @type {const} */ ([['taper', taper, 45], ['flatTol', flatTol, 100]])) {
         if (v === undefined) continue;
@@ -137,9 +151,11 @@ export function outlineTools(shared) {
         return { glyph: g.name, endings: found.map((e) => e.segment), ...r };
       }
       const tagged = new Set((g.anatomy?.endings ?? []).map((e) => e.segment));
+      /** @type {Record<string, object>} */
       const perMaster = {};
       for (const [mid, layer] of Object.entries(g.layers)) {
         const mname = masterName(mid);
+        /** @type {(path: string, id?: string) => string} */
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
         const italicAngle = leanOfMaster(s.font, mid);
         const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal, ...tuning });
@@ -180,19 +196,19 @@ export function outlineTools(shared) {
       const layer = layerInView(g, mid);
       if (!layer) throw new Error(`${g.name} has no layer in master ${master ?? mid}`);
       const mname = masterName(mid);
-      const skipped = new Map(liveOf(layer, mid).skipped.map((k) => [k.id, k.reason]));
-      const address = (tg) => `${g.name}/${mname}/${targetId(tg)}`;
-      const placedOf = (list) => list.map((p) => ({ id: p.id, type: p.type, drawn: !skipped.has(p.id), ...(skipped.has(p.id) ? { reason: skipped.get(p.id) } : {}) }));
+      const skipped = new Map(liveOf(layer, mid).skipped.map((/** @type {{ id: string, reason: string }} */ k) => [k.id, k.reason]));
+      const address = (/** @type {Parameters<typeof targetId>[0]} */ tg) => `${g.name}/${mname}/${targetId(tg)}`;
+      const placedOf = (/** @type {{ id: string, type: string }[]} */ list) => list.map((p) => ({ id: p.id, type: p.type, drawn: !skipped.has(p.id), ...(skipped.has(p.id) ? { reason: skipped.get(p.id) } : {}) }));
       const targets = treatmentTargets(layer);
       if (at) {
         const pick = pickTarget(targets, at, r);
-        const fmt = (c) => ({ address: address(c.target), target: c.target, treatment: c.treatment, type: c.type, x: round(c.x), y: round(c.y), distance: round(c.distance) });
+        const fmt = (/** @type {NonNullable<NonNullable<ReturnType<typeof pickTarget>>['hit']>} */ c) => ({ address: address(c.target), target: c.target, treatment: c.treatment, type: c.type, x: round(c.x), y: round(c.y), distance: round(c.distance) });
         if (!pick) return { glyph: g.name, master: mname, pick: null, note: `nothing to pick within ${r} units of ${round(at.x)}, ${round(at.y)}` };
         if (pick.ambiguous) return { glyph: g.name, master: mname, ambiguous: pick.ambiguous.map(fmt), note: 'More than one target is under that point. Name one by its treatment id or address; nothing was picked.' };
         return { glyph: g.name, master: mname, pick: fmt(pick.hit) };
       }
       // The masters whose lines were a hatch when baked: none of them blend until deleteHatchMark (#540). One master has nothing to blend with.
-      const hatched = s.font.masters.length > 1 ? s.font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.paths.some((/** @type {any} */ p) => p.perMaster)).map((/** @type {any} */ m) => m.name) : [];
+      const hatched = s.font.masters.length > 1 ? s.font.masters.filter((m) => g.layers[m.id]?.paths.some((p) => p.perMaster)).map((m) => m.name) : [];
       return {
         glyph: g.name, master: mname, unit: 'fontUnit',
         ...(hatched.length ? { bakedHatch: hatched } : {}),
@@ -226,6 +242,7 @@ export function outlineTools(shared) {
       // An intermediate layer's components draw their bases as they are at its place, as on the canvas (componentsAt).
       /** The bases drawn as in their master since they could not be blended at a layer's place, each once. @type {Set<string>} */
       const problems = new Set();
+      /** @type {DrawLayer} */
       const draw = (layer, mid, target = mid) => {
         const d = drawOutSmart(s.font, { ...liveOf(layer, target).layer, masterId: mid });
         if (!d.components?.length) return d;
@@ -233,15 +250,17 @@ export function outlineTools(shared) {
         for (const p of at.problems) problems.add(standIns([p]));
         return { ...d, paths: [...d.paths, ...componentPaths(d, at.font)], components: [] };
       };
+      /** @type {(glyph: string) => Promise<PlaceReport[]>} */
       const reportsOf = async (glyph) => (s.pool
-        ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyph, places, { axes, draw }), 'interpolate')).reports
-        : glyphAtPlaces(s.font, glyph, places, { axes, draw }));
+        ? (await whileCurrent(() => glyphAtInPool(/** @type {NonNullable<typeof s.pool>} */ (s.pool), s.font, glyph, places, { axes, draw }), 'interpolate')).reports
+        : /** @type {PlaceReport[]} */ (glyphAtPlaces(s.font, glyph, places, { axes, draw })));
       const axesOut = axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) }));
       if (text != null) {
         const line = await lineAt(String(text), named, { design, draw, axesOut, outline, kern });
         return problems.size ? { ...line, problems: [...problems] } : line;
       }
       const reports = await reportsOf(glyphName);
+      /** @type {string[]} */
       const collapsed = [];
       const out = reports.map((r, i) => {
         const pl = /** @type {{ id?: string, outside?: string }} */ (places[i]);

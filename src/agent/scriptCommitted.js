@@ -13,7 +13,7 @@ import { isHeldMark } from './scriptFile.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
-/** @typedef {{ line: string, by: string, error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null }, ofFailed?: boolean }} ScriptEntry */
+/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null }, ofFailed?: boolean }} ScriptEntry */
 
 /** A line whose why, after a lone -- or as --why "…", has its paths cut; the words of the act stay as they are. @param {string} line */
 function shortWhy(line) {

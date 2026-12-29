@@ -280,7 +280,7 @@ function drawFrame() {
   const mName = targetSpelling(session.font, s.master);
   const highlight = new Set((s.highlight ?? [])
     .filter((a) => a.startsWith(`${s.glyph}/${mName}/`))
-    .map((a) => a.split('/').pop()));
+    .map((a) => /** @type {string} */ (a.split('/').pop())));
   const shared = {
     layer,
     live: session.live(layer).layer,
