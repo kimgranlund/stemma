@@ -109,7 +109,7 @@ export function readGlyphs(text, { fileName = 'Font.glyphs' } = {}) {
 export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set() } = {}) {
   if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fontMaster) || !doc.fontMaster.length) throw new Error(`${fileName} is not a .glyphs file.`);
   const formatVersion = isGlyphs2(doc) ? 2 : Number(doc['.formatVersion']);
-  if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in Glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
+  if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in .glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
   const given = formatVersion === 2 ? upgradeGlyphs2(doc) : doc;
   /** @type {Record<string, number>} */
   const notImported = {};
@@ -120,8 +120,8 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   /** @type {Unread} */
   const unread = (what, places, left = 'it was left out', layer = false, inGlyphs = layer) => {
     const said = places.map(({ was, said: v = was }) => (v.trim() === '' ? 'empty' : v)).join(' and '), [{ used }] = places;
-    const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. ${inGlyphs && !layer ? 'Mend it in Glyphs and open the file again' : `Set it again${layer ? ' there' : ''}`}`;
-    unreadable.push({ file: fileName, problem, fix: inGlyphs ? 'Mend it in Glyphs and open the file again.' : 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
+    const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. ${inGlyphs && !layer ? 'Mend it in the app that made the .glyphs file and open the file again' : `Set it again${layer ? ' there' : ''}`}`;
+    unreadable.push({ file: fileName, problem, fix: inGlyphs ? 'Mend it in the app that made the .glyphs file and open the file again.' : 'Set it in Stemma, or mend it in the app that made the .glyphs file and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
   };
   /** @param {any} obj @param {string} what */
   const listed = (obj, what) => { if (Array.isArray(obj.customParameters ?? [])) return obj; skip(`${what} custom parameters that are no list`); return { ...obj, customParameters: undefined }; };
@@ -135,7 +135,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     /** @type {import('../plistTypes.js').WrongType[]} */
     const wrong = [];
     const right = rightTypes(info, (key) => INFO_TYPES.get(key), wrong);
-    for (const w of wrong) unreadable.push({ file: fileName, problem: `${whose}: the custom parameter ${saidOfWrong([{ ...w, called: paramOfInfo(w.at[0]) }]).text}, so it was left out. Mend it in Glyphs and open the file again`, fix: 'Mend it in Glyphs and open the file again.', altered: true, places: [{ ...placeOfWrong(fileName, w, at), ...(master ? { master } : {}) }] });
+    for (const w of wrong) unreadable.push({ file: fileName, problem: `${whose}: the custom parameter ${saidOfWrong([{ ...w, called: paramOfInfo(w.at[0]) }]).text}, so it was left out. Mend it in the app that made the .glyphs file and open the file again`, fix: 'Mend it in the app that made the .glyphs file and open the file again.', altered: true, places: [{ ...placeOfWrong(fileName, w, at), ...(master ? { master } : {}) }] });
     return right;
   };
   const familyInfo = typed(fontInfo, 'the font', ['font']);
@@ -215,7 +215,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   // Bracket layers, after glyphsLib's preflight: reverse brackets resolved, composites given their components' brackets.
   // A layer's place is read only as far as the designspace has axes, and a layer with a bad number there is left out: at a made-up place nothing would show it.
   /** @param {string} name @param {any} layer @param {string} what @param {{ v: any, at: string[] }[]} values @param {string} [left] @returns {boolean} whether the numbers that place the layer can be read; it is said when not */
-  const placed = (name, layer, what, values, left = 'the layer was left out with its drawing, which is still in the Glyphs file') => {
+  const placed = (name, layer, what, values, left = 'the layer was left out with its drawing, which is still in the .glyphs file') => {
     const master = String(layer.associatedMasterId);
     const bad = values.flatMap(({ v, at }) => { const was = badDesign(v); return was === undefined ? [] : [{ at: ['glyph', name, 'layer', String(layer._from ?? layer.layerId), ...at], was, glyph: name, master }]; });
     if (bad.length) unread(`${name}: ${what}${layer.name ? ` ${layer.name}` : ''} in ${masters.find((m) => m.id === master)?.name}`, bad, left, true);
@@ -225,7 +225,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   const inLayer = (...attribute) => (formatVersion > 2 ? attribute : ['name', ...attribute.slice(1, 2)]);
   const pre = preflightBrackets(src.glyphs ?? [], masterIds, formatVersion, (g, l, own) => placed(String(g.glyphname), l, `a limit of the ${own ? 'bracket layer' : 'range of the layer'}`,
     (l._rules ?? []).slice(0, dsAxes.length).flatMap((r, k) => ['min', 'max'].map((end, side) => ({ v: r[side], at: inLayer('axisRules', String(k + 1), end) }))),
-    own ? undefined : `glyphs that use ${g.glyphname} get no bracket layer from it. The number is still in the Glyphs file`));
+    own ? undefined : `glyphs that use ${g.glyphname} get no bracket layer from it. The number is still in the .glyphs file`));
   /** @type {{ glyph: string, layer: GlyphsLayer, master: string, exported: boolean }[]} */
   const brackets = [];
   /** @type {Map<string, Map<string, GlyphsLayer>>} */

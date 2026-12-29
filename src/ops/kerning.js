@@ -181,7 +181,7 @@ export function register(registry) {
     name: 'tidyKerning',
     namespace: 'kerning',
     scope: 'font',
-    summary: "Glyphs' kerning Clean Up. Deletes records whose glyph or group is gone or empty; compress true also moves glyph records to their groups, one side per run, and drops records equal to what they would inherit (Glyphs' Compress).",
+    summary: "Clean up the kerning. Deletes records whose glyph or group is gone or empty; compress true also moves glyph records to their groups, one side per run, and drops records equal to what they would inherit.",
     args: {
       type: 'object',
       properties: { compress: { type: 'boolean', description: 'Also make one Compress pass (default false)' }, masters: mastersArg },

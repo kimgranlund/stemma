@@ -132,7 +132,7 @@ export function register(registry) {
   registry.define({
     name: 'convertPathsToShadow',
     namespace: 'path',
-    summary: "Replace closed paths with their solid shadow at offset and angle (Glyphs' Extrude).",
+    summary: "Replace closed paths with their solid shadow at offset and angle (Extrude).",
     args: {
       type: 'object',
       properties: {

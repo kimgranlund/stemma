@@ -705,7 +705,7 @@ function mountPanel(html, el, { session, ui }) {
         </form>
       </details>
       ${Head('Intermediate layers', () => String(model().intermediates.length || ''))}
-      <Show when=${() => model().intermediates.length} fallback=${empty('No intermediate layers. One gives a glyph its own drawing between the masters (a brace layer in Glyphs).')}>
+      <Show when=${() => model().intermediates.length} fallback=${empty('No intermediate layers. One gives a glyph its own drawing between the masters (a brace layer).')}>
         <ul class="plain"><For each=${() => model().intermediates} keyed=${byId}>${IntermediateRow}</For></ul>
       </Show>
       <Show when=${() => model().axes.length && !one()}>

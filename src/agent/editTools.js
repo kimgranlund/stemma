@@ -173,7 +173,7 @@ export function editTools(shared) {
    */
   function profileGlyph(ref) {
     const g = glyphNamed(s.font, ref) ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
-    if (!g) throw new Error(`apply cornerComponent: no glyph ${ref}. Draw the profile as one open path in its own glyph (Glyphs names them _corner.something), with the corner at its origin.`);
+    if (!g) throw new Error(`apply cornerComponent: no glyph ${ref}. Draw the profile as one open path in its own glyph (by convention named _corner.something), with the corner at its origin.`);
     let shape = null;
     for (const m of s.font.masters) {
       const layer = g.layers[m.id];
@@ -189,7 +189,7 @@ export function editTools(shared) {
   /** A head component's glyph, checked in every master: closed paths and the anchors origin and direction. */
   function headGlyph(ref) {
     const g = glyphNamed(s.font, ref) ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
-    if (!g) throw new Error(`apply headComponent: no glyph ${ref}. Draw the head as closed paths in its own glyph (Glyphs names them _head.something), with the anchors origin (where it docks) and direction (the way back along the path).`);
+    if (!g) throw new Error(`apply headComponent: no glyph ${ref}. Draw the head as closed paths in its own glyph (by convention named _head.something), with the anchors origin (where it docks) and direction (the way back along the path).`);
     let shape = null;
     for (const m of s.font.masters) {
       const layer = g.layers[m.id];

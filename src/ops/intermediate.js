@@ -132,7 +132,7 @@ export function register(registry) {
     inverse: 'deleteIntermediate',
     namespace: 'master',
     scope: 'font',
-    summary: 'Add an intermediate layer (a Glyphs brace layer) to a glyph: its own drawing at a location between the masters, drawn as the glyph blends there now (copy "master" starts from the master\'s drawing). Address its points as glyph/Master~i1/p1/n4.',
+    summary: 'Add an intermediate layer (a brace layer) to a glyph: its own drawing at a location between the masters, drawn as the glyph blends there now (copy "master" starts from the master\'s drawing). Address its points as glyph/Master~i1/p1/n4.',
     args: {
       type: 'object',
       properties: {

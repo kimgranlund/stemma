@@ -701,6 +701,35 @@ const glossary = {
   expect: ['op x', 'text src/ui/x.js', 'key src/agent/x.js'],
 };
 
+// ------------------------------------------------------------ N10: no other app is named
+
+/** Another type design or drawing app, by name. "Glyphs" is an everyday word here, the pane's among others, so it counts where it is most likely the app: it can stop a sentence on glyphs, such as "Glyphs 12 and 13 are selected", which then takes other words. */
+export const OTHER_APP = /\b(?:[Ff]ont[Ll]ab|[Rr]obo[Ff]ont|Fontra|[Ff]ont[Ff]orge|Fontographer|FontCreator|Fontself|Figma|Illustrator|Photoshop|InDesign|Inkscape|Affinity Designer)\b|(?<![\w.])Glyphs(?:[’'](?=\s)|[’']s\b|\.app\b| \d| (?:files?|font|app|handbook|brace|parameters?|metrics|does|calls|names|has|keeps|shows|gives|pairs)\b)|\b(?:[Aa]s|[Ll]ike) Glyphs\b|\b(?:imported from|exported from|model+ed on|made (?:in|with|by)|drawn in|opened in) Glyphs\b|\b(?:and|or|the) Glyphs (?:do|export|import)\b|\bin Glyphs(?=[,.;)]| and open)/;
+/** The pages and texts a person reads outside the app. */
+const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
+/** Two phrases in the export tool's descriptions. What the model reads changes once, with a run (X10), and these go then. */
+const WITH_THE_RUN = 'src/tools/modelTools.js', RUN_TEXT = /glyphs \(Glyphs 3\)|fonts or Glyphs files/g;
+
+const otherApps = {
+  name: 'other-apps',
+  criteria: 'N10',
+  input: async (root) => {
+    const { ops, labels } = await glossary.input(root);
+    return { labels: [...ops, ...labels],
+      strings: readSources(root, ['src', 'design-system', 'bin']).filter((f) => !f.file.startsWith('src/vendor/')).flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: f.file === WITH_THE_RUN ? x.text.replace(RUN_TEXT, '') : x.text }))),
+      pages: PUBLIC_TEXTS.flatMap((file) => readFileSync(join(root, file), 'utf8').split('\n').map((text, i) => ({ key: `text ${file}`, where: `${file}:${i + 1}`, text }))) };
+  },
+  scan: ({ labels = [], strings = [], pages = [] }) => [...labels, ...strings, ...pages].filter((x) => OTHER_APP.test(x.text))
+    .map((x) => ({ key: x.key, message: `${x.where ?? x.key}: "${x.text.match(OTHER_APP)?.[0]}" names another app; say what Stemma does, and ".glyphs file" for the format` })),
+  bad: {
+    labels: [{ key: 'op x', text: "Clean up, as Glyphs does." }, { key: 'op fine', text: 'Glyphs that hold a code point are kept.' }],
+    strings: proseStrings("// as Glyphs does\nshow('Mend it in Glyphs and open the file again.');\nshow('Open the Glyphs pane');\n").map((x) => ({ key: x.text.startsWith('Mend') ? 'text src/ui/x.js' : 'text fine', text: x.text })),
+    pages: [["Glyphs' Extrude"], ['Glyphs 3 files'], ['a dark Figma screenshot'], ['open a Glyphs file'], ['works like Glyphs'], ['not imported from Glyphs: guides'], ['the Glyphs export leaves it'], ['opens in Robofont'], ['Glyphs.app'], ['Glyphs’s own way'], ['drawn as Glyphs draws it'], ['A .glyphs file; the Glyphs pane; Glyphs, Layers and Find', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
+  },
+  exact: true,
+  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10'],
+};
+
 /** Object keys written as `name:` in code (comments left out), as glossary entries. */
 function resultKeys(file, text) {
   return text.split('\n').flatMap((line, i) => {
@@ -1352,5 +1381,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, explicitAny, tsOff, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
+  unusedExports, deps, explicitAny, tsOff, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, otherApps, terms, rubricRules,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, cssLayers, opEvals];

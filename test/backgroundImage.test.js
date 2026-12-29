@@ -205,5 +205,5 @@ test('save as writes the images the copy traces over, and the export summary say
   assert.deepEqual(out.notes?.filter?.((n) => /background image/.test(n)) ?? [], []);
   const ufo = await files.export({ format: 'ufo', propose: true });
   assert.ok(ufo.notes.some((n) => /1 glyph traces over an image; the UFOs keep its placement in com\.stemma\.backgroundImage/.test(n)), ufo.notes.join('; '));
-  assert.ok((await files.export({ format: 'glyphs', propose: true })).notes.some((n) => /Glyphs export leaves the images behind/.test(n)));
+  assert.ok((await files.export({ format: 'glyphs', propose: true })).notes.some((n) => /\.glyphs export leaves the images behind/.test(n)));
 });

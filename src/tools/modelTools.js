@@ -40,7 +40,7 @@ function target(t) {
  * (view offer); the person runs one with the CLI (report, diagnostics export) or the menu.
  */
 export const PAGE_ACTIONS = Object.freeze({
-  'open-folder': 'Open folder…', 'open-zip': 'Open .stemma.zip…', 'open-glyphs': 'Import Glyphs file…', 'link-folder': 'Link a folder for saving…',
+  'open-folder': 'Open folder…', 'open-zip': 'Open .stemma.zip…', 'open-glyphs': 'Import .glyphs file…', 'link-folder': 'Link a folder for saving…',
   'report-problem': 'Report a problem…', 'export-diagnostics': 'Export diagnostics…',
 });
 

@@ -326,6 +326,7 @@ Named above, not in the repo as of 12 December 2026: generated types for vocabul
 
 Kim answered all seven on 12 December 2026. Three went against the recommendation (vocabulary ids, limits, entry files), and the sections above now follow the answers.
 
+- **2026-12-28. What people see names no other app (N10).** Kim's words: "we should never refer to Glyphs or any other apps we may have studied or are similar to", and then which texts it covers: all that people see, with design docs and code comments keeping their sources. The check `other-apps` reads those pages, every string in `src/`, `design-system/` and `bin/` that may be prose, the operations' summaries and the vocabulary. "Glyphs" is an everyday word in an editor of letters, so the check takes it for the app only where that is most likely, and a sentence on glyphs that it stops takes other words. Two phrases in the export tool's descriptions are exempt until the agent's instructions change with one run. Messages on a `.glyphs` file that could not be read in full said "Mend it in Glyphs and open the file again" (#966, #1237); they now say "in the app that made the .glyphs file".
 - **2026-12-11. Addresses.** Yes, as recommended: tools print readable names, everything stored holds ids.
 - **2026-12-11. Vocabulary id style.** Switch the project to the prototype's `scheme:kebab-id` (`geometry:g1-continuity`). Changes N's id rule and slice 9.
 - **2026-12-11. Limits.** No hard limits; review by judgement. M1, M2 and F4 are now judged in review, and the `file-size` check is gone.

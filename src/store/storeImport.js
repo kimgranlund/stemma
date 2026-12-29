@@ -217,7 +217,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     const { tree, report, formatVersion } = readOf(fileName, () => readGlyphsData(doc, { fileName }));
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
-    if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.', altered: true, places: skipped.map(([k]) => ({ kind: 'left-out', file: fileName, at: [k] })) });
+    if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from the .glyphs file: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the .glyphs file for these; Stemma does not read them yet.', altered: true, places: skipped.map(([k]) => ({ kind: 'left-out', file: fileName, at: [k] })) });
     settlePlaces(report.unreadable, r.font);
     for (const p of report.unreadable) r.report.problems.push(p);
     r.report.notImported = report.notImported;

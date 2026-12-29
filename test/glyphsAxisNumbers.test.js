@@ -18,7 +18,7 @@ const noAt = (/** @type {string | number} */ v) => `customParameters = ({ name =
 const origin = 'customParameters = ({ name = "Variable Font Origin"; value = m3; });';
 const maps = (/** @type {string} */ v) => `customParameters = ({ name = "Axis Mappings"; value = { wght = { ${v} }; }; });`;
 const ends = '{ name = L; weightClass = 300; axesValues = (0); }, { name = B; weightClass = 800; axesValues = (100); }';
-const gone = 'the layer was left out with its drawing, which is still in the Glyphs file. Set it again there';
+const gone = 'the layer was left out with its drawing, which is still in the .glyphs file. Set it again there';
 const NINES = '9'.repeat(400);
 
 /** What, the file, what is said (before and after "was X, which is ... hold, so"), where, the bad text, and the axis: its range and map. @type {[string, string, [string, string], string[], string, number[], string[]?][]} */
@@ -48,7 +48,7 @@ for (const [what, source, [start, end], place, was, range, map] of PLACES) {
     const s = setup(), { problems } = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
     const unread = problems.filter((/** @type {any} */ p) => p.places.some((/** @type {any} */ x) => x.kind === 'unread'));
     assert.deepEqual(unread.map((/** @type {any} */ p) => p.problem), [`${start} was ${was}, which is not a number a font can hold, so ${end}${end === gone ? '' : '. Set it again'}`]);
-    assert.equal(unread[0].fix, end === gone ? 'Mend it in Glyphs and open the file again.' : 'Set it in Stemma, or mend it in Glyphs and open the file again.');
+    assert.equal(unread[0].fix, end === gone ? 'Mend it in the app that made the .glyphs file and open the file again.' : 'Set it in Stemma, or mend it in the app that made the .glyphs file and open the file again.');
     const [{ kind, file, at: where, was: text, used }, ...more] = unread[0].places;
     assert.deepEqual([kind, file, where, text, used, more.length], ['unread', 'T.glyphs', place, was, undefined, 0]);
     const [axis] = s.session.font.designspace.axes;
