@@ -16,8 +16,8 @@ export const withLayer = (text, name) => text.replace(/<\/array>\s*<\/plist>/, `
 export const SMART = 'com.stemma.smart.1', DESIGNSPACE = 'sources/StemmaTest.designspace';
 /** <instances> with one whose place is a word. */
 const WIDE = '<instances><instance name="Wide" stylename="Wide"><location><dimension name="Weight" xvalue="wide"/></location></instance></instances></designspace>';
-/** A rule and an instance whose numbers name no axis. */
-const NAMELESS = '<rules><rule name="R"><conditionset><condition minimum="500"/></conditionset><sub name="n" with="o"/></rule></rules><instances><instance name="Mid" stylename="Mid"><location><dimension xvalue="500"/></location></instance></instances></designspace>';
+/** A rule, an instance and a variable font whose numbers name no axis. */
+const NAMELESS = '<rules><rule name="R"><conditionset><condition minimum="500"/></conditionset><sub name="n" with="o"/></rule></rules><instances><instance name="Mid" stylename="Mid"><location><dimension xvalue="500"/></location></instance></instances><variable-fonts><variable-font name="VF"><axis-subsets><axis-subset userminimum="300" usermaximum="500"/></axis-subsets></variable-font></variable-fonts></designspace>';
 /** The designspace's lib with these entries of Stemma's. @param {string} xml */
 const stemmaLib = (xml) => `<lib><dict><key>com.stemma.designspace</key><dict>${xml}</dict></dict></lib></designspace>`;
 /**
@@ -35,7 +35,7 @@ export const KINDS = [
   ['an axis with no number for its maximum', true, { [DESIGNSPACE]: (t) => t.replace(/maximum="[^"]*"/, 'maximum="7OO"') }],
   ['an axis with no tag', false, { [DESIGNSPACE]: (t) => t.replace(/(<axis [^>]*?)tag="wght" /, '$1') }],
   ['an axis with no name', false, { [DESIGNSPACE]: (t) => t.replace(/(<axis [^>]*?)name="Weight" /, '$1') }],
-  ['an axis with no name, nor has it on an instance and a rule', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', NAMELESS).replace(/(<axis [^>]*?)name="Weight" /, '$1') }],
+  ['an axis with no name, nor has it on an instance, a rule and a variable font', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', NAMELESS).replace(/(<axis [^>]*?)name="Weight" /, '$1') }],
   ['a master\'s place that is no number', true, { [DESIGNSPACE]: (t) => t.replace('xvalue="700"', 'xvalue="7OO"') }],
   ['a master\'s place on no axis', true, { [DESIGNSPACE]: (t) => t.replace('<dimension name="Weight" xvalue="700"', '<dimension name="Wieght" xvalue="700"') }],
   ['an instance\'s place that is no number', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', WIDE) }],

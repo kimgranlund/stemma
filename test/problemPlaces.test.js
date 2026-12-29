@@ -28,7 +28,7 @@ const EXPECTED = {
   'another units per em in a master': ['units-differ | Bold fontinfo.plist | unitsPerEm | "2048" > 1000 | m-bold'],
   'an axis with no number for its maximum': ['unread | sources/StemmaTest.designspace | axes axis maximum | "7OO" > 700 |'],
   'an axis with no tag': ['changed | sources/StemmaTest.designspace | axes axis tag | undefined > wght |'],
-  'an axis with no name, nor has it on an instance and a rule': ['changed | sources/StemmaTest.designspace | axes axis name | undefined > Weight |'],
+  'an axis with no name, nor has it on an instance, a rule and a variable font': ['changed | sources/StemmaTest.designspace | axes axis name | undefined > Weight |'],
   'an axis with no name': ['changed | sources/StemmaTest.designspace | axes axis name | undefined > Weight |'],
   'a master\'s place that is no number': ['unread | sources/StemmaTest.designspace | sources source place 2 location dimension xvalue | "7OO" > 300 | m-bold'],
   'a master\'s place on no axis': [
