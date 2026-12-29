@@ -1610,7 +1610,9 @@ async function textAndCanvas(browser) {
   await page.waitForSelector('#chat .msg.user');
   await page.waitForFunction(() => !stemma.chat.busy);
   await settle();
+  // The answer can be longer than the feed is tall, which scrolls the message out of sight (it depends on the machine's fonts).
   said = await page.evaluate(() => {
+    document.querySelector('#chat .msg.user').scrollIntoView({ block: 'nearest' });
     const walk = document.createTreeWalker(document.querySelector('#chat .msg.user'), NodeFilter.SHOW_TEXT), r = document.createRange();
     while (walk.nextNode()) { const at = walk.currentNode.textContent.indexOf('status'); if (at >= 0) { r.setStart(walk.currentNode, at); r.setEnd(walk.currentNode, at + 6); break; } }
     const b = r.getBoundingClientRect();
