@@ -240,14 +240,17 @@ test('what a name says of a mark is what glyphsLib 6.17.2 says, and the glyph it
     nonspacing: ['acutecomb', 'acutecomb.case.alt', 'ka-khmer.below', 'ka-khmer.below.ss01', 'dotabove-ar_dotabove-ar', 'dieresiscmb', 'repha_ka-kawi', 'dieresiscomb_ka-kawi', 'fatha-ar_a'],
     combining: ['ta-kannada.below', 'ta-kannada.below.alt', 'halant-kannada'],
     spacing: ['kha-kannada.below', 'kha-kannada.below.alt', 'circumflex', 'caron.alt', 'fatha-ar.isol', 'fatha-ar.isol.ss01', 'aaMatra-telugu', 'repha_aaSignAlternate-kawi'],
-    letter: ['aa-khmer', 'aq-khmer.ss01', 'fatha-ar.medi.ss01', 'aaMatra-deva', 'asciicircum'],
+    letter: ['aa-khmer', 'aq-khmer.ss01', 'fatha-ar.medi.ss01', 'aaMatra-deva', 'asciicircum', 'tilde.tag'],
   };
   for (const [kind, names] of Object.entries(said)) assert.deepEqual(names.map(markKind), names.map(() => kind));
-  assert.deepEqual(['a', 'ka-khmer', 'ka-khmer.alt', 'nothing.known', '_part.fatha-ar', 'a_acutecomb', 'aa_ka-khmer', '.notdef'].map(markKind), Array(8).fill(null));
+  assert.deepEqual(['a', 'ka-khmer', 'ka-khmer.alt', 'nothing.known', '_part.fatha-ar', '_bar-yezidi.ss01', 'a_acutecomb', 'aa_ka-khmer', '.notdef'].map(markKind), Array(9).fill(null));
   const mark = (/** @type {string} */ subCategory) => ({ category: 'Mark', subCategory });
   const font = { 'fatha-ar.isol': mark('Nonspacing'), 'fatha-ar.fina': mark('Spacing'), 'b.below': mark('Spacing Combining'), b: { unicodes: [98] }, c: { unicodes: [99], ...mark('Nonspacing') } };
   assert.deepEqual(Object.keys(font).filter((n) => takesRoom(n, font, 400)), ['fatha-ar.fina', 'b']);
   assert.deepEqual(['c', 'b', 'toString'].map((n) => takesRoom(n, font, 400, { c: 'base', b: 'mark' })), [true, false, false], 'public.openTypeCategories has the first word');
+  // A form's own category comes before the data and its base; a subcategory alone says what kind of mark, where the data calls the glyph one.
+  const own = { 'fatha-ar': { unicodes: [0x64e] }, 'fatha-ar.isol': { category: 'Letter' }, 'fatha-ar.medi': { category: 'Symbol' }, 'fatha-ar.ss01': { category: 'Letter', subCategory: 'Nonspacing' }, 'kha-kannada': { unicodes: [0xc96] }, 'kha-kannada.below': { subCategory: 'Spacing Combining' }, 'kha-kannada.swash': { subCategory: 'Spacing Combining' }, 'fatha-ar.fina': { subCategory: 'Spacing' }, modifier: { unicodes: [0x2c6], subCategory: 'Nonspacing' }, 'modifier.alt': { subCategory: 'Nonspacing' }, caret: { unicodes: [0x5e], subCategory: 'Nonspacing' } };
+  assert.deepEqual(Object.keys(own).filter((n) => !takesRoom(n, own, 400)), ['fatha-ar', 'kha-kannada.below', 'modifier', 'modifier.alt']);
   // A form whose base alone the data knows goes by the base's character, as before: an alternate of a vowel sign is a mark, an alternate of a letter none.
   const forms = { 'aaMatra-telugu': { unicodes: [0xc3e] }, 'aaMatra-telugu.alt': {}, 'ka-khmer': { unicodes: [0x1780] }, 'ka-khmer.alt': {}, 'ta-kannada.below': { category: 'Letter' }, 'ta-kannada': { unicodes: [0xca4] }, 'kha-kannada.swash': { category: 'Mark' }, 'acutecomb.case': {} };
   assert.deepEqual(Object.keys(forms).filter((n) => takesRoom(n, forms, 400)), ['ka-khmer', 'ka-khmer.alt', 'ta-kannada.below', 'ta-kannada']);

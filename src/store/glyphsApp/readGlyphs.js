@@ -41,7 +41,7 @@ import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js'
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import { featureLabels } from './featureLabels.js';
-import { markKind } from '../../export/markNames.js';
+import { calledMark, markKind } from '../../export/markNames.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
@@ -574,10 +574,8 @@ function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
   const kind = markKind(name), own = codePoints.get(name);
   if (g.subCategory != null) {
-    // A subcategory alone makes no mark of a letter: glyphsLib takes the category from the data then, and from the character for a name the data lacks.
-    const chars = (own?.length ? own : codePoints.get(name.split('.')[0]) ?? []).map((cp) => String.fromCodePoint(cp));
-    const mark = g.category != null || (kind ? kind !== 'letter' : chars.some((c) => /[\p{M}\p{Sk}]/u.test(c)));
-    return String(g.subCategory) === 'Nonspacing' && mark;
+    // A subcategory alone makes no mark of a letter: glyphsLib takes the category from the data then, by the name, or by the character for a name the data lacks.
+    return String(g.subCategory) === 'Nonspacing' && (g.category != null || calledMark(name, (n) => codePoints.get(n)));
   }
   if (kind) return kind === 'nonspacing';
   const isMn = (/** @type {number} */ cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));

@@ -10,7 +10,7 @@
 // Names that are not attachment chains are left out with a note: ligature
 // anchors (top_1), carets (caret_1) and cursive entry/exit.
 
-import { attaches, formKind } from './markNames.js';
+import { attaches, calledMark, formKind } from './markNames.js';
 import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
@@ -36,19 +36,19 @@ const SUBCATEGORIES = { Nonspacing: 'nonspacing', 'Spacing Combining': 'combinin
 
 /**
  * Whether a glyph takes room of its own, so it is no mark whatever anchors it carries: a text engine gives a mark no width
- * (issue #1227). What the font itself says comes first: public.openTypeCategories, then a category Mark with a subcategory.
- * Then its character: ï and the spacing ring take room. A form with no character of its own (Idieresis.ss02) goes by the
- * glyph it is a form of, unless Glyphs' glyph data knows the form (markNames.js) and the font has no category for it, or its
- * category or a width of 0 says that it is a mark. A private-use character says nothing, nor does a glyph with none.
+ * (issue #1227). What the font itself says comes first: public.openTypeCategories, then a subcategory on a glyph
+ * that it, or Glyphs' glyph data (markNames.js), calls a mark. Then its character: ï and the spacing ring take room. A form with no
+ * character of its own (Idieresis.ss02) is a mark with a width of 0, else what its category says, else what the data calls the form, else what the glyph is that it is a form of. A private-use character says nothing, nor does a glyph with none.
  * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null, subCategory?: string | null }>} glyphs @param {number} [width] @param {Categories} [categories]
  */
 export function takesRoom(name, glyphs, width, categories = {}) {
   const glyph = glyphs[name], at = name.indexOf('.', 1), own = glyph?.unicodes ?? [];
   if (Object.hasOwn(categories, name)) return categories[name] !== 'mark';
-  if (glyph?.category === 'Mark' && glyph.subCategory) return !attaches(SUBCATEGORIES[glyph.subCategory] ?? null);
+  if (glyph?.subCategory && (glyph.category == null ? calledMark(name, (n) => glyphs[n]?.unicodes) : glyph.category === 'Mark')) return !attaches(SUBCATEGORIES[glyph.subCategory] ?? null);
   if (!own.length) {
     if (at < 0 || width === 0 || glyph?.category === 'Mark') return false;
-    const form = glyph?.category == null ? formKind(name) : null;
+    if (glyph?.category != null) return true;
+    const form = formKind(name);
     if (form) return !attaches(form);
   }
   const chars = (own.length ? own : glyphs[name.slice(0, at)]?.unicodes ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
