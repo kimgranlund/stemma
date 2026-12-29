@@ -244,6 +244,42 @@ Not imported, and listed in the open report: colour layers, backgrounds, hints, 
 
 Checked by running, against glyphsLib 6.17.2's `to_designspace(minimal=True, propagate_anchors=False)` on four of its own test files (GlyphsUnitTestSans3 and GlyphsUnitTestSans, Glyphs 3 and 2; the GlyphsUnitTestSans3 and Playfair-dollar packages). For each one, Stemma's import gives the same default master, master locations, metrics, glyph order, export flags, kerning, groups, outlines, components and anchors, coordinates within 10⁻⁶. Bracket glyphs are compared too; glyphs that use smart components are compared as drawn, against glyphsLib's drawn-out outlines. Exporting GlyphsUnitTestSans3 again and reading it with glyphsLib gives the same outlines, components and widths in every master, for every glyph that does not use smart components. The tests also count components through both round trips, since an earlier export wrote none. A package exported from the Glyphs 2 file opens again with the same outlines, masters, glyph order and kerning, and glyphsLib reads it as 12 glyphs in three masters with Regular as the default. The sample font's `.glyphs` export opens in glyphsLib with the same outlines as its UFO export, except the ink-trapped v, whose traps are drawn in.
 
+## A rename and the names that link styles
+
+Plan for #1230, 28 December 2026. Not built yet.
+
+A font has two sets of names. The family and the style ("Other Sans", "Light") are the ones Stemma shows. The *style-map names* (name IDs 1 and 2) are the older ones that link four styles at most, and many Windows apps group fonts by them. A font opened from a `.glyphs` file holds them for each instance and, since #1228, for each italic master (`styleMapFamilyName`, `styleMapStyleName`). A rename leaves them, so the fonts of "Other Sans" still say "Figtree Light" there. A font that holds none gets them from its family and style at export, and is not touched by this plan.
+
+**The rule.** A style-map family name follows a rename when it is made of the names being changed, and is kept when it names something else.
+
+- *A new family name* (`setFamilyName`; `setInstance` with `familyName`): a style-map family that is the old family, or starts with it and a space, gets the new family in its place and keeps the rest. "Figtree Light" becomes "Other Sans Light"; "Sketch Light" stays. An instance that names another family than the one renamed keeps both of its names, as it keeps the first today.
+- *A new style name* (`setInstance` with `styleName`; `setMaster` with `name`): when the style-map family is exactly what the old family and style make, by the rule the import uses (`stylemapNames`, after glyphsLib 6.17.2), it becomes what the new ones make: "Figtree Light" to "Figtree Thin". Otherwise the designer or the file chose the link ("Figtree Condensed" for the style "Cond Light"), and it is kept.
+- The style-map *style* (regular, bold, italic) is kept: it says which of the four the font is, and a name does not decide that.
+- A PostScript name that a file gives an instance is kept, as today. Without one it is made at export from the new names.
+- `stylemapNames` moves from `src/store/glyphsApp/axes.js` to `src/core/`, as an operation may not ask the store.
+
+The answer of a rename that changed such names says how many, as it does for instances. The rename and what follows it are one undo step.
+
+**Fonts renamed before this** keep the old name there: nothing says that "Figtree Light" is a leftover and not a choice. Renaming the family to the old name and to the new one again mends them, and the release notes say so.
+
+**The zip and its folder** are called after the project, which keeps the name it was opened with ("Figtree-ttf.zip"). They are called after the family from now on, as a variable font's file is, with the italic's word as before (`fontSetName` in `src/store/storeExport.js`). A project whose name differs from its family gets another file name than before; the fonts in it do not change.
+
+**Scripts and proposals saved earlier.** They give what they gave.
+
+- A script has a line before the act, `# a rename reaches the style map`, when the rename changed such a name. A replayed act without the line leaves those names, and a file with it is format 11, which an older Stemma refuses. A file in which no such name changed is written as before.
+- A saved proposal says in its record that its renames follow the rule (`names: true`). One without that is opened again with the names left as they were.
+- The operation learns it as `ctx.env.replay` and `ctx.env.names` (`runStepsOnFont`): an act that is replayed or opened again, and has not said that names follow, keeps the older reading.
+
+**Not in this plan:** a new layer's blend (#1218), which would be format 11 too if it lands first; then this is 12.
+
+**Done when**
+
+- a test opens a `.glyphs` file, renames its family and a style, and reads IDs 1, 2, 4, 6, 16 and 17 from the exported static fonts, from an italic master's font and from a variable italic;
+- the same for a style-map family that names something else, for an instance of another family, and for a UFO that holds no such names, which stay or are made as before;
+- a script saved before gives the font it gave, one saved after gives the new names, and both hold through undo and redo; the same for a proposal saved before and after;
+- the zip and its folder have the new family's name;
+- `export glyphs` writes the renamed links back, so that the file opened again has the same names.
+
 ## Font binaries: OTF and TTF
 
 `export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. An instance whose blend leaves a closed contour with no area, although every source contour has area (the masters start it at different points, so opposite corners meet), is not built, and the error names the glyph and contour; one that keeps less than three quarters of the area its sources predict builds with a note to check the start points. `export variable` runs the same check at every named instance and at the midpoint of each pair of masters, a finite sample, and refuses when a contour collapses there. `--only` takes a target id (`m-bold`, `instance:Bold`) or a style name; a style name that two targets share is refused with both ids, and two fonts whose file names match once case is folded are refused before anything is written, so one never overwrites the other in the zip. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. Accepting it is refused when the outlines, masters, instances or font info changed since it was proposed (reject it and export again), and a proposal whose write fails stays open for a retry. The build runs in the store worker, in `src/export/`:
