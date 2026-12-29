@@ -10,12 +10,12 @@ Take this one if the chat's agent or another client works on your fonts. A comma
 
 **Export again:**
 
-- a font with below-base forms such as `ta-kannada.below`, or with alternates of a vowel sign such as `aaMatra-telugu.alt`. 0.4.0 did not attach some of them to their base (#1233);
-- a family you renamed after opening it from a `.glyphs` file. Rename it back to the old name and then to the new one first: the old name still stands in the place that links its styles, and only a rename made in this version reaches it (#1230).
+- a font with below-base forms such as `ta-kannada.below` or `ka-khmer.below.alt`. 0.4.0 did not attach some of them to their base (#1233);
+- a family you renamed after opening it from a `.glyphs` file. Rename it back to the old name and then to the new one first: the old name still stands in the place that links its styles, and only a rename made in this version reaches it (#1230). A style you renamed is not mended this way; open the original again.
 
 ### New
 
-- **The chat on the public page answers.** At https://kimgranlund.github.io/stemma/ you can ask Claude without a key of your own. The chat is open to everyone and has one limit for the month, for all visitors together; once that is used up it does not answer until the next one. What you write, and the parts of the font the agent looks at, go to Anthropic by way of Cloudflare. Pictures cannot be sent there.
+- **The chat on the public page answers.** At https://kimgranlund.github.io/stemma/ you can ask Claude without a key of your own. The chat is open to everyone and has one limit for the month, for all visitors together; once that is used up it says "The model could not answer." until the next one. What you write, and the parts of the font the agent looks at, go to Anthropic by way of Cloudflare. Pictures cannot be sent there.
 
 ### Mended
 
@@ -27,13 +27,13 @@ Take this one if the chat's agent or another client works on your fonts. A comma
 - **A new master or intermediate layer starts from the shape the font shows there,** also where a master lacks the glyph or an axis runs past its last drawing (#1218).
 - **A smart part that loses its places on the axis is told** at the step that does it, by `check` and when the font is opened. A `.glyphs` export refuses a layer with no place, by name (#1222, #1251).
 - **A restored smart part whose axes had each other's names** is not accepted without the glyph that places it (#1177).
-- **Moving an anchor in a font of 3,000 glyphs** takes less than half the time (#991). Accepting a proposal there is no faster.
+- **Moving an anchor in a font of 3,000 glyphs** takes less than half the time (#991). Accepting a proposal there still compares every glyph.
 
 ### What else is different
 
 - The zip of static fonts, and its folder, have the family's name and no longer the project's, from `stemma export --ci --out` too.
 - `check --strict` fails on a font with a smart part that cannot be used.
-- An earlier version does not read a saved script that renames or adds a master, that adds some intermediate layers, or that worked on a name such as `constructor`. An older script that worked on such a name stops there and says why. Where a line in the script lets it go on, it names that line.
+- An earlier version does not read a saved script that renames or adds a master, that adds some intermediate layers or draws over a letter that has one, or that worked on a name such as `constructor`. An older script that worked on such a name stops there and says why. Where a line in the script lets it go on, it names that line.
 
 ### Known to be wrong
 
