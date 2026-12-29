@@ -15,7 +15,8 @@ import { skillsFor } from '../skills/index.js';
 /** @import { FieldChange } from '../core/projectFields.js' */
 /** @import { CallerKind } from '../core/policy.js' */
 /** @import { ScriptEntry } from './scriptCommitted.js' */
-/** Something kept under a $ id until the person answers it: a proposal, an export, a ticket or a question. Its shape is its tool's. @typedef {any} Held */
+/** Something kept under a $ id until the person answers it: a proposal, an export, a ticket or a question. Its shape is its tool's. References are kept the same way, by their own ids. @typedef {any} Held */
+/** An intermediate layer in the font's designspace, by its master. @typedef {{ id: string, name: string, master: string }} IntermediateRecord */
 /** An undo step: what changed, which request it belongs to and the fields it wrote. @typedef {UndoStep & Pick<CountedStep, 'turn' | 'proposedIn' | 'acceptedBy'> & { fields?: FieldChange[] }} HistoryStep */
 /** What a tool did, for the session's log. @typedef {{ tool: string, choice?: number | null, [key: string]: unknown }} LogEntry */
 /**
@@ -105,7 +106,7 @@ import { skillsFor } from '../skills/index.js';
  * @property {() => { caller: CallerKind, turn: number | null, hold: boolean, replay: boolean }} whoNow
  * @property {(by: CallerKind, how?: { acceptedBy?: CallerKind | null, turn?: number | null }) => { by: CallerKind, acceptedBy?: CallerKind, turn?: number }} stepAuthor
  * @property {ReturnType<typeof import('./unseen.js').createUnseen>} unseen
- * @property {Function} scratch
+ * @property {(opts: Parameters<typeof import('./session.js').createSession>[0]) => SessionShared['api']} scratch another session, to try something in
  * @property {import('./blendWay.js').BlendFrom | null} blendFrom
  * @property {(prefix: '$c' | '$p' | '$q') => string} nextId
  * @property {(prefix: '$c' | '$p' | '$q') => void} dropId
@@ -121,7 +122,7 @@ import { skillsFor } from '../skills/index.js';
 /**
  * A new session state for a font. Returns { s, highlightSet }: highlightSet(handle) shows a find's
  * result set as the canvas highlight.
- * @param {{ font: Font, pool?: SessionState['pool'], glyph?: string, master?: string, unknownWords?: Partial<SessionState['words']> | null, skills?: { path: string, text: string }[] }} opts
+ * @param {{ font: Font, pool?: SessionState['pool'], glyph?: string, master?: string, unknownWords?: Partial<SessionState['words']> | null, skills?: { path: string, text: string }[] }} opts unknownWords: a queue, or what the project's file of them held
  */
 export function createState(opts) {
   const { font, pool = null, glyph, master, unknownWords = null, skills = [] } = opts;
@@ -171,7 +172,7 @@ export function createState(opts) {
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
-    featureCode: null, // the project's features.fea as far as the editor needs it: { path, definesCalt }, set when a project opens
+    featureCode: null, // the project's features.fea as far as the editor needs it: a list of { ufo, path, definesCalt }, set when a project opens
     proofGap: null, // the gap picked in Proof, { index, ids }: an index into the proof text's runs and the pair's glyph ids (#72)
     proofKerning: true, // Proof draws with kerning; off is a view switch that leaves the data alone
     proofOccurrence: null, // the active occurrence of the sample showing in Proof, { sample, index, text } (#86)

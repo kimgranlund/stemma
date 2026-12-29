@@ -109,7 +109,7 @@ export function createResultSets(fontOf) {
           return (by.get(glyphId) ?? []).filter((ref) => {
             if (!epochs.has(ref.target)) epochs.set(ref.target, epochOf(font, glyphId, ref.target));
             return epochs.get(ref.target) === ref.epoch;
-          }).map((ref) => ({ target: ref.target, id: /** @type {string} */ (ref.id ?? ref.path), ink: ref.path === INK_PATH }));
+          }).map((ref) => ({ target: ref.target, id: /** @type {string} null when it has neither, which the type leaves out */ (ref.id ?? ref.path), ink: ref.path === INK_PATH }));
         },
         current: () => opened === at,
       };

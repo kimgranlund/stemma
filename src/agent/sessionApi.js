@@ -53,7 +53,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * font: the font the components and treatments read their glyphs from, the session's by default;
      * proposalFonts gives a proposal's two.
      */
-    live(layer = /** @type {Layer} the glyph in view has its layer */ (layerInView(s.preview?.data ?? currentGlyph(), s.master)), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
+    live(layer = /** @type {Layer} the type leaves out one case: a glyph with no layer for the target in view, which throws */ (layerInView(s.preview?.data ?? currentGlyph(), s.master)), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
     /**
      * The font as an open edit proposal found it and as it would leave it: the session's font with the
      * proposal's glyphs (and its masters, when it changes them) in place, so a glyph the proposal does not
@@ -125,7 +125,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
           if ((r.glyph ?? q.glyph) !== s.glyph) return;
           const m = r.master ? masterById(s.font, r.master)?.id : q.master;
           if (m !== s.master) return;
-          const p = findPoint(/** @type {Layer} */ (/** @type {Glyph} */ (currentGlyph()).layers[m]), /** @type {string} */ (r.id ?? r.path))?.point;
+          const p = findPoint(/** @type {Layer} */ (/** @type {Glyph} */ (currentGlyph()).layers[m]), /** @type {string} null when it has neither, which the type leaves out */ (r.id ?? r.path))?.point;
           if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
         });
       }

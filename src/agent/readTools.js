@@ -25,7 +25,7 @@ import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
 
 /** @import { Font, Glyph, Layer, Master } from '../core/types.js' */
-/** Where an intermediate layer stands. @typedef {{ id: string, master: string }} Brace */
+/** @import { IntermediateRecord } from './sessionState.js' */
 /** A meaning a word has. @typedef {{ id: string, scheme: string }} Sense */
 
 /** How many lines of one proposal context gives: a whole system is some 23 for each master. */
@@ -371,7 +371,7 @@ export function readTools(shared) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       // Every layer a glyph is drawn from, its intermediate layers too, under its own target (#700).
       /** @type {(g: Glyph) => [string, Layer][]} */
-      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((/** @type {Brace} */ im) => g.intermediates?.[im.id]).map((/** @type {Brace} */ im) => [`${im.master}~${im.id}`, g.intermediates?.[im.id]])];
+      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((/** @type {IntermediateRecord} */ im) => g.intermediates?.[im.id]).map((/** @type {IntermediateRecord} */ im) => [`${im.master}~${im.id}`, g.intermediates?.[im.id]])];
       const skipped = (/** @type {Glyph} */ g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((/** @type {{ id: string, target: string, reason: string }} */ sk) => ({
         glyph: g.name, master: masterName(target), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));

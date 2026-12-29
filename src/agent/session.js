@@ -132,6 +132,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       .filter((addr) => !isInkAddress(addr))
       .map(parseAddress)
       .filter((a) => (a.glyph == null || a.glyph === glyphName) && (a.master == null || a.master === '*' || a.master === mName || a.master === masterId))
+      // The type leaves out one case: an address with neither an id nor a path gives null here.
       .map((a) => /** @type {string} */ (a.id ?? a.path));
   }
 
@@ -203,7 +204,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
     // What the chat's agent has not been told of the changes others made (unseen.js).
     unseen: { ...unseen, moved: stepMoved },
-    // A session to try something in (explain), made here so that the command line never imports this file.
+    // A session to try something in (explain), made here so that the command line never imports this file at run time.
     scratch: (/** @type {any} */ opts) => createSession({ ...opts, blendFrom: wayOfAct(shared) }),
     blendFrom,
     nextId, dropId, resetIds, tools: /** @type {never} */ (null), api: null, toolRefusal: /** @type {never} */ (null), toolNeeds: {},
