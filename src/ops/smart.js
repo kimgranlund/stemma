@@ -84,6 +84,9 @@ export function register(registry) {
       if ((g.axes ?? []).some((a) => a.name === name)) return ctx.fail(`${glyph} already has an axis ${name}`);
       if (!(min < max)) return ctx.fail(`min (${min}) must be less than max (${max})`);
       font.glyphs[glyph] = { ...g, axes: [...(g.axes ?? []), { name, min, max }] };
+      // An axis given back after deleteGlyphAxis does not bring back where the layers sat on it.
+      const ids = smartIds(g);
+      if (ids.length) ctx.warn('noPlaceOnAxis', `on ${name}, ${ids.length === 1 ? `smart layer ${ids[0]} sits` : `the smart layers ${ids.join(', ')} sit`} where the master layers do, at ${max}; give ${ids.length === 1 ? 'it' : 'each'} its place with setSmartLayerLocation`);
       return { axes: font.glyphs[glyph].axes };
     },
   });
@@ -209,6 +212,8 @@ export function register(registry) {
         if (l.smartId !== id) return l;
         const full = { ...layerLocation(g, l, g.layers[mid]), ...loc };
         if (ls.some((o) => o !== l && glyphAxesEqual(layerLocation(g, o, g.layers[mid]), full))) return ctx.fail(`another smart layer already sits at ${JSON.stringify(full)}`);
+        // Two layers at one place cannot be drawn between (addSmartLayer refuses it too). A script saved before this was refused gives the font it gave (#1222).
+        if (!ctx.env.replay && glyphAxesEqual(layerLocation(g, g.layers[mid]), full)) return ctx.fail(`the master layer of ${glyph} already sits at ${JSON.stringify(full)}; to be rid of ${id}, use deleteSmartLayer`);
         return { ...l, location: full };
       })]));
       font.glyphs[glyph] = { ...g, smartLayers };

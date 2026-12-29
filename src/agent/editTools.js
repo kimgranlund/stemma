@@ -386,7 +386,7 @@ export function editTools(shared) {
       // A counter does not fall below an open proposal's start (#1034); a proposal opened again runs on the font it was made on, with the counters it had.
       /** @type {Record<string, Record<string, number>>} */
       const starts = {};
-      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })) });
+      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? { replay: true } : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })) });
       const { before, after } = diffGlyphs(font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];

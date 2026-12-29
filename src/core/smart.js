@@ -168,7 +168,7 @@ export function drawOutSmart(font, layer) {
 const compose = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
 
 /**
- * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master.
+ * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master, or have no axis to sit on.
  * @param {Font} font
  * @returns {{ glyph: string, problem: string, fix: string, places: ProblemPlace[] }[]} places: with the glyph's name and no file yet, for the opener to fill (src/store/places.js)
  */
@@ -176,7 +176,11 @@ export function smartProblems(font) {
   /** @type {ReturnType<typeof smartProblems>} */
   const out = [];
   for (const g of Object.values(font.glyphs)) {
-    if (!isSmart(g)) continue;
+    if (!isSmart(g)) {
+      const lost = font.masters.filter((m) => g.smartLayers?.[m.id]?.length);
+      if (lost.length) out.push({ glyph: g.name, problem: `has smart layers and no axis, so nothing says what they are for (${lost.map((m) => m.name).join(', ')})`, fix: 'Placements draw the part at its master shape. Add the axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer).', places: lost.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
+      continue;
+    }
     const bad = font.masters.filter((m) => smartBase(font, g.name, m.id)?.smartProblem);
     if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0].name)?.id ?? '')?.smartProblem} (${bad.map((m) => m.name).join(', ')})`, fix: 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.', places: bad.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
   }
