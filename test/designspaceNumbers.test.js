@@ -251,7 +251,7 @@ async function follow(s, line, mapped) {
   if (command) {
     await runCommand(s, command);
     // The other line of two still calls the axis by the tag it had.
-    if (command?.startsWith('edit setAxis')) { assert.equal(s.font.designspace.axes[0].tag, 'ABCD'); edit({ op: 'setAxis', args: { axis: 'ABCD', tag: 'wght' } }); }
+    if (command?.startsWith('edit setAxis')) { assert.deepEqual([s.font.designspace.axes[0].tag, s.font.designspace.axes[0].name], ['ABCD', axis.name]); edit({ op: 'setAxis', args: { axis: 'ABCD', tag: 'wght' } }); }
   } else if (/rename it in the Masters pane$/.test(problem)) form({ name: 'Heft' });
   else if (/Set the map again in the Masters pane$/.test(problem)) { if (bad) form({ map: MAPPED }); } // the line before may have had it set
   else if (/unlink it in the Masters pane$/.test(problem)) edit({ op: 'setInstance', args: { instance: 'inst1', linkedMaster: null } });
@@ -436,17 +436,14 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
   const width = (/** @type {string} */ t) => t.replace('</axes>', '<axis tag="wdth" name="Width" minimum="75" maximum="125" default="100"/></axes>');
   const named = (/** @type {string} */ name, /** @type {string} */ tag) => (/** @type {string} */ t) => called(name.replace('&', '&amp;'))(t).replace('name="Weight"', `name="${name.replace('&', '&amp;')}"`).replace('tag="wght"', tag);
   const xml = '<rules><rule name="R"><condition name="Weight" minimum="500"/><sub name="n" with="o"/></rule></rules><instances><instance stylename="A"><location><dimension name="Weight" xvalue="500"/></location></instance></instances></designspace>';
-  const rename = 'To call it something else, rename it in the Masters pane', noTagOf = (/** @type {string} */ name, /** @type {string} */ tag) => `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} tag=ABCD -- Give the axis another tag`;
+  const rename = 'To call it something else, rename it in the Masters pane', noTagOf = (/** @type {string} */ name, /** @type {string} */ tag) => `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} tag=ABCD name="${name}" -- Give the axis another tag`;
   const weight = `the wght axis has no name, so it is now called Weight. ${rename}`, first = `axis 1 has no name and no tag, so it is now called Axis 1, with the tag AXIS. ${rename}`;
   for (const [what, change, tag, name, line] of /** @type {[string, (t: string) => string, string, string, string][]} */ ([
     ['no tag', noTag, 'wght', 'Weight', noTagOf('Weight', 'wght')],
-    ['an empty tag', (t) => t.replace('tag="wght"', "tag=' '"), 'wght', 'Weight', noTagOf('Weight', 'wght')],
-    ['a name that is a space, written as a number', (t) => called('&#32;')(t).replace('name="Weight"', 'name="&#32;"'), 'wght', 'Weight', weight],
-    ['an empty name, and numbers with one', (t) => called('')(t).replace('name="Weight"', 'name=""'), 'wght', 'Weight', weight],
     ['no name, nor have the numbers', (t) => noNames(noName(t)), 'wght', 'Weight', weight],
     ['no name, and numbers that name it as it is called', noName, 'wght', 'Weight', weight],
     ['no name, and numbers that give its tag', (t) => called('wght')(noName(t)), 'wght', 'Weight', weight],
-    ['no name, and a tag of its own', (t) => noNames(noName(t)).replace('tag="wght"', 'tag="F&amp;T"'), 'F&T', 'F&T', `the F&T axis has no name, so it is now called F&T. ${rename}`],
+    ['no name, and a tag of its own', (t) => noNames(noName(t)).replace('tag="wght"', 'tag="F&quot;T"'), 'F"T', 'F"T', `the F"T axis has no name, so it is now called F"T. ${rename}`],
     ['neither', (t) => noNames(noName(noTag(t))), 'AXIS', 'Axis 1', first],
     ['neither, beside another axis', (t) => width(noNames(noName(noTag(t)))), 'AXIS', 'Axis 1', first],
     ['a name of its own', named('Slab width', ''), 'SLAB', 'Slab width', noTagOf('Slab width', 'SLAB')],
@@ -454,7 +451,8 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
     ['a name whose registered tag another axis has', (t) => noTag(t).replace('</axes>', '<axis tag="wght" name="Other" minimum="1" maximum="9" default="1"/></axes>'), 'WEIG', 'Weight', noTagOf('Weight', 'WEIG')],
     ['a tag whose usual name another axis has', (t) => noNames(noName(t)).replace('</axes>', '<axis tag="WEIG" name="Weight" minimum="1" maximum="9" default="1"/></axes>'), 'wght', 'wght', `the wght axis has no name, so it is now called wght. ${rename}`],
   ])) {
-    const { font, said, saved } = reread((t) => change(t.replace('</designspace>', xml)));
+    let count = 0;
+    const { font, said, saved } = reread((t) => { const to = change(t.replace('</designspace>', xml)); count = to.match(/<axis /g)?.length ?? 0; return to; });
     assert.deepEqual(said, [line], what);
     const files = writeSources(font, 'S'), again = readSources(files.files, files.designspace);
     assert.deepEqual(again.report.problems, [], what);
@@ -464,8 +462,26 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
       assert.deepEqual([f.masters.map((/** @type {any} */ m) => m.location[tag]), defaultMasterOf(f).name], [[300, 700], 'Light'], what);
       assert.deepEqual([f.designspace.instances[0].location, readRules(f).rules[0].conditionSets], [{ [tag]: { design: 500 } }, [[{ tag, min: 500, max: null }]]], what);
     }
-    assert.equal(saved.match(/<axis /g).length, font.designspace.axes.length, what);
+    assert.deepEqual([saved.match(/<axis /g).length, font.designspace.axes.length], [count, count], what);
+    // Called something else in the pane, it still has its numbers.
+    const s = createSession({ font: structuredClone(font), glyph: 'n' });
+    s.tools.edit([{ op: 'setAxis', args: { axis: tag, name: 'Heft' } }], { why: 'Rename' });
+    const w = writeSources(s.font, 'S'), heft = readSources(w.files, w.designspace).font;
+    assert.deepEqual([heft.designspace.axes[0].name, heft.masters.map((/** @type {any} */ m) => m.location[tag]), heft.designspace.instances[0].location, readRules(heft).rules.length], ['Heft', [300, 700], { [tag]: { design: 500 } }, 1], what);
   }
+  // An empty name or tag is what the file has: it stays, and nothing is said.
+  for (const change of [(/** @type {string} */ t) => called('')(t).replace('name="Weight"', 'name=""'), (/** @type {string} */ t) => t.replace('tag="wght"', 'tag=""')]) {
+    const empty = reread(change);
+    assert.deepEqual([empty.said, empty.font.masters.map((/** @type {any} */ m) => Object.values(m.location)), empty.saved.match(/<axis /g).length], [[], [[300], [700]], 1]);
+  }
+  // A variable font's range with no name is of that axis too.
+  const vf = '<variable-fonts><variable-font name="VF"><axis-subsets><axis-subset userminimum="300" usermaximum="500"/></axis-subsets></variable-font></variable-fonts></designspace>';
+  assert.match(reread((t) => noNames(noName(t)).replace('</designspace>', vf)).saved, /<axis-subset name="Weight" userminimum="300" usermaximum="500"\/>/);
+  // A tag that is a word every object has is its own name, as any other is.
+  assert.equal(reread((t) => noNames(noName(t)).replace('tag="wght"', 'tag="constructor"')).font.designspace.axes[0].name, 'constructor');
+  // A tag another axis has is not the one the line gives, and the name stays.
+  const taken = reread((t) => noTag(t).replace('</axes>', '<axis tag="ABCD" name="Other" minimum="1" maximum="9" default="1"/></axes>'));
+  assert.match(taken.said[0], /edit setAxis axis=wght tag=ABC2 name="Weight" --/);
   // Two axes with a gap each: both are named, apart, and a number with no name is on neither.
   const two = reread((t) => noNames(noName(noTag(t))).replace('</axes>', '<axis minimum="75" maximum="125" default="100"/></axes>'));
   assert.deepEqual([two.font.designspace.axes.map((/** @type {any} */ a) => [a.tag, a.name]), two.said.length], [[['AXIS', 'Axis 1'], ['AXI2', 'Axis 2']], 4]);

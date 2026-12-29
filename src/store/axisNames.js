@@ -6,7 +6,8 @@
 //   no name   the registered name of its tag, or the tag
 //   neither   Axis 1, by its place in the list, and a tag made from that
 //
-// A dimension or a condition with no name is on the axis that had none, where only that one can be meant.
+// A dimension, a condition or a variable font's range with no name is on the axis that had none, where only that one can be
+// meant. An empty name or tag is what the file has, and stays.
 //
 // Exports: nameAxes.
 
@@ -16,9 +17,6 @@ import { wayTo } from './designspaceNumbers.js';
 
 /** @import { XmlElement } from '../formats/xml.js' */
 /** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
-
-/** Whether an attribute says nothing. @param {string | undefined} v */
-const isBare = (v) => v === undefined || v.trim() === '';
 
 /** The first of some words that nothing has yet, or the last with a number after it. @param {string[]} words @param {Set<string>} taken @param {(word: string, n: number) => string} numbered */
 function free(words, taken, numbered) {
@@ -49,38 +47,38 @@ const below = (el, names) => elements(el).flatMap((c) => [...(names.includes(c.n
  */
 export function nameAxes(file, text, root) {
   const axes = elements(firstElement(root, 'axes') ?? { children: [] }, 'axis');
-  const lacking = axes.filter((a) => isBare(a.attrs.tag) || isBare(a.attrs.name));
+  const lacking = axes.filter((a) => a.attrs.tag === undefined || a.attrs.name === undefined);
   if (!lacking.length) return { text, problems: [] };
   /** What each axis is called, those named here too. */
-  const called = new Map(axes.map((a) => [a, [a.attrs.tag, a.attrs.name].filter((v) => !isBare(v))]));
+  const called = new Map(axes.map((a) => [a, [a.attrs.tag, a.attrs.name].filter((v) => v !== undefined)]));
   /** @type {{ el: XmlElement, set: Record<string, string> }[]} */
   const edits = [];
   /** @type {OpeningProblem[]} */
   const problems = [];
   for (const el of lacking) {
-    const { tag: hasTag, name: hasName } = el.attrs, noTag = isBare(hasTag), noName = isBare(hasName), number = axes.indexOf(el) + 1;
+    const { tag: hasTag, name: hasName } = el.attrs, noTag = hasTag === undefined, noName = hasName === undefined, number = axes.indexOf(el) + 1;
     const others = axes.filter((a) => a !== el), taken = new Set(others.flatMap((a) => called.get(a) ?? []));
-    const name = !noName ? hasName : free(noTag ? [`Axis ${number}`] : [REGISTERED_AXES[hasTag] ?? hasTag, hasTag], taken, (word, n) => `${word} ${n}`);
+    const name = !noName ? hasName : free(noTag ? [`Axis ${number}`] : [Object.hasOwn(REGISTERED_AXES, hasTag) ? REGISTERED_AXES[hasTag] : hasTag, hasTag], taken, (word, n) => `${word} ${n}`);
     const tag = noTag ? tagFor(name, taken) : hasTag;
     called.set(el, [tag, name]);
     // Which axis a number with no name is for is not to tell where another has no name either, or has a name and no tag.
-    const isOnly = noName && others.every((a) => !isBare(a.attrs.name) && !isBare(a.attrs.tag));
-    const nameless = isOnly ? below(root, ['dimension', 'condition']).filter((d) => d.attrs.name === el.attrs.name) : [];
+    const isOnly = noName && others.every((a) => a.attrs.name !== undefined && a.attrs.tag !== undefined);
+    const nameless = isOnly ? below(root, ['dimension', 'condition', 'axis-subset']).filter((d) => d.attrs.name === undefined) : [];
     edits.push({ el, set: { ...(noTag ? { tag } : {}), ...(noName ? { name } : {}) } }, ...nameless.map((d) => ({ el: d, set: { name } })));
-    const at = (/** @type {string} */ k, /** @type {string} */ used) => ({ kind: /** @type {const} */ ('changed'), file, at: [...wayTo(root, el), k], ...(el.attrs[k] === undefined ? {} : { was: el.attrs[k] }), used });
+    // Its name is given too: a tag's usual name goes with it when the tag is changed.
+    const other = `tag=${free(['ABCD'], new Set([...taken, tag]), (word, n) => word.slice(0, 3) + n)} name=${JSON.stringify(name)}`;
+    const at = (/** @type {string} */ k, /** @type {string} */ used) => ({ kind: /** @type {const} */ ('changed'), file, at: [...wayTo(root, el), k], used });
     problems.push({
       file, problem: noTag && noName ? `axis ${number} has no name and no tag, so it is now called ${name}, with the tag ${tag}. To call it something else, rename it in the Masters pane`
-        : noTag ? `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} tag=${tag === 'ABCD' ? 'EFGH' : 'ABCD'} -- Give the axis another tag`
+        : noTag ? `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} ${other} -- Give the axis another tag`
           : `the ${tag} axis has no name, so it is now called ${name}. To call it something else, rename it in the Masters pane`,
       fix: 'The next save writes that.', places: [...(noTag ? [at('tag', tag)] : []), ...(noName ? [at('name', name)] : [])],
     });
   }
   let out = text;
   for (const { el, set } of edits.sort((a, b) => b.el.start - a.el.start)) {
-    const from = el.start + 1 + el.name.length, had = /^(?:[^>"']|"[^"]*"|'[^']*')*/.exec(text.slice(from))?.[0] ?? '';
-    // The one set takes the place of an attribute that says nothing.
-    const kept = Object.keys(set).reduce((t, k) => t.replace(new RegExp(`\\s${k}\\s*=\\s*("[^"]*"|'[^']*')`), ''), had);
-    out = out.slice(0, from) + Object.entries(set).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('') + kept + out.slice(from + had.length);
+    const at = el.start + 1 + el.name.length;
+    out = out.slice(0, at) + Object.entries(set).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('') + out.slice(at);
   }
   return { text: out, problems };
 }
