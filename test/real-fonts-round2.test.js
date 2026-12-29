@@ -224,7 +224,7 @@ test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and t
   assert.deepEqual([back['acutecomb.case'], back['ka-khmer.below']], [310, 420], '.glyphs export restores the width');
 });
 
-test('a glyph from a .glyphs file has the width that glyphsLib gives it: two suffixes, a character, and what the file says (#1241)', () => {
+test('a glyph from a .glyphs file has the width that glyphsLib gives it, but for an alternate of an unknown name: two suffixes, a character, and what the file says (#1241)', () => {
   const r = readGlyphs(glyphsFile({ glyphs: [
     glyph('fatha-ar', { unicode: 0x64e, width: 300 }), glyph('fatha-ar.isol.ss01', { width: 410 }), glyph('ka-khmer', { unicode: 6016, width: 600 }), glyph('ka-khmer.below.ss01', { width: 420 }), glyph('ka-khmer.below.ro', { width: 425 }),
     glyph('aa-khmer', { unicode: 0x17b5, width: 430 }), glyph('aaMatra-telugu', { unicode: 0xc3e, width: 440 }), glyph('halant-kannada', { unicode: 0xccd, width: 450 }), glyph('kha-kannada.below', { width: 460 }),
@@ -233,7 +233,8 @@ test('a glyph from a .glyphs file has the width that glyphsLib gives it: two suf
   ] }));
   const width = (/** @type {string} */ n) => Number(/<advance width="([\d.]+)"/.exec(ufoText(r, `/${n.replace(/[A-Z]/g, (c) => `${c}_`)}.glif`))[1]);
   assert.deepEqual(['fatha-ar.isol.ss01', 'aa-khmer', 'aaMatra-telugu', 'halant-kannada', 'kha-kannada.below', 'A', 'A.alt', 'fatha-ar.medi', 'kasra-ar', 'a.below', '_part.fatha-ar', 'caret', 'ring', 'my-ring'].map(width), [410, 430, 440, 450, 460, 500, 510, 520, 540, 570, 580, 620, 630, 640], 'these keep their width');
-  assert.deepEqual(['fatha-ar', 'ka-khmer.below.ss01', 'ka-khmer.below.ro', 'acutecomb', 'damma-ar.isol', 'circumflex', 'caron.alt', 'uni0336', 'uni02DA', 'modifier', 'my-ring.alt', 'aq-khmer'].map(width), Array(12).fill(0), 'these are nonspacing marks');
+  assert.deepEqual(['fatha-ar', 'ka-khmer.below.ss01', 'ka-khmer.below.ro', 'acutecomb', 'damma-ar.isol', 'circumflex', 'caron.alt', 'uni0336', 'uni02DA', 'modifier', 'aq-khmer'].map(width), Array(11).fill(0), 'these are nonspacing marks');
+  assert.equal(width('my-ring.alt'), 0, 'not as glyphsLib, which keeps it: an alternate of a name the data lacks goes by the character of its base');
 });
 
 test('the names a .glyphs file gives its stylistic sets are in the fonts, in each language (#1229)', async () => {

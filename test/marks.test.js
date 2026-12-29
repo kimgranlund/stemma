@@ -11,7 +11,8 @@ import { readSfnt } from '../src/export/sfnt.js';
 import { makeGPOS } from '../src/export/tables.js';
 import { compileVariable } from '../src/export/variable.js';
 import { categoriesOf, takesRoom } from '../src/export/marks.js';
-import { markKind } from '../src/export/markNames.js';
+import { calledMark, markKind } from '../src/export/markNames.js';
+import { guessCategory } from '../src/core/unicode.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
 import { shaper } from './support/harfbuzz.js';
 import { readGPOS, readGDEFClasses, placeMarks } from './support/gpos.js';
@@ -249,8 +250,10 @@ test('what a name says of a mark is what glyphsLib 6.17.2 says, and the glyph it
   assert.deepEqual(Object.keys(font).filter((n) => takesRoom(n, font, 400)), ['fatha-ar.fina', 'b']);
   assert.deepEqual(['c', 'b', 'toString'].map((n) => takesRoom(n, font, 400, { c: 'base', b: 'mark' })), [true, false, false], 'public.openTypeCategories has the first word');
   // A form's own category comes before the data and its base; a subcategory alone says what kind of mark, where the data calls the glyph one.
-  const own = { 'fatha-ar': { unicodes: [0x64e] }, 'fatha-ar.isol': { category: 'Letter' }, 'fatha-ar.medi': { category: 'Symbol' }, 'fatha-ar.ss01': { category: 'Letter', subCategory: 'Nonspacing' }, 'kha-kannada': { unicodes: [0xc96] }, 'kha-kannada.below': { subCategory: 'Spacing Combining' }, 'kha-kannada.swash': { subCategory: 'Spacing Combining' }, 'fatha-ar.fina': { subCategory: 'Spacing' }, modifier: { unicodes: [0x2c6], subCategory: 'Nonspacing' }, 'modifier.alt': { subCategory: 'Nonspacing' }, caret: { unicodes: [0x5e], subCategory: 'Nonspacing' } };
-  assert.deepEqual(Object.keys(own).filter((n) => !takesRoom(n, own, 400)), ['fatha-ar', 'kha-kannada.below', 'modifier', 'modifier.alt']);
+  const own = { 'fatha-ar': { unicodes: [0x64e] }, 'fatha-ar.isol': { category: 'Letter' }, 'fatha-ar.medi': { category: 'Symbol' }, 'fatha-ar.ss01': { category: 'Letter', subCategory: 'Nonspacing' }, 'kha-kannada': { unicodes: [0xc96] }, 'kha-kannada.below': { subCategory: 'Spacing Combining' }, 'kha-kannada.swash': { subCategory: 'Spacing Combining' }, 'fatha-ar.fina': { subCategory: 'Spacing' }, modifier: { unicodes: [0x2c6], ...guessCategory([0x2c6]), subCategory: 'Nonspacing' }, sign: { category: 'Letter' } };
+  assert.deepEqual(Object.keys(own).filter((n) => !takesRoom(n, own, 400)), ['fatha-ar', 'kha-kannada.below', 'sign'], 'an encoded glyph goes by its character, and a name with no character and no suffix by its anchor alone');
+  // The name comes before the character, and the character is the data's to judge where it lacks the name.
+  assert.deepEqual([['aa-khmer', 0x301], ['A', 0x301], ['x', 0x2c6], ['x', 0x2c7], ['x', 0x5e], ['x', 0x17b5], ['x', 0x301], ['x', 0x41]].map(([n, c]) => calledMark(/** @type {string} */ (n), () => [/** @type {number} */ (c)])), [false, true, true, true, false, false, true, false]);
   // A form whose base alone the data knows goes by the base's character, as before: an alternate of a vowel sign is a mark, an alternate of a letter none.
   const forms = { 'aaMatra-telugu': { unicodes: [0xc3e] }, 'aaMatra-telugu.alt': {}, 'ka-khmer': { unicodes: [0x1780] }, 'ka-khmer.alt': {}, 'ta-kannada.below': { category: 'Letter' }, 'ta-kannada': { unicodes: [0xca4] }, 'kha-kannada.swash': { category: 'Mark' }, 'acutecomb.case': {} };
   assert.deepEqual(Object.keys(forms).filter((n) => takesRoom(n, forms, 400)), ['ka-khmer', 'ka-khmer.alt', 'ta-kannada.below', 'ta-kannada']);
