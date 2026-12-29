@@ -27,7 +27,7 @@
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK format 12 one that holds BLEND_MARK and format 13 one that holds APART_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK and format 13 one that holds APART_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -276,7 +276,11 @@ export async function replayScript(text, { registry, run }) {
     if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent', { replay });
     try { await run(line, { replay }); } catch (x) { err = x; }
     // A line that failed over a name every object has may have written on what they share before it failed (APART_MARK).
-    if (replay && err?.sharedName !== undefined && !apart) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
+    if (replay && err?.sharedName !== undefined && !apart) {
+      const said = `${line} failed on replay: ${err?.message ?? err}`;
+      failures.push(said.includes(APART_MARK) ? said : `${said}\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it`);
+      break;
+    }
     apart = isApartMark(raw) || (apart && !failed && raw.trim().startsWith('#'));
     if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
     if (!err && failed) { failures.push(`${line} failed when it was saved but ran on replay`); break; }

@@ -830,13 +830,13 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       const held = by !== 'person' && !input?.propose && (opened.some(([, p]) => p.heldFor === 'request') ? 'request' : opened.length > 0);
       record(session, name, cli, { by, before, held });
       return { isError: false, content: serialize(result), cli };
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       const content = String(err?.message ?? err);
       // A surface refusal ran nothing, so it writes no line (src/surfaces/).
       if (err instanceof SurfaceRefusal) return { isError: true, content, cli: null, surface: true };
       // stopped: the edit would have written over a change the agent had not been told of, so it never ran (src/agent/unseen.js).
-      const stopped = /** @type {any} */ (err)?.name === 'UnseenChange';
-      record(session, name, cli, { by, before, error: content, ...(stopped ? { stopped } : {}) });
+      const stopped = err?.name === 'UnseenChange';
+      record(session, name, cli, { by, before, error: content, sharedName: err?.sharedName, ...(stopped ? { stopped } : {}) });
       return { isError: true, content, cli, ...(stopped ? { stopped } : {}) };
     }
   }
@@ -857,7 +857,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     if (problem) throw new Error(problem);
     const cli = callLine(session, name, input);
     const before = session.scriptBegin?.();
-    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, name, cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, name, cli, { by: 'person', before, error: String(err?.message ?? err), sharedName: err?.sharedName }); throw err; };
     let result;
     try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
     // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.
