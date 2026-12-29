@@ -91,23 +91,45 @@ export function resolveLayerBindings(layer, font) {
 /** The glyphs a glyph places directly, on any layer, kept per glyph object: a font is immutable, so an edit makes new objects of what it touched. @type {WeakMap<object, Set<string>>} */
 const glyphBases = new WeakMap();
 
+/** @param {BindingFont['glyphs'][string]} g */
+function basesOf(g) {
+  let bases = glyphBases.get(g);
+  if (!bases) glyphBases.set(g, bases = new Set(everyLayer(/** @type {any} */ (g)).flatMap(([, l]) => (l.components ?? []).map((c) => c.base))));
+  return bases;
+}
+
+/** The lists usersOfAll made, per list of glyphs. Read only: two fonts can share one (carryGlyphLists). @type {WeakMap<object, Map<string, string[]>>} */
+const userLists = new WeakMap();
+
 /**
  * Who places each glyph directly, on any layer, in the font's order: componentUsers of every name, in one pass.
  * @param {BindingFont} font
  * @returns {Map<string, string[]>}
  */
-function usersOfAll(font) {
+export function usersOfAll(font) {
+  const kept = userLists.get(font.glyphs);
+  if (kept) return kept;
   /** @type {Map<string, string[]>} */
   const users = new Map();
   for (const g of Object.values(font.glyphs)) {
-    let bases = glyphBases.get(g);
-    if (!bases) glyphBases.set(g, bases = new Set(everyLayer(/** @type {any} */ (g)).flatMap(([, l]) => (l.components ?? []).map((c) => c.base))));
-    for (const base of bases) {
+    for (const base of basesOf(g)) {
       const list = users.get(base);
       if (list) list.push(g.name); else users.set(base, [g.name]);
     }
   }
+  userLists.set(font.glyphs, users);
   return users;
+}
+
+/**
+ * Why live placements of these glyphs stay where they are, in the masters. It depends on which anchors there are and not on where they
+ * sit, so nothing is moved first.
+ * @param {BindingFont} font @param {Iterable<string>} names
+ * @returns {(BindingProblem & { glyph: string, master: string })[]}
+ */
+export function bindingProblems(font, names) {
+  return [...names].flatMap((n) => Object.entries(glyphNamed(font, n)?.layers ?? {})
+    .flatMap(([master, layer]) => resolveLayerBindings(layer, font).problems.map((p) => ({ ...p, glyph: n, master }))));
 }
 
 /**
@@ -205,4 +227,24 @@ export function liveGlyphs(font, prev, touched) {
   }
   fontSets.set(font.glyphs, set);
   return set;
+}
+
+/**
+ * Hand the lists kept for one font on to the font an edit made of it, so that nobody goes through every glyph again (#991): who follows an
+ * anchor, and who places whom. The second stands only while the glyphs keep their order and each one touched places what it placed.
+ * @param {Font} font @param {Font} prev
+ * @param {string[]} touched every glyph whose record is another one than in prev, new and gone ones too; a name too many does no harm
+ * @param {{ reordered?: boolean }} [opts]
+ */
+export function carryGlyphLists(font, prev, touched, { reordered = false } = {}) {
+  if (font.glyphs === prev.glyphs) return;
+  if (fontSets.has(prev.glyphs)) liveGlyphs(font, prev, touched);
+  const users = userLists.get(prev.glyphs);
+  const places = (/** @type {string} */ n) => {
+    const was = glyphNamed(prev, n), is = glyphNamed(font, n);
+    if (!was || !is) return was === is;
+    const [a, b] = [basesOf(was), basesOf(is)];
+    return a.size === b.size && [...a].every((base) => b.has(base));
+  };
+  if (users && !reordered && touched.every(places)) userLists.set(font.glyphs, users);
 }

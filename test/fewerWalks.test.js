@@ -1,0 +1,113 @@
+// An edit goes through the glyphs it changed and no others (#991): what a run says it touched, and the lists handed on from one font to
+// the next, are the ones that going through every glyph gives.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSession } from '../src/agent/session.js';
+import { runStepsOnFont } from '../src/core/compose.js';
+import { liveGlyphs, usersOfAll } from '../src/core/bindings.js';
+import { makeLayer } from '../src/core/model.js';
+import { registry } from '../src/kernel/index.js';
+import { profileFont } from './helpers.js';
+
+/** @typedef {any} Any */
+
+/** The profile font with a base, a mark, an accented letter bound to the base and one placed by hand. */
+function accentedFont() {
+  const font = profileFont(), box = { closed: true, points: [[0, 0], [100, 0], [100, 100], [0, 100]] };
+  const add = (/** @type {string} */ name, /** @type {Any} */ parts) => {
+    font.glyphs[name] = { name, unicodes: [], layers: Object.fromEntries(font.masters.map(({ id: m }) => [m, { ...makeLayer(name, m, 400, parts.paths ?? []), anchors: structuredClone(parts.anchors ?? []), components: structuredClone(parts.components ?? []) }])) };
+  };
+  const mark = (/** @type {Any} */ bind) => ({ id: 'c2', base: 'mark', transform: [1, 0, 0, 1, 0, 100], ...bind });
+  add('U', { paths: [box], anchors: [{ id: 'a1', name: 'top', x: 50, y: 100 }] });
+  add('mark', { paths: [box], anchors: [{ id: 'a1', name: '_top', x: 50, y: 0 }] });
+  add('Ubound', { components: [{ id: 'c1', base: 'U', transform: [1, 0, 0, 1, 0, 0] }, mark({ bind: { mode: 'live', anchor: 'top' } })] });
+  add('Uloose', { components: [{ id: 'c1', base: 'U', transform: [1, 0, 0, 1, 0, 0] }, mark({})] });
+  return font;
+}
+
+/** The same font with a list of glyphs nobody has read, so every list about it is made anew. @param {Any} font */
+const unread = (font) => ({ ...font, glyphs: { ...font.glyphs } });
+
+/** @param {Any} font @param {string} when */
+function listsStand(font, when) {
+  assert.deepEqual([...liveGlyphs(font)].sort(), [...liveGlyphs(unread(font))].sort(), `who follows an anchor, ${when}`);
+  assert.deepEqual([...usersOfAll(font)].map(([b, u]) => [b, u]).sort(), [...usersOfAll(unread(font))].sort(), `who places whom, ${when}`);
+  assert.ok(Object.values(font.glyphs).every((/** @type {Any} */ g) => g.id), `every glyph has its id, ${when}`);
+}
+
+test('the lists handed on through a row of edits are the ones made anew (#991)', () => {
+  const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' }));
+  const does = (/** @type {string} */ when, /** @type {() => unknown} */ act) => {
+    usersOfAll(s.font); liveGlyphs(s.font); // kept for the font before, so there is something to hand on
+    const was = s.font;
+    act();
+    assert.notEqual(s.font, was, `${when} changes the font`);
+    listsStand(s.font, when);
+  };
+  const edit = (/** @type {Any[]} */ steps, /** @type {Any} */ more = {}) => s.tools.edit(steps, { why: 'Row', ...more });
+  const x = () => s.font.glyphs.Ubound.layers[s.state.master].components[1].transform[4];
+  const from = x();
+  does('after a nudge', () => s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }], 'Nudge'));
+  assert.equal(x() - from, 7, 'the bound accent follows');
+  does('after an undo', () => s.tools.history('undo'));
+  assert.equal(x(), from);
+  does('after a redo', () => s.tools.history('redo'));
+  does('after a glyph is made', () => edit([{ op: 'createGlyph', args: { glyph: 'fresh' } }]));
+  does('after a component is put in', () => edit([{ op: 'addComponent', glyph: 'fresh', args: { base: 'U' } }], { allMasters: true }));
+  assert.ok(usersOfAll(s.font).get('U')?.includes('fresh'));
+  does('after it is taken out', () => edit([{ op: 'deleteComponent', glyph: 'fresh', args: { id: s.font.glyphs.fresh.layers[s.state.master].components[0].id } }], { allMasters: true }));
+  assert.ok(!usersOfAll(s.font).get('U')?.includes('fresh'));
+  does('after a base is renamed', () => edit([{ op: 'renameGlyph', args: { glyph: 'U', to: 'Unew' } }]));
+  assert.ok(usersOfAll(s.font).get('Unew')?.includes('Ubound') && !usersOfAll(s.font).has('U'));
+  does('after a glyph is deleted', () => edit([{ op: 'deleteGlyph', args: { glyph: 'Uloose' } }]));
+  does('after the delete is undone', () => s.tools.history('undo'));
+  const { proposal } = edit([{ op: 'moveAnchor', glyph: 'Unew', args: { id: 'a1', dx: 5, dy: 0 } }], { propose: true });
+  does('after an accept', () => s.tools.commit({ proposal }));
+});
+
+test('the users are listed anew when the glyphs take another order', () => {
+  const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' }));
+  usersOfAll(s.font);
+  const names = Object.keys(s.font.glyphs), order = [...names.filter((n) => n !== 'Uloose'), 'Uloose'].reverse();
+  s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order } }], { why: 'Order' });
+  assert.deepEqual(Object.keys(s.font.glyphs), order);
+  assert.deepEqual(usersOfAll(s.font).get('U'), ['Uloose', 'Ubound']);
+});
+
+/** The names whose record differs, by going through every glyph. @param {Any} a @param {Any} b */
+const differ = (a, b) => [...new Set([...Object.keys(b.glyphs), ...Object.keys(a.glyphs)])].filter((n) => a.glyphs[n] !== b.glyphs[n]);
+
+/** Every glyph with an id, which the counters are kept by. @param {Any} font */
+const withIds = (font) => ({ ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, { .../** @type {Any} */ (g), id: `id-${n}` }])) });
+
+test('a run names every glyph whose record is another one than in the font it was given', () => {
+  const font = withIds(accentedFont()), master = font.masters[0].id;
+  const move = (/** @type {string} */ glyph) => ({ op: 'moveAnchor', glyph, args: { id: 'a1', dx: 3, dy: 0 } });
+  for (const [steps, want] of /** @type {[Any[], string[]][]} */ ([[[move('U')], ['U', 'Ubound']], [[move('mark'), move('U')], ['U', 'mark', 'Ubound']], [[], []]])) {
+    const r = /** @type {Any} */ (runStepsOnFont(registry, font, master, steps, { allMasters: true }));
+    assert.deepEqual(r.touched, want);
+    assert.deepEqual(r.touched, differ(font, r.font));
+  }
+  const whole = /** @type {Any} */ (runStepsOnFont(registry, font, master, [move('U'), { op: 'renameGlyph', args: { glyph: 'mark', to: 'dot' } }], { allMasters: true }));
+  assert.equal(whole.touched, null, 'an operation on the font can change any glyph');
+});
+
+test('a glyph raised before a run that is made again is named, also where its step fails the second time', () => {
+  // No operation of today works on a glyph and fails on its raised copy, so this one is made up: it works in the first run, on the glyph and on its
+  // raised copy, and not in the second.
+  let runs = 0, layers = Infinity;
+  const once = { ...registry.get('insertNode'), fn: (/** @type {Any[]} */ ...a) => { if (runs++ >= layers) throw new Error('Only the first run'); return /** @type {Any} */ (registry.get('insertNode')).fn(...a); } };
+  const own = /** @type {Any} */ ({ ...registry, get: (/** @type {string} */ op) => (op === 'insertNode' ? once : registry.get(op)) });
+  const font = withIds(accentedFont()), master = font.masters[0].id, seg = font.glyphs.U.layers[master].paths[0].segments[0].id;
+  /** @type {Any[]} */
+  const failed = [], lifts = [];
+  layers = 2; // one layer, tried as it is and raised
+  // A start known already lies above the layer's own counter, which asks for a second run.
+  const r = /** @type {Any} */ (runStepsOnFont(own, font, master, [{ op: 'insertNode', glyph: 'U', args: { segment: seg, at: { t: 0.5 } } }], {
+    allMasters: false, floor: () => ({ [master]: 50 }), seeds: () => ({ [master]: 60 }), onFail: (step) => { failed.push(step.op); }, onLift: (gid, target, n) => { lifts.push([gid, target, n]); },
+  }));
+  assert.deepEqual(failed, ['insertNode']);
+  assert.ok(lifts.length, 'the start was told');
+  assert.deepEqual(r.touched, ['U']);
+  assert.deepEqual(r.touched, differ(font, r.font));
+});

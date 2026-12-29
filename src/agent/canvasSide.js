@@ -5,7 +5,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { seqFloorOf } from './seqFloor.js';
-import { resolveBindings } from '../core/bindings.js';
+import { bindingProblems } from '../core/bindings.js';
 import { masterById, defaultMasterOf, splitTarget, layerInView, glyphNamed } from '../core/model.js';
 import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
@@ -31,8 +31,9 @@ export function canvasSide(shared) {
    * @param {{ code: string, message: string, glyph?: string }[]} warnings
    */
   function newWarnings(warnings) {
-    if (!warnings.some((w) => w.code === 'bindingUnresolved')) return warnings;
-    const before = resolveBindings(s.font, [s.glyph]).problems;
+    const stuck = new Set(warnings.flatMap((w) => (w.code === 'bindingUnresolved' && w.glyph ? [w.glyph] : [])));
+    if (!stuck.size) return warnings;
+    const before = bindingProblems(s.font, stuck);
     return warnings.filter((w) => w.code !== 'bindingUnresolved' || !before.some((p) => w.glyph === p.glyph && w.message.startsWith(`${p.glyph} ${p.id}: ${p.reason};`)));
   }
 
@@ -60,7 +61,7 @@ export function canvasSide(shared) {
       // Each step runs on the glyph in view, whatever glyph it names.
       const r = runStepsOnFont(registry, s.font, s.master, steps.map((step) => ({ ...step, glyph: s.glyph })), { allMasters, ...seqFloorOf(s, shared.script, shared.whoNow().replay) });
       shared.script.useOps(steps.map((step) => step.op));
-      const { before: was, after } = diffGlyphs(s.font, r.font);
+      const { before: was, after } = diffGlyphs(s.font, r.font, r.touched);
       /** @type {Record<string, { before: any, after: any }>} */
       const glyphs = { [s.glyph]: { before: g, after: g } };
       for (const name of Object.keys(after)) glyphs[name] = { before: was[name], after: finish(was[name], after[name]) };

@@ -6,14 +6,20 @@
 import { registry } from '../kernel/index.js';
 import { addressesOf, localizeArgs, localizeNested, checkStep } from '../core/compose.js';
 import { masterById, resolveTarget, splitTarget, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
+import { carryGlyphLists } from '../core/bindings.js';
 import { ensureGlyphIds, glyphNameOf, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
+
+/** @import { Font } from '../core/types.js' */
 
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
 const RENAMES = new Set(['renameGlyph', 'renameGlyphs']);
+
+/** Lists of glyphs in which every glyph has its id, so an edit looks only at the ones it brings. @type {WeakSet<object>} */
+const haveIds = new WeakSet();
 
 /**
  * @param {any} s the session state
@@ -94,10 +100,14 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     return all ? ids : [step.master ?? m];
   }
 
-  /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
-  function diffGlyphs(a, b) {
+  /**
+   * The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent.
+   * @param {{ glyphs: Font['glyphs'] }} a @param {{ glyphs: Font['glyphs'] }} b
+   * @param {string[] | null} [touched] where b is what a run made of a: the only names that can differ, in b's order (runStepsOnFont)
+   */
+  function diffGlyphs(a, b, touched = null) {
     const before = {}, after = {};
-    for (const name of new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
+    for (const name of touched ?? new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
       const was = glyphNamed(a, name), now = glyphNamed(b, name);
       if (was === now) continue;
       before[name] = was;
@@ -150,6 +160,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * masters the masters and meta whole-value project fields, in the same revision.
    */
   function applyGlyphChanges(changes, order, masters, meta = null) {
+    const prev = s.font, names = Object.keys(changes);
     const glyphs = { ...s.font.glyphs };
     for (const [name, g] of Object.entries(changes)) {
       if (g === undefined) delete glyphs[name];
@@ -164,9 +175,13 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     s.font = { ...(meta ? applyFields(s.font, meta) : s.font), glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
     // A glyph an edit created gets its id here, not in the op, so ops stay deterministic. The script
     // records the id it minted and a replay reuses it, unless another glyph already holds it.
-    const taken = new Set();
-    for (const g of Object.values(s.font.glyphs)) if (g.id) taken.add(g.id);
-    ensureGlyphIds(s.font, (name) => { const id = mintId(name, taken); taken.add(id); return id; });
+    if (!haveIds.has(prev.glyphs) || names.some((n) => changes[n] && !changes[n].id)) {
+      const taken = new Set();
+      for (const g of Object.values(s.font.glyphs)) if (g.id) taken.add(g.id);
+      ensureGlyphIds(s.font, (name) => { const id = mintId(name, taken); taken.add(id); return id; });
+    }
+    haveIds.add(s.font.glyphs);
+    carryGlyphLists(s.font, prev, names, { reordered: !!order });
   }
 
   /**
