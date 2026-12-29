@@ -15,6 +15,7 @@ import { openedMessage } from '../src/store/openingReport.js';
 import { componentPaths, everyLayer, masterById } from '../src/core/model.js';
 import { smartProblems } from '../src/core/smart.js';
 import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
+import { setup } from './support/files.js';
 
 const FIX = fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url));
 
@@ -499,6 +500,38 @@ test('a range that changes as h or its placement goes parts nothing; nor do a re
   was.axes.reverse();
   const { proposal } = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { [part]: was } } }, { op: 'setComponentValues', args: { id, values: { height: 60 } }, glyph: 'h' }], { propose: true, allMasters: true });
   for (const glyphs of [[part], ['h']]) assert.deepEqual(s.tools.commit(proposal, { glyphs, trial: true }).accepted, glyphs);
+});
+
+test('a restore of a part in which two axes had each other\'s names does not land without the glyph that places it (#1177)', async () => {
+  const part = '_part.stem', axis = (/** @type {string} */ name, /** @type {any} */ more) => ({ op: 'setGlyphAxis', args: { glyph: part, name, ...more } });
+  const swap = [axis('height', { rename: 'x' }), axis('Depth', { rename: 'height' }), axis('x', { rename: 'Depth' })];
+  const drawnAt = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => JSON.stringify(drawn(s.font, 'h', m.id)));
+  /** The proposal of a restore, after `since`; h sets these values. @param {any[]} since @param {Record<string, number>} [values] */
+  const restored = async (since, values = { height: 60, Depth: 20 }) => {
+    const t = setup({ font: structuredClone((await session()).font) }), s = t.session, id = stemOf(s.font, s.font.masters[0].id).id;
+    s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: part, name: 'Depth', min: 0, max: 100 } }, { op: 'setComponentValues', args: { id, values: { height: null, ...values } }, glyph: 'h' }], { allMasters: true });
+    const shape = drawnAt(s);
+    await t.run('checkpoint Good');
+    s.tools.edit(since, { allMasters: true });
+    const { proposal, changed } = await t.files.restore({ checkpoint: 'Good', caller: 'mcp' });
+    return { s, shape, proposal, glyphs: changed };
+  };
+  // The last: height has a new name and Depth takes the old one, so only one name is in both.
+  const chain = [axis('height', { rename: 'Tall' }), axis('Depth', { rename: 'height' })];
+  for (const [since, values] of /** @type {[any[], Record<string, number>][]} */ ([[swap, { height: 60, Depth: 20 }], [swap, { height: 60 }], [swap, { Depth: 20 }], [chain, { Depth: 20 }]])) {
+    const { s, shape, proposal, glyphs } = await restored(since, values), before = s.font, hosts = glyphs.filter((n) => n !== part);
+    assert.ok(hosts.includes('h') && glyphs.includes(part));
+    assert.deepEqual(drawnAt(s), shape, 'the new names keep the shape');
+    for (const pick of [hosts, [part]]) {
+      assert.throws(() => s.tools.commit(proposal, { glyphs: pick }), /because the axis (height|Depth) of _part\.stem and the values set on it in .*h.* change together/, String(pick));
+      assert.ok(s.font === before && s.state.proposals.has(proposal), 'nothing changed');
+    }
+    s.tools.commit(proposal, { glyphs });
+    assert.deepEqual(drawnAt(s), shape);
+  }
+  // A range or a value that changed since is no other axis: each side lands alone.
+  const { s, proposal } = await restored([axis('height', { max: 200 }), { op: 'setWidth', args: { width: 700 }, glyph: 'h' }]);
+  for (const pick of [['h'], [part]]) assert.deepEqual(s.tools.commit(proposal, { glyphs: pick, trial: true }).accepted, pick);
 });
 
 test('and so is one that would land a value without the axis it is for; a value that had no axis before stops nothing (#1162)', async () => {

@@ -1,10 +1,12 @@
 // Whether accepting part of a proposal would part a smart part's axis from the values that placements set on it (#1162): the axis renamed,
 // deleted, made or given a smaller range in the part, and the values not following in a glyph that is left out, or the other way round. Such a
 // value reaches nothing or another axis, or is lost, and the glyph is drawn another way. Which axis has a name after the edit is read from the
-// steps, as an axis has no id and the fonts alone cannot tell; the rest is read from the fonts.
+// steps, as an axis has no id and the fonts alone cannot tell; of a part put back from a checkpoint, from its axes and its layers' places (#1177); the
+// rest is read from the fonts.
 //
 //   splitAxes(font.glyphs, after, changes, proposal)  -> [{ host: 'h', part: '_part.stem', axis: 'height' }]
 import { everyLayer } from '../core/model.js';
+import { layerLocation } from '../core/smart.js';
 import { registry } from '../kernel/index.js';
 /** @import { Glyph } from '../core/types.js' */
 
@@ -32,21 +34,43 @@ function placementsOf(glyphs, parts) {
 /** Whether a value is past an end of its axis. @param {number} value @param {Axis | undefined} axis */
 const past = (value, axis) => !!axis && (value < axis.min || value > axis.max);
 
+/** Where an axis runs and where each layer of the part sits on it: what a name stands for there. @param {Glyph} g @param {string} name */
+const standsFor = (g, name) => JSON.stringify([(g.axes ?? []).filter((a) => a.name === name).map((a) => [a.min, a.max]),
+  Object.entries(g.layers).map(([id, master]) => [id, layerLocation(g, master)[name], Object.fromEntries((g.smartLayers?.[id] ?? []).map((l) => [l.smartId, layerLocation(g, l, master)[name]]))])]);
+
+/**
+ * The names that stand for another axis in a part put back than in the font, each with the name its axis has there. A restore says nothing of
+ * an axis, but a part keeps its axes in the order they were made, and one keeps its place under a new name. So a name in another place is
+ * another axis's: its place among all where the two have as many axes, else among the names both have, as one may be new or deleted. With its
+ * range and its layers' places the same, a name still does what it did, and is told as no other.
+ * @param {Glyph} now @param {Glyph} back @returns {Map<string, string | null>}
+ */
+function movedNames(now, back) {
+  const [was, will] = [now, back].map((g) => (g.axes ?? []).map((a) => a.name)), both = (/** @type {string} */ n) => was.includes(n) && will.includes(n);
+  const [had, has] = was.length === will.length ? [was, will] : [was.filter(both), will.filter(both)];
+  return new Map(has.flatMap((n, i) => (n === had[i] || !both(n) || standsFor(now, n) === standsFor(back, n) ? [] : [[n, had[i]]])));
+}
+
 /**
  * Whether the steps leave an axis name on another axis than the one that had it. (withAxesOf in takenBack.js walks the same steps for the
- * names a value goes through; this one follows the axes, so deletes count too.) One restored has the axes it was saved with, told by name.
- * @param {Steps} proposal @returns {Map<string, Map<string, string | null>>} a part's id -> each name a step gave or took -> the name its axis had before, null where that axis has the name no more
+ * names a value goes through; this one follows the axes, so deletes count too.) One restored has the axes it was saved with (movedNames).
+ * @param {Glyphs} now @param {Steps} proposal @returns {Map<string, Map<string, string | null>>} a part's id -> each name a step gave or took -> the name its axis had before, null where that axis has the name no more
  */
-function originsOf({ steps = [], naming = [], glyphsThen = {} }) {
+function originsOf(now, { steps = [], naming = [], glyphsThen = {} }) {
   /** @type {Map<string, Map<string, string | null>>} */
   const out = new Map();
   /** @type {Map<string, string | undefined>} the id behind each name that the steps so far gave */
   const given = new Map();
+  const parts = new Map(Object.entries(now).flatMap(([name, g]) => (g?.axes?.length ? [[idOf(name, g), g]] : [])));
   let fontStep = 0;
   for (const { op, args } of steps) {
     if (registry.get(op).scope !== 'font') continue;
     const { ids = {} } = naming[fontStep++] ?? {}, { glyph = '', name: axis = '' } = args, id = given.has(glyph) ? given.get(glyph) : glyphsThen[glyph]?.id;
-    if (op === 'restoreGlyphs') for (const g of Object.values(args.glyphs ?? {})) out.delete(g?.id ?? '');
+    if (op === 'restoreGlyphs') for (const [name, g] of Object.entries(args.glyphs ?? {})) {
+      if (!g) continue;
+      const at = idOf(name, g), was = parts.get(at), moved = was ? movedNames(was, g) : null;
+      if (moved?.size) out.set(at, moved); else out.delete(at);
+    }
     if (id && ['setGlyphAxis', 'deleteGlyphAxis'].includes(op)) { // a new axis needs none: it had no axis's name, or one that was taken from it here
       const names = out.get(id) ?? new Map(), from = names.has(axis) ? names.get(axis) ?? null : axis;
       out.set(id, names);
@@ -64,7 +88,7 @@ function originsOf({ steps = [], naming = [], glyphsThen = {} }) {
  * @returns {{ host: string, part: string, axis: string }[]} by id, each once
  */
 export function splitAxes(now, after, changes, proposal) {
-  const whole = { ...now, ...after }, origins = originsOf(proposal);
+  const whole = { ...now, ...after }, origins = originsOf(now, proposal);
   const [axesNow, axesAll] = [now, whole].map(axesIn);
   // Only a part whose axes the whole edit changes can be parted from its values, so most edits end here.
   const parts = new Set([...axesAll].filter(([id, axes]) => axesNow.has(id) && (origins.has(id) || JSON.stringify([...axes]) !== JSON.stringify([...axesNow.get(id) ?? []]))).map(([id]) => id));
