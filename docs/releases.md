@@ -2,6 +2,51 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.4.1, 29 December 2026
+
+Take this one if the chat's agent or another client works on your fonts. A command one of them writes could pass itself off as yours and export a file without asking you. That is closed.
+
+**Open again,** if you first opened the project from a `.glyphs` file: a few marks with two suffixes, and some Khmer, Telugu and Kannada signs, got a wrong width (#1241). Only the original brings it in.
+
+**Export again,** a font with below-base forms such as `ta-kannada.below`. 0.4.0 did not attach some of them to their base (#1233).
+
+### New
+
+- **The chat on the public page answers.** At https://kimgranlund.github.io/stemma/ you can ask Claude without a key of your own. A visitor has 20 model calls a day, which is about five requests, and all visitors together have 100. What you write, and the parts of the font the agent looks at, go to Anthropic by way of Cloudflare. Pictures cannot be sent there.
+
+### Mended
+
+- **A command cannot say who gives it.** An agent's line could name you as the one who ran it, and the next export was written without asking (#1278). Every earlier version has this fault.
+- **A glyph or a kerning row with a name such as `constructor` or `__proto__` no longer reaches the whole app.** Measuring one beside other glyphs could stop the page, and blending a master over such kerning could make the next save fail, or move the number of glyphs past which an agent has to ask you. A blend, a copy of the kerning and Compress now stop where they cannot keep such a row, and name it (#1276).
+- **A rename reaches the names that link styles** in fonts opened from a `.glyphs` file, so Windows apps no longer group "Other Sans" under its old name. A name that says something else is kept (#1230).
+- **A misspelt axis name in a designspace** is left out and told as the file is opened. It gave the font an axis nobody drew, which the next save wrote (#1266).
+- **An axis with no tag or no name** gets one as the file is opened, and the report says which. A save wrote such an axis as three, or its masters lost their places. With two axes that have no name, a place with no name is left out and told (#1269).
+- **A new master or intermediate layer starts from the shape the font shows there,** also where a master lacks the glyph or an axis runs past its last drawing (#1218).
+- **A smart part that loses its places on the axis is told** at the step that does it, by `check` and when the font is opened. A `.glyphs` export refuses a layer with no place, by name (#1222, #1251).
+- **A restored smart part whose axes had each other's names** is not accepted without the glyph that places it (#1177).
+- **Edits in a font of thousands of glyphs** take less than half the time (#991).
+
+### What else is different
+
+- The zip of static fonts, and its folder, have the family's name and no longer the project's, from `stemma export --ci --out` too.
+- `check --strict` fails on a font with a smart part that cannot be used.
+- An earlier version does not read a saved script that renames or adds a master, that makes a layer where the two ways of drawing it differ, or that worked on a name such as `constructor`. An older script that worked on such a name stops there and says why. Where a line in the script lets it go on, it names that line.
+
+### Known to be wrong
+
+What 0.4.0 lists still holds, but for the lines on #1241, #1230, #1233, #1218 and #1222, as do 0.3.0's but for those on #1177 and #991. Also:
+
+- When a client's accept was refused, a replay of the saved script accepts that proposal, says so and stops (#1281).
+- In a few places a glyph, a kerning row or a master with a name such as `constructor` is left out or told wrongly (#1277).
+- A checkpoint that an earlier version made of a designspace with a tagless axis is still saved with three axes once it is restored (#1280).
+- The first save of a designspace whose places go by the axis's tag can say that it left out parts, though nothing is lost, and an axis with an empty tag cannot be renamed (#1282).
+- `apply serif` finds no stroke ending that is written with its glyph and master (#1272).
+- Where a designspace's numbers do not tell which master is the default, Stemma can take the first one listed without saying so, and a save moves the axis's default there (#1271).
+
+### Not tried
+
+As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself.
+
 ## 0.4.0, 28 December 2026
 
 Fonts can go further: onto a website, into a variable font with the curves you drew, and out as an italic beside its upright. Opening a `.glyphs` file and exporting from one lose much less.
@@ -107,7 +152,6 @@ Mostly about trust: there are far fewer ways for your work to be lost or changed
 - Restoring a smart part whose axes had each other's names, and accepting only the glyph that places it, changes that glyph's shape (#1177). Rare.
 - The keyboard focus is hard to see on the selected cell of the Glyphs pane (#1171).
 - An inline can shrink to a dot half way between two masters whose paths run in opposite directions, with nothing said (#737).
-- The chat may accept another agent's proposal that deletes a master and adds it again, which can change that master's values in the font's system.
 - A smart part whose axis was renamed before this version can hold settings under the old name. This version stops that happening and does not mend it.
 - A `metainfo.plist` of the wrong type still passes `export --ci`. The open names it.
 - An inline is refused where it cannot follow an arm shorter than its stem is wide, as in Impact's 4, and can kink at the foot of a letter such as Comic Sans's b.

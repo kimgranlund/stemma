@@ -1,6 +1,6 @@
 {
   "name": "stemma",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "A co-pilot for type designers: an editor in the browser that measures, finds and draws when you ask.",
   "type": "module",
