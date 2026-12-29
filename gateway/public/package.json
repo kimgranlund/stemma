@@ -1,0 +1,6 @@
+{
+  "name": "stemma-public-chat",
+  "private": true,
+  "description": "Wrangler, which puts the public chat's Worker on Cloudflare. Nothing else of Stemma uses it.",
+  "devDependencies": { "wrangler": "4.177.0" }
+}

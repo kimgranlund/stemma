@@ -177,6 +177,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
 | `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
+| `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
