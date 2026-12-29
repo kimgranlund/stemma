@@ -41,7 +41,7 @@ export function acceptWarnings(summarize, p, font, now, said, changes, takes) {
   const all = [
     ...said.filter((w) => w.code !== 'incompatible' && (!w.glyph || takes(w.glyph))),
     ...Object.entries(changes).flatMap(([glyph, g]) => (g ? checkCompatibility(g.layers).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph })) : [])),
-    ...smartWarnings(font, now, changes),
+    ...smartWarnings(now, changes),
   ];
   const shown = new Set(p.warned), keys = warningKeys(font, changes, all), fresh = all.filter((_, i) => !shown.has(keys[i]));
   return namedWarnings(summarize, fresh, p.hasFontOps).map(text);

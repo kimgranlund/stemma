@@ -6,14 +6,12 @@ import { smartProblems } from '../core/smart.js';
 
 /**
  * The problems an open and check tell of, for the parts an edit changed.
- * @param {Font} was the font before it @param {Font} now the font it leaves @param {Record<string, Glyph | null | undefined>} after the glyphs it changed, by the names they have now
+ * @param {Font} now the font it leaves @param {Record<string, Glyph | null | undefined>} after the glyphs it changed, by the names they have now
  * @returns {{ code: string, message: string, ids: string[], glyph: string }[]}
  */
-export function smartWarnings(was, now, after) {
+export function smartWarnings(now, after) {
   const parts = Object.keys(after).map((name) => now.glyphs[name]).filter(Boolean);
   return smartProblems(now, parts).map(({ glyph, problem, fix }) => {
-    const { id, axes } = now.glyphs[glyph], before = Object.values(was.glyphs).find((g) => g.id === id);
-    const gone = before?.axes?.length && !axes?.length ? ' Only an undo brings back the places on the axis and the values of the placements.' : '';
-    return { code: 'smartPart', message: `${glyph} ${axes?.length ? 'cannot use its smart layers: ' : ''}${problem}. ${fix}${gone}`, ids: [], glyph };
+    return { code: 'smartPart', message: `${glyph} ${now.glyphs[glyph].axes?.length ? 'cannot use its smart layers: ' : ''}${problem}. ${fix}`, ids: [], glyph };
   });
 }

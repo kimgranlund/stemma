@@ -599,6 +599,37 @@ test('a part with two faults has a problem and a fix for each, and check says wh
   const { proposal } = t.tools.edit([LOSE[1]], { propose: true });
   assert.match(said(t.tools.check(proposal)).map((w) => w.message).join(), /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)\. .*addGlyphAxis/);
   assert.match(said((await t.tools.check(PART)).warnings).map((w) => w.message).join(), /^smart layer s1 sits where the master layer does/);
+  const u = await session(), moved = u.tools.edit([LOSE[0]], { propose: true });
+  assert.match(said(u.tools.check(moved.proposal)).map((w) => w.message).join(), /^smart layer s1 sits where the master layer does/, 'the other parts of the font it needs are the proposal\'s own');
+  assert.deepEqual(said((await u.tools.check(PART)).warnings), []);
+});
+
+test('an edit that deletes the last axis of a part says that the values are gone, whatever it does to the part after', async () => {
+  const values = (/** @type {any} */ s) => Object.values(s.font.glyphs).flatMap((/** @type {any} */ g) => Object.values(g.layers).flatMap((/** @type {any} */ l) => (l.components ?? []).filter((/** @type {any} */ c) => c.base === PART).map((/** @type {any} */ c) => c.values?.height ?? null))).filter((v) => v !== null);
+  const lost = (/** @type {any} */ r) => (r.warnings ?? []).filter((/** @type {string} */ w) => w.startsWith('noAxisLeft'));
+  const remove = { op: 'deleteSmartLayer', args: { glyph: PART, id: 's1' } }, again = { op: 'addGlyphAxis', args: { glyph: PART, name: 'height', min: 0, max: 100 } };
+  for (const [last, smart] of /** @type {[any, number][]} */ ([[remove, 0], [again, 1]])) {
+    const s = await session();
+    assert.ok(values(s).length, 'the placements set the axis');
+    const r = s.tools.edit([...LOSE, last], { why: 'the axis goes' });
+    assert.deepEqual(values(s), []);
+    assert.equal(lost(r).length, 1, last.op);
+    assert.equal(r.warnings.filter((/** @type {string} */ w) => w.startsWith('smartPart')).length, smart, last.op);
+    s.tools.history('undo');
+    assert.ok(values(s).length, 'an undo brings them back');
+    // A proposal says it, so the accept that runs its steps again does not; one that did not say it does.
+    for (const told of [true, false]) {
+      const t = await session(), { proposal } = t.tools.edit([...LOSE, last], { propose: true });
+      if (!told) t.state.proposals.get(proposal).warned = [];
+      t.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Another' } }]);
+      assert.equal(lost(t.tools.commit(proposal)).length, told ? 0 : 1);
+    }
+  }
+  // An axis that leaves another, and one of a part with no smart layer, are what the person asked for.
+  const s = await session();
+  s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: PART, name: 'width', min: 0, max: 100 } }]);
+  assert.deepEqual(lost(s.tools.edit([{ op: 'deleteGlyphAxis', args: { glyph: PART, name: 'width' } }])), []);
+  assert.deepEqual(lost(s.tools.edit([remove, LOSE[1]])), []);
 });
 
 test('an edit warns of the part it ends with, not of its steps, and an accept that runs them again says it only where the proposal did not', async () => {
@@ -611,7 +642,7 @@ test('an edit warns of the part it ends with, not of its steps, and an accept th
   lose(t);
   const [none, ...more] = said(t.tools.edit([{ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: {} } }], { why: 'nowhere' }));
   assert.match(none, /_part\.stem has smart layers and no axis.*Add the axis again \(addGlyphAxis\) and put each layer/);
-  assert.doesNotMatch(none, /Only an undo/);
+  assert.doesNotMatch(none, /only an undo/);
   assert.deepEqual(more, []);
   // Every layer that sits on the master is named. Only a file can hold two there.
   const twice = structuredClone((await session()).font), first = twice.masters[0].id, layers = twice.glyphs[PART].smartLayers[first];
@@ -632,7 +663,8 @@ test('an edit warns of the part it ends with, not of its steps, and an accept th
 
 test('an axis given back says that the smart layers have no place on it, and an open lists a part with smart layers and no axis', async () => {
   const s = await session(), said = lose(s);
-  assert.match(said[1], /smartPart: _part\.stem has smart layers and no axis.*Add the axis again .*deleteSmartLayer.*Only an undo brings back the places/);
+  assert.match(said[1], /smartPart: _part\.stem has smart layers and no axis.*Add the axis again .*deleteSmartLayer/);
+  assert.match(said[1], /noAxisLeft: _part\.stem lost its last axis, height: only an undo brings back the places on it and the values of the placements/);
   const [p, ...more] = smartProblems(s.font);
   assert.deepEqual([p.glyph, more], [PART, []]);
   assert.match(p.problem, /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)$/);

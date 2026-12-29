@@ -154,6 +154,8 @@ export function register(registry) {
       if (g.smartLayers) next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => withLocation(l, rekey(l.location, name, null)))]));
       font.glyphs[glyph] = next;
       mapPlacements(font, glyph, (values) => rekey(values, name, null));
+      // Said by the step, since no later one brings them back. What the part itself lacks at the end is said of the finished edit (src/agent/smartWarnings.js).
+      if (!axes.length && smartIds(g).length) ctx.warn('noAxisLeft', `${glyph} lost its last axis, ${name}: only an undo brings back the places on it and the values of the placements`);
       return { axes };
     },
   });
