@@ -17,6 +17,8 @@
 //   opsDrift(header, registry)                         the used ops whose version changed or that are gone
 //   replayScript(text, { registry, run })              replay it line by line, with that warning
 
+import { CALLER_KINDS } from '../core/policy.js';
+
 /** @typedef {{ format: number, ops: { version: string, used: Record<string, string> } | null, font: string | null, from: string | null }} ScriptHeader */
 
 /**
@@ -251,7 +253,8 @@ export function opsDrift(header, registry) {
 /**
  * Replay a saved script, line by line, through run (runCommand on a session opened at the font the
  * script starts from, with record: false). Header and other comments run nothing, "# ids" lines give
- * the next act its ids, and a "# failed" line must fail again. Stops at the first line that fails
+ * the next act its ids, and a "# failed" line must fail again,
+ * as the caller it names when no mark before it says whose it is. Stops at the first line that fails
  * when it ran live, or runs when it failed: what it does then, and a $p number it takes, are not what
  * the lines after it mean. Returns the drift warning (opsDrift) and what did not replay.
  * @param {string} text
@@ -275,8 +278,9 @@ export async function replayScript(text, { registry, run }) {
     // Format 1: every act ran under what is now the agent's row, so each replays under it (SCRIPT_FORMAT).
     if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent', { replay });
     // Until 29 December 2026 a tool's call that failed had no mark of its caller. The line names it, so it replays as that caller's (#1281).
-    if (replay && failed && !marked && failed[1] !== 'person') await run(`# by ${failed[1]}`, { replay });
-    marked = isHeldMark(raw) || /^#\s*by \w+$/.test(raw.trim());
+    if (replay && failed && !marked && failed[1] !== 'person' && /** @type {readonly string[]} */ (CALLER_KINDS).includes(failed[1])) await run(`# by ${failed[1]}`, { replay });
+    // A blank line leaves the mark before it as it is, as runCommand does.
+    if (raw.trim()) marked = isHeldMark(raw) || /^#\s*by \w+$/.test(raw.trim());
     try { await run(line, { replay }); } catch (x) { err = x; }
     // A line that failed over a name every object has may have written on what they share before it failed (APART_MARK).
     if (replay && err?.sharedName !== undefined && !apart) {

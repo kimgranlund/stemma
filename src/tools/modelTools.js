@@ -837,8 +837,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       // stopped: the edit would have written over a change the agent had not been told of, so it never ran (src/agent/unseen.js).
       const stopped = err?.name === 'UnseenChange';
       // Marked with its caller, as a typed line that failed is: a replay as the designer would run what this caller was refused (#1281).
-      const held = err?.name === 'RequestLimit' ? 'request' : by !== 'person';
-      record(session, name, cli, { by, before, held, error: content, sharedName: err?.sharedName, ...(stopped ? { stopped } : {}) });
+      record(session, name, cli, { by, before, held: by !== 'person', error: content, sharedName: err?.sharedName, ...(stopped ? { stopped } : {}) });
       return { isError: true, content, cli, ...(stopped ? { stopped } : {}) };
     }
   }
