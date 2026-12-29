@@ -504,6 +504,7 @@ function accentedFont(families, users) {
 // 2026-12-28 (#991): an edit goes through the glyphs it changed and no others, so in 3,000 glyphs a nudge takes about two fifths of what it took: 1.0 to 2.7 ms
 // where it took 2.95 to 6.1, five runs each in turn on a Mac at work. What is left is mostly the copies of the list of glyphs.
 // CI took up to 9.5 before this (the slowest of its last eight runs), and up to 3.9 in the six runs after it (29 December 2026), so those are held to 10, and 100 accents to a few times what none cost in the same run.
+// They come down to 4 by the rule of HELD_MS (#737): once CI's slowest run of each is under 3.5 ms.
 test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
   const took = new Map();
   for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 10], [1000, 'U0', 100, 10], [1000, 'alone', 0, 10]])) {

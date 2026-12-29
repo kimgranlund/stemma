@@ -29,9 +29,9 @@ The study of 15 December 2026, [glyphs-parity.md](glyphs-parity.md), named 27 li
 
 ### 4. Stay quick with large fonts
 
-First an edit in a font of 3,000 glyphs (#991), then opening very large projects. A cache that reopens them in about half the time is built and set aside (#498; its last part is pull request #619, closed, on the branch `claude/reopen-cache-wired`).
+An edit in a font of 3,000 glyphs is quick now (#991: 1.4 to 3.9 ms on CI). Next is opening very large projects. A cache that reopens them in about half the time is built and set aside (#498; its last part is pull request #619, closed, on the branch `claude/reopen-cache-wired`).
 
-**Done when** #991 is, and a very large project opens in a time Kim agrees to. The size and the time are not set yet.
+**Done when** a very large project opens in a time Kim agrees to. The size and the time are not set yet.
 
 ## Not now
 
