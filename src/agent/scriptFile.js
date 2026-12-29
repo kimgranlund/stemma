@@ -266,14 +266,17 @@ export async function replayScript(text, { registry, run }) {
   const replay = header !== null;
   /** @type {string[]} */
   const failures = [];
-  let apart = false;
+  let apart = false, marked = false;
   for (const raw of text.split('\n')) {
-    const failed = raw.match(/^#\s*failed \([^)]*\):\s*(.*)$/);
-    const line = failed ? failed[1] : raw;
+    const failed = raw.match(/^#\s*failed \(([^)]*)\):\s*(.*)$/);
+    const line = failed ? failed[2] : raw;
     /** @type {any} */
     let err = null;
     // Format 1: every act ran under what is now the agent's row, so each replays under it (SCRIPT_FORMAT).
     if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent', { replay });
+    // Until 29 December 2026 a tool's call that failed had no mark of its caller. The line names it, so it replays as that caller's (#1281).
+    if (replay && failed && !marked && failed[1] !== 'person') await run(`# by ${failed[1]}`, { replay });
+    marked = isHeldMark(raw) || /^#\s*by \w+$/.test(raw.trim());
     try { await run(line, { replay }); } catch (x) { err = x; }
     // A line that failed over a name every object has may have written on what they share before it failed (APART_MARK).
     if (replay && err?.sharedName !== undefined && !apart) {
