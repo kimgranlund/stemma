@@ -1,5 +1,5 @@
-// The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, and the check that
-// neither is changed alone (scripts/build-texts.mjs, scripts/share-card.mjs).
+// The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, the sentences in
+// the other pages, the README, the intent and the package, and the check that none is changed alone (scripts/build-texts.mjs, scripts/share-card.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -67,7 +67,11 @@ test('the share card is the one of this line, this logo and this font, unchanged
 test('each other place has its text once, and one that differs, is gone or is there twice is named', () => {
   const file = (/** @type {string} */ f) => String(read(f));
   assert.deepEqual(textProblems(file, product), []);
-  assert.deepEqual(Object.keys(PLACES), ['about.html', 'design-system/index.html', 'docs/INTENT.md', 'AGENTS.md', 'README.md', 'package.json']);
+  const p = product, tags = (/** @type {any} */ t) => [`<title>${t.title}</title>`, `<meta name="description" content="${t.description}">`];
+  assert.deepEqual(Object.fromEntries(Object.entries(PLACES).map(([name, texts]) => [name, texts(p)])), {
+    'about.html': tags(p.about), 'design-system/index.html': tags(p.guide), 'docs/INTENT.md': [p.intent, `**P-007. ${p.storage}**`], 'AGENTS.md': [p.intent],
+    'README.md': [`${p.card.line}. ${p.page.description}`, p.license], 'package.json': [`"description": "${p.package}"`],
+  });
   for (const [name, texts] of Object.entries(PLACES)) for (const text of texts(product)) {
     for (const change of ['', `${text} ${text}`, text.toUpperCase()]) {
       const [said, ...more] = textProblems((f) => (f === name ? file(f).replace(text, () => change) : file(f)), product);

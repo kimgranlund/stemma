@@ -8,7 +8,7 @@ Built so far: one operation kernel shared by the canvas, the agent and Web Worke
 
 ## Run it
 
-No build step. The runtime dependencies are vendored in `src/vendor/` with their licences: opentype.js, which reads built fonts back for `sample compare`, and Solid 2.0 for the panels (Kim approved Solid on 12 December 2026). You need Node 22 or later; `npm install` adds three devDependencies, used only by the checks: TypeScript, which checks types (Kim approved it on 12 December 2026); harfbuzzjs, HarfBuzz compiled to WebAssembly, which shapes the exported fonts in the tests (Kim approved it on 13 December 2026); and Playwright, which drives Chromium for the browser smokes (Kim approved it on 13 December 2026; `npx playwright install chromium` fetches its browser). None is loaded by the app.
+No build step. The runtime dependencies are vendored in `src/vendor/` with their licenses: opentype.js, which reads built fonts back for `sample compare`, and Solid 2.0 for the panels (Kim approved Solid on 12 December 2026). You need Node 22 or later; `npm install` adds three devDependencies, used only by the checks: TypeScript, which checks types (Kim approved it on 12 December 2026); harfbuzzjs, HarfBuzz compiled to WebAssembly, which shapes the exported fonts in the tests (Kim approved it on 13 December 2026); and Playwright, which drives Chromium for the browser smokes (Kim approved it on 13 December 2026; `npx playwright install chromium` fetches its browser). None is loaded by the app.
 
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set

@@ -155,10 +155,10 @@ OPFS root/
 - **Safe writes.** Each changed file is written as `name.stemma-tmp` and then renamed. `cache/journal.jsonl` records the batch, and a second line marks it once every temp file has been written. The next open or save finishes an interrupted save if that line is there, and rolls it back if it is not.
 - **Durability.** On the first save, Stemma calls `navigator.storage.persist()`. If the browser refuses, it says so, because unpersisted OPFS data can be evicted under storage pressure. Firefox asks the person first; a save or an export does not wait for the answer, and a later save tells of a no (#1242).
 
-| Browser | Open from disk | Save to disk | Offline |
-|---|---|---|---|
-| Chrome, Edge | `showDirectoryPicker()` links a `.stemma` folder; saves sync back to it | live, to the linked folder | yes |
-| Firefox, Safari | pick a folder (`webkitdirectory`) or a `.stemma.zip`; this imports a copy | download `.stemma.zip` | yes |
+| Browser | Open from disk | Save to disk |
+|---|---|---|
+| Chrome, Edge | `showDirectoryPicker()` links a `.stemma` folder; saves sync back to it | live, to the linked folder |
+| Firefox, Safari | pick a folder (`webkitdirectory`) or a `.stemma.zip`; this imports a copy | download `.stemma.zip` |
 
 Sync to a linked folder writes only the files that changed. It keeps a hash per file from the last sync, or from the moment the folder was opened, in `cache/linked.json`. A file that changed on disk since then is not overwritten; it is listed as a conflict. `originals/` is joined instead: each side gets what it lacks, and nothing there is a conflict (`docs/design/originals.md`). The zip is the same tree without `cache/`.
 

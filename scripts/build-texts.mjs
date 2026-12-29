@@ -12,7 +12,7 @@ import { CARD, SIZE, cardProblem, esc } from './share-card.mjs';
 
 /** @typedef {{ title: string, description: string }} Head */
 /** @typedef {{ site: string, page: Head & { chatRecorded: string, chatLive: string }, card: { line: string, alt: string }, about: Head, guide: Head,
- *   intent: string, package: string, license: string }} Product */
+ *   intent: string, storage: string, package: string, license: string }} Product */
 
 const START = '<!-- The product\'s texts: change src/ui/product.json, then run node scripts/build-texts.mjs -->', END = '<!-- /texts -->';
 
@@ -36,7 +36,7 @@ const head = (/** @type {Head} */ t) => [`<title>${esc(t.title)}</title>`, `<met
 export const PLACES = {
   'about.html': (p) => head(p.about),
   'design-system/index.html': (p) => head(p.guide),
-  'docs/INTENT.md': (p) => [p.intent],
+  'docs/INTENT.md': (p) => [p.intent, `**P-007. ${p.storage}**`],
   'AGENTS.md': (p) => [p.intent],
   'README.md': (p) => [`${p.card.line}. ${p.page.description}`, p.license],
   'package.json': (p) => [`"description": ${JSON.stringify(p.package)}`],
