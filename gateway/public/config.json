@@ -4,8 +4,8 @@
   "efforts": ["low", "medium", "high"],
   "effort": "medium",
   "limits": {
-    "callsPerDay": 100,
-    "callsPerVisitor": 20,
+    "callsPerDay": "none",
+    "callsPerVisitor": "none",
     "requestBytes": 98304,
     "messages": 60,
     "messageChars": 20000,

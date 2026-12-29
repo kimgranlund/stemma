@@ -13,6 +13,8 @@ import { modelView } from '../evals/modelView.mjs';
 import { SSEParser, Turn, echo } from '../src/agent/stream.js';
 
 const built = build(), { settings } = built, { limits } = settings;
+/** The Worker with limits of a day, which the committed settings have turned off. */
+const LIMITED = { ...built, settings: { ...settings, limits: { ...limits, callsPerDay: 100, callsPerVisitor: 20 } } };
 const SECRET = 'sk-stand-in-for-a-key', WORDS = 'my very private words', NOON = Date.parse('2026-12-28T12:00:00Z');
 /** Every header of an answer that was counted but for its type: nothing of the API's, and the visitor's own count alone. */
 const COUNTED = { 'access-control-allow-origin': settings.origin, vary: 'origin', 'cache-control': 'no-store', 'x-your-calls-today': '1' };
@@ -49,7 +51,7 @@ function setup({ over = built, env = {}, reply = () => new Response('event: ping
 test('the committed settings, and the marks and lengths that the price rests on', () => {
   assert.deepEqual(settings, {
     origin: 'https://kimgranlund.github.io', models: { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }, efforts: ['low', 'medium', 'high'], effort: 'medium',
-    limits: { callsPerDay: 100, callsPerVisitor: 20, requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
+    limits: { callsPerDay: 'none', callsPerVisitor: 'none', requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
   });
   assert.deepEqual(linesOf('gateway/public/wrangler.toml'), [
     'name = "stemma-public-chat"', 'main = "entry.mjs"', 'compatibility_date = "2026-12-01"', 'workers_dev = true', 'preview_urls = false', '[observability]', 'enabled = false',
@@ -86,8 +88,9 @@ test('a missing key, count or setting, or one misspelt or no whole number above 
   for (const k of Object.keys(limits)) {
     const { [k]: value, ...rest } = limits;
     broken.push([`no ${k}`, withSettings({ ...settings, limits: rest })], [`${k} misspelt`, withSettings({ ...settings, limits: { ...rest, [`${k}s`]: value } })], [`${k} beside a misspelt one`, withSettings({ ...settings, limits: { ...limits, [`${k}s`]: value } })]);
-    for (const bad of [0, -1, 1.5, String(value), null, Infinity]) broken.push([`${k} ${bad}`, withSettings({ ...settings, limits: { ...limits, [k]: bad } })]);
+    for (const bad of [0, -1, 1.5, '7', null, Infinity]) broken.push([`${k} ${bad}`, withSettings({ ...settings, limits: { ...limits, [k]: bad } })]);
   }
+  for (const k of Object.keys(limits)) for (const bad of [...(/^callsPer/.test(k) ? [] : ['none']), 'None', '', 'no']) broken.push([`${k} "${bad}"`, withSettings({ ...settings, limits: { ...limits, [k]: bad } })]);
   broken.push(['a model the gateway does not name', withSettings({ ...settings, models: { sonnet: 'claude-sonnet-9' } })], ['an effort it does not name', withSettings({ ...settings, efforts: ['medium', 'huge'] })], ['a default off the list', withSettings({ ...settings, effort: 'max' })], ['one more setting', withSettings({ ...settings, retries: 2 })]);
   for (const [why, parts] of broken) {
     const { ask, sent, storage } = setup(parts), get = await ask(null, { method: 'GET' }), post = await ask();
@@ -179,8 +182,18 @@ test('the answer is the API\'s own stream, which the Worker does not read', asyn
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
 });
 
-test('the 21st call of a visitor and the 101st of the day are refused, also when all arrive at once', async () => {
-  const { ask, sent, storage } = setup(), own = await Promise.all(Array.from({ length: 25 }, () => ask()));
+test('with no limit of a day every call is counted and none refused, and either limit holds by itself', async () => {
+  const { ask, sent, storage } = setup(), all = await Promise.all(Array.from({ length: 130 }, (_, i) => ask(undefined, { ip: i < 110 ? '203.0.113.7' : '198.51.100.1' })));
+  assert.deepEqual([all.every((r) => r.status === 200), sent.length, storage.held.get('all')], [true, 130, 130]);
+  assert.equal((await ask()).headers.get('x-your-calls-today'), '111');
+  for (const [k, whose] of [['callsPerVisitor', 'visitor'], ['callsPerDay', 'day']]) {
+    const one = setup({ over: { ...built, settings: { ...settings, limits: { ...limits, [k]: 2 } } } });
+    assert.deepEqual([(await one.ask()).status, (await one.ask()).status, (await (await one.ask()).json()).whose], [200, 200, whose]);
+  }
+});
+
+test('with limits of a day, the 21st call of a visitor and the 101st of the day are refused, also when all arrive at once', async () => {
+  const { ask, sent, storage } = setup({ over: LIMITED }), own = await Promise.all(Array.from({ length: 25 }, () => ask()));
   const good = own.filter((r) => r.status === 200), over = await Promise.all(own.filter((r) => r.status === 429).map((r) => r.json()));
   assert.deepEqual([good.length, sent.length, good.map((r) => Number(r.headers.get('x-your-calls-today'))).sort((a, b) => a - b)], [20, 20, Array.from({ length: 20 }, (_, i) => i + 1)]);
   assert.deepEqual(over, Array(5).fill({ code: 'limit', whose: 'visitor', again: '2026-12-29T00:00:00.000Z', error: 'You have used all of today\'s answers in this chat.' }));
@@ -193,7 +206,7 @@ test('the 21st call of a visitor and the 101st of the day are refused, also when
 
 test('a day starts at midnight UTC at zero, and a call from before it that comes late does not clear it', async () => {
   let at = Date.parse('2026-12-28T23:59:59Z');
-  const { ask, storage } = setup({ now: () => at });
+  const { ask, storage } = setup({ over: LIMITED, now: () => at });
   await ask(); await ask();
   at += 1000;
   const first = await ask();
@@ -220,7 +233,7 @@ test('a count that fails or answers something else refuses, and the next call is
 });
 
 test('one visitor is an IPv4 address, or the first half of an IPv6 one', async () => {
-  const { ask, storage } = setup(), home = [];
+  const { ask, storage } = setup({ over: LIMITED }), home = [];
   for (let i = 0; i < 21; i++) home.push((await ask(undefined, { ip: `2001:db8:0:1::${i.toString(16)}` })).status);
   assert.deepEqual(home, [...Array(20).fill(200), 429], 'a home with many addresses is one visitor');
   const name = (/** @type {{ held: Map<string, any> }} */ s) => [...s.held.keys()].find((k) => k.startsWith('v:')), other = setup({ env: { [KEY]: 'sk-another-stand-in' } });
