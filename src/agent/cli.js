@@ -92,6 +92,10 @@ import { parseSystemValues, parseSystemNames } from './systemTools.js';
 
 export { COMMANDS };
 
+/** @import { Font, Layer, Path } from '../core/types.js' */
+/** The session a line runs in (createSession in session.js), which has no type of its own yet (#1025). @typedef {any} Session */
+
+/** A value as typed on a line: true, false, null, a number, JSON, or else the text. @param {string} v @returns {unknown} */
 function coerce(v) {
   if (v === 'true') return true;
   if (v === 'false') return false;
@@ -118,10 +122,12 @@ function listAfter(cmd, read, i) {
  * Parse "key=value key.sub=value" pairs, with comma lists for array arguments. A name every object has (__proto__, constructor) is no
  * argument: its part would be written on what all objects share, where a line's word could name its own caller (SD3). A part may
  * have such a name, as a master can (x.valueOf=3), but for __proto__, which no object keeps as a part of its own.
+ * @param {string} op @param {string[]} tokens
  */
 export function parseArgs(op, tokens) {
   const def = registry.get(op);
   const props = def.args.properties ?? {};
+  /** @type {Record<string, unknown>} */
   const args = {};
   for (const tok of tokens) {
     const eq = tok.indexOf('=');
@@ -135,7 +141,7 @@ export function parseArgs(op, tokens) {
     if (rest.length) {
       args[head] ??= {};
       if (typeof args[head] !== 'object') throw new Error(`${op}: ${head} is given a value of its own and ${key}; give only one of the two`);
-      args[head][part] = value;
+      /** @type {Record<string, unknown>} */ (args[head])[part] = value;
     } else args[head] = value;
   }
   return args;
@@ -209,7 +215,7 @@ function namedOption(rest, name) {
 
 const APPLY_OPTIONS = new Set(['mode', 'why']);
 
-/** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
+/** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] @param {string} rest @returns {[treatment: string, target: string | string[] | undefined, params: Record<string, unknown>, options: Record<string, unknown>]} */
 export function parseApply(rest) {
   // The words after a lone -- (outside quotes) are the why, as for edit: never a parameter.
   const { body, why } = splitWhy(rest);
@@ -223,7 +229,11 @@ export function parseApply(rest) {
   }
   const treatment = toks.splice(0, take).join(' ');
   words.splice(0, take);
-  const params = {}, options = {}, target = [];
+  /** @type {Record<string, unknown>} */
+  const params = {};
+  /** @type {Record<string, unknown>} */
+  const options = {};
+  const target = [];
   /** @type {string[] | null} */
   let ids = null;
   for (let i = 0; i < toks.length; i++) {
@@ -259,7 +269,7 @@ const PERSON = /** @type {const} */ ({ by: 'person' });
 /**
  * What a command's handler gets: the session, its tools (t), the text after the command word
  * (rest) and the command word as typed, lowercased (cmd), which tells aliases apart.
- * @typedef {{ session: any, t: any, rest: string, cmd: string, plan?: boolean, record?: boolean }} CommandInput  plan: the line had --plan (runCommand takes it out); record: command alone gets it, for the line it is given
+ * @typedef {{ session: Session, t: any, rest: string, cmd: string, plan?: boolean, record?: boolean }} CommandInput  plan: the line had --plan (runCommand takes it out); record: command alone gets it, for the line it is given
  */
 
 /**
@@ -285,8 +295,9 @@ export const COMMAND_TABLE = {
     const byIds = rest.match(/^--ids\s+("[^"]*"|'[^']*'|\S+)$/);
     if (byIds) {
       const ids = readList({ text: unquote(byIds[1]), quoted: /^["']/.test(byIds[1]) });
+      /** @type {Layer | undefined} */
       const layer = session.layer;
-      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...[...(layer?.anchors ?? []), ...(layer?.components ?? [])].map((/** @type {any} */ a) => a.id)]);
+      const have = new Set([...(layer?.paths ?? []).flatMap((p) => p.points.map((q) => q.id)), ...[...(layer?.anchors ?? []), ...(layer?.components ?? [])].map((a) => a.id)]);
       const missing = ids.filter((id) => !have.has(id));
       if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points, anchors or components in the glyph in view, or "select --none"`);
       session.canvas.setSelection(ids);
@@ -295,7 +306,7 @@ export const COMMAND_TABLE = {
     const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
     const set = session.state.sets.get(r.handle);
     // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
-    const ids = set.ids.filter((a) => !isInkAddress(a)).map((a) => a.split('/').pop());
+    const ids = set.ids.filter((/** @type {string} */ a) => !isInkAddress(a)).map((/** @type {string} */ a) => a.split('/').pop());
     session.canvas.setSelection(ids, { byAgent: true });
     const left = set.ids.length - ids.length;
     return { selected: ids.length, reading: r.reading, ...(left ? { junctionsNotSelected: left, note: `${left} junction${left === 1 ? '' : 's'} where paths overlap matched too; they are not drawn points, so they are not selected. apply ${r.handle} or cuts reaches them.` } : {}) };
@@ -343,7 +354,7 @@ export const COMMAND_TABLE = {
     if (ti >= 0 && (!given || isFlag(given))) throw new Error('interpolate: give the text right after --text, such as interpolate --text nnoo wght=500 (quote it if it holds spaces)');
     const flags = all.filter(isFlag).map((w) => w.text), names = all.filter((w) => !isFlag(w)).map((w) => w.text);
     const design = flags.includes('--design'), outline = flags.includes('--outline'), kern = !flags.includes('--no-kern');
-    if (text != null && names.length && glyphNamed(session.font, names[0]) && !session.font.masters.some((m) => m.name === names[0])) throw new Error(`interpolate: --text sets the line instead of one glyph; drop ${names[0]}, or spell it in the text (/${names[0]})`);
+    if (text != null && names.length && glyphNamed(session.font, names[0]) && !/** @type {Font} */ (session.font).masters.some((m) => m.name === names[0])) throw new Error(`interpolate: --text sets the line instead of one glyph; drop ${names[0]}, or spell it in the text (/${names[0]})`);
     const glyph = text == null && names.length && glyphNamed(session.font, names[0]) ? names.shift() : undefined;
     const at = !names.length ? undefined : names.length === 1 ? names[0] : names;
     return t.interpolate(glyph, { at, design, outline, ...(text != null ? { text, kern } : {}) });
@@ -362,7 +373,7 @@ export const COMMAND_TABLE = {
     const horizontal = flags.found.has('horizontal'), tag = flags.found.has('tag');
     body = flags.rest;
     // --taper 6 or --taper=6; a bare flag or a word that is not a number is refused, never read as the glyph.
-    const value = (f) => {
+    const value = (/** @type {string} */ f) => {
       const m = hideQuoted(body).match(new RegExp(`(^|\\s)--${f}(?:=(\\S*)|\\s+(?!--)(\\S+))?(?=\\s|$)`));
       if (!m) return undefined;
       const end = /** @type {number} */ (m.index) + m[0].length, hidden = m[2] ?? m[3];
@@ -379,7 +390,7 @@ export const COMMAND_TABLE = {
     let { body, why } = bodyAndWhy(cmd, rest);
     // The designer may leave the why out; for anyone else the undo step would carry the operation's name. A plan makes none.
     if (!plan && !why?.trim() && asksDesigner(callerOf(session).by)) throw new Error(`${cmd}: say why in a few words, as in ${cmd} setWidth width=640 -- Wider n; the undo step carries them.`);
-    const opts = /** @type {Record<string, any>} */ ({ why, line: true, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
+    const opts = /** @type {Record<string, unknown>} */ ({ why, line: true, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
     const flags = takeFlags(body, ['propose', 'all-masters', 'this-master', 'every-master']);
     body = flags.rest;
     if (flags.found.has('propose')) opts.propose = true;
@@ -387,7 +398,7 @@ export const COMMAND_TABLE = {
     // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
     if (flags.found.has('this-master') && flags.found.has('every-master')) throw new Error(`${cmd}: give --this-master or --every-master, not both`);
     const scope = flags.found.has('this-master') ? 'this' : flags.found.has('every-master') ? 'all' : undefined;
-    const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
+    const scoped = (/** @type {Record<string, unknown>[]} */ list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
     // --glyph and --master: the glyph and master the steps default to (the model's lines name the ones in view).
     for (const name of ['glyph', 'master']) { const o = takeOption(body, name); if (o.value !== undefined) opts[name] = o.value; body = o.rest; }
     body = body.trim();
@@ -398,7 +409,7 @@ export const COMMAND_TABLE = {
     const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
     if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) {
       // The selection can hold anchors and ids an undo removed; an op that takes ids means the points among them.
-      const have = new Set((session.layer?.paths ?? []).flatMap((path) => path.points.map((q) => q.id)));
+      const have = new Set((session.layer?.paths ?? []).flatMap((/** @type {Path} */ path) => path.points.map((q) => q.id)));
       args.ids = [...session.state.selection].filter((id) => have.has(id));
     }
     return t.edit(scoped([{ op, args }]), opts);
@@ -417,10 +428,10 @@ export const COMMAND_TABLE = {
     // master NAME: the master in view, by name or id, or one of its intermediate layers, Light~i1. No name: which one it is.
     const name = tokenize(rest).join(' ');
     if (name) {
-      const ms = session.font.masters;
-      const named = (/** @type {string} */ n) => ms.find((/** @type {any} */ x) => x.name === n || x.id === n) ?? ms.find((/** @type {any} */ x) => x.name.toLowerCase() === n.toLowerCase());
+      const ms = /** @type {Font} */ (session.font).masters;
+      const named = (/** @type {string} */ n) => ms.find((x) => x.name === n || x.id === n) ?? ms.find((x) => x.name.toLowerCase() === n.toLowerCase());
       const cut = name.lastIndexOf('~'), whole = named(name), m = whole ?? (cut > 0 ? named(name.slice(0, cut)) : undefined);
-      if (!m) throw new Error(`master: no master ${name}. Masters: ${ms.map((/** @type {any} */ x) => x.name).join(', ')}.`);
+      if (!m) throw new Error(`master: no master ${name}. Masters: ${ms.map((x) => x.name).join(', ')}.`);
       session.canvas.setMaster(whole ? m.id : `${m.id}${name.slice(cut)}`);
     }
     const at = targetSpelling(session.font, session.state.master), master = masterNameOf(session);
@@ -513,8 +524,14 @@ export const COMMAND_TABLE = {
     // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
     const { body, why } = bodyAndWhy('tune', rest);
     const read = wordsOf(body), toks = read.map((w) => w.text);
-    const set = {}, opts = why ? { why } : {};
-    let clear = [], refs = [];
+    /** @type {Record<string, unknown>} */
+    const set = {};
+    /** @type {{ why?: string, preview?: boolean, glyph?: string }} */
+    const opts = why ? { why } : {};
+    /** @type {string[]} */
+    let clear = [];
+    /** @type {string[]} */
+    const refs = [];
     for (let i = 0; i < toks.length; i++) {
       const tok = toks[i];
       if (tok === '--preview') opts.preview = true;
@@ -529,7 +546,7 @@ export const COMMAND_TABLE = {
   recipes({ t, rest, plan }) {
     // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [--plan] [-- why]
     const { body, why } = bodyAndWhy('recipes', rest);
-    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
+    const opts = /** @type {Record<string, unknown>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const lines = [];
     for (const w of wordsOf(body)) {
       const tok = w.text;
@@ -545,7 +562,7 @@ export const COMMAND_TABLE = {
   draw({ t, rest, plan }) {
     // draw K [--replace] [--propose] [--plan] [--skeleton '{...}'] [-- why]
     const { body, why } = bodyAndWhy('draw', rest);
-    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
+    const opts = /** @type {Record<string, unknown>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const read = wordsOf(body), toks = read.map((w) => w.text);
     let target;
     for (let i = 0; i < toks.length; i++) {
@@ -562,7 +579,7 @@ export const COMMAND_TABLE = {
     const { body, why } = splitWhy(rest);
     const read = wordsOf(body), toks = read.map((w) => w.text);
     const action = toks[0] ?? 'show';
-    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
+    const opts = /** @type {Record<string, unknown>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const words = [];
     for (let i = 1; i < toks.length; i++) {
       if (!isFlag(read[i])) words.push(toks[i]);
@@ -588,6 +605,7 @@ export const COMMAND_TABLE = {
     // The model tool's spelling: project save | copy NAME | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
     const sp2 = rest.indexOf(' ');
     const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
+    /** @type {Record<string, string>} */
     const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
     if (!Object.hasOwn(ACTIONS, action)) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
     return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false, inner: true });
@@ -609,7 +627,10 @@ export const COMMAND_TABLE = {
     // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
     refuseWhy('new', rest);
     const read = wordsOf(rest), toks = read.map((w) => w.text);
-    const opts = { discard: false }, words = [];
+    /** @type {Record<string, unknown>} */
+    const opts = { discard: false };
+    const words = [];
+    /** @type {Record<string, string>} */
     const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
     for (let i = 0; i < toks.length; i++) {
       if (isName(read[i], i === 0)) words.push(toks[i]);
@@ -906,7 +927,7 @@ export const COMMAND_TABLE = {
  * Why a typed line must not run again on replay, or null: it deletes or drops work for good, or
  * writes outside the editor (each command's `once` in commandSpecs.js). Read before the line runs
  * (an accepted export is gone after).
- * @param {any} session @param {string} cmd @param {string} rest @returns {string | null}
+ * @param {Session} session @param {string} cmd @param {string} rest @returns {string | null}
  */
 function notReplayed(session, cmd, rest) {
   // A quoted first word is a name (isName), never one of the flags a command's once looks for.
@@ -919,7 +940,7 @@ export const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^
 /**
  * The shell, Find and chat use the same echo even when a malformed stage never
  * reaches a handler. Look outside quoted values before checking stage names.
- * @param {string} line
+ * @param {string} line @returns {string}
  */
 export function commandEcho(line) {
   if (!namesLookup(line)) return line;
@@ -986,7 +1007,7 @@ export function findLine(line) {
  * once and set again for each part of the line and each stage of a pipeline, and not across a wait, so what the
  * designer does meanwhile is theirs. A caller that holds its row until the line settles (the shell, CI, a replay)
  * goes on doing so.
- * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean } & Partial<LineCaller>} [opts]
+ * @param {Session} session @param {string} line @param {{ record?: boolean, inner?: boolean } & Partial<LineCaller>} [opts] @returns {Promise<any>}
  */
 export async function runCommand(session, line, { record = true, inner = false, by, turn = null, hold = false, replay } = {}) {
   if (by !== undefined && !CALLER_KINDS.includes(by)) throw new Error(`runCommand: no caller kind ${JSON.stringify(by)}; give one of ${CALLER_KINDS.join(', ')}`);
@@ -1050,7 +1071,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
  * Run a line a tool was given (docs/design/chat-commands.md, "The tool"): one command or one pipeline, as the
  * tool's caller. What a line can hold beside those is refused, and so is a command whose declaration says it is not
  * for a tool's line; a stage is read as runCommand reads it. A refused line ran nothing, so it writes no line.
- * @param {any} session @param {string} line @param {{ record?: boolean } & Partial<LineCaller>} [opts] by: the agent when not given
+ * @param {Session} session @param {string} line @param {{ record?: boolean } & Partial<LineCaller>} [opts] by: the agent when not given
  */
 export async function runToolLine(session, line, { record = true, by = 'agent', turn = null, hold = false, replay = false } = {}) {
   const text = bareLine(line);
@@ -1073,13 +1094,13 @@ export async function runToolLine(session, line, { record = true, by = 'agent', 
 
 /** Who runs a line; hold: a replayed act that was held for what its request had changed; replay: the line is one of a saved script being replayed. @typedef {{ by: import('../core/policy.js').CallerKind, turn: number | null, hold: boolean, replay: boolean }} LineCaller */
 
-/** The running call's caller, as a line takes it before it waits. @param {any} session @returns {LineCaller} */
+/** The running call's caller, as a line takes it before it waits. @param {Session} session @returns {LineCaller} */
 function callerOf(session) {
   const { caller = 'person', turn = null, hold = false, replay = false } = session.whoNow?.() ?? {};
   return { by: caller, turn, hold, replay };
 }
 
-/** Start fn as the line's caller; it holds until fn first waits (sessionApi asCaller). @template T @param {any} session @param {LineCaller} who @param {() => T} fn @returns {T} */
+/** Start fn as the line's caller; it holds until fn first waits (sessionApi asCaller). @template T @param {Session} session @param {LineCaller} who @param {() => T} fn @returns {T} */
 const startAs = (session, { by, turn, hold, replay }, fn) => (session.asCaller ? session.asCaller(by, fn, { turn, hold, replay }) : fn());
 
 /**
@@ -1087,7 +1108,7 @@ const startAs = (session, { by, turn, hold, replay }, fn) => (session.asCaller ?
  * app. An act the caller policy held gets a "# by" line, as a tool call's does, and so does one that failed, since a
  * replay as the designer would run what this caller was refused. One held or refused for what its request had changed
  * gets HELD_MARK instead, also when it is a replay that is being written.
- * @param {any} session @param {string} text @param {LineCaller} who
+ * @param {Session} session @param {string} text @param {LineCaller} who
  */
 function lineRecorder(session, text, { by }) {
   const before = session.scriptBegin?.();
@@ -1115,7 +1136,7 @@ function lineRecorder(session, text, { by }) {
 
 /**
  * One act line, comments already handled: a sequence, a pipeline or one command.
- * @param {any} session @param {string} text @param {boolean} record @param {LineCaller} who
+ * @param {Session} session @param {string} text @param {boolean} record @param {LineCaller} who @returns {Promise<unknown>}
  */
 async function runAct(session, text, record, who) {
   // Read the entire JSON argument before flag, pipeline or set parsing. Neither
@@ -1177,7 +1198,7 @@ let lineSets = 0;
 
 /**
  * One command, known to the table, with its words as typed (text) and after set algebra (rest).
- * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record @param {LineCaller} who
+ * @param {Session} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record @param {LineCaller} who
  */
 async function runOne(session, text, cmd, rest, record, who) {
   const run = (/** @type {{ rest?: string, plan?: boolean }} */ more = {}) => startAs(session, who, () => COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd, ...more }));
@@ -1262,9 +1283,10 @@ function exportImage(t, read) {
   return t.project({ action: 'export', format: 'image', section: words.join(' '), as }, PERSON);
 }
 
-/** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */
+/** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. @param {string} rest */
 function parseSample(rest) {
   const read = wordsOf(rest), toks = read.map((w) => w.text);
+  /** @type {Record<string, string>} */
   const opts = {};
   const words = [];
   for (let i = 0; i < toks.length; i++) {
@@ -1285,11 +1307,13 @@ function parseSample(rest) {
   return { action, args, opts, features, from };
 }
 
+/** One of the sample actions, through the session's files. @param {Session} session @param {string} rest */
 async function runSample(session, rest) {
   const f = session.files;
   if (!f) throw new Error('sample: no project store is attached to this session.');
   const { action, args, opts, features, from } = parseSample(rest);
   const name = args.join(' ');
+  /** @type {Record<string, () => unknown>} */
   const actions = {
     list: () => f.sample({ action: 'list' }),
     save: () => f.sample({ action: 'save', name: args[0], text: args.slice(1).join(' '), size: opts.size, group: opts.group, language: opts.lang, direction: opts.direction, features, from, occurrence: opts.at }),
@@ -1304,11 +1328,12 @@ async function runSample(session, rest) {
   return actions[action]();
 }
 
-/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. */
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. @param {Session} session @param {string} rest */
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
   const read = wordsOf(rest), toks = read.map((w) => w.text);
+  /** @type {{ enabled?: boolean, style?: string, ps?: string, swap?: ReturnType<typeof wordsOf>[number], [other: string]: unknown }} */
   const opts = {};
   const words = [];
   for (let i = 0; i < toks.length; i++) {
@@ -1325,21 +1350,21 @@ function runDerive(session, rest) {
   return session.tools.derive({ action, target: target.length ? target.join(' ') : undefined, ...other, ...(style != null ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap.text === 'none' ? [] : readList(swap) } : {}) });
 }
 
-/** The name of the master in view, for commands that answer for one master. */
+/** The name of the master in view, for commands that answer for one master. @param {Session} session */
 function masterNameOf(session) {
   // Kerning is kept per master, so an intermediate layer in view reads its master's.
-  return session.font.masters.find((m) => m.id === masterOfTarget(session.state.master))?.name;
+  return /** @type {Font} */ (session.font).masters.find((m) => m.id === masterOfTarget(session.state.master))?.name;
 }
 
 /**
  * "scene inspect ...": switch the Masters scene's inspector and report what it shows (#65). A view
  * change only: no op runs, so a comparison source never moves a point.
- * @param {any} session
+ * @param {Session} session
  * @param {string} arg
  */
 function sceneInspect(session, arg) {
   const [what = '', value = ''] = arg.split(/\s+/);
-  const onOff = (v, usage) => { if (!['on', 'off'].includes(v)) throw new Error(`scene inspect ${usage}: give on or off, such as "scene inspect ${usage} on"`); return v === 'on'; };
+  const onOff = (/** @type {string} */ v, /** @type {string} */ usage) => { if (!['on', 'off'].includes(v)) throw new Error(`scene inspect ${usage}: give on or off, such as "scene inspect ${usage} on"`); return v === 'on'; };
   if (what === 'on') session.canvas.setInspect({});
   else if (what === 'off') session.canvas.setInspect(null);
   else if (what === 'compare') {
