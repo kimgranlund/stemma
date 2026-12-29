@@ -3,9 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { replayScript } from '../src/agent/scriptFile.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { carryGlyphLists, liveGlyphs, usersOfAll } from '../src/core/bindings.js';
-import { makeLayer } from '../src/core/model.js';
+import { everyLayer, layerInView, makeLayer } from '../src/core/model.js';
 import { registry } from '../src/kernel/index.js';
 import { profileFont } from './helpers.js';
 
@@ -57,12 +59,29 @@ test('the lists handed on through a row of edits are the ones made anew (#991)',
   assert.ok(usersOfAll(s.font).get('U')?.includes('fresh'));
   does('after it is taken out', () => edit([{ op: 'deleteComponent', glyph: 'fresh', args: { id: s.font.glyphs.fresh.layers[s.state.master].components[0].id } }], { allMasters: true }));
   assert.ok(!usersOfAll(s.font).get('U')?.includes('fresh'));
+  does('after an intermediate layer is made', () => edit([{ op: 'addIntermediate', args: { glyph: 'fresh', master: 'Light', location: { wght: 500 }, copy: 'master' } }]));
+  does('after axes and a smart layer are made', () => edit([{ op: 'addGlyphAxis', args: { glyph: 'fresh', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'fresh', location: { Height: 0 } } }]));
+  for (const layer of ['m-light', 'm-light~i1', 'm-light~s1']) {
+    // On the canvas a step can run in the layer in view alone, so this layer is all that says the glyph places the mark.
+    Object.assign(s.state, { glyph: 'fresh', master: layer });
+    const inOne = (/** @type {Any} */ step) => s.canvas.commitSteps([step], 'One layer', { allMasters: false });
+    const list = () => layerInView(s.font.glyphs.fresh, layer)?.components ?? [], had = usersOfAll(s.font).get('mark')?.includes('fresh');
+    assert.ok(!had);
+    does(`after a component is put in ${layer} alone`, () => inOne({ op: 'addComponent', args: { base: 'mark' } }));
+    assert.deepEqual(everyLayer(s.font.glyphs.fresh).flatMap(([at, l]) => (l.components?.length ? [at] : [])), [layer]);
+    assert.ok(usersOfAll(s.font).get('mark')?.includes('fresh'));
+    does(`after it is taken out of ${layer}`, () => inOne({ op: 'deleteComponent', args: { id: list()[0].id } }));
+  }
+  Object.assign(s.state, { glyph: 'U', master: 'm-light' });
   does('after a base is renamed', () => edit([{ op: 'renameGlyph', args: { glyph: 'U', to: 'Unew' } }]));
   assert.ok(usersOfAll(s.font).get('Unew')?.includes('Ubound') && !usersOfAll(s.font).has('U'));
   does('after a glyph is deleted', () => edit([{ op: 'deleteGlyph', args: { glyph: 'Uloose' } }]));
   does('after the delete is undone', () => s.tools.history('undo'));
   does('after a placement is bound live', () => edit([{ op: 'setComponentBinding', glyph: 'Uloose', args: { id: 'c2', mode: 'live', anchor: 'top' } }], { allMasters: true }));
   assert.ok(liveGlyphs(s.font).has('Uloose'));
+  does('after it is let go', () => edit([{ op: 'setComponentBinding', glyph: 'Uloose', args: { id: 'c2', mode: 'none' } }], { allMasters: true }));
+  assert.ok(!liveGlyphs(s.font).has('Uloose'));
+  does('after the glyphs take another order', () => edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: Object.keys(s.font.glyphs).reverse() } }]));
   const { proposal } = edit([{ op: 'moveAnchor', glyph: 'Unew', args: { id: 'a1', dx: 5, dy: 0 } }], { propose: true });
   does('after an accept', () => s.tools.commit(proposal, { byPerson: true }));
 });
@@ -74,6 +93,17 @@ test('the users are listed anew when the glyphs take another order', () => {
   s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order } }], { why: 'Order' });
   assert.deepEqual(Object.keys(s.font.glyphs), order);
   assert.deepEqual(usersOfAll(s.font).get('U'), ['Uloose', 'Ubound']);
+});
+
+test('a glyph that is made has the id the script tells, also when it is run again beside glyphs that have theirs', async () => {
+  const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' })), again = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' }));
+  for (const glyph of ['one', 'two']) await runCommand(s, `edit createGlyph glyph=${glyph} -- Make`);
+  const { failures } = await replayScript(s.scriptText(), { registry, run: (/** @type {string} */ l, /** @type {Any} */ o) => runCommand(again, l, { record: false, ...o }) });
+  assert.deepEqual(failures, []);
+  assert.match(s.scriptText(), /createGlyph/);
+  const made = (/** @type {Any} */ x) => ['one', 'two'].map((n) => x.font.glyphs[n].id);
+  assert.ok(made(s).every(Boolean) && made(s)[0] !== made(s)[1]);
+  assert.deepEqual(made(again), made(s));
 });
 
 test('the users are not handed on past a glyph that came or went', () => {
