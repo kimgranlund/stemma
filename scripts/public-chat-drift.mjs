@@ -19,7 +19,7 @@ export const TITLE = 'The public chat runs an older version than main';
 export async function checkDrift({ url, repo, token, fetchImpl = globalThis.fetch, built = build() }) {
   const res = await fetchImpl(url, { headers: { origin: built.settings.origin }, signal: AbortSignal.timeout(10_000) });
   const { view } = await res.json();
-  if (typeof view !== 'string' || !view) throw new Error(`The Worker answered ${res.status} and did not say what it runs.`);
+  if (!/^[0-9a-f]{12}$/.test(String(view))) throw new Error(`The Worker answered ${res.status} and did not say what it runs.`);
   if (view === built.view) return `The Worker runs what main has (${view}).`;
   /** @param {string} path @param {object} [body] */
   const github = async (path, body) => {
@@ -27,6 +27,7 @@ export async function checkDrift({ url, repo, token, fetchImpl = globalThis.fetc
     if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
     return r.json();
   };
+  // The bot's login as GitHub gives it for an issue a workflow opened (seen on github.com, 28 December 2026).
   const open = (await github('?state=open&creator=github-actions%5Bbot%5D&per_page=100')).find((/** @type {any} */ i) => i.title === TITLE && !i.pull_request);
   if (open) return `The Worker runs ${view}, main has ${built.view}; issue #${open.number} says so already.`;
   const made = await github('', { title: TITLE, body: `The Worker runs \`${view}\` and main has \`${built.view}\`, so the agent on the public page works with older instructions or tools than the page.\n\nTo mend it, start the workflow **Public chat** from main and close this issue.` });

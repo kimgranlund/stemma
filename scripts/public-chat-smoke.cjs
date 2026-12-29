@@ -3,7 +3,7 @@
 // Playwright (not a dependency). No key, no network: both servers run here, and the API is a function in this file.
 //   node scripts/build-preview.mjs --src . --out /tmp/site --scope main --label main --chat https://chat.example/v1/messages
 //   SMOKE_BROWSER=webkit node scripts/public-chat-smoke.cjs /tmp/site   (without it, Chromium)
-// Checks: the editor starts while the Worker is slow, and a message typed then waits; a request edits the font; a limit is read
+// Checks: the editor starts while the Worker is slow, and a message typed then waits, unless the typing goes on; a request edits the font; a limit is read
 // across origins and keeps the message; an uncounted call says so; a full chat offers a new one; leaving the page ends the call
 // to the API; with no key in the Worker the recording plays and says that it is one.
 
@@ -17,7 +17,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
 
 (async () => {
   const { build } = await import(path.join(root, 'gateway/public/build.mjs')), { createWorker, KEY, PATH } = await import(path.join(root, 'gateway/public/worker.mjs'));
-  let chatAt = '';
+  let chatAt = '', asked = 0;
   const pages = http.createServer((req, res) => {
     let file = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (file.endsWith('/')) file += 'index.html';
@@ -39,11 +39,12 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     const next = state.answers.shift();
     return next ? stream(next, 'tool_use') : stream({ type: 'text', text: `Answer ${bodies.length}.` }, 'end_turn');
   } });
-  const env = { [KEY]: 'test-key', USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over: state.over, own: 1 }) }) } };
+  const env = { [KEY]: 'test-key', USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over: state.over, own: 1, day: new Date().toISOString().slice(0, 10) }) }) } };
   const chat = http.createServer(async (req, res) => {
     const chunks = [], gone = new AbortController();
     res.on('close', () => { if (!res.writableEnded) gone.abort(new Error('the page has gone')); });
     for await (const c of req) chunks.push(c);
+    if (req.method === 'POST') asked++;
     await wait(state.slow);
     const answer = await worker.fetch(new Request(`https://chat.example${req.url}`, { method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.7' }, signal: gone.signal, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), env);
     if (!res.destroyed) res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
@@ -74,6 +75,17 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     assert.deepEqual([await page.textContent('[data-chat-mode]'), await page.$('[data-chat-image]'), await page.inputValue(box)], ['main · Sonnet 5.6 · Medium', null, '']);
     ok('the editor starts while the Worker is slow, and an early message is answered after the notice');
 
+    state.slow = 1500;
+    const other = await open(), calls = asked;
+    await send(other, 'half');
+    await other.fill(box, 'half a sentence');
+    await said(other, 'You can ask the agent');
+    await wait(300);
+    assert.deepEqual([await other.inputValue(box), asked], ['half a sentence', calls]);
+    await other.close();
+    state.slow = 0;
+    ok('someone who goes on typing while the Worker is slow sends nothing half-typed');
+
     const note = () => page.evaluate(() => window.stemma.session.font.glyphs.n.note);
     assert.equal(await note(), undefined);
     state.answers = [{ type: 'tool_use', id: 't1', name: 'edit', input: { steps: [{ op: 'setGlyphProperties', args: { glyph: 'n', note: 'seen' } }], why: 'a note' } }];
@@ -91,17 +103,25 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
       assert.equal(bodies.length, calls);
     }
     state.over = null;
+    assert.deepEqual(await page.evaluate(() => window.stemma.diagnostics.all().filter((e) => /questions here|for all visitors/.test(e.message)).length), 0, 'a limit is no problem to report');
     ok('a limit, and a call that cannot be counted, are told, call nothing and keep the message');
 
     for (let i = 0; i < built.settings.limits.messages / 2 - 2; i++) { await send(page, `m${i}`); await said(page, `Answer ${bodies.length || 1}.`); await wait(20); }
+    const before = asked;
     await send(page, 'the last');
+    await page.waitForSelector('#chat button:has-text("Start a new chat")', { timeout: 15000 });
+    await page.evaluate(() => window.stemma.session.tools.ask({ question: 'Which one?', choices: ['This', 'That'] }));
     await page.click('#chat button:has-text("Start a new chat")', { timeout: 15000 });
-    assert.deepEqual([(await lines(page)).length, await page.inputValue(box)], [1, 'the last']);
-    ok('a full chat offers a new one and keeps the message');
+    const left = await lines(page);
+    assert.deepEqual([left.length, /Which one\?/.test(left[0]), left[1].startsWith('You can ask'), await page.inputValue(box)], [2, true, true, 'the last'], left.join(' | '));
+    assert.equal(asked, before, 'the page counts, and asks nothing of the Worker');
+    ok('a full chat offers a new one, and keeps the message and an open question');
 
     state.hang = true;
     await page.press(box, 'Enter');
-    while (!bodies.at(-1).messages.at(-1).content.some((c) => c.text === 'the last')) await wait(20);
+    const last = () => JSON.stringify(bodies.at(-1).messages.at(-1)).includes('the last');
+    for (let i = 0; i < 500 && !last(); i++) await wait(20);
+    assert.ok(last(), 'the new chat sends it');
     await page.close();
     for (let i = 0; i < 100 && !state.ended; i++) await wait(50);
     assert.equal(state.ended, true);

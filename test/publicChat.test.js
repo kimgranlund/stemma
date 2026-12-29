@@ -326,6 +326,9 @@ jobs:
 
 test('the workflow deploys by hand and from main alone, after the tests, and hands each secret to the steps that need it', () => {
   assert.deepEqual(linesOf('.github/workflows/public-chat.yml'), WORKFLOW.split('\n'));
+  // GitHub fills in an expression in a script's comment too, so none may stand in the part left out above.
+  const filled = (/** @type {string} */ s) => s.split('${{').length;
+  assert.equal(filled(readFileSync(new URL('../.github/workflows/public-chat.yml', import.meta.url), 'utf8')), filled(WORKFLOW));
   // What the text above says, so that nobody changes both without meaning it.
   const steps = WORKFLOW.split(/\n      - (?=name:)/).slice(1), named = (/** @type {RegExp} */ told) => steps.filter((s) => told.test(s)).map((s) => s.match(/^name: (.+)/)?.[1]);
   assert.deepEqual(named(/\$\{\{ *secrets\.\w+ *\}\}/), ['Deploy the Worker', 'Give the Worker its key'], 'the steps that get a value');

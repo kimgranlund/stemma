@@ -18,11 +18,11 @@ const url = `https://chat.example${PATH}`;
 /** The Worker's own code behind a fetch, as the page meets it across origins. @param {{ reply?: () => Response | Promise<Response>, over?: string | null, key?: string }} [how] */
 function served({ reply = () => sse([{ type: 'text', text: 'Done.' }]), over = null, key = 'test-key' } = {}) {
   /** @type {any[]} */
-  const sent = [], asked = /** @type {any[]} */ ([]);
+  const sent = [], asked = /** @type {any[]} */ ([]), inits = /** @type {any[]} */ ([]);
   const worker = createWorker(built, { log: () => {}, now: () => Date.UTC(2026, 11, 28, 9), fetchImpl: /** @type {any} */ (async (/** @type {any} */ _, /** @type {any} */ init) => { sent.push(JSON.parse(init.body)); return reply(); }) });
-  const env = { [KEY]: key, USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over, own: 1 }) }) } };
-  const fetchImpl = /** @type {any} */ (async (/** @type {string} */ to, /** @type {any} */ init = {}) => { asked.push(init.body && JSON.parse(init.body)); return worker.fetch(new Request(to, { ...init, headers: { ...init.headers, origin, 'cf-connecting-ip': '203.0.113.7' } }), env); });
-  return { sent, asked, fetchImpl };
+  const env = { [KEY]: key, USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over, own: 1, day: '2026-12-28' }) }) } };
+  const fetchImpl = /** @type {any} */ (async (/** @type {string} */ to, /** @type {any} */ init = {}) => { asked.push(init.body && JSON.parse(init.body)); inits.push(init); return worker.fetch(new Request(to, { ...init, headers: { ...init.headers, origin, 'cf-connecting-ip': '203.0.113.7' } }), env); });
+  return { sent, asked, inits, fetchImpl };
 }
 /** @param {any[]} blocks @param {string} [stop] */
 function sse(blocks, stop = blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn') {
@@ -48,6 +48,7 @@ function pageChat(on, more = {}) {
 test('the public chat answers when the Worker says it is ready, and in no other case', async () => {
   const on = served(), found = await connectPublicChat(url, on);
   assert.deepEqual([found?.url, found?.status.mode, found?.status.model, found?.limits], [url, 'live', 'sonnet', limits]);
+  assert.equal(on.inits[0].cache, 'no-store', 'an answer kept from yesterday says nothing of today');
   assert.equal(await connectPublicChat(undefined, on), null, 'no address');
   assert.equal(await connectPublicChat(url, served({ key: '' })), null, 'not set up');
   const said = (/** @type {any} */ f) => connectPublicChat(url, { fetchImpl: f, waitMs: 30 });
@@ -55,6 +56,7 @@ test('the public chat answers when the Worker says it is ready, and in no other 
   assert.equal(await said(async () => new Response('<html>')), null);
   const answer = { ...found?.status };
   assert.ok(await said(async () => Response.json(answer)));
+  assert.equal(await said(async () => Response.json(answer, { status: 503 })), null, 'an error with the right body');
   for (const lacking of [{ mode: 'no-key' }, { choices: undefined }, { limits: undefined }]) assert.equal(await said(async () => Response.json({ ...answer, ...lacking })), null, JSON.stringify(lacking));
   assert.equal(await said((/** @type {any} */ _, /** @type {any} */ { signal }) => new Promise((ok, no) => { signal?.addEventListener('abort', () => no(signal.reason)); setTimeout(() => ok(Response.json(answer)), 500); })), null, 'slow');
 });
@@ -106,17 +108,34 @@ test('a chat over the Worker\'s size is not sent: a new message is refused, and 
   assert.equal(await mid.chat.send('go'), false);
   assert.deepEqual([mid.chat.kept, long.asked.length], [true, 5]);
   assert.match(mid.error().message, /^Stopped: this chat has grown too long to go on\. No edits were applied\.$/);
+  assert.equal(mid.error().code, 'size', 'so the page offers a new chat here too');
+  assert.equal(refusalWords({ code: 'size' }), TOO_LONG, 'the same words when the Worker counts it');
+  const near = limits.requestBytes - JSON.stringify([{ role: 'user', content: '' }]).length;
+  assert.deepEqual([99, 100].map((left) => isOver([{ role: 'user', content: 'x'.repeat(near - left) }], limits)), [true, false], 'with room for the model and the effort');
 });
 
 test('a limit is told with the hour, in the words for one visitor or for all', async () => {
   const day = pageChat(served({ over: 'day' }));
   assert.equal(await day.chat.send('hello'), false);
-  assert.equal(day.error().code, 'limit');
+  assert.equal(day.error().code, 'quota', 'not the code of a request stopped after its calls, which is a problem to report');
   assert.match(day.error().message, /^The chat has reached its limit for today, for all visitors\. It is back at .*\d.*\. Your message is kept/);
   const at = (/** @type {Date} */ d) => d.toISOString().slice(11, 16), again = '2026-12-29T00:00:00.000Z';
   assert.equal(refusalWords({ code: 'limit', whose: 'visitor', again }, at), 'You have used today’s questions here. The chat is back at 00:00. Your message is kept, and drawing and commands still work.');
   assert.equal(refusalWords({ code: 'limit', whose: 'day', again }, at), 'The chat has reached its limit for today, for all visitors. It is back at 00:00. Your message is kept, and drawing and commands still work.');
   assert.deepEqual([refusalWords({ code: 'upstream' }), refusalWords(null), refusalWords({ code: 'limit', again: 'soon' })], [undefined, undefined, undefined]);
+});
+
+test('a request that runs out of calls is a problem to report, and a page that cannot reach the Worker says so', async () => {
+  const again = served({ reply: () => sse([{ type: 'tool_use', id: 't', name: 'find', input: {} }]) });
+  const long = pageChat(again, { tools: { definitions: () => [], dispatch: async () => ({ isError: false, content: 'ok', cli: 'find' }) } });
+  assert.equal(await long.chat.send('go'), false);
+  assert.deepEqual([long.error().code, again.asked.length], ['limit', 20]);
+  const away = pageChat(served(), { transport: httpTransport(url, /** @type {any} */ (async () => { throw new TypeError('Failed to fetch'); }), () => ({ model: 'sonnet', effort: 'medium' }), refusalWords) });
+  assert.equal(await away.chat.send('hello'), false);
+  assert.match(away.error().message, /could not be reached/i);
+  const cut = pageChat(served({ reply: () => sse([{ type: 'text', text: 'Half an' }], 'max_tokens') }));
+  assert.equal(await cut.chat.send('long'), true);
+  assert.equal(cut.events.at(-1).stopReason, 'max_tokens', 'which the panel tells');
 });
 
 test('reasoning the API refuses is dropped from the block it names, and the question asked once more', async () => {
@@ -141,18 +160,29 @@ test('only main\'s page gets the chat\'s address', async () => {
 });
 
 test('a Worker older than main opens one issue, and none while one is open or when both are the same', async () => {
+  const OLD = '0123456789ab';
   /** @param {string} view @param {any[]} issues */
   const run = async (view, issues) => {
     const calls = /** @type {any[]} */ ([]);
     const fetchImpl = /** @type {any} */ (async (/** @type {string} */ to, /** @type {any} */ init) => {
       if (to === url) { assert.equal(init.headers.origin, origin); return Response.json({ view }); }
-      calls.push([init.method, to.replace(/^.*issues/, '')]);
+      calls.push([init.method, to]);
       return Response.json(init.method === 'POST' ? { number: 9 } : issues);
     });
-    return [await checkDrift({ url, repo: 'o/r', token: 't', fetchImpl }), calls.map((c) => c[0])];
+    const said = await checkDrift({ url, repo: 'o/r', token: 't', fetchImpl });
+    if (calls.length) assert.equal(calls[0][1], 'https://api.github.com/repos/o/r/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100');
+    return [said, calls.map((c) => c[0])];
   };
   assert.deepEqual(await run(built.view, []), [`The Worker runs what main has (${built.view}).`, []]);
-  assert.deepEqual(await run('old', [{ number: 3, title: 'Another' }]), [`The Worker runs old, main has ${built.view}; opened issue #9.`, ['GET', 'POST']]);
-  assert.deepEqual(await run('old', [{ number: 4, title: TITLE }]), [`The Worker runs old, main has ${built.view}; issue #4 says so already.`, ['GET']]);
-  await assert.rejects(run('', []), /did not say what it runs/);
+  assert.deepEqual(await run(OLD, [{ number: 3, title: 'Another' }, { number: 5, title: TITLE, pull_request: {} }]), [`The Worker runs ${OLD}, main has ${built.view}; opened issue #9.`, ['GET', 'POST']]);
+  assert.deepEqual(await run(OLD, [{ number: 4, title: TITLE }]), [`The Worker runs ${OLD}, main has ${built.view}; issue #4 says so already.`, ['GET']]);
+  for (const odd of ['', 'old', `${'a'.repeat(12)}\n@someone`]) await assert.rejects(run(odd, []), /did not say what it runs/);
+});
+
+test('the check of the Worker runs after a push to main alone, and only it may open an issue', () => {
+  const yml = readFileSync(join(REPO, '.github/workflows/previews.yml'), 'utf8'), job = yml.slice(yml.indexOf('\n  chat-drift:'));
+  assert.ok(job.startsWith("\n  chat-drift:\n    name: The public chat runs what main has\n    if: github.event_name == 'push' && vars.PUBLIC_CHAT_URL != ''\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    permissions:\n      contents: read\n      issues: write\n    steps:\n"), job.slice(0, 300));
+  assert.equal(yml.match(/issues: write/g)?.length, 1);
+  assert.match(yml, /\n  push:\n    branches: \[main\]\n/);
+  assert.doesNotMatch(yml, /secrets\./);
 });

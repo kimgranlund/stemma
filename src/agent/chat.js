@@ -8,7 +8,9 @@
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
 // An error carries a code: stopped (the person pressed Stop), limit, malformed, cut, stream (the gateway or
-// the recording) or failed (anything else); the Problems tab records all but stopped.
+// the recording) or failed (anything else). On the public page it may also be size (the chat is full), quota (the day's
+// calls are used) or a code of the Worker's (gateway/public/worker.mjs). The Problems tab records all but stopped, size and quota.
+// complete has stopReason: max_tokens when the answer ran into its longest length.
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
@@ -391,14 +393,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
         // and in undo: the next request then knows what happened.
-        const stopWith = (why) => {
+        const stopWith = (/** @type {string} */ why, code = 'limit') => {
           const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
           kept = chat.kept = true;
           keepImages();
-          emit({ type: 'error', code: 'limit', message: note });
+          emit({ type: 'error', code, message: note });
           return false;
         };
         if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
@@ -414,7 +416,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         const limits = serverLimits();
         if (limits && isOver(pending, limits)) {
-          if (rounds) return stopWith('Stopped: this chat has grown too long to go on.');
+          if (rounds) return stopWith('Stopped: this chat has grown too long to go on.', 'size');
           emit({ type: 'error', code: 'size', message: TOO_LONG });
           return false;
         }
@@ -487,7 +489,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       }
     } catch (err) {
       if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: 'Stopped. Nothing was kept in the chat.' });
-      else emit({ type: 'error', code: err instanceof StreamError ? err.detail?.code ?? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
+      else emit({ type: 'error', code: err instanceof StreamError ? (err.detail?.code === 'limit' ? 'quota' : err.detail?.code ?? 'stream') : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
       session.unseen?.end(kept);

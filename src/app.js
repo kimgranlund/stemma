@@ -808,7 +808,7 @@ problems = mountProblems({
   download: files.download,
   status(msg) { statusMsg = msg; updateStatus(); },
   isDragging: () => Boolean(session.state.preview),
-  inputs: () => reportInputs(chat.mode()),
+  inputs: () => reportInputs(chatOptions.status ? chat.mode() : undefined),
 });
 const cmdk = mountCmdk({
   font: () => session.font,

@@ -184,15 +184,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') {
         reply = null; line('error', ev.message);
-        lastError = ev.code ?? '';
+        lastError = ev.code ?? ev.type;
         if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
         diagnostics?.chat.error(ev.message);
         if (ev.type === 'error' && ev.code !== 'stopped') refreshGateway();
-        // Stop is the person's own act, a refusal is the model's answer, and a limit is ours: none is a fault.
+        // Stop is the person's own act, a refusal is the model's answer, and a full chat or a day's calls used up is the public page's: none is a fault.
         if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
-        else if (!['stopped', 'limit', 'size'].includes(ev.code)) diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
+        else if (!['stopped', 'quota', 'size'].includes(ev.code)) diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
       }
-      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; endTrace(); turnFont = null; }
+      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; if (ev.stopReason === 'max_tokens') line('attached', 'This answer was cut off at its longest length. Ask the agent to go on.'); endTrace(); turnFont = null; }
     },
   });
 
@@ -379,7 +379,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const word = thread ? null : text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
     const command = !thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))));
     // For a few seconds after the page opens it is not known who answers. The words stay where they are meanwhile.
-    if (!command && opening) { publicChat?.then(() => (delivered ? deliver(delivered, { typed }) : submit(null, { typed, starter }))); return; }
+    // Someone who went on typing sends them when they are done.
+    if (!command && opening) {
+      publicChat?.then(() => {
+        if (signal.aborted) return;
+        if (delivered) deliver(delivered, { typed });
+        else if (input?.value.trim() === text) submit(null, { typed, starter });
+      });
+      return;
+    }
     // Commands run on their own; waiting images stay for the next message to the agent, and so
     // does the composer's draft when a card sends.
     const sent = command || delivered ? [] : images?.draft.take() ?? [];
@@ -429,7 +437,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     lastError = '';
     let kept = false, turn = null;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed }); turn = chat.turn; }
-    catch (err) { line('error', err.message); }
+    catch (err) { line('error', err.message); lastError = 'failed'; }
     finally { showBusy(false); reply = null; }
     // A message the chat did not keep told the agent nothing, so what waited goes with the next one.
     if (chat.kept) told?.kept();
@@ -441,19 +449,19 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     addTurnRow(turn);
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
     // On the public page a message that was not answered (a limit, a full chat, no connection) goes back in the box, ahead of a draft typed meanwhile.
-    if (!kept && live && lastError && lastError !== 'stopped') putBack(text);
+    if (!chat.kept && live && lastError && lastError !== 'stopped') putBack(text);
     sendWaiting(kept);
   }
 
   /** @param {string} text */
   function putBack(text) { if (input) input.value = [text, input.value.trim()].filter(Boolean).join('\n'); }
 
-  /** An empty chat with the same font. A message put back in the box stays there. */
+  /** An empty chat with the same font. A message put back in the box stays there, and so do the cards of others (a decision, a question, a comparison): they may be open, and their owners go on drawing in them. */
   function startOver() {
     if (chat.busy) return;
     chat.reset();
     turnRows.length = 0;
-    log.replaceChildren();
+    for (const el of [...log.children]) if (!el.matches('.decision, .ref-compare-chat')) el.remove();
     line('attached', NOTICE);
   }
 
@@ -627,6 +635,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       if (signal.aborted) return;
       live = found;
       if (!live) { useStatus(status); return; }
+      if (images?.draft.size) line('attached', NO_IMAGES);
       images?.draft.close(NO_IMAGES);
       root.querySelector('[data-chat-image]')?.remove();
       useStatus({ ...live.status, label: status?.label });
