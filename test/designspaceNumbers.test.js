@@ -483,15 +483,19 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
   const emptyNumbers = reread((t) => called('')(noName(t)).replace('</designspace>', '<instances><instance stylename="A"><location><dimension name="" xvalue="500"/></location></instance></instances></designspace>'));
   assert.match(emptyNumbers.saved, /<dimension name="" xvalue="500"\/>/);
   assert.deepEqual([emptyNumbers.said.length, emptyNumbers.font.masters[1].location], [3, { wght: 300 }], emptyNumbers.said.join('\n'));
-  // With an empty tag it is called by its place in the list, not by nothing, and its numbers follow.
+  // With an empty tag its name is empty too, as that of the numbers and the range beside it.
   const blank = reread((t) => noNames(noName(t)).replace('tag="wght"', 'tag=""').replace('<axes>', '<axes><axis tag="wdth" name="Width" minimum="75" maximum="125" default="100"/>'));
-  assert.deepEqual([blank.said, blank.font.designspace.axes.map((/** @type {any} */ a) => a.name), blank.font.masters.map((/** @type {any} */ m) => m.location[''])], [[`axis 2 has no name and no tag, so it is now called Axis 2. ${rename}`], ['Width', 'Axis 2'], [300, 700]]);
-  // Two axes with no name: a number with none is on the first where the other's stands beside it by its tag.
-  const beside = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>').replace(/<dimension (xvalue="[37]00")\/>/g, '<dimension $1/><dimension name="wdth" xvalue="110"/>'));
-  assert.deepEqual([beside.said.length, beside.font.masters.map((/** @type {any} */ m) => m.location)], [2, [{ wght: 300, wdth: 110 }, { wght: 700, wdth: 110 }]]);
-  // With nothing beside it, which of the two was meant is not to tell.
-  const neither = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>'));
-  assert.ok(neither.said.length === 4 && neither.said.slice(2).every((l) => l.includes('a dimension of its place has no name')), neither.said.join('\n'));
+  assert.deepEqual([blank.said, blank.font.designspace.axes.map((/** @type {any} */ a) => a.name), blank.font.masters.map((/** @type {any} */ m) => m.location[''])], [['axis 2 has an empty tag and no name, so its name is empty too'], ['Width', ''], [300, 700]]);
+  // Two axes with no name: which one a number with none is for is not to tell, also where another number stands beside it.
+  for (const by of ['', '<dimension name="wdth" xvalue="110"/>', '<dimension name="Weight" xvalue="700"/><dimension name="wdth" xvalue="110"/>']) {
+    const neither = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>').replace(/<dimension (xvalue="[37]00")\/>/g, `${by}<dimension $1/>`));
+    assert.ok(neither.said.length === 4 && neither.said.slice(2).every((l) => l.includes('a dimension of its place has no name')), neither.said.join('\n'));
+    if (by.includes('Weight')) assert.equal(neither.font.masters[1].location.wght, 700);
+  }
+  // Nor beside two more: no element is given a name twice.
+  const more = reread((t) => noNames(t).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/><axis tag="SLAB" minimum="1" maximum="9" default="1"/></axes>')
+    .replace('</designspace>', '<rules><rule name="R"><conditionset><condition minimum="500"/><condition name="wdth" minimum="90"/><condition name="SLAB" minimum="2"/></conditionset><sub name="n" with="o"/></rule></rules></designspace>'));
+  assert.doesNotMatch(more.saved, /<[^>]* name="[^"]*"[^>]* name="/);
   // The command names the axis as the file does, a quote in it too.
   for (const name of ['O"Brien\'s', 'A\\B', 'Slab width']) {
     const { font: f, said: [line] } = reread((t) => noTag(t).replaceAll('name="Weight"', `name="${name.replaceAll('"', '&quot;')}"`));
