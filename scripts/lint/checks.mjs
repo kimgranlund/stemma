@@ -724,10 +724,10 @@ const otherApps = {
   bad: {
     labels: [{ key: 'op x', text: "Clean up, as Glyphs does." }, { key: 'op fine', text: 'Glyphs that hold a code point are kept.' }],
     strings: proseStrings("// as Glyphs does\nshow('Mend it in Glyphs and open the file again.');\nshow('Open the Glyphs pane');\n").map((x) => ({ key: x.text.startsWith('Mend') ? 'text src/ui/x.js' : 'text fine', text: x.text })),
-    pages: [["Glyphs' Extrude"], ['Glyphs 3 files'], ['a dark Figma screenshot'], ['open a Glyphs file'], ['works like Glyphs'], ['not imported from Glyphs: guides'], ['the Glyphs export leaves it'], ['opens in Robofont'], ['Glyphs.app'], ['A .glyphs file; the Glyphs pane; Glyphs, Layers and Find', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
+    pages: [["Glyphs' Extrude"], ['Glyphs 3 files'], ['a dark Figma screenshot'], ['open a Glyphs file'], ['works like Glyphs'], ['not imported from Glyphs: guides'], ['the Glyphs export leaves it'], ['opens in Robofont'], ['Glyphs.app'], ['Glyphs’s own way'], ['drawn as Glyphs draws it'], ['A .glyphs file; the Glyphs pane; Glyphs, Layers and Find', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
   },
   exact: true,
-  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8'],
+  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10'],
 };
 
 /** Object keys written as `name:` in code (comments left out), as glossary entries. */
