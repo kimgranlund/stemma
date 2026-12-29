@@ -16,7 +16,7 @@ Fonts can go further: onto a website, into a variable font with the curves you d
 
 - a font with an italic, or with marks or letters that carry an incoming anchor (#1227, #1228);
 - a variable font where a glyph is not drawn at the end of an axis, or a letter with an intermediate layer was drawn again (#1215, #1206). Such a letter must be drawn again first;
-- a static font of an instance that sits past the last master, or past the last drawing of a glyph (#1215). It got the default master's drawing, with nothing said.
+- a static font of an instance that sits past the last master (#1215). It got the default master's drawing, with nothing said.
 
 ### New
 
