@@ -19,7 +19,7 @@ const KEEP_REQUESTS = 5;
 
 const MAX_TERM = 60;
 
-/** One entry: { term, count, firstSeen, lastSeen, requests: [text], sources: [name], status: 'open'|'resolved', concept? } */
+/** One entry: { term, count, firstSeen, lastSeen, requests: [text], sources: [name], status: 'open'|'resolved', concept? } @param {unknown} [saved] @param {{ vocab?: { resolve: (term: string, opts: { log: boolean }) => string | null } | null, now?: () => string }} [opts] */
 export function createWordQueue(saved = null, { vocab = null, now = () => new Date().toISOString() } = {}) {
   const entries = new Map();
   let base = null; // the queue as last read from or written to disk
@@ -48,6 +48,7 @@ export function createWordQueue(saved = null, { vocab = null, now = () => new Da
     /**
      * Queue a word. With a current request, the word must occur in it (as typed
      * or normalised), or it is ignored. Returns the entry, or null when ignored.
+     * @param {string} word @param {{ source?: string | null, request?: string | null }} [opts]
      */
     add(word, { source = null, request: req = request } = {}) {
       const term = normalizeLabel(String(word ?? ''));

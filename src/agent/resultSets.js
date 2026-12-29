@@ -16,19 +16,26 @@
 import { parseAddress, formatAddress, masterById, layerInView, splitTarget, INK_PATH } from '../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
-/** The point-id renaming each layer of a glyph is at (the layer a target names, or every master's), as one string. */
+/** @import { Font } from '../core/types.js' */
+/** A match by stable ids; glyph and master hold a name where there is no id. @typedef {{ epoch: string, glyphId: string | null, glyph: string | null, masterId: string | null, sub: string | null, target: string | null, master: string | null, path: string | null, id: string | null }} Ref */
+/** What a find gives a set beside its addresses. @typedef {{ count?: number, [key: string]: unknown }} FindFacts */
+/** A set as it is kept. @typedef {FindFacts & { refs: Ref[] }} StoredSet */
+/** A set as it is read: missing counts the matches that are gone. @typedef {FindFacts & { ids: string[], missing?: number }} ResultSet */
+
+/** The point-id renaming each layer of a glyph is at (the layer a target names, or every master's), as one string. @param {Font} font @param {string | null} glyphId @param {string | null} target */
 function epochOf(font, glyphId, target) {
-  const g = glyphId ? font.glyphs[glyphNameOf(font, glyphId)] : null;
+  const g = glyphId ? font.glyphs[/** @type {string} */ (glyphNameOf(font, glyphId))] : null;
   if (!g) return '';
   const layers = target ? [layerInView(g, target)] : Object.values(g.layers);
   return layers.map((l) => l?.idEpoch ?? 0).join(',');
 }
 
-/** fontOf: () => the session's current font. */
+/** fontOf: () => the session's current font. @param {() => Font} fontOf */
 export function createResultSets(fontOf) {
+  /** @type {Map<string, StoredSet>} */
   const sets = new Map();
 
-  /** One address -> a ref by id. Addresses without a glyph or master keep what they have. */
+  /** One address -> a ref by id. Addresses without a glyph or master keep what they have. @param {string} addr @returns {Ref} */
   function toRef(addr) {
     const font = fontOf();
     const a = parseAddress(addr);
@@ -53,7 +60,7 @@ export function createResultSets(fontOf) {
     };
   }
 
-  /** A ref -> the address as it prints now, or null when its glyph is gone. */
+  /** A ref -> the address as it prints now, or null when its glyph is gone. @param {Ref} ref */
   function toAddress(ref) {
     const font = fontOf();
     const glyph = ref.glyphId ? glyphNameOf(font, ref.glyphId) : ref.glyph;
@@ -63,6 +70,7 @@ export function createResultSets(fontOf) {
     return formatAddress(glyph, ref.sub ? `${name}~${ref.sub}` : name, ref.path, ref.id);
   }
 
+  /** @param {StoredSet} stored @returns {ResultSet} */
   function view(stored) {
     const ids = [];
     for (const ref of stored.refs) {
@@ -88,9 +96,9 @@ export function createResultSets(fontOf) {
     matches(handle) {
       const stored = sets.get(handle);
       if (!stored) return null;
-      /** @type {Map<string, any[]>} */
+      /** @type {Map<string, (Ref & { target: string })[]>} */
       const by = new Map();
-      for (const ref of stored.refs) if (ref.glyphId && ref.target) { const list = by.get(ref.glyphId); if (list) list.push(ref); else by.set(ref.glyphId, [ref]); }
+      for (const ref of stored.refs) if (ref.glyphId && ref.target) { const list = by.get(ref.glyphId); if (list) list.push(/** @type {Ref & { target: string }} */ (ref)); else by.set(ref.glyphId, [/** @type {Ref & { target: string }} */ (ref)]); }
       const at = opened;
       return {
         glyphIds: [...by.keys()],
@@ -101,25 +109,25 @@ export function createResultSets(fontOf) {
           return (by.get(glyphId) ?? []).filter((ref) => {
             if (!epochs.has(ref.target)) epochs.set(ref.target, epochOf(font, glyphId, ref.target));
             return epochs.get(ref.target) === ref.epoch;
-          }).map((ref) => ({ target: ref.target, id: ref.id ?? ref.path, ink: ref.path === INK_PATH }));
+          }).map((ref) => ({ target: ref.target, id: /** @type {string} */ (ref.id ?? ref.path), ink: ref.path === INK_PATH }));
         },
         current: () => opened === at,
       };
     },
-    /** Store a find result: { ids, count, ... }. */
+    /** Store a find result: { ids, count, ... }. @param {string} handle @param {FindFacts & { ids?: string[] }} result */
     set(handle, result) {
       const { ids = [], ...rest } = result;
       sets.set(handle, { ...rest, refs: ids.map(toRef) });
       return this;
     },
-    /** The set with ids printed from the current font, or undefined. */
+    /** The set with ids printed from the current font, or undefined. @param {string} handle */
     get(handle) {
       const stored = sets.get(handle);
       return stored ? view(stored) : undefined;
     },
-    has: (handle) => sets.has(handle),
+    has: (/** @type {string} */ handle) => sets.has(handle),
     keys: () => sets.keys(),
-    delete: (handle) => sets.delete(handle),
+    delete: (/** @type {string} */ handle) => sets.delete(handle),
     clear() { opened++; sets.clear(); },
     /** How many times the sets were cleared, which is once for each font opened: a caller that awaits compares it to know whether its font is still the open one. */
     opened: () => opened,

@@ -225,6 +225,7 @@ function catalogLine(s, { triggers = true } = {}) {
  *   builtins: records from registry.json (already checked)
  *   project:  [{ path, text }] read from the .stemma folder's skills/
  *   words:    the unknown-word queue, for project tags the vocabulary does not know
+ * @param {{ builtins?: readonly { name: string }[], project?: { path: string, text: string }[], words?: { add?: (word: string, opts: { source: string, request: null }) => unknown } | null, vocab?: typeof defaultVocab }} [opts]
  */
 export function createSkillSet({ builtins = [], project = [], words = null, vocab = defaultVocab } = {}) {
   const byName = new Map();

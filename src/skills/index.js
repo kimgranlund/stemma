@@ -7,7 +7,7 @@ import { createSkillSet } from './skill.js';
 export * from './skill.js';
 export const BUILTIN_SKILLS = registryFile.skills;
 
-/** The built-ins with the project's skills (.stemma/skills/*.md) laid over them. */
+/** The built-ins with the project's skills (.stemma/skills/*.md) laid over them. @param {{ project?: { path: string, text: string }[], words?: { add?: (word: string, opts: { source: string, request: null }) => unknown } | null }} [opts] */
 export function skillsFor({ project = [], words = null } = {}) {
   return createSkillSet({ builtins: BUILTIN_SKILLS, project, words });
 }

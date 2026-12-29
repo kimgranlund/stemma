@@ -8,17 +8,17 @@
 
 import { SCENES, sceneById } from '../core/scenes.js';
 
-/** @typedef {{ id: string, label: string, title?: string, reads?: string[] }} UiPart */
+/** @typedef {{ id: string, label: string, title?: string, reads?: string[], subpanes?: unknown }} UiPart */
 /** @typedef {{ scenes: UiPart[], panes: UiPart[], tabs: UiPart[], tools: UiPart[], modes: UiPart[] }} UiManifest */
 
 /**
  * The screen helpers over one session's state.
- * @param {any} s the session state (sessionState.js)
+ * @param {import('./sessionState.js').SessionState} s the session state (sessionState.js)
  */
 export function screenHelpers(s) {
   /** The ids of the view modes that are on, in the manifest's order (src/ui/uiManifest.js VIEW_MODES). */
   function modesOn() {
-    return [
+    return /** @type {string[]} */ ([
       s.allMasters && 'allMasters',
       s.cutMode && 'cutMode',
       s.showZones && 'showZones',
@@ -26,7 +26,7 @@ export function screenHelpers(s) {
       s.inspect && 'inspect',
       s.proofKerning === false && 'proofUnkerned',
       s.proofFeatures?.calt === false && 'proofUnshaped',
-    ].filter(Boolean);
+    ].filter(Boolean));
   }
 
   /**
@@ -34,7 +34,7 @@ export function screenHelpers(s) {
    * pane is null when the page reports the left pane closed, and left out outside the page.
    */
   function screenNow() {
-    const ui = s.ui ?? {};
+    const ui = /** @type {Partial<typeof s.ui>} */ (s.ui ?? {});
     return {
       scene: s.scene,
       ...(s.split ? { split: s.split, focus: s.focus } : {}),

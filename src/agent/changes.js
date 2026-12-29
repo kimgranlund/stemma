@@ -11,7 +11,8 @@ import { ensureGlyphIds, glyphNameOf, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
 
-/** @import { Font } from '../core/types.js' */
+/** @import { Component, Font, Glyph, Master } from '../core/types.js' */
+/** @import { Step } from '../core/compose.js' */
 
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
@@ -22,7 +23,7 @@ const RENAMES = new Set(['renameGlyph', 'renameGlyphs']);
 const haveIds = new WeakSet();
 
 /**
- * @param {any} s the session state
+ * @param {import('./sessionState.js').SessionState} s the session state
  * @param {{ masterName: (id: string) => string, mintId?: (name: string, taken: Set<string>) => string, useOps?: (names: string[]) => void }} helpers
  *   mintId: makes a created glyph's id (the session script's, which reuses an id a replayed script recorded)
  *   useOps: told the ops of every edit, for the saved script's "# ops" line
@@ -32,7 +33,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * Normalize edit steps: local ids in the arguments, and the glyph and master a
    * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
    * on the glyph the edit created last, else the edit's default glyph.
-   * @param {any[]} steps @param {boolean} [everyMaster] the edit's own allMasters, for the steps that say nothing
+   * @param {Step[]} steps @param {boolean} [everyMaster] the edit's own allMasters, for the steps that say nothing
    */
   function normalizeSteps(steps, everyMaster) {
     useOps(steps.map((step) => step?.op));
@@ -48,6 +49,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
       const allMasters = stepScope(step) ?? step.allMasters ?? (star ? true : undefined);
       if (star && (allMasters === false || master)) throw new Error(`${step.op}: an address in it names every master (*), and the step is for ${master ? targetLabel(s.font, master) : 'one'}. Give one or the other`);
       oneLayer(step, addrs, registry.get(step.op).scope === 'font' ? args.glyph ?? glyph : glyph, master, allMasters ?? everyMaster, named);
+      /** @type {Step} */
       const out = { op: step.op, args: localizeNested(registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args)) };
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
@@ -61,14 +63,14 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
 
   /**
    * Refuse a step with an address it would not follow (#1057): a step runs on one glyph, in one layer or in every master.
-   * @param {any} step @param {{ glyph: string | null, master: string | null }[]} addrs @param {string | undefined} glyph @param {string | undefined} master
+   * @param {Step} step @param {{ glyph: string | null, master: string | null }[]} addrs @param {string | undefined} glyph @param {string | undefined} master
    * @param {boolean | undefined} allMasters @param {ReadonlySet<string>} own the masters the edit adds or renames, by those names
    */
   function oneLayer(step, addrs, glyph, master, allMasters, own) {
     const other = addrs.find((a) => a.glyph !== glyph);
     if (other) throw new Error(`${step.op}: the step is on ${glyph}, and an address in it names ${other.glyph}. Give each glyph a step of its own`);
     const named = addrs.map((a) => a.master).filter((m) => m && m !== '*'), unknown = named.find((m) => !resolveTarget(s.font, m) && !own.has(splitTarget(m)[0]));
-    if (unknown) throw new Error(`${step.op}: no master ${unknown}, which an address in it names. Masters: ${s.font.masters.map((/** @type {any} */ m) => m.name).join(', ')}; an intermediate layer is Master~id, such as Light~i1`);
+    if (unknown) throw new Error(`${step.op}: no master ${unknown}, which an address in it names. Masters: ${s.font.masters.map((m) => m.name).join(', ')}; an intermediate layer is Master~id, such as Light~i1`);
     if (allMasters ?? registry.get(step.op).masters === 'all') return;
     const layer = named.find((m) => (resolveTarget(s.font, m) ?? m) !== master);
     if (layer) throw new Error(`${step.op}: the step is on ${targetLabel(s.font, String(master))}, and an address in it names ${layer}. Give each layer a step of its own`);
@@ -79,6 +81,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * failing whole if any master cannot take it), as allMasters; undefined for the
    * operation's own default. "this" on a structural operation is a repair of one
    * master, allowed for nodes, handles, segments and paths only.
+   * @param {Step} step
    */
   function stepScope(step) {
     if (step.scope === undefined) return undefined;
@@ -91,7 +94,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     return step.scope === 'all';
   }
 
-  /** The master ids a step runs in, in font order: what scope resolves to. */
+  /** The master ids a step runs in, in font order: what scope resolves to. @param {Step} step @param {string} m @param {boolean} [allMasters] */
   function stepMasters(step, m, allMasters) {
     const def = registry.get(step.op);
     const ids = s.font.masters.map((x) => x.id);
@@ -106,7 +109,8 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * @param {string[] | null} [touched] where b is what a run made of a: the only names that can differ, in b's order (runStepsOnFont)
    */
   function diffGlyphs(a, b, touched = null) {
-    const before = {}, after = {};
+    /** @type {Record<string, Glyph | undefined>} */
+    const before = {}, /** @type {Record<string, Glyph | undefined>} */ after = {};
     for (const name of touched ?? new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
       const was = glyphNamed(a, name), now = glyphNamed(b, name);
       if (was === now) continue;
@@ -120,10 +124,11 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
    * or null when no master's groups or pairs changed. A master the edit adds is compared with itself as it was
    * added (notingMasters), so the pairs it was given with its drawing are not changes and those set after it are.
-   * @param {any[]} beforeMasters @param {any[]} afterMasters @param {Map<string, any>} [added]
+   * @param {Master[]} beforeMasters @param {Master[]} afterMasters @param {Map<string, Master>} [added]
    */
   function kerningPreview(beforeMasters, afterMasters, added = new Map()) {
     if (beforeMasters === afterMasters) return null;
+    /** @type {Record<string, ReturnType<typeof kerningChanges>>} */
     const out = {};
     let pairs = 0, touched = false;
     for (const m of afterMasters) {
@@ -140,10 +145,10 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /**
    * The registry to run the steps with, and the masters they add, by id, each as its addMaster left it: the one run
    * notes them, so a report compares with them at no cost. Steps that add none get the registry itself.
-   * @param {any[]} steps
+   * @param {Step[]} steps
    */
   function notingMasters(steps) {
-    /** @type {Map<string, any>} */
+    /** @type {Map<string, Master>} */
     const added = new Map();
     if (!steps.some((st) => st.op === 'addMaster')) return { registry, added };
     const def = registry.get('addMaster');
@@ -158,6 +163,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /**
    * Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order,
    * masters the masters and meta whole-value project fields, in the same revision.
+   * @param {Record<string, Glyph | undefined>} changes @param {string[] | null} [order] @param {Master[] | null} [masters] @param {Record<string, any> | null} [meta]
    */
   function applyGlyphChanges(changes, order, masters, meta = null) {
     const prev = s.font, names = Object.keys(changes);
@@ -187,7 +193,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /**
    * The error commit throws for a partial accept that would break components. required: the names to pick as well, as the
    * proposal has them, which is how a pick is read; the message says the name a glyph has now beside it where they differ.
-   * @param {any} p @param {any[]} broken @param {Set<string>} inProposal @param {Record<string, any>} changes
+   * @param {{ id: string }} p @param {{ host: string, target: string, placement: string, base: string, reason: string }[]} broken @param {Set<string>} inProposal @param {Record<string, Glyph | undefined>} changes
    * @param {{ toPick: (name: string) => string | undefined, say: (name: string) => string, missing: (name: string) => boolean, whole: boolean }} names for one of the font's names, the proposal's to pick as well and both for a message; missing: whether the font lost that glyph since; whole: whether nothing was left out, so there is no selection to revise
    */
   function componentRefusal(p, broken, inProposal, changes, { toPick, say, missing, whole }) {
@@ -200,14 +206,14 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
       if (!byPlacement.has(k)) byPlacement.set(k, { ...b, masters: [] });
       byPlacement.get(k).masters.push(targetLabel(s.font, b.target));
     }
-    const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+    const list = (/** @type {(string | undefined)[]} */ xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
     // A component the font has already can be taken out of the way first, and one that the proposal places cannot. The edit can rename the glyph
     // that places it and its base, so for a whole accept both are said as the font has them.
     const inFont = (/** @type {any} */ b) => {
       const id = changes[b.host]?.id, host = id == null || glyphNamed(s.font, b.host)?.id === id ? b.host : glyphNameOf(s.font, id) ?? b.host;
       const placed = everyLayer(glyphNamed(s.font, host) ?? { layers: {} }).flatMap(([, l]) => l.components ?? []).find((/** @type {any} */ c) => c.id === b.placement);
       // A record can put the component on another glyph: then its base of today is not the one that goes.
-      const goes = () => !Object.values({ ...s.font.glyphs, ...changes }).some((g) => g?.id === glyphNamed(s.font, placed.base)?.id);
+      const goes = () => !Object.values({ ...s.font.glyphs, ...changes }).some((g) => g?.id === glyphNamed(s.font, /** @type {Component} */ (placed).base)?.id);
       return whole && placed && Object.hasOwn(changes, placed.base) && (placed.base === b.base || goes()) ? { host, base: placed.base } : null;
     };
     const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
@@ -228,27 +234,27 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * kerning), as one step. fields lists the exact leaves for review; reads holds a hash of each
    * written leaf as it was, so a commit can tell that a leaf changed since (see editTools commit).
    */
-  const metaDiff = (a, b) => fieldsDiff(a, b);
-  const metaStale = (meta) => !!meta && meta.keys.some((k) => PROJECT_FIELDS[k].get(s.font) !== meta.before[k]);
-  /** The written leaves whose value now differs from what the proposal read: [{ key, label }]. */
+  const metaDiff = (/** @type {Font} */ a, /** @type {Font} */ b) => fieldsDiff(a, b);
+  const metaStale = (/** @type {ReturnType<typeof fieldsDiff>} */ meta) => !!meta && meta.keys.some((k) => PROJECT_FIELDS[k].get(s.font) !== meta.before[k]);
+  /** The written leaves whose value now differs from what the proposal read: [{ key, label }]. @param {{ reads?: Record<string, string>, steps: Step[] }} p */
   function staleReads(p) {
     if (!p.reads) return [];
     // A rename carries the names in a derived style's swaps as they are when it runs, so it overwrites no change there.
-    const onlyRenames = p.steps.every((/** @type {any} */ st) => RENAMES.has(st.op) || registry.get(st.op).scope !== 'font');
+    const onlyRenames = p.steps.every((st) => RENAMES.has(st.op) || registry.get(st.op).scope !== 'font');
     return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && !(onlyRenames && key.startsWith('derivedStyles/')) && fieldHash(readField(s.font, key)) !== h)
       .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
   }
   /**
    * The leaves a proposal's steps change now and it did not show: they set each to the value it had then, so it was changed since (#1036).
    * A master made since is no such change, nor are the names in a derived style's swaps, which a rename carries along.
-   * @param {any} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @param {any[]} results of the run that made the changes @returns {string[]}
+   * @param {{ masterIds: string[] }} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @param {{ op: string, target?: string }[]} results of the run that made the changes @returns {string[]}
    */
   function ownValuesChanged(p, changes, showed, results) {
     // A derived style no step set changes only as a rename carries its swaps. Each step says the id it set.
     const styles = new Set(results.flatMap((r) => (r.op === 'setDerivedStyle' ? [`derivedStyles/${r.target}`] : [])));
     return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (!key.startsWith('derivedStyles/') || styles.has(key)) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
   }
-  /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
+  /** The leaves an edit writes and a hash of each as it was: { fields, reads }. @param {Font} a @param {Font} b */
   function fieldRecord(a, b) {
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };

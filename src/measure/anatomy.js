@@ -241,6 +241,7 @@ const cache = new WeakMap();
  * which stems are listed but never which endings are (review of PR 337, issue #1232).
  * @param {any} layer
  * @param {{ upm?: number, italicAngle?: number, horizontal?: boolean, taper?: number, flatTol?: number }} [opts]
+ * @returns {AnatomyFound}
  */
 export function anatomyOf(layer, opts = {}) {
   const key = JSON.stringify(opts);
@@ -254,6 +255,15 @@ export function anatomyOf(layer, opts = {}) {
   }
   return per.get(key);
 }
+
+/**
+ * What anatomyOf finds in a layer. A counter's enclosing path is the one it lies in, a stem's sides are a and b, and a stem has a
+ * taper only where converging sides were asked for.
+ * @typedef {object} AnatomyFound
+ * @property {{ found: { path: string, enclosing: string, area: number }[], reports: { path: string, reason: string }[] }} counters
+ * @property {{ direction: string, width: number, overlap: number, pieces: number, taper?: number, a: { path: string, from: string, to: string }, b: { path: string, from: string, to: string } }[]} stems
+ * @property {{ path: string, segment: string, from: string, to: string, length: number, direction: 'horizontal' | 'vertical' }[]} endings
+ */
 
 /**
  * Stroke endings, inferred from geometry: a straight segment between two corners where the

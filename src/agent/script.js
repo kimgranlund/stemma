@@ -71,19 +71,22 @@ const idName = (name) => (LINE_END.test(name) ? quoteWord(name) : name);
 /** idName read back: quotes are taken off only where they were put on, since a name may have its own. @param {string} text */
 const nameOfId = (text) => (LINE_END.test(unquote(text)) ? unquote(text) : text);
 
-/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file' }} ScriptEntry */
+/** @import { ScriptEntry } from './scriptCommitted.js' */
 
 /** An entry that did not run as the script's comment says it: a failed act, or an edit stopped before it ran, which a replay skips. @param {ScriptEntry} e */
 const notRun = (e) => (e.stopped ? `# not run (${e.by}, unseen change): ${e.line}` : `# failed (${e.by}): ${e.line}`);
 
 /**
- * @param {any} s the session state (sessionState.js)
+ * @param {import('./sessionState.js').SessionState} s the session state (sessionState.js)
  * @param {{ masterName: (id: string) => string }} helpers
  */
 export function scriptRecorder(s, { masterName }) {
   /** The view as the script last left it; null until the first line, so that line writes it whole. */
+  /** The view as a line turns it, glyph and master null before any. @typedef {Omit<ReturnType<typeof viewNow>, 'epoch' | 'glyph' | 'master'> & { glyph: string | null, master: string | null }} ViewKept */
+  /** @type {ViewKept | null} */
   let seen = null;
   /** Ids minted since the last line, [name, id], for that act's "# ids" line. */
+  /** @type {[string, string][]} */
   let minted = [];
   /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
   const queued = new Map();
@@ -142,6 +145,7 @@ export function scriptRecorder(s, { masterName }) {
    * The lines that turn the view `from` into `to`, in the order replay needs them: the split and
    * scene first (a scene can change the glyph in view), then glyph and master (each clears the
    * selection), then the mode, then the selection.
+   * @param {ViewKept | null} from @param {ReturnType<typeof viewNow>} to
    */
   function viewLines(from, to) {
     const out = [];
@@ -206,7 +210,7 @@ export function scriptRecorder(s, { masterName }) {
       s.script.push(...markLines);
       if (held) s.script.push({ line: mark, by });
       // Which choice an answer took, read from the log: its line may name it by words the committed copy leaves out.
-      const answered = /^answer\b/i.test(line) ? s.log.findLast((/** @type {any} */ e) => e.tool === 'answer') : null;
+      const answered = /^answer\b/i.test(line) ? /** @type {{ choice: number | null } | undefined} */ (s.log.findLast((e) => e.tool === 'answer')) : null;
       s.script.push({ line, by, ...(step ? { step } : {}), ...(answered ? { answered: { choice: answered.choice } } : {}) });
       // An act that opened a font (open, new, save --as) belongs to the chain it began in: the new one starts after it.
       if (before.epoch !== epoch) { startAt = s.script.length; seen = null; return; }
