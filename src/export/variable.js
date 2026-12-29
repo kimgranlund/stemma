@@ -32,7 +32,7 @@ import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { boundsUnion, resolveInfo, checkFixedInfo, FIXED_RANGE, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
-import { variableMarkAttachment } from './marks.js';
+import { categoriesOf, variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { optimizeTuple } from './iup.js';
 import { checkInfoNumbers, checkInfoValues, gaspRanges, openEndedGasp } from './infoLimits.js';
@@ -571,7 +571,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const deltas = m.deltas(idx.map((i) => vals[i]), otRound);
     const row = rowOver(m.supports, deltas);
     return row.some((d) => d) ? row : null;
-  });
+  }, categoriesOf(defaultMasterOf(font).ufo?.lib));
   attach.notes.forEach((n) => notes.add(n));
   const source = featuresSource(font, tree, srcDir);
   // Kerning: every master's pairs, the default's value plus deltas.

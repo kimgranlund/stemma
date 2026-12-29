@@ -16,7 +16,7 @@ import { componentLoop, glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
-import { markAttachment } from './marks.js';
+import { categoriesOf, markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { checkInfoNumbers, checkInfoValues, gaspRanges, infoList, openEndedGasp } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
@@ -387,7 +387,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
   const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
-  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf, font.glyphs);
+  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf, font.glyphs, categoriesOf(defaultMasterOf(font).ufo?.lib));
   attach.notes.forEach((n) => notes.add(n));
   const source = featuresSource(font, tree, srcDir);
   const calt = caltForExport(font, gidOf, source?.text ?? null);

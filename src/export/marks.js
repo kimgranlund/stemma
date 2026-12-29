@@ -2,15 +2,15 @@
 // mark-to-mark lookups and GDEF glyph classes, built from the anchors of the
 // layers being exported, the same anchors the editor's live composites follow.
 //
-// A glyph with an incoming anchor (_top, _bottom ...) is a mark, unless its
-// character takes room of its own (spacingByCharacter). For each
+// A glyph with an incoming anchor (_top, _bottom ...) is a mark, unless it
+// takes room of its own (takesRoom). For each
 // anchor name X that some mark takes as _X:
 //   mark  (MarkBasePos)  marks with _X onto non-mark glyphs with X
 //   mkmk  (MarkMarkPos)  marks with _X onto marks with X, so stacks build up
 // Names that are not attachment chains are left out with a note: ligature
 // anchors (top_1), carets (caret_1) and cursive entry/exit.
 
-import glyphData from '../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
+import { attaches, markKind } from './markNames.js';
 import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
@@ -24,22 +24,33 @@ function anchorRow(gid, glyph, a) {
 const PRIVATE = /\p{Co}/u;
 const MARK = /\p{M}/u;
 
-/** Names that Glyphs' glyph data files as nonspacing marks, among them the below-base forms of Khmer and other scripts (ka-khmer.below). */
-const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
-/** Names it files as a letter or a spacing mark though their base is such a mark: the vowel sign that stands alone, fatha-ar.isol (issue #1235). */
-const SPACING_NAMES = new Set(glyphData.spacing);
+/** A font's own word on its glyphs (UFO 3, lib.plist, public.openTypeCategories): mark, base, ligature, component or unassigned. @typedef {Record<string, string>} Categories */
+const CATEGORIES = 'public.openTypeCategories';
+/** @param {Record<string, unknown> | undefined} lib a UFO's lib @returns {Categories} */
+export function categoriesOf(lib) {
+  const said = lib?.[CATEGORIES];
+  return said && typeof said === 'object' ? /** @type {Categories} */ (said) : {};
+}
+/** What a glyph's own subcategory says of a mark. @type {Record<string, import('./markNames.js').MarkKind>} */
+const SUBCATEGORIES = { Nonspacing: 'nonspacing', 'Spacing Combining': 'combining' };
 
 /**
- * Whether a glyph takes room of its own by its character, such as ï or the spacing ring, so it is no mark whatever anchors it
- * carries: a text engine gives a mark no width (issue #1227). An alternate with no character of its own (Idieresis.ss02) goes
- * by the glyph it is an alternate of, unless Glyphs' glyph data knows its name (fatha-ar.isol takes room, ka-khmer.below is a
- * mark), or its category or a width of 0 says it is a mark. A private-use character says nothing, nor does a glyph with none.
- * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null }>} glyphs @param {number} [width]
+ * Whether a glyph takes room of its own, so it is no mark whatever anchors it carries: a text engine gives a mark no width
+ * (issue #1227). What the font itself says comes first: public.openTypeCategories, then a category Mark with a subcategory.
+ * Then its character: ï and the spacing ring take room. A form with no character of its own (Idieresis.ss02) goes by the
+ * glyph it is a form of, unless Glyphs' glyph data knows its name (markNames.js), or its category or a width of 0 says that it
+ * is a mark. A private-use character says nothing, nor does a glyph with none.
+ * @param {string} name @param {Record<string, { unicodes?: number[], category?: string | null, subCategory?: string | null }>} glyphs @param {number} [width] @param {Categories} [categories]
  */
-export function spacingByCharacter(name, glyphs, width) {
-  const at = name.indexOf('.', 1), own = glyphs[name]?.unicodes ?? [];
-  if (!own.length && (at < 0 || width === 0 || glyphs[name]?.category === 'Mark' || MARK_NAMES.has(name))) return false;
-  if (!own.length && SPACING_NAMES.has(name)) return true;
+export function takesRoom(name, glyphs, width, categories = {}) {
+  const glyph = glyphs[name], at = name.indexOf('.', 1), own = glyph?.unicodes ?? [];
+  if (Object.hasOwn(categories, name)) return categories[name] !== 'mark';
+  if (glyph?.category === 'Mark' && glyph.subCategory) return !attaches(SUBCATEGORIES[glyph.subCategory] ?? null);
+  if (!own.length) {
+    if (at < 0 || width === 0 || glyph?.category === 'Mark') return false;
+    const kind = markKind(name);
+    if (kind) return !attaches(kind);
+  }
   const chars = (own.length ? own : glyphs[name.slice(0, at)]?.unicodes ?? []).map((u) => String.fromCodePoint(u)).filter((c) => !PRIVATE.test(c));
   return chars.length > 0 && !chars.some((c) => MARK.test(c));
 }
@@ -47,20 +58,20 @@ export function spacingByCharacter(name, glyphs, width) {
 /**
  * marks: { base: [{ name, marks, bases }], mark: [{ name, marks, bases }] } with
  * rows [gid, x, y]; classes: Map(gid -> 1 base | 3 mark); notes: strings.
- * glyphs is the font's glyphs, for each one's characters and category.
- * @param {string[]} names @param {Record<string, { width?: number, anchors?: { name: string, x: number, y: number }[] }>} layers @param {Map<string, number>} gidOf @param {Record<string, { unicodes?: number[], category?: string | null }>} glyphs
+ * glyphs is the font's glyphs, for each one's characters and category; categories is what the font says itself.
+ * @param {string[]} names @param {Record<string, { width?: number, anchors?: { name: string, x: number, y: number }[] }>} layers @param {Map<string, number>} gidOf @param {Record<string, { unicodes?: number[], category?: string | null, subCategory?: string | null }>} glyphs @param {Categories} [categories]
  */
-export function markAttachment(names, layers, gidOf, glyphs) {
+export function markAttachment(names, layers, gidOf, glyphs, categories) {
   const notes = new Set();
   /** @param {string} n */
   const anchorsOf = (n) => layers[n]?.anchors ?? [];
   const incomingOn = names.filter((n) => anchorsOf(n).some((a) => a.name.startsWith('_')));
-  const isMark = new Set(incomingOn.filter((n) => !spacingByCharacter(n, glyphs, layers[n]?.width))), letters = incomingOn.filter((n) => !isMark.has(n));
+  const isMark = new Set(incomingOn.filter((n) => !takesRoom(n, glyphs, layers[n]?.width, categories))), letters = incomingOn.filter((n) => !isMark.has(n));
   if (letters.length) {
     const list = `${letters.slice(0, 5).join(', ')}${letters.length > 5 ? ` and ${letters.length - 5} more` : ''}`;
     notes.add(letters.length === 1
-      ? `${list} has an incoming anchor, but its character takes room of its own, so its anchor does not make it a combining mark.`
-      : `${list} have an incoming anchor, but their characters take room of their own, so their anchors do not make them combining marks.`);
+      ? `${list} has an incoming anchor, but takes room of its own, so its anchor does not make it a combining mark.`
+      : `${list} have an incoming anchor, but take room of their own, so their anchors do not make them combining marks.`);
   }
   const chains = new Set();
   const skipped = new Set();
@@ -113,8 +124,8 @@ export function markAttachment(names, layers, gidOf, glyphs) {
  * fills with a device { outer, inner } once the item variation store is built.
  * Returns markAttachment's result plus refs: [{ row, device? }] in store order.
  */
-export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, glyphs, deltas) {
-  const attach = markAttachment(names, masterLayers[defIdx], gidOf, glyphs);
+export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, glyphs, deltas, categories = {}) {
+  const attach = markAttachment(names, masterLayers[defIdx], gidOf, glyphs, categories);
   const refs = [];
   const missing = new Set();
   const seen = new Set();
