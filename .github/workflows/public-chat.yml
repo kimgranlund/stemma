@@ -1,0 +1,73 @@
+# Deploys the public chat's Worker (gateway/public/) to Cloudflare. Started by hand, from main alone: it goes live, and
+# its calls spend on the model key. Design: docs/design/model-gateway.md, "The public chat".
+#
+# The three secrets live in the environment `cloudflare`, whose deployment branch is main alone, so no other branch's
+# copy of this file reads them. The token can change every Worker of the account; wrangler.toml names one,
+# stemma-public-chat, and no step names another.
+
+name: Public chat
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-chat
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # Wrangler 4.177 needs 22.19 or newer
+
+      - name: The three secrets are set
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_KEY: ${{ secrets.STEMMA_ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_TOKEN$HAS_ACCOUNT$HAS_KEY" != truetruetrue ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and STEMMA_ANTHROPIC_API_KEY in the environment cloudflare."
+            exit 1
+          fi
+
+      - name: Test the Worker
+        run: node --test test/publicChat.test.js
+
+      - name: Write its instructions and tools
+        run: node gateway/public/build.mjs
+
+      # From the lock file, each package checked by its hash, and none runs a script of its own on installing.
+      - name: Install Wrangler
+        working-directory: gateway/public
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Deploy the Worker
+        working-directory: gateway/public
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./node_modules/.bin/wrangler deploy
+
+      # After the deploy, so that a first run has a Worker to hold it. Until then the Worker answers that it is not set up.
+      - name: Give the Worker its key
+        working-directory: gateway/public
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STEMMA_ANTHROPIC_API_KEY: ${{ secrets.STEMMA_ANTHROPIC_API_KEY }}
+        run: printf '%s' "$STEMMA_ANTHROPIC_API_KEY" | ./node_modules/.bin/wrangler secret put STEMMA_ANTHROPIC_API_KEY
