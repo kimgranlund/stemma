@@ -17,7 +17,6 @@ import { mastersAt, blendLayers, meetings, sourcesAt, wayOf, waysDiffer } from '
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
 import { links, Tally, masterOfStyle, copiedInfo } from './linkNames.js';
-import { rowOf } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Layer } from '../core/types.js' */
 
@@ -228,7 +227,8 @@ function blendAt(font, location, from, id, ctx) {
     /** @type {Record<string, Record<string, number>>} */
     const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
-      rowOf(k, l)[r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
+      k[l] ??= {};
+      k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }
     kerning = k;
   }

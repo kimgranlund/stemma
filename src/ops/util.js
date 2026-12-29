@@ -17,16 +17,6 @@ export const perMasterNumber = {
 /** @import { Font, Glyph, Layer, OpContext, Point, Path, Segment } from '../core/types.js' */
 
 /**
- * The row of a table keyed by glyphs and groups, made when there is none. A name every object has (__proto__, constructor), which a file
- * can hold, gets a row of its own: written the usual way, its values would land on what all objects share.
- * @template V @param {Record<string, Record<string, V>>} table @param {string} name @returns {Record<string, V>}
- */
-export function rowOf(table, name) {
-  if (!Object.hasOwn(table, name)) Object.defineProperty(table, name, { value: {}, enumerable: true, configurable: true, writable: true });
-  return table[name];
-}
-
-/**
  * The glyph called name, or a failure that lists the glyphs there are.
  * @param {Font} font
  * @param {string} name
