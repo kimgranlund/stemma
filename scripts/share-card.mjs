@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { logo } from '../design-system/identity.js';
+import { ink, logo, paper } from '../design-system/identity.js';
 import { crc32 } from '../src/store/zip.js';
 
 const root = new URL('../', import.meta.url);
@@ -20,7 +20,7 @@ export function cardPage(product) {
   const font = readFileSync(new URL('src/vendor/paper-mono/PaperMono-wght.woff2', root)).toString('base64');
   return `<!doctype html><meta charset="utf-8"><style>
 @font-face { font-family: "Paper Mono"; src: url(data:font/woff2;base64,${font}) format("woff2"); font-weight: 100 800; }
-body { margin: 0; width: ${SIZE.width}px; height: ${SIZE.height}px; background: #f8f2e4; color: #161815; display: grid; align-content: center; justify-items: center; gap: 56px; }
+body { margin: 0; width: ${SIZE.width}px; height: ${SIZE.height}px; background: ${paper}; color: ${ink}; display: grid; align-content: center; justify-items: center; gap: 56px; }
 svg { width: 760px; height: 256px; display: block; }
 p { margin: 0; font: 500 40px/1 "Paper Mono"; }
 </style>${logo('poster')}<p>${esc(product.card.line)}</p>`;

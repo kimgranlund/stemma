@@ -1,12 +1,12 @@
 // The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, the sentences in
-// the other pages, the README, the intent and the package, and the check that none is changed alone (scripts/build-texts.mjs, scripts/share-card.mjs).
+// the other pages, the README, the intent and the package, the copies of the logo, and the check that none is changed alone (scripts/build-texts.mjs, scripts/share-card.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { cpSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLACES, pageTexts, textProblems, withTexts } from '../scripts/build-texts.mjs';
+import { MADE, PLACES, pageTexts, textProblems, withMark, withTexts } from '../scripts/build-texts.mjs';
 import { CARD, SIZE, cardProblem, signed } from '../scripts/share-card.mjs';
 import { buildPreview } from '../scripts/build-preview.mjs';
 import { tempDir } from './support/tempDirs.js';
@@ -80,11 +80,34 @@ test('each other place has its text once, and one that differs, is gone or is th
   }
 });
 
+test('each copy of the logo is the one design-system/identity.js draws, in the colors Kim approved', () => {
+  const own = (/** @type {string} */ f) => String(read(f));
+  for (const [file, { make }] of Object.entries(MADE)) assert.equal(make(own(file), product), own(file), file);
+  for (const [file, px] of [['src/ui/favicon.svg', 16], ['src/ui/stemma.svg', 24]]) {
+    assert.match(own(String(file)), new RegExp(`^<svg [^>]*width="${px}" height="${px}"`));
+    assert.deepEqual([...new Set(own(String(file)).match(/#[0-9a-f]{6}/g))].sort(), ['#161815', '#eb4719', '#f8f2e4']);
+  }
+  // On the page the mark follows the theme: the spine alone has a color of its own.
+  const page = own('about.html'), art = page.slice(page.indexOf('<!-- mark -->'), page.indexOf('<!-- /mark -->'));
+  assert.deepEqual([...new Set(art.match(/#[0-9a-f]{6}|var\(--\w+\)/g))].sort(), ['#eb4719', 'var(--ink)', 'var(--panel)']);
+  assert.match(art, /<svg [^>]*width="32" height="32"[^>]*aria-hidden="true"/);
+  assert.match(page, /header svg \{ width: 32px; height: 32px;/, 'shown at the size it is drawn for');
+  assert.ok(art.includes('stroke-width="2.45"') && art.includes('stroke-width="0.78"') && !art.includes('M31,16'), 'the 32 px mark, without the icon\'s frame');
+  assert.throws(() => withMark('<header></header>'), /no place for the mark/);
+});
+
+test('the main page, the about page and the comparison of editors have the tab icon', () => {
+  for (const [page, href] of [['index.html', 'src/ui/favicon.svg'], ['about.html', 'src/ui/favicon.svg'], ['design-system/editors.html', '../src/ui/favicon.svg']]) {
+    assert.ok(String(read(page)).includes(`<link rel="icon" type="image/svg+xml" href="${href}">`), page);
+  }
+  // The guide draws its own from the same source as it opens, which design-system/identity-check.mjs holds.
+});
+
 test('validate runs the check, which fails for a page or a picture changed alone, and writes the page again', async () => {
   assert.match(JSON.parse(String(read('package.json'))).scripts.validate, /build-texts\.mjs --check/);
   // Its real path: a script asks whether it is the one run by comparing paths, and a Mac's temporary folder is a link.
   const dir = realpathSync(await tempDir('stemma-texts-')), at = (/** @type {string} */ p) => join(dir, p);
-  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'index.html', 'src/ui/product.json', CARD, ...Object.keys(PLACES)]) cpSync(join(REPO, p), at(p), { recursive: true });
+  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'src/ui/product.json', CARD, ...Object.keys(PLACES), ...Object.keys(MADE)]) cpSync(join(REPO, p), at(p), { recursive: true });
   for (const p of ['src/vendor', 'src/store', 'src/core']) symlinkSync(join(REPO, p), at(p));
   const run = (/** @type {string[]} */ ...a) => { const r = spawnSync(process.execPath, [at('scripts/build-texts.mjs'), ...a], { encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
   const says = (/** @type {any[]} */ [status, text], /** @type {number} */ want, /** @type {RegExp} */ words) => { assert.equal(status, want, text); assert.match(text, words); };
@@ -93,6 +116,15 @@ test('validate runs the check, which fails for a page or a picture changed alone
   says(run('--check'), 1, /index\.html differs from/);
   says(run(), 0, /say what src\/ui\/product\.json says/);
   assert.equal(readFileSync(at('index.html'), 'utf8'), html);
+  for (const file of Object.keys(MADE)) {
+    const own = String(read(file)), other = file === 'index.html' ? own.replace(product.page.title, 'Another title') : own.replace('stroke-width="', 'stroke-width="9');
+    assert.notEqual(other, own);
+    writeFileSync(at(file), other);
+    says(run('--check'), 1, new RegExp(`^${file.replaceAll('.', '\\.')} differs from [^\\n]+\\n$`));
+    assert.equal(readFileSync(at(file), 'utf8'), other, 'a check writes nothing');
+    says(run(), 0, /each copy of the logo/);
+    assert.equal(readFileSync(at(file), 'utf8'), own);
+  }
   writeFileSync(at(CARD), png.subarray(0, -12));
   says(run('--check'), 1, /changed by hand/);
   writeFileSync(at(CARD), png);
