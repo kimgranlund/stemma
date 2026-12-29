@@ -1604,7 +1604,7 @@ async function textAndCanvas(browser) {
     await undoTo(at);
     await page.evaluate(() => { for (const f of document.querySelectorAll('#chat textarea, #cli-input, #glyph-filter')) { /** @type {HTMLInputElement} */ (f).value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); } return stemma.run('view --tool select'); });
   }
-  // A message in the chat, for a real word of it to press and select. The chat runs a command itself, with no model.
+  // A message in the chat, for a real word of it to press and select. It has no slash, so it goes to the agent, and the replay's next recording answers.
   await page.fill('#chat textarea', 'status');
   await page.press('#chat textarea', 'Enter');
   await page.waitForSelector('#chat .msg.user');
@@ -1681,7 +1681,7 @@ async function textAndCanvas(browser) {
   await page.keyboard.press('ArrowRight');
   await key('a');
   const moved = await state('main');
-  await press({ x: chat.x + chat.width / 2, y: chat.y + chat.height - 20 });
+  await press({ x: chat.x + 4, y: said.y }); // beside the message, which is right-aligned: blank however long the answer is
   await page.evaluate(() => stemma.session.canvas.setSelection([]));
   await key('a');
   const empty = await state('main');
