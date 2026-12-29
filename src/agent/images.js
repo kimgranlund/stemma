@@ -242,12 +242,15 @@ export async function prepareImage(file, { limits = IMAGE_LIMITS } = {}) {
  * Pure: the chip row (src/ui/chatImages.js) subscribes to draw it.
  */
 export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) {
-  let list = [];
+  let list = [], closed = '';
   const listeners = new Set();
   const notify = () => { for (const fn of listeners) fn(list); };
   return {
+    /** From now on no image waits here: what waits goes, and add() refuses with this reason. @param {string} why */
+    close(why) { closed = why; if (list.length) { list = []; notify(); } },
     /** Add one; a repeat of an image already waiting is ignored. Throws past perMessage. */
     add(att) {
+      if (closed) throw new Error(closed);
       if (list.some((a) => a.hash === att.hash)) return false;
       if (list.length >= perMessage) throw new Error(`A message can carry ${perMessage} images. Send these first, or remove one.`);
       list = [...list, att];

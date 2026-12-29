@@ -56,6 +56,8 @@ const PATH = /messages\.(\d+)\.content\.(\d+)/;
  * @returns {{ index: number, block: number } | null}
  */
 export function boundBlock(err) {
+  const told = /** @type {{ detail?: import('./publicChat.js').Refusal | null } | null | undefined} */ (err)?.detail; // the public page's Worker tells the two numbers and none of the API's words
+  if (told?.code === 'bound') return { index: told.index ?? 0, block: told.block ?? 0 };
   const text = String(/** @type {any} */ (err)?.message ?? err ?? '');
   if (!text.includes(BOUND)) return null;
   const m = text.match(PATH);

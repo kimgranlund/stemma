@@ -139,12 +139,12 @@ async function run(browser, scheme, schemaCheck) {
   const logThumb = await page.$$eval('#chat .msg.images .image-thumb', (els) => els.length);
   // Two: the failed send's message stays in the log as it was typed, then the one that went.
   if (logThumb !== 2) fail(`${scheme}: ${logThumb} thumbnails in the log`); else ok(`${scheme}: the log shows the image under each message`);
-  // The first send had points selected: its image and its note end where the message does, and are no wider than they need.
+  // Each has a note that a recording answers it. The first send had points selected: its image and its note end where the message does, and are no wider than they need.
   const under = await page.$$eval('#chat .msg.user, #chat .msg.images, #chat .msg.attached', (els) => {
     const feed = document.querySelector('[data-chat-log]').clientWidth;
-    return els.filter((e) => !/hears this/.test(e.textContent)).map((e) => { const b = e.getBoundingClientRect(); return { is: e.classList.contains('user') ? 'message' : e.classList.contains('images') ? 'image' : 'note', right: Math.round(b.right), narrow: b.width < 0.9 * feed }; }).slice(0, 5); // after them may come a line of the app's own
+    return els.filter((e) => !/hears this/.test(e.textContent)).map((e) => { const b = e.getBoundingClientRect(); return { is: e.classList.contains('user') ? 'message' : e.classList.contains('images') ? 'image' : 'note', right: Math.round(b.right), narrow: b.width < 0.9 * feed }; }).slice(0, 7); // after them may come a line of the app's own
   });
-  if (under.map((u) => u.is).join() !== 'message,image,note,message,image' || under.some((u) => u.right !== under[0].right || !u.narrow)) fail(`${scheme}: a message and what went with it: ${JSON.stringify(under)}`); else ok(`${scheme}: the image and the note end where the message does`);
+  if (under.map((u) => u.is).join() !== 'message,image,note,note,message,image,note' || under.some((u) => u.right !== under[0].right || !u.narrow)) fail(`${scheme}: a message and what went with it: ${JSON.stringify(under)}`); else ok(`${scheme}: the image and the note end where the message does`);
   const script = await page.evaluate(() => stemma.chat.script());
   const ref = script.match(/^# image (sha256:[0-9a-f]{64}) attachments\/[0-9a-f]{64}\.(png|jpg) 1568x1176$/m);
   if (!ref) fail(`${scheme}: script ${script.slice(0, 200)}`); else ok(`${scheme}: the script names the image ${ref[1].slice(0, 19)}…`);
@@ -170,6 +170,9 @@ async function run(browser, scheme, schemaCheck) {
   let r = await copied();
   if (r.chat?.turns?.at(-1)?.images?.[0]?.ref !== ref?.[1] || r.images) fail(`${scheme}: report turn images ${JSON.stringify(r.chat?.turns?.at(-1)?.images)}, bytes ${Boolean(r.images)}`);
   else ok(`${scheme}: the report lists the image by hash, without its bytes`);
+  const says = await page.textContent('[data-chat-mode]');
+  if (!says || !JSON.stringify(r).includes(JSON.stringify(says).slice(1, -1))) fail(`${scheme}: the report does not say what the chat's header says of the gateway (${says})`);
+  else ok(`${scheme}: the report says of the gateway what the chat's header does`);
   await page.check('#report-dialog [name="inc-images"]');
   await page.evaluate(async (src) => {
     const make = eval(src);

@@ -6,13 +6,15 @@
 // runs code from the tree it reads.
 //
 //   node scripts/build-preview.mjs --src TREE --out DIR --scope pr-12 \
-//     --label "PR #12 · abc1234" [--href URL] [--ref BRANCH] [--sha SHA]
+//     --label "PR #12 · abc1234" [--href URL] [--ref BRANCH] [--sha SHA] [--chat URL]
 //
 // Copies index.html and src/ (regular files only: a symlink fails the build, so
 // a tree can't pull a file from outside itself), copies gateway/replay/*.sse to
 // replay/ (recordings only: no gateway code, settings or dotfiles), writes
 // preview.json and adds the preview's two meta tags to index.html
-// (src/preview.js reads them). Fails if anything in the output looks like an
+// (src/preview.js reads them). --chat is the address of the public chat's Worker, for
+// main's page alone (docs/design/model-gateway.md); without it the chat plays the
+// recording. Fails if anything in the output looks like an
 // Anthropic API key.
 
 import { lstat, mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/promises';
@@ -60,9 +62,11 @@ async function* walk(dir) {
  * Build the preview. Returns { files, turns, manifest }. Throws BuildError with
  * a plain reason when the tree can't be previewed.
  */
-export async function buildPreview({ src, out, scope, label = '', href = '', ref = '', sha = '', builtAt = new Date().toISOString() }) {
+export async function buildPreview({ src, out, scope, label = '', href = '', ref = '', sha = '', chat = '', builtAt = new Date().toISOString() }) {
   if (!SCOPE_PATTERN.test(scope ?? '')) throw new BuildError(`Bad scope ${JSON.stringify(scope)}: use lower-case letters, digits and hyphens.`);
   if (href && !/^https:\/\//.test(href)) throw new BuildError('href must be an https URL.');
+  if (chat && scope !== 'main') throw new BuildError('Only the page of main has a chat address.');
+  if (chat && !/^https:\/\/[a-z0-9.-]+\/v1\/messages$/.test(chat)) throw new BuildError('The chat address must be https://HOST/v1/messages.');
   if (!(await regularFile(join(src, 'index.html'), src))) throw new BuildError('The tree has no index.html.');
   let srcDir;
   try { srcDir = await lstat(join(src, 'src')); } catch { throw new BuildError('The tree has no src/ folder.'); }
@@ -87,7 +91,7 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
     if (turns.length === 1) model = recordedModel(await readFile(join(replayDir, f), 'utf8'));
   }
 
-  const manifest = { label, href, ref, sha, scope, model, builtAt, turns };
+  const manifest = { label, href, ref, sha, scope, model, ...(chat ? { chat } : {}), builtAt, turns };
   await writeFile(join(out, 'preview.json'), JSON.stringify(manifest, null, 2) + '\n');
   files.push(join(out, 'preview.json'));
 
@@ -109,9 +113,9 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: Object.fromEntries(['src', 'out', 'scope', 'label', 'href', 'ref', 'sha'].map((k) => [k, { type: 'string' }])) });
+  const { values } = parseArgs({ options: Object.fromEntries(['src', 'out', 'scope', 'label', 'href', 'ref', 'sha', 'chat'].map((k) => [k, { type: 'string' }])) });
   if (!values.src || !values.out || !values.scope) {
-    console.error('usage: node scripts/build-preview.mjs --src TREE --out DIR --scope NAME [--label TEXT] [--href URL] [--ref BRANCH] [--sha SHA]');
+    console.error('usage: node scripts/build-preview.mjs --src TREE --out DIR --scope NAME [--label TEXT] [--href URL] [--ref BRANCH] [--sha SHA] [--chat URL]');
     process.exit(2);
   }
   try {

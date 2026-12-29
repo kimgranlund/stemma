@@ -8,7 +8,9 @@
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
 // An error carries a code: stopped (the person pressed Stop), limit, malformed, cut, stream (the gateway or
-// the recording) or failed (anything else); the Problems tab records all but stopped.
+// the recording) or failed (anything else). On the public page it may also be size (the chat is full), quota (the day's
+// calls are used) or a code of the Worker's (gateway/public/worker.mjs). The Problems tab records all but stopped, size and quota.
+// complete has stopReason: max_tokens when the answer ran into its longest length.
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
@@ -40,6 +42,7 @@ import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
 import { answerSteps } from './turnSteps.js';
+import { NO_IMAGES, NO_PICTURE, TOO_LONG, isOver } from './publicChat.js';
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
@@ -83,6 +86,9 @@ export function readSlash(text, skills) {
   return { skill, rest: (m[2] ?? '').trim() };
 }
 
+/** A tool's result with a line in place of each picture. @template T @param {T} content */
+const withoutPictures = (content) => (Array.isArray(content) ? content.map((c) => (c?.type === 'image' ? { type: 'text', text: NO_PICTURE } : c)) : content);
+
 /** Yield the data of each server-sent event in a fetch Response body. */
 async function* readEvents(res) {
   const parser = new SSEParser();
@@ -100,8 +106,10 @@ async function* readEvents(res) {
  * POST the conversation to the gateway and yield the upstream stream's events.
  * pick() gives the chat's { model, effort } for each call (the gateway checks both
  * against its allow-list); an undefined value leaves the gateway's default.
+ * words(detail): the sentence for a refusal, from its body, where the page has its own.
+ * @param {string} [url] @param {typeof fetch} [fetchImpl] @param {() => object} [pick] @param {(detail: import('./publicChat.js').Refusal | null) => string | undefined} [words]
  */
-export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({})) {
+export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({}), words) {
   /** @param {unknown[]} messages @param {{ signal?: AbortSignal }} [options] */
   return async function* transport(messages, { signal } = {}) {
     let res;
@@ -114,12 +122,12 @@ export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetc
       });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
-      throw new StreamError(`The gateway is not reachable (${err?.message ?? err}). Start it with npm start.`);
+      throw new StreamError(words ? 'The chat could not be reached. Try again in a moment.' : `The gateway is not reachable (${err?.message ?? err}). Start it with npm start.`);
     }
     if (!res.ok) {
-      let msg = `The gateway answered ${res.status}.`;
-      try { msg = (await res.json()).error ?? msg; } catch { /* keep the status line */ }
-      throw new StreamError(msg, { status: res.status });
+      let msg = `The gateway answered ${res.status}.`, detail = null;
+      try { detail = await res.json(); msg = words?.(detail) ?? detail.error ?? msg; } catch { /* keep the status line */ }
+      throw new StreamError(msg, { status: res.status, detail });
     }
     yield* readEvents(res);
   };
@@ -150,9 +158,10 @@ export function replayTransport(urls, fetchImpl = globalThis.fetch) {
 }
 
 /**
- * @param {{ session?: any, transport?: (messages: unknown[], options?: { signal?: AbortSignal }) => AsyncIterable<any>, limits?: object, onEvent?: (event: any) => void, tools?: ReturnType<typeof createModelTools> }} [options]
+ * serverLimits(): what the public page's Worker takes, read before each call; null (the default) for the local gateway. With it no picture is sent.
+ * @param {{ serverLimits?: () => import('./publicChat.js').PublicChat['limits'] | null, session?: any, transport?: (messages: unknown[], options?: { signal?: AbortSignal }) => AsyncIterable<any>, limits?: object, onEvent?: (event: any) => void, tools?: ReturnType<typeof createModelTools> }} [options]
  */
-export function createChat({ session, transport = httpTransport(), limits = {}, onEvent = () => {}, tools = createModelTools(registry) } = {}) {
+export function createChat({ session, transport = httpTransport(), limits = {}, onEvent = () => {}, tools = createModelTools(registry), serverLimits = () => null } = {}) {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const chat = {
     messages: [],
@@ -257,7 +266,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
       // stopped: the edit met a change the agent had not been told of; its next try applies, so it counts as neither too.
       // surface: the surface lacks what the tool needs (src/surfaces/); counted neither as malformed nor as a skill refusal.
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}), ...(r.stopped ? { stopped: true } : {}) });
+      results.push({ type: 'tool_result', tool_use_id: b.id, content: serverLimits() ? withoutPictures(r.content) : r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}), ...(r.stopped ? { stopped: true } : {}) });
     }
     companion.read(readings);
     return results;
@@ -304,6 +313,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   /** null if these images may go with the next message, else why not. */
   function imageProblem(images) {
     if (!images.length) return null;
+    if (serverLimits()) return NO_IMAGES;
     if (images.length > lim.imagesPerMessage) return `A message can carry ${lim.imagesPerMessage} images; this one has ${images.length}.`;
     const sent = countImages(chat.messages);
     if (sent + images.length > lim.imagesPerChat) {
@@ -383,14 +393,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
         // and in undo: the next request then knows what happened.
-        const stopWith = (why) => {
+        const stopWith = (/** @type {string} */ why, code = 'limit') => {
           const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
           kept = chat.kept = true;
           keepImages();
-          emit({ type: 'error', code: 'limit', message: note });
+          emit({ type: 'error', code, message: note });
           return false;
         };
         if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
@@ -402,6 +412,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         if (repairs > lim.maxRepairs) {
           emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
+          return false;
+        }
+        const limits = serverLimits();
+        if (limits && isOver(pending, limits)) {
+          if (rounds) return stopWith('Stopped: this chat has grown too long to go on.', 'size');
+          emit({ type: 'error', code: 'size', message: TOO_LONG });
           return false;
         }
         rounds++;
@@ -473,7 +489,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       }
     } catch (err) {
       if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: 'Stopped. Nothing was kept in the chat.' });
-      else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
+      else emit({ type: 'error', code: err instanceof StreamError ? (err.detail?.code === 'limit' ? 'quota' : err.detail?.code ?? 'stream') : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
       session.unseen?.end(kept);

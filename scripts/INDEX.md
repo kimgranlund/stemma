@@ -86,6 +86,8 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `presence-smoke.cjs` | Presence marks in the browser (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
+| `public-chat-drift.mjs` | Says when the public chat's Worker is older than main: the page is published on every push to main and the Worker by hand. |
+| `public-chat-smoke.cjs` | The public page's chat in the browser, over the Worker's own code (docs/design/model-gateway.md, "The public chat"). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
 | `same-tree.mjs` | Whether the files a merge put on main are the very ones its pull request's `check` tested, so that main need not test them again (docs/design/code-rubric.md, 26 December 2026). |
 | `scenes-smoke.cjs` | Scenes smoke test (docs/design/screen-layout.md). |

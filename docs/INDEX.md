@@ -53,7 +53,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `lexicon-taxonomy-ontology.md` | (spec) The designer vocabulary: SKOS-style schemes, the ontology of the font model, and how a word in a request resolves to an id. |
 | `line-fill.md` | (spec) The line-fill treatment: a glyph drawn as thin lines following its skeleton, as concentric rings, or as parallel hatching, built in slices. |
 | `masters-and-axes.md` | (spec) Masters, axes and named instances: the model, the operations and the designspace mapping. |
-| `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
+| `model-gateway.md` | (spec) The local model gateway and the public page's chat: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
 | `noise-ui-study.md` | (study) Compares five parts of the noise project's UI design system with Stemma's and puts what moving each would cost to Kim as decision cards. |
 | `numeral-grammar.md` | (spec) Translate a designer’s words into a small, inspectable request for evidence on the right numeral and the right part. |
 | `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |

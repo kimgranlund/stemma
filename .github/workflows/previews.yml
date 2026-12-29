@@ -1,7 +1,8 @@
 # Browser previews: main at https://<owner>.github.io/<repo>/ and each open pull
 # request at .../pr/<number>/, rebuilt together on every push to main and every
 # pull request event. The chat in a preview replays the recorded model run
-# (gateway/replay); there is no gateway and no key. Design and limits:
+# (gateway/replay); there is no gateway and no key. Main's page alone asks Claude,
+# through our Worker, once the repository variable PUBLIC_CHAT_URL is set (Kim). Design and limits:
 # docs/design/model-gateway.md, "Static previews".
 #
 # Needs Settings > Pages > Build and deployment > Source: GitHub Actions.
@@ -51,6 +52,7 @@ jobs:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
       REPO_NAME: ${{ github.event.repository.name }}
+      PUBLIC_CHAT_URL: ${{ vars.PUBLIC_CHAT_URL }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +77,7 @@ jobs:
           mkdir trees/main
           git archive HEAD | tar -x -C trees/main
           node scripts/build-preview.mjs --src trees/main --out _site --scope main \
-            --label "main · ${main_sha:0:7}" --href "https://github.com/$REPO/commit/$main_sha" --ref main --sha "$main_sha"
+            --label "main · ${main_sha:0:7}" --href "https://github.com/$REPO/commit/$main_sha" --ref main --sha "$main_sha" --chat "$PUBLIC_CHAT_URL"
 
           gh api "repos/$REPO/pulls?state=open&per_page=100" \
             --jq ".[] | select(.head.repo.full_name == \"$REPO\") | [.number, .head.sha, .head.ref] | @tsv" > prs.tsv
@@ -138,3 +140,29 @@ jobs:
             fi
             upsert "$number" "$body"
           done < results.jsonl
+
+  chat-drift:
+    name: The public chat runs what main has
+    if: github.event_name == 'push' && vars.PUBLIC_CHAT_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Compare, and open one issue when they differ
+        env:
+          PUBLIC_CHAT_URL: ${{ vars.PUBLIC_CHAT_URL }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/public-chat-drift.mjs
