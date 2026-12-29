@@ -464,7 +464,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
     // On the public page a message that was not answered (a limit, a full chat, no connection) goes back in the box, ahead of a draft typed meanwhile.
     if (!chat.kept && live && lastError && lastError !== 'stopped' && !goOn) putBack(text);
-    if (more || (offered && !chat.kept)) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
+    // A card's message goes on with the same request, so the button stays.
+    if (more || (offered && (!chat.kept || (delivered != null && !typed)))) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
     sendWaiting(kept);
   }
 
@@ -475,6 +476,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   function startOver() {
     if (chat.busy) return;
     chat.reset();
+    goOnRow = null;
     turnRows.length = 0;
     for (const el of [...log.children]) if (!el.matches('.decision, .ref-compare-chat, .offer.again')) el.remove();
     line('attached', NOTICE);

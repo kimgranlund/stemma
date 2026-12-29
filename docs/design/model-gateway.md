@@ -175,17 +175,19 @@ None of the three is raised. Everything below is in the page: the instructions, 
 
 **A stop keeps what was done.** A second cut in a row, a full chat and the end of the calls close the request with a note naming its edits, as the end of the calls did before. So the chat does not forget an edit that is in the font.
 
-**Continue.** The chat shows a button, "Continue", when a request was stopped by a limit (cut, full, out of calls), when it ended after the agent was told that few calls were left, and under an answer cut off in its text. A press is a new request of 20 calls that starts from a summary in place of the history. So a whole alphabet is a few presses, each after a report, and the person decides each time. The button goes when another message is answered, and stays after one that was not, a press too. A line says that the agent goes on from a summary.
+**Continue.** The chat shows a button, "Continue", when a request was stopped by a limit (cut, full, out of calls), when it ended after the agent was told that few calls were left, and under an answer cut off in its text. A press is a new request of 20 calls that starts from a summary in place of the history. So a whole alphabet is a few presses, each after a report, and the person decides each time. The button goes when a message the person typed is answered. It stays after a card's message, which goes on with the same request, and after one that was not, a press too. A line says that the agent goes on from a summary.
 
 **The summary** is made by the page and costs no call. It goes ahead of the word "Continue" as text blocks, each under the 20,000 characters a message may have, and each part the page writes starts with a tag that says so:
 - the font as it is: which glyphs have a drawing and which are empty, each list at most 2,000 characters. What is left to do is the request's to say, since a font of three letters has no empty ones;
 - the labels of the edits made since the request began, the newest 60, each one line of at most 60 characters, and the proposals still open, at most 10, so that none is made twice;
 - the end of the agent's last words, at most 2,000 characters;
-- after a stop at a limit, the results of the last calls, which went to no call: each cut at 1,500 characters, the newest up to 8,000;
-- the notes of what others changed that the history holds, the newest up to 6,000 characters. The one on those last results is among them, so a hand edit in the last round is told;
+- after a stop at a limit, the results of the last calls, which no kept answer has read: each one line cut at 1,500 characters, the newest up to 8,000;
+- the notes of what others changed since the chat began, the newest up to 6,000 characters. The one on those last results is among them, so a hand edit in the last round is told;
 - the designer's earlier messages, from the newest back to 4,000 characters, and as many again of what cards answered since the request;
 - the request, word for word in a block of its own, with the selection or thread that was sent with it. It is the one the designer typed, through every press;
 - the skill catalog, the view, and the text of the skill the request was begun with, which is in use again.
+
+The chat holds these results, notes and last words itself and does not look for them in the history, so a second press carries what the first did.
 
 Names and labels come from a font's files, so they are made one bounded line as in the note of changes (`src/agent/unseen.js`). The designer's messages are the ones the chat sent, never the log, which also shows phrases that are kept from the model. Nothing of the summary enters the script or the list of unknown words.
 

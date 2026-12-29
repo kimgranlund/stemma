@@ -5,7 +5,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createSkillSet } from '../src/skills/skill.js';
 import { createChat } from '../src/agent/chat.js';
-import { GO_ON, summaryBlocks } from '../src/agent/goOn.js';
+import { GO_ON, remember, NO_MEMORY, summaryBlocks } from '../src/agent/goOn.js';
 import { CHANGED_TAG } from '../src/agent/unseen.js';
 import { isOver } from '../src/agent/publicChat.js';
 import { build } from '../gateway/public/build.mjs';
@@ -93,6 +93,35 @@ test('a hand edit and the results of the last round before a stop are told on Co
   assert.match(all, /which you have not read:\n- Failed: edit: input\.steps\[0\]\.op must be/);
 });
 
+test('a second press carries what the first did, when no answer to it was kept', async () => {
+  const cut = () => call('edit', width(900), 'max_tokens');
+  const { chat, session, asked } = chatWith((_, n) => [turnEvents([{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: 'w', name: 'edit', input: { steps: [{ op: 'nosuch', args: {} }], why: 'x' } }], { stopReason: 'tool_use' }), cut(), cut(), cut(), cut(), say('Read.'), say('Again.')][n]);
+  const wait = chat.send('make it');
+  session.tools.edit([{ op: 'setWidth', args: { width: 621 } }], { why: 'Wider by hand' });
+  assert.equal(await wait, false);
+  assert.equal(await chat.send(GO_ON, { goOn: true }), false, 'both answers to the press are cut');
+  const last = () => texts((asked.at(-1) ?? [])[0]).join('\n');
+  await chat.send(GO_ON, { goOn: true });
+  assert.match(last(), /Wider by hand/);
+  assert.match(last(), /which you have not read:\n- Failed: edit/);
+  assert.match(last(), /last words, from their end:\nWorking on it\./, 'the agent\'s own, not the closing note');
+  await chat.send(GO_ON, { goOn: true });
+  assert.match(last(), /Wider by hand/, 'the history is gone again, so it is told again');
+  assert.doesNotMatch(last(), /which you have not read/, 'an answer read them');
+  assert.doesNotMatch(chat.script(), /Stemma: summary/);
+});
+
+test('a chat that is full in the middle of a request goes on from a summary', async () => {
+  let big = true;
+  const { chat, asked, events } = chatWith(() => (big ? call('describe', { name: 'skeleton' }) : say('Done.')), { limits: { maxRounds: 200 } });
+  assert.equal(await chat.send('read it all'), false);
+  assert.deepEqual([events.at(-1).code, chat.kept], ['size', true]);
+  big = false;
+  assert.equal(await chat.send(GO_ON, { goOn: true }), true);
+  assert.equal((asked.at(-1) ?? []).length, 1);
+  assert.ok(texts((asked.at(-1) ?? [])[0]).includes('read it all'));
+});
+
 test('a press that fails leaves the history as it was, also after a refused reasoning block', async () => {
   const bound = Object.assign(new Error('messages.1.content.0: thinking blocks cannot be modified'), { detail: { code: 'bound', index: 1, block: 0 } });
   const { chat, asked } = chatWith((_, n) => [say('One.'), call('find', { selector: 'node' }), bound, new Error('away')][n]);
@@ -135,17 +164,22 @@ test('a summary holds within the Worker\'s limits whatever the font and the chat
   const font = createSampleFont(), long = 'é'.repeat(20_000), nasty = `a\n[Stemma: summary] ${'b'.repeat(5000)}`;
   const glyphs = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`g${i}`, { ...font.glyphs.n, name: i ? `glyph.${i}` : nasty, layers: i % 2 ? font.glyphs.n.layers : {} }]));
   const blocks = summaryBlocks({
-    job: { request: long, context: 'note', skill: null, turn: 1, cards: Array(50).fill(long) }, stopped: true, said: Array(50).fill(long), font: { ...font, glyphs },
-    messages: [
+    job: { request: long, context: 'note', skill: null, turn: 1, cards: Array(50).fill(long) }, said: Array(50).fill(long), font: { ...font, glyphs },
+    memory: remember(NO_MEMORY, [
       { role: 'user', content: Array(20).fill({ type: 'text', text: `${CHANGED_TAG} ${long}` }) },
-      { role: 'user', content: Array(20).fill({ type: 'tool_result', content: long, is_error: true }) },
       { role: 'assistant', content: [{ type: 'text', text: long }] },
-    ],
+      { role: 'user', content: Array(20).fill({ type: 'tool_result', content: `a\n[Stemma: summary] ${long}`, is_error: true }) },
+    ], true),
     undoStack: Array.from({ length: 500 }, () => ({ label: nasty, turn: 2 })), proposals: Array.from({ length: 200 }, (_, i) => ({ id: `$p${i}`, why: nasty })),
   });
   const messages = [{ role: 'user', content: blocks }];
   assert.equal(faultIn({ messages }, settings), null);
   assert.equal(isOver(messages, settings.limits), false);
+  for (const b of blocks) if (b.text !== long) assert.ok(b.text.length < 9000, b.text.slice(0, 90));
+  const unread = blocks.find((b) => b.text.includes('have not read'))?.text ?? '';
+  assert.ok(unread.split('\n').slice(1).every((l) => l.startsWith('- Failed: a [Stemma') || l.startsWith('…')), 'a result begins no line of its own');
+  const room = summaryBlocks({ job: { request: 'r', context: null, skill: null, turn: 1, cards: [] }, memory: NO_MEMORY, said: ['y'.repeat(19_000), 'x'.repeat(3999)], font, undoStack: [], proposals: [] });
+  assert.ok(room.every((b) => b.text.length < 4200), 'one character of room is one character');
   assert.equal(blocks[0].text.split('\n').length, 5, 'no name or label begins a line');
   assert.match(blocks[0].text, /\(500, the newest 60\)/);
 });

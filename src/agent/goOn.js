@@ -39,21 +39,10 @@ function newest(list, most) {
   let left = most;
   for (let i = list.length - 1; i >= 0 && left > 0; i--) {
     const text = list[i];
-    out.unshift(text.length > left ? `…${text.slice(1 - left)}` : text);
+    out.unshift(text.length > left ? `…${text.slice(text.length - left + 1)}` : text);
     left -= text.length;
   }
   return out;
-}
-
-/** The agent's last words in a history, from their end. @param {readonly Message[]} messages */
-function lastWords(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const { role, content } = messages[i];
-    if (role !== 'assistant') continue;
-    const text = (typeof content === 'string' ? content : content.map((b) => (b.type === 'text' ? b.text : '')).join('\n')).trim();
-    if (text) return newest([text], LAST_CHARS)[0];
-  }
-  return '';
 }
 
 /** @param {Message} m @returns {readonly Block[]} */
@@ -62,19 +51,42 @@ const blocksOf = (m) => (typeof m.content === 'string' ? [{ type: 'text', text: 
 const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((c) => c?.text ?? '').join('\n') : '');
 
 /**
- * What a stop at a limit left unread: the results of the last answer's calls. A history that ends in the page's own
- * closing note has them in the message before it.
- * @param {readonly Message[]} messages
+ * What a chat holds of its history for a summary, so that nothing is lost when one summary follows another.
+ * unread: the results no kept answer has read; changes: the notes of what others changed; last: the agent's last words.
+ * @typedef {{ unread: readonly string[], changes: readonly string[], last: string }} Memory
  */
-const unreadResults = (messages) => blocksOf(messages[messages.length - 2] ?? { role: 'user', content: [] }).filter((c) => c.type === 'tool_result')
-  .map((c) => { const t = resultText(c.content); return `- ${c.is_error ? 'Failed: ' : ''}${t.length > RESULT_CHARS ? `${t.slice(0, RESULT_CHARS)}… (cut)` : t}`; });
+/** @type {Memory} */
+export const NO_MEMORY = { unread: [], changes: [], last: '' };
+
+/** A result as one line. @param {Block} c */
+function resultLine(c) {
+  const t = resultText(c.content).replace(/\s*[\r\n]\s*/g, ' ');
+  return `- ${c.is_error ? 'Failed: ' : ''}${t.length > RESULT_CHARS ? `${t.slice(0, RESULT_CHARS)}… (cut)` : t}`;
+}
+
+/**
+ * The memory after a request the chat keeps. added: its messages, without the page's own closing note; stopped: a limit
+ * stopped it, so the results in its last message went to no answer that was kept.
+ * @param {Memory} was @param {readonly Message[]} added @param {boolean} stopped @returns {Memory}
+ */
+export function remember(was, added, stopped) {
+  const said = added.filter((m) => m.role === 'assistant'), end = added[added.length - 1];
+  const words = said.map((m) => blocksOf(m).map((c) => (c.type === 'text' ? c.text : '')).join('\n').trim()).filter(Boolean);
+  const unread = stopped && end?.role === 'user' ? blocksOf(end).filter((c) => c.type === 'tool_result').map(resultLine) : [];
+  const changes = added.flatMap((m) => (m.role === 'user' ? blocksOf(m) : [])).flatMap((c) => (c.text?.startsWith(CHANGED_TAG) ? [c.text] : []));
+  return {
+    unread: newest([...(said.length ? [] : was.unread), ...unread], RESULTS_CHARS),
+    changes: newest([...was.changes, ...changes], CHANGES_CHARS),
+    last: words.length ? newest([words[words.length - 1]], LAST_CHARS)[0] : was.last,
+  };
+}
 
 /**
  * The summary, as text blocks in place of the history. The request is whole, in a block of its own, last but for the
  * line that says to go on.
- * @param {{ job: Job, stopped: boolean, said: readonly string[], messages: readonly Message[], font: Font, undoStack: readonly { label: string, turn?: number, proposedIn?: number }[], proposals: Iterable<{ id: string, why: string }> }} said: the designer's messages before the request; stopped: a limit stopped the request, so its last results went to no call
+ * @param {{ job: Job, memory: Memory, said: readonly string[], font: Font, undoStack: readonly { label: string, turn?: number, proposedIn?: number }[], proposals: Iterable<{ id: string, why: string }> }} said: the designer's messages before the request
  */
-export function summaryBlocks({ job, stopped, said, messages, font, undoStack, proposals }) {
+export function summaryBlocks({ job, memory, said, font, undoStack, proposals }) {
   /** @type {string[]} */
   const drawn = [], empty = /** @type {string[]} */ ([]);
   for (const g of Object.values(font.glyphs)) {
@@ -91,16 +103,14 @@ export function summaryBlocks({ job, stopped, said, messages, font, undoStack, p
     ...(open.length ? [`- Proposals that wait for the designer, not to be made again (${open.length}): ${open.slice(0, OPEN).map((p) => `${p.id} ${oneLine(p.why)}`).join('; ')}.`] : []),
   ].join('\n');
   const block = (/** @type {string} */ text) => ({ type: 'text', text });
-  const unread = stopped ? newest(unreadResults(messages), RESULTS_CHARS) : [];
-  const changes = newest(messages.flatMap((m) => (m.role === 'user' ? blocksOf(m) : [])).flatMap((c) => (c.text?.startsWith(CHANGED_TAG) ? [c.text] : [])), CHANGES_CHARS);
-  const last = lastWords(messages), earlier = newest(said, EARLIER_CHARS), cards = newest(job.cards, EARLIER_CHARS);
+  const { unread, changes, last } = memory, earlier = newest(said, EARLIER_CHARS), cards = newest(job.cards, EARLIER_CHARS);
   return [
     block(facts),
     ...(last ? [block(`${SUMMARY_TAG} Your own last words, from their end:\n${last}`)] : []),
     ...(unread.length ? [block(`${SUMMARY_TAG} The results of your last calls, which you have not read:\n${unread.join('\n')}`)] : []),
     ...(changes.length ? [block(`${SUMMARY_TAG} What others changed since the conversation began, oldest first:\n${changes.join('\n')}`)] : []),
     ...(earlier.length ? [block(`${SUMMARY_TAG} The designer's messages before the request, oldest first:\n${earlier.map((t) => `- ${t}`).join('\n')}`)] : []),
-    block(`${SUMMARY_TAG} The request you are working on, as the designer sent it, is the next block${job.context ? ', and the note that went with it comes after' : ''}.`),
+    block(`${SUMMARY_TAG} ${job.request ? 'The request you are working on, as the designer sent it, is the next block' : `The request you are working on is the skill ${job.skill} alone, on what was in view`}${job.context ? ', and the note that went with it comes after' : ''}.`),
     ...(job.request ? [block(job.request)] : []),
     ...(job.context ? [block(job.context)] : []),
     ...(cards.length ? [block(`${SUMMARY_TAG} What the designer answered on cards since:\n${cards.map((t) => `- ${t}`).join('\n')}`)] : []),
