@@ -483,9 +483,13 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
   const emptyNumbers = reread((t) => called('')(noName(t)).replace('</designspace>', '<instances><instance stylename="A"><location><dimension name="" xvalue="500"/></location></instance></instances></designspace>'));
   assert.match(emptyNumbers.saved, /<dimension name="" xvalue="500"\/>/);
   assert.deepEqual([emptyNumbers.said.length, emptyNumbers.font.masters[1].location], [3, { wght: 300 }], emptyNumbers.said.join('\n'));
-  // With an empty tag its name is empty too, as that of the numbers and the range beside it.
+  // With a blank tag its name is the same, as that of the numbers beside it, or one with a number where another axis has that.
   const blank = reread((t) => noNames(noName(t)).replace('tag="wght"', 'tag=""').replace('<axes>', '<axes><axis tag="wdth" name="Width" minimum="75" maximum="125" default="100"/>'));
-  assert.deepEqual([blank.said, blank.font.designspace.axes.map((/** @type {any} */ a) => a.name), blank.font.masters.map((/** @type {any} */ m) => m.location[''])], [['axis 2 has an empty tag and no name, so its name is empty too'], ['Width', ''], [300, 700]]);
+  assert.deepEqual([blank.said, blank.font.designspace.axes.map((/** @type {any} */ a) => a.name), blank.font.masters.map((/** @type {any} */ m) => m.location[''])], [['axis 2 has a blank tag and no name, so it is now called ""'], ['Width', ''], [300, 700]]);
+  for (const [tag, beside, name] of [[' ', 'Width', ' '], ['', '', ' 2']]) {
+    const spaced = reread((t) => noNames(noName(t)).replace('tag="wght"', `tag="${tag}"`).replace('<axes>', `<axes><axis tag="wdth" name="${beside}" minimum="75" maximum="125" default="100"/>`));
+    assert.deepEqual([spaced.said, spaced.font.masters.map((/** @type {any} */ m) => m.location[tag])], [[`axis 2 has a blank tag and no name, so it is now called "${name}"`], [300, 700]]);
+  }
   // Two axes with no name: which one a number with none is for is not to tell, also where another number stands beside it.
   for (const by of ['', '<dimension name="wdth" xvalue="110"/>', '<dimension name="Weight" xvalue="700"/><dimension name="wdth" xvalue="110"/>']) {
     const neither = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>').replace(/<dimension (xvalue="[37]00")\/>/g, `${by}<dimension $1/>`));

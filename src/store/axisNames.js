@@ -70,7 +70,7 @@ export function nameAxes(file, text, root) {
     const other = `tag=${free(['ABCD'], new Set([...taken, tag]), (word, n) => word.slice(0, 3) + n)} name=${quoteWord(name)}`;
     const at = (/** @type {string} */ k, /** @type {string} */ used) => ({ kind: /** @type {const} */ ('changed'), file, at: [...wayTo(root, el), k], used });
     problems.push({
-      file, problem: noName && !noTag && !tag.trim() ? `axis ${number} has an empty tag and no name, so its name is empty too`
+      file, problem: noName && !noTag && !tag.trim() ? `axis ${number} has a blank tag and no name, so it is now called ${JSON.stringify(name)}`
         : noTag && noName ? `axis ${number} has no name and no tag, so it is now called ${name}, with the tag ${tag}. To call it something else, rename it in the Masters pane`
         : noTag ? `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} ${other} -- Give the axis another tag`
           : `the ${tag} axis has no name, so it is now called ${name}. To call it something else, rename it in the Masters pane`,
