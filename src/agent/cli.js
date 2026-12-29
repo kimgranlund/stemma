@@ -116,7 +116,8 @@ function listAfter(cmd, read, i) {
 
 /**
  * Parse "key=value key.sub=value" pairs, with comma lists for array arguments. A name every object has (__proto__, constructor) is no
- * argument: its part would be written on what all objects share, where a line's word could name its own caller (SD3).
+ * argument: its part would be written on what all objects share, where a line's word could name its own caller (SD3). A part may
+ * have such a name, as a master can (x.valueOf=3), but for __proto__, which no object keeps as a part of its own.
  */
 export function parseArgs(op, tokens) {
   const def = registry.get(op);
@@ -127,8 +128,8 @@ export function parseArgs(op, tokens) {
     if (eq < 0) throw new Error(`${op}: expected key=value, got "${tok}". Arguments: ${Object.keys(props).join(', ')}`);
     const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
     const [head, ...rest] = key.split('.'), part = rest.join('.');
-    const shared = [head, part].find((name) => name in Object.prototype);
-    if (shared !== undefined) throw new Error(`${op}: ${shared} is not a known argument. Arguments: ${Object.keys(props).join(', ')}`);
+    if (head in Object.prototype) throw new Error(`${op}: ${head} is not a known argument. Arguments: ${Object.keys(props).join(', ')}`);
+    if (part === '__proto__') throw new Error(`${op}: __proto__ cannot name a part of ${head}`);
     let value = coerce(raw);
     if (props[registry.argName(op, head)]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
     if (rest.length) {

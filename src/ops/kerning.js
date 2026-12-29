@@ -13,6 +13,7 @@
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems } from '../core/kerning.js';
 import { masterById, glyphNamed } from '../core/model.js';
+import { rowOf } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -148,7 +149,7 @@ export function register(registry) {
             // A pair on a group this master does not have would never apply here.
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
             if (keep && kerning[l]?.[r] !== undefined) continue;
-            (kerning[l] ??= {})[r] = scale(v);
+            rowOf(kerning, l)[r] = scale(v);
             n++;
           }
           changed.set(m.id, { ...m, kerning });
@@ -232,12 +233,12 @@ export function register(registry) {
             // Move it there when the pairs it covered keep their values and no other pair loses a value a record
             // gave it; pairs with no record take the value, which is what Compress is for.
             if ((nl !== l || nr !== r) && kerning[nl]?.[nr] === undefined) {
-              (kerning[nl] ??= {})[nr] = v;
+              rowOf(kerning, nl)[nr] = v;
               const after = values(others);
               if (same(values(pairs), before) && after.every((/** @type {number | null} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
-            (kerning[l] ??= {})[r] = v;
+            rowOf(kerning, l)[r] = v;
           }
         }
         if (removed || moved || redundant) changed.set(m.id, { ...m, kerning });

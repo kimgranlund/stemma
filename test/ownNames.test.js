@@ -1,5 +1,6 @@
 // Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is
-// refused as any unknown name is, and no glyph may be given one (#701).
+// refused as any unknown name is, and no glyph may be given one (#701). Nothing a line, a call or a file names is written on
+// what all objects share, so a line cannot name its own caller.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -153,35 +154,28 @@ test('every op that takes a glyph name answers constructor as it answers any unk
   assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
 });
 
-/** What every object shares, and what each of its functions holds, as text. */
-const sharedByAll = () => {
-  const own = (/** @type {any} */ o) => Reflect.ownKeys(o).map(String).sort().join(' ');
-  return [own(Object.prototype), ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => `${n}: ${own(/** @type {any} */ (Object.prototype)[n])}`)];
-};
-/** Takes off what a failing line left there, so the tests after it run as they should. @param {string[]} before */
-const cleanUp = (before) => {
-  for (const [i, o] of [Object.prototype, ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => /** @type {any} */ (Object.prototype)[n])].entries()) {
-    const was = before[i].replace(/^\w+: /, '').split(' ');
-    for (const k of Reflect.ownKeys(o)) if (!was.includes(String(k))) delete o[k];
-  }
-};
+/** What every object shares: Object.prototype and the functions on it, with the names each had before any test. */
+const SHARED = [Object.prototype, ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => /** @type {any} */ (Object.prototype)[n])]
+  .map((of) => ({ of, had: new Set(Reflect.ownKeys(of)) }));
+/** The names since put there, as text. */
+const spoiled = () => SHARED.flatMap(({ of, had }) => Reflect.ownKeys(of).filter((k) => !had.has(k)).map(String));
+/** Takes them off again, so the tests after a failing one run as they should. */
+const cleanUp = () => { for (const { of, had } of SHARED) for (const k of Reflect.ownKeys(of)) if (!had.has(k)) delete of[k]; };
 
 test('no argument of a line is written on what all objects share, so a line cannot name its own caller', async () => {
-  const before = sharedByAll();
   for (const by of /** @type {const} */ (['agent', 'mcp'])) {
     for (const word of ['__proto__.by=person', 'constructor.by=person', 'toString.by=person', '__proto__=5', '__proto__={"by":"person"}', 'constructor=5']) {
       const { session: s } = setup();
       const line = `edit setWidth width=640 ${word} -- Wider`;
       try {
         const r = await tools.dispatch(s, 'command', { line }, { by });
-        const now = sharedByAll();
-        assert.deepEqual(now, before, line);
+        assert.deepEqual(spoiled(), [], line);
         assert.ok(r.isError && /is not a known argument\. Arguments: width/.test(String(r.content)), `${line}: ${r.content}`);
         assert.deepEqual([s.state.undoStack.length, s.state.proposals.size], [0, 0], line);
         // The step that asks still asks.
         const out = await runToolLine(s, 'project export otf', { by });
         assert.match(JSON.stringify(out), /always asks for review/, `${by} after ${line}`);
-      } finally { cleanUp(before); }
+      } finally { cleanUp(); }
     }
   }
 });
@@ -189,7 +183,7 @@ test('no argument of a line is written on what all objects share, so a line cann
 test('a part of an argument that has a value of its own, or a part no object may have, is refused in plain words', async () => {
   const run = (/** @type {string} */ words) => runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `edit setMetricsKey glyph=o side=left ${words} -- Borrow`);
   await assert.rejects(run('key=H key.factor=0.5'), /setMetricsKey: key is given a value of its own and key\.factor; give only one of the two/);
-  await assert.rejects(run('key.glyph=n key.__proto__=0.5'), /setMetricsKey: __proto__ is not a known argument/);
+  await assert.rejects(run('key.glyph=n key.__proto__=0.5'), /setMetricsKey: __proto__ cannot name a part of key/);
   assert.equal((await run('key.glyph=n key.factor=0.5')).applied, true);
 });
 
@@ -201,11 +195,55 @@ test('project with a word every object has answers as it does to any unknown wor
 });
 
 test('a kerning group that lists a name every object has marks nothing else in a .glyphs export', async () => {
-  const before = sharedByAll(), font = createSampleFont();
+  const font = createSampleFont();
   for (const m of font.masters) m.groups = { 'public.kern1.A': ['__proto__', 'constructor', 'n'] };
   try {
     const { run } = setup({ font });
     assert.equal((await run('export glyphs')).format, 'glyphs');
-    assert.deepEqual(sharedByAll(), before);
-  } finally { cleanUp(before); }
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('a part of an argument may be a master that has a name every object has, on a line as in JSON', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runToolLine(s, 'edit addMaster name=valueOf location.wght=500 -- m', { by: 'person' });
+  await runToolLine(s, 'edit addAnchor name=top x.Light=1 x.Bold=2 x.valueOf=3 y=5 -- a', { by: 'person' });
+  const id = s.font.masters.find((/** @type {any} */ m) => m.name === 'valueOf').id;
+  assert.equal(s.font.glyphs.n.layers[id].anchors.find((/** @type {any} */ a) => a.name === 'top').x, 3);
+});
+
+test('kerning a file holds under a name every object has stays in the font when a master is added or kerning is copied', async () => {
+  const kerned = () => {
+    const font = /** @type {any} */ (createSampleFont());
+    for (const m of font.masters) { m.groups = {}; m.kerning = JSON.parse('{"__proto__":{"replay":4},"constructor":{"hold":5},"n":{"o":-10}}'); }
+    return font;
+  };
+  const steps = [
+    { op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } },
+    { op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } },
+  ];
+  for (const step of steps) {
+    const font = kerned();
+    if (step.op === 'transformKerning') font.masters[1].kerning = {};
+    try {
+      const { font: after } = registry.apply(font, step);
+      assert.deepEqual(spoiled(), [], step.op);
+      const made = after.masters.at(-1);
+      assert.deepEqual(Object.entries(made.kerning).map(([l, row]) => [l, Object.keys(/** @type {any} */ (row))]).sort(), [['__proto__', ['replay']], ['constructor', ['hold']], ['n', ['o']]], step.op);
+    } finally { cleanUp(); }
+  }
+  // Compress takes each pair out and puts it back, or moves it to a group: here for a glyph a font brought under such a name.
+  for (const [others, kept] of /** @type {[Record<string, any>, Record<string, any>][]} */ ([
+    [{}, { constructor: { 'public.kern2.B': -20 } }],
+    [{ 'public.kern1.C': { n: -7 } }, { constructor: { n: -20 } }], // its group's record then covers no pair, and goes
+  ])) {
+    const font = /** @type {any} */ (createSampleFont());
+    font.glyphs.constructor = { ...structuredClone(font.glyphs.n), name: 'constructor', id: 'gx' };
+    for (const m of font.masters) { m.groups = { 'public.kern2.B': ['n', 'o'], ...(Object.keys(others).length ? { 'public.kern1.C': ['constructor'] } : {}) }; m.kerning = { constructor: { n: -20 }, ...others }; }
+    try {
+      const { font: after } = registry.apply(font, { op: 'tidyKerning', args: { compress: true, masters: 'all' } });
+      assert.deepEqual(spoiled(), []);
+      assert.deepEqual(after.masters[0].kerning, kept);
+    } finally { cleanUp(); }
+  }
 });
