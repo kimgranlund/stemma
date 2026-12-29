@@ -1,6 +1,7 @@
-// Two peaks, study 06 A at 62. The same paths supply the proofs and standalone SVGs.
-const paper = '#f8f2e4';
-const ink = '#161815';
+// Two peaks, study 06 A at 62. The same paths supply the proofs and standalone SVGs. The editor's icons and the mark on
+// about.html are made from here too (scripts/build-texts.mjs).
+export const paper = '#f8f2e4';
+export const ink = '#161815';
 const red = '#eb4719';
 const spine = 'M26.6 8.8 Q12.2 1.6 8.6 6.95 Q5 12.3 16 16 Q27 19.7 23.4 25.05 Q19.8 30.4 5.4 23.2';
 const shoulder = 'M26.6 8.8 L12.2 1.6 L8.6 6.95';
@@ -88,7 +89,7 @@ function markArt(icon, proof, size = 640) {
   return tile + `<g transform="translate(${offset} ${offset}) scale(${scale})">${strokes}</g>`;
 }
 
-function mark(icon, proof, size = 640) {
+export function mark(icon, proof, size = 640) {
   const art = markArt(icon, proof, size);
   return svg(icon ? 'Stemma icon' : 'Stemma Two peaks', size, size, '0 0 32 32', art);
 }
