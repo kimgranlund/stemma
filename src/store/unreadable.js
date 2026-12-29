@@ -31,7 +31,7 @@ export function soundEntries(record, leftOut) {
   })));
 }
 
-/** A number's text as the file has it, where the reader kept it. @param {number | UnreadNumber} v */
+/** A number's text as the file has it, where the reader kept it, and any other value's as it is. @param {unknown} v */
 export const textOfNumber = (v) => (v instanceof UnreadNumber ? v.text : String(v));
 
 /** The first number in a value that is not finite, or undefined when every one is. @param {any} v @returns {number | UnreadNumber | undefined} */

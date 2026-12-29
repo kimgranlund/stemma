@@ -234,7 +234,7 @@ export function bracketGlyphs(brackets, axes, masterIds, masterLayers) {
   }
   const fmt = (/** @type {number} */ v) => String(v);
   const rules = overlayFeatureVariations(conditional).map(([box, mappings]) => {
-    const subs = Object.assign({}, ...mappings);
+    const subs = /** @type {Record<string, string>} */ (Object.assign({}, ...mappings));
     return { name: `BRACKET.${Object.entries(box).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, [lo, hi]]) => `${n}_${fmt(lo)}_${fmt(hi)}`).join('.')}`, box, subs: Object.entries(subs) };
   });
   return { glyphs: out, rules };

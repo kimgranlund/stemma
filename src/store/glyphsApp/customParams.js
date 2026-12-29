@@ -39,7 +39,7 @@ const truthy = (/** @type {unknown} */ v) => v === true || v === 1 || String(v) 
 /**
  * Writes the mapped parameters into `info` (a fontinfo.plist dictionary) and returns their names.
  * @param {GlyphsParam[] | undefined} params
- * @param {Record<string, any>} info
+ * @param {Record<string, unknown>} info
  * One of a list that cannot be read keeps its text, for the caller to take out with soundEntries.
  * @returns {Set<string>}
  */
@@ -58,7 +58,7 @@ export function infoFromParams(params, info) {
     }
     const bit = SELECTION_BITS[p.name];
     if (bit != null) {
-      if (truthy(p.value)) info.openTypeOS2Selection = [...new Set([...(info.openTypeOS2Selection ?? []), bit])].sort((a, b) => a - b);
+      if (truthy(p.value)) info.openTypeOS2Selection = [...new Set([.../** @type {number[]} */ (info.openTypeOS2Selection ?? []), bit])].sort((a, b) => a - b);
       mapped.add(p.name);
     }
   }
@@ -77,8 +77,8 @@ const sameValue = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.s
  * A master's fontinfo.plist fields that have a Glyphs custom parameter, as master custom parameters,
  * in PARAM_INFO's order; a value equal to Glyphs' own default (GLYPHS_DEFAULT_INFO) is left out, so it
  * reads back the same.
- * @param {Record<string, any>} info
- * @returns {{ name: string, value: any }[]}
+ * @param {Record<string, unknown>} info
+ * @returns {GlyphsParam[]}
  */
 export function paramsFromInfo(info) {
   const out = [];
@@ -93,11 +93,11 @@ export function paramsFromInfo(info) {
 
 /**
  * The fsSelection bits Glyphs keeps as font parameters (Use Typo Metrics, Has WWS Names), from the default master's info.
- * @param {Record<string, any>} info
+ * @param {Record<string, unknown>} info
  * @returns {{ name: string, value: number }[]}
  */
 export function selectionParams(info) {
-  const bits = new Set(info?.openTypeOS2Selection ?? []);
+  const bits = new Set(/** @type {number[]} */ (info?.openTypeOS2Selection ?? []));
   return Object.entries(SELECTION_BITS).filter(([, bit]) => bits.has(bit)).map(([name]) => ({ name, value: 1 }));
 }
 
@@ -131,10 +131,10 @@ export function propertyValue(list, key) {
  * _to_designspace_varfont builds it (builder/instances.py, read 13 December 2026): its custom parameters and
  * properties through the same mapping as a master's, with none of Glyphs' defaults added (set_default_params=False).
  * @param {{ customParameters?: GlyphsParam[], properties?: GlyphsProperty[] }} inst
- * @returns {{ info: Record<string, any>, mapped: Set<string> }}
+ * @returns {{ info: Record<string, unknown>, mapped: Set<string> }}
  */
 export function variableSettingInfo(inst) {
-  const info = /** @type {Record<string, any>} */ ({});
+  const info = /** @type {Record<string, unknown>} */ ({});
   const mapped = infoFromParams(inst.customParameters, info);
   const params = (inst.customParameters ?? []).filter(enabled);
   for (const [name, key, prop] of PROPERTY_INFO) {
@@ -156,8 +156,8 @@ const LOCALISED = new Set(['licenses', 'trademarks', 'descriptions', 'sampleText
 /**
  * A variable font's public.fontInfo back as a Glyphs 3 variable font setting's properties and custom parameters,
  * the reverse of variableSettingInfo; `left` names the keys Glyphs has no field for.
- * @param {Record<string, any>} info
- * @returns {{ properties: GlyphsProperty[], customParameters: { name: string, value: any }[], left: string[] }}
+ * @param {Record<string, unknown>} info
+ * @returns {{ properties: GlyphsProperty[], customParameters: GlyphsParam[], left: string[] }}
  */
 export function variableSettingFromInfo(info) {
   const properties = [], used = new Set();
