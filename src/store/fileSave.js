@@ -229,7 +229,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   }
 
   let patienceMs = 300; // for the browser's answer: only the first save waits at all
-  /** Whether the browser agreed, or undefined while the person has not answered its question (Firefox asks one): a later save says a no. @param {Promise<boolean>} asked */
+  /** Whether the browser agreed, or undefined while the person has not answered its question (Firefox asks one; docs/design/stemma-project-folder.md, 28 December 2026): a later save says a no. @param {Promise<boolean>} asked */
   async function answered(asked) {
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
