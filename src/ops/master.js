@@ -225,19 +225,14 @@ function blendAt(font, location, from, id, ctx) {
   const sameGroups = used.every(({ m }) => canon(m.groups ?? {}) === canon(used[0].m.groups ?? {}));
   if (used.every(({ m }) => m.kerning) && sameGroups) {
     /** @type {Record<string, Record<string, number>>} */
-    const k = /** @type {Record<string, any>} */ ({}), leftOut = new Set();
+    const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
-      if (isSharedRow(k, l)) {
-        // What a script made of this row before was no kerning, so there is nothing to give again (#1276).
-        if (l === '__proto__') return ctx.fail(`${m.name} has kerning under the name __proto__, which Stemma cannot blend. Rename the glyph, or take the kerning out with tidyKerning where the font has no such glyph, then add the master`);
-        leftOut.add(l);
-        continue;
-      }
+      // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
+      if (isSharedRow(k, l)) return ctx.fail(`${m.name} has kerning under the name ${l}, which Stemma cannot blend. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then add the master`);
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }
     kerning = k;
-    if (leftOut.size) ctx.warn('nameNotCopied', `the kerning of ${[...leftOut].join(', ')} is not in the new master: Stemma cannot blend it under that name. To have it there, rename the glyph and add the master again`);
   }
   const kerningOnDisk = !kerning && used.some(({ m }) => m.kerning || m.groups);
   return { used, donor, glyphs, notBlended, treatmentsDiffer, anchorsDropped, metrics: metricsAt, zones: zonesAt, kerning, kerningOnDisk, groups: kerning ? clone(used[0].m.groups ?? {}) : null };
