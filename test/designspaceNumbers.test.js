@@ -384,6 +384,9 @@ test('a dimension on no axis is said and left out, and makes no axis of its own 
   const noNames = reread(noNamesOf);
   assert.deepEqual([noNames.said, noNames.font.masters.map((/** @type {any} */ m) => m.location)], [[], [{ wght: 300 }, { wght: 700 }]]);
   assert.match(reread((t) => noNamesOf(place('Bold', '<dimension xvalue="7OO"/>')(t))).said[0], /^Bold: its place on wght was 7OO/);
+  // An axis named twice, once by its tag: the last one counts, and the line says so.
+  const twice = reread(place('Bold', `${at('7OO')}<dimension name="wght" xvalue="700"/>`));
+  assert.deepEqual([twice.font.masters[1].location, twice.said], [{ wght: 700 }, ['Bold: its place on Weight was 7OO, which is not a number a font can hold, so the last one the file has for that axis is used. Set it again in the Masters pane']]);
   // In a file that lists no axes, one with no name makes none.
   const noAxes = reread((t) => t.replace(/<axes>[^]*<\/axes>/, '').replace(at('700'), `${at('700')}<dimension xvalue="5"/>`));
   assert.deepEqual([noAxes.said.length, Object.keys(noAxes.font.masters[1].location).length], [1, 1]);
@@ -415,6 +418,10 @@ test('an instance or a rule that names no axis is on none, also where an axis ha
     const { rules, problems } = readRules(font);
     assert.deepEqual([rules, problems], [[], ['Rule R has a condition that names no axis, so it is left out.']]);
   }
+  // A name goes before a tag: this condition is on the axis named wdth, not on the one tagged so.
+  const crossed = reread((t) => t.replace('<axes>', '<axes><axis tag="wdth" name="Other" minimum="75" maximum="125" default="100"/>').replaceAll('name="Weight"', 'name="wdth"')
+    .replace('</designspace>', `${xml.replace('<condition ', '<condition name="wdth" ')}</designspace>`));
+  assert.equal(readRules(crossed.font).rules[0].conditionSets[0][0].tag, 'wght');
   // An axis with no name takes both, as before.
   const { font } = reread((t) => t.replace('</designspace>', `${xml}</designspace>`).replace(/(<axis [^>]*?)name="Weight" /, '$1').replaceAll('<dimension name="Weight"', '<dimension'));
   assert.deepEqual([font.designspace.instances[0].location, readRules(font).rules[0].conditionSets], [{ wght: { design: 500 } }, [[{ tag: 'wght', min: 500, max: null }]]]);

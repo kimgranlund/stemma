@@ -181,7 +181,7 @@ export function soundPlace(file, root, el, axes) {
   const written = writtenPlaces(el);
   const unread = written.flatMap(({ raw, key, name, el: d }, i) => {
     if (isOnNone(name, axes)) return [strayPlace(file, root, el, { raw, key, name, el: d })];
-    const axis = axes.find((a) => isOnAxis(name, a, axes)), on = axis?.tag ?? `${name}`, v = writableNumber(raw), again = written.slice(i + 1).some((w) => w.name === name);
+    const axis = axes.find((a) => isOnAxis(name, a, axes)), on = axis?.tag ?? `${name}`, v = writableNumber(raw), again = written.slice(i + 1).some((w) => (axis ? isOnAxis(w.name, axis, axes) : w.name === name));
     const used = Number.isNaN(v) ? axis?.designDefault : v;
     if (used !== undefined) location[on] = used;
     if (!Number.isNaN(v)) return [];
