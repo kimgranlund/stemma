@@ -7,6 +7,7 @@ import { readSources, writeSources } from '../src/store/ufo.js';
 import { createSession } from '../src/agent/session.js';
 import { compileVariable } from '../src/export/variable.js';
 import { readRules } from '../src/formats/designspace.js';
+import { defaultMasterOf } from '../src/core/model.js';
 import { runCommand } from '../src/agent/cli.js';
 import { mastersModel, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 
@@ -411,6 +412,9 @@ test('a dimension on no axis is said and left out, and makes no axis of its own 
     assert.equal(r.report.problems.some((p) => p.problem.startsWith('the numbers do not tell which master is the default')), order === 'BML', 'the ids tell the default master where another is listed first');
     assert.ok(r.font.masters.every((/** @type {any} */ m) => m.location.wdth === 100), 'no weight is read as a width');
   }
+  // With no ids to tell, the one master with such a place stands in at the default, as one with a bad number does.
+  const one = idsOnly(family('BML', (t) => noTag(place('Light', '<dimension xvalue="300"/>')(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>')));
+  assert.equal(defaultMasterOf(readSources(one.files, one.designspace).font).name, 'Light');
   // Beside a place that is right, only the stray one is left out.
   const both = reread(place('Bold', `<dimension name="Width" xvalue="90"/>${at('700')}`));
   assert.deepEqual([both.said.length, both.font.masters[1].location], [1, { wght: 700 }]);
