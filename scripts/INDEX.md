@@ -26,6 +26,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `build-preview.mjs` | Build one static preview of the app from a source tree: the page, its modules and the recorded model run, with no gateway and never a key. |
 | `build-registries.mjs` | Builds the generated registry modules (rule R1, R2): each list of things that code looks up is read from where its items are declared, so no hand-typed second list can fall out of … |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
+| `build-texts.mjs` | Writes the product's own texts where people and search engines read them, from src/ui/product.json, the one place they are changed. |
 | `build-tokens.mjs` | Writes src/tokens.css from three tables: the UI's lengths in src/ui/uiGeometry.js (docs/design/ui-geometry.md), its colour tokens, the roles named in src/ui/uiColors.js … |
 | `canvas-note-smoke.cjs` | The message over the canvas (src/ui/canvasNote.js; docs/design/originals.md, "What is told"), in the browser at 1280 px: what the first save kept in originals/ and that a zip … |
 | `capture-font-digit.mjs` | Offline single-digit capture (#792). |
@@ -72,6 +73,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-lettering-colour.mjs` | Writes evals/images/lettering-colour.png: seven diagonal words of three monoline strokes, side by side, red and blue in turn on white, drawn as test/specimenTool.test.js draws … |
 | `make-lined-c.mjs` | Writes evals/images/lined-c.png: a C drawn as six even arcs that follow its form, for the eval case that rebuilds a letter from its lines with live flow lines (issue #549). |
 | `make-mark-names.py` | Writes src/vendor/glyphdata/nonspacing-marks.json from Glyphs' own GlyphData.xml, as glyphsLib ships it (see the README there). |
+| `make-share-card.cjs` | Draws src/ui/share-card.png, the picture a shared link shows, from src/ui/product.json and the logo of the design guide. |
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-tight-l.mjs` | Writes evals/images/tight-l.png: a monoline script l whose loop has a narrow eye (14 pixels inside a 20-pixel pen), with entry and exit strokes. |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
@@ -93,6 +95,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `scenes-smoke.cjs` | Scenes smoke test (docs/design/screen-layout.md). |
 | `section-image-smoke.cjs` | Pictures of the app's sections (issue #1091): `export image chat` hands over a PNG that looks like the section, the whole of it where it scrolls, and `export image canvas --format … |
 | `serve.mjs` | The local dev server: serves the app (no build step; the browser loads the ES modules and JSON modules directly) and the model gateway under /api/. |
+| `share-card.mjs` | The picture a shared link shows, src/ui/share-card.png: what it is drawn from, and how to tell that the file is still that picture (scripts/build-texts.mjs --check). |
 | `shared-paths.mjs` | Rule X9 (.claude/rules/entry-files.md): a change to a shared contract goes in its own small PR, so other threads can rebase on it. |
 | `skills-smoke.cjs` | Skills smoke test in a real browser. |
 | `smoke-bar.cjs` | The tools and masters scroll when space runs out. |

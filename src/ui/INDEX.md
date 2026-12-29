@@ -34,6 +34,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `module.json` | The folder's manifest: tier ui, may import core, agent, store, diag, vocab, skills, tools, vendor; runs in page, node; touches the DOM. |
 | `presence.js` | Presence marks (docs/design/ui-components.md, "Glyph cells", decisions of 21 December 2026; Kim's option A on card 3 of docs/design/noise-ui-study.md): what the chat's last answer … |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
+| `product.json` | You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. |
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
 | `recentFinds.js` | The Find pane's recent lines (docs/design/screen-layout.md, 2026-12-18): the last finds run there, newest first, as rows that fill the field, like the examples below them. |
@@ -43,6 +44,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `sectionImage.js` | A picture of a section of the app as it is on screen (issue #1091), the whole of it where it scrolls. |
+| `share-card.png` |  |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `stemma.svg` |  |

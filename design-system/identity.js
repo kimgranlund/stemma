@@ -114,7 +114,7 @@ function lettering(proof, x, y, size, origins) {
   return `<g transform="translate(${x} ${y}) scale(${scale} ${-scale})" fill="${colour}">${paths}</g>`;
 }
 
-function logo(proof) {
+export function logo(proof) {
   const symbol = `<g transform="scale(4)">${markArt(false, proof)}</g>`;
   return svg('Stemma', 380, 128, '0 0 380 128', symbol + lettering(proof, 133, 87.2, 64, display));
 }

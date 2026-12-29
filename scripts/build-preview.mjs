@@ -14,7 +14,7 @@
 // preview.json and adds the preview's two meta tags to index.html
 // (src/preview.js reads them). --chat is the address of the public chat's Worker, for
 // main's page alone (docs/design/model-gateway.md); without it the chat plays the
-// recording. Fails if anything in the output looks like an
+// recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
 
 import { lstat, mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/promises';
@@ -22,6 +22,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { recordedModel } from '../gateway/upstream.mjs';
+import { withTexts } from './build-texts.mjs';
 
 export const KEY_PATTERN = /sk-ant-[A-Za-z0-9_-]{8,}/;
 const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -102,6 +103,8 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
   if (at < 0) throw new BuildError('index.html has no <meta charset> to put the preview tags after.');
   const end = at + html.slice(at).match(/<meta charset[^>]*>\s*/i)[0].length;
   html = html.slice(0, end) + metas + html.slice(end);
+  // Where the chat answers, the page's description no longer says that it plays a recording.
+  if (chat) html = withTexts(html, JSON.parse(await readFile(join(src, 'src', 'ui', 'product.json'), 'utf8')), { live: true });
   await writeFile(join(out, 'index.html'), html);
   files.push(join(out, 'index.html'));
 
