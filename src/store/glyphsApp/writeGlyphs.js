@@ -214,7 +214,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   };
   const lostRules = readRules(font).rules.filter((/** @type {{ subs: [string, string][] }} */ r) => r.subs.some(([, to]) => !isBracket(to)));
   if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: a .glyphs file keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
-  if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); the file shows them as code, not as separate classes and features.');
+  if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written): one block of code, not separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
   const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;
   if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as metrics keys.`);
