@@ -1,9 +1,12 @@
 {
-  "title": "Stemma: a co-pilot for type designers",
-  "description": "You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. A type design editor in the browser.",
-  "chatRecorded": "The chat on this page plays back a recording.",
-  "chatLive": "Your type design agent and co-pilot.",
+  "description": "The product's own texts, for the pages and the picture a shared link shows (scripts/build-texts.mjs).",
   "site": "https://kimgranlund.github.io/stemma/",
+  "page": {
+    "title": "Stemma: a co-pilot for type designers",
+    "description": "You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. A type design editor in the browser.",
+    "chatRecorded": "The chat on this page plays back a recording.",
+    "chatLive": "Your type design agent and co-pilot."
+  },
   "card": {
     "line": "A co-pilot for type designers",
     "alt": "The Stemma mark, a curve with two peaks and its handles, beside the words Stemma, a co-pilot for type designers"

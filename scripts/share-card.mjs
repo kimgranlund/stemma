@@ -3,8 +3,8 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { crc32 } from 'node:zlib';
 import { logo } from '../design-system/identity.js';
+import { crc32 } from '../src/store/zip.js';
 
 const root = new URL('../', import.meta.url);
 export const CARD = 'src/ui/share-card.png';
@@ -12,7 +12,8 @@ export const SIZE = { width: 1200, height: 630 };
 /** The name of the PNG text that says what the picture was made from. */
 const KEY = 'stemma';
 
-const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+/** A text as HTML can hold it. */
+export const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 
 /** The page that is the picture: the logo of the design guide and the line of src/ui/product.json, in Paper Mono. @param {{ card: { line: string } }} product */
 export function cardPage(product) {
@@ -27,22 +28,20 @@ p { margin: 0; font: 500 40px/1 "Paper Mono"; }
 
 const hash = (/** @type {string | Uint8Array} */ x) => createHash('sha256').update(x).digest('hex').slice(0, 32);
 
-/** The parts of a PNG. @param {Uint8Array} png @returns {{ type: string, data: Uint8Array }[]} */
-function chunks(png) {
-  const view = new DataView(png.buffer, png.byteOffset, png.byteLength), out = [];
+/** The note in the picture, and the picture without it. @param {Uint8Array} png @returns {{ note: string, bare: Uint8Array }} */
+function parted(png) {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   for (let at = 8; at + 12 <= png.length;) {
-    const length = view.getUint32(at);
-    out.push({ type: String.fromCharCode(...png.subarray(at + 4, at + 8)), data: png.subarray(at + 8, at + 8 + length) });
-    at += length + 12;
+    const next = at + view.getUint32(at) + 12;
+    if (Buffer.from(png.subarray(at + 4, at + 8)).toString('latin1') === 'tEXt') return { note: Buffer.from(png.subarray(at + 8, next - 4)).toString('latin1'), bare: Buffer.concat([png.subarray(0, at), png.subarray(next)]) };
+    at = next;
   }
-  return out;
+  return { note: '', bare: png };
 }
-const pixelsOf = (/** @type {Uint8Array} */ png) => Buffer.concat(chunks(png).filter((c) => c.type === 'IHDR' || c.type === 'IDAT').map((c) => c.data));
-const markOf = (/** @type {Uint8Array} */ png, /** @type {any} */ product) => `${KEY}\0${hash(cardPage(product))} ${hash(pixelsOf(png))}`;
 
-/** The picture with a note of what it was made from and of its own pixels. @param {Uint8Array} png @param {any} product */
+/** The picture with a note of what it was made from and of every other byte of it. @param {Uint8Array} png as the browser drew it @param {any} product */
 export function signed(png, product) {
-  const body = Buffer.from(`tEXt${markOf(png, product)}`, 'latin1'), length = Buffer.alloc(4), crc = Buffer.alloc(4), at = png.length - 12;
+  const body = Buffer.from(`tEXt${KEY}\0${hash(cardPage(product))} ${hash(png)}`, 'latin1'), length = Buffer.alloc(4), crc = Buffer.alloc(4), at = png.length - 12;
   length.writeUInt32BE(body.length - 4);
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([png.subarray(0, at), length, body, crc, png.subarray(at)]);
@@ -52,7 +51,7 @@ export function signed(png, product) {
 export function cardProblem(png, product) {
   const again = 'run node scripts/make-share-card.cjs';
   if (!png) return `missing ${CARD}: ${again}`;
-  const [was, pixels] = Buffer.from(chunks(png).find((c) => c.type === 'tEXt')?.data ?? []).toString('latin1').split('\0')[1]?.split(' ') ?? [];
-  if (was !== hash(cardPage(product))) return `stale ${CARD}: its line, the logo or the font has changed; ${again}`;
-  return pixels === hash(pixelsOf(png)) ? null : `${CARD} was changed by hand; ${again}`;
+  const { note, bare } = parted(png);
+  if (note.split('\0')[1]?.split(' ')[0] !== hash(cardPage(product))) return `stale ${CARD}: its line, the logo or the font has changed; ${again}`;
+  return Buffer.compare(signed(bare, product), png) === 0 ? null : `${CARD} was changed by hand; ${again}`;
 }

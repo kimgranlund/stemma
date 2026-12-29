@@ -34,7 +34,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `module.json` | The folder's manifest: tier ui, may import core, agent, store, diag, vocab, skills, tools, vendor; runs in page, node; touches the DOM. |
 | `presence.js` | Presence marks (docs/design/ui-components.md, "Glyph cells", decisions of 21 December 2026; Kim's option A on card 3 of docs/design/noise-ui-study.md): what the chat's last answer … |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
-| `product.json` | You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. |
+| `product.json` | The product's own texts, for the pages and the picture a shared link shows (scripts/build-texts.mjs). |
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
 | `recentFinds.js` | The Find pane's recent lines (docs/design/screen-layout.md, 2026-12-18): the last finds run there, newest first, as rows that fill the field, like the examples below them. |

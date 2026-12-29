@@ -7,18 +7,17 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CARD, SIZE, cardProblem } from './share-card.mjs';
+import { CARD, SIZE, cardProblem, esc } from './share-card.mjs';
 
-/** @typedef {{ title: string, description: string, chatRecorded: string, chatLive: string, site: string, card: { line: string, alt: string } }} Product */
+/** @typedef {{ site: string, page: { title: string, description: string, chatRecorded: string, chatLive: string }, card: { line: string, alt: string } }} Product */
 
 const START = '<!-- The product\'s texts: change src/ui/product.json, then run node scripts/build-texts.mjs -->', END = '<!-- /texts -->';
-const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 
 /** The main page's title, description and share card. live: the chat answers, where it otherwise plays a recording. @param {Product} p @param {{ live?: boolean }} [opts] */
 export function pageTexts(p, { live = false } = {}) {
-  const description = `${p.description} ${live ? p.chatLive : p.chatRecorded}`;
-  const og = { type: 'website', url: p.site, title: p.title, description, image: `${p.site}${CARD}`, 'image:width': String(SIZE.width), 'image:height': String(SIZE.height), 'image:alt': p.card.alt };
-  return [START, `<title>${esc(p.title)}</title>`, `<meta name="description" content="${esc(description)}">`,
+  const { title, chatRecorded, chatLive } = p.page, description = `${p.page.description} ${live ? chatLive : chatRecorded}`;
+  const og = { type: 'website', url: p.site, title, description, image: `${p.site}${CARD}`, 'image:width': String(SIZE.width), 'image:height': String(SIZE.height), 'image:alt': p.card.alt };
+  return [START, `<title>${esc(title)}</title>`, `<meta name="description" content="${esc(description)}">`,
     ...Object.entries(og).map(([k, v]) => `<meta property="og:${k}" content="${esc(v)}">`), '<meta name="twitter:card" content="summary_large_image">', END].join('\n');
 }
 

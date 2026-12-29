@@ -175,7 +175,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
-| `productTexts.test.js` |  |
+| `productTexts.test.js` | The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, and the check that neither is changed alone (scripts/build-texts.mjs, … |
 | `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
