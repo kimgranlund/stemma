@@ -7,6 +7,7 @@ import { registry } from '../kernel/index.js';
 import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
+import { smartProblems } from '../core/smart.js';
 import { proposalLines } from '../core/projectFields.js';
 import { measureLayer, measures, compareHandles, selectedCurves } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
@@ -383,6 +384,8 @@ export function readTools(shared) {
         glyph: g.name, master: targetLabel(font, b.target), code: 'brokenComponent',
         message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${glyphNamed(font, b.base) ? `is not drawn in ${masterName(splitTarget(b.target)[0])}` : 'is not in the font'}, so it draws nothing`,
       }));
+      // A part whose smart layers cannot be used, as the open says it (#1251). It needs the whole font too: a part can place a part.
+      const smart = (/** @type {NonNullable<Parameters<typeof smartProblems>[1]>[number]} */ g) => smartProblems(proposed ?? s.font, [g]).map(({ problem, fix }) => ({ glyph: g.name, master: '', code: 'smartPart', message: `${problem}. ${fix}` }));
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
           // A text that is one glyph's whole name is that glyph, spaces and all.
@@ -397,7 +400,7 @@ export function readTools(shared) {
           warnings: results.flatMap((r) => {
             const g = glyphNamed(s.font, r.glyph);
             const live = g && sourcesOf(g).some(([, l]) => l.treatments?.length) ? [...skipped(g), ...apart(g)] : [];
-            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g)] : []), ...live];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g), ...smart(g)] : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
         }));
@@ -407,6 +410,7 @@ export function readTools(shared) {
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
         ...zones(g),
         ...broken(g),
+        ...smart(g),
         ...skipped(g),
         ...apart(g),
       ]);

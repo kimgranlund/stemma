@@ -574,6 +574,33 @@ test('a smart layer put where the master layer sits is told, at once and on open
   assert.deepEqual([failures, at(u)], [[], at(s)]);
 });
 
+test('a part with two faults has a problem and a fix for each, and check says what an open says, in the font and in a proposal', async () => {
+  const s = await session(), font = structuredClone(s.font), [light, regular, bold] = font.masters.map((m) => m.id), layers = font.glyphs[PART].smartLayers;
+  const said = (/** @type {any[]} */ list) => list.filter((w) => w.code === 'smartPart');
+  assert.deepEqual([said((await s.tools.check(PART)).warnings), said((await s.tools.check('all')).warnings)], [[], []], 'a healthy part has none');
+  layers[light][0].location = { height: font.glyphs[PART].axes[0].max };
+  layers[regular][0].paths[0].points.pop();
+  layers[bold][0].paths[0].points.pop();
+  font.glyphs[PART].layers[light].location = { height: font.glyphs[PART].axes[0].max };
+  const found = smartProblems(font);
+  assert.deepEqual(found.map((p) => [p.problem, p.places.map((x) => x.master)]), [
+    ['smart layer s1 sits where the master layer does (Light)', [light]],
+    ['the smart layers of _part.stem are not compatible with its master layer (Regular, Bold)', [regular, bold]],
+  ]);
+  assert.match(found[0].fix, /a place of its own/);
+  assert.match(found[1].fix, /the same paths and nodes/);
+  const open = createSession({ font, glyph: PART }), lines = found.map((p) => `${p.problem}. ${p.fix}`);
+  for (const list of [open.tools.check(), (await open.tools.check(PART)).warnings, (await open.tools.check('all')).warnings]) {
+    assert.deepEqual(said(list).map((w) => [w.glyph, w.message]), lines.map((l) => [PART, l]));
+  }
+  // A proposal is read as it would leave the part, and the font as it is.
+  const t = await session();
+  t.tools.edit([LOSE[0]], { why: 'to the master' });
+  const { proposal } = t.tools.edit([LOSE[1]], { propose: true });
+  assert.match(said(t.tools.check(proposal)).map((w) => w.message).join(), /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)\. .*addGlyphAxis/);
+  assert.match(said((await t.tools.check(PART)).warnings).map((w) => w.message).join(), /^smart layer s1 sits where the master layer does/);
+});
+
 test('an axis given back says that the smart layers have no place on it, and an open lists a part with smart layers and no axis', async () => {
   const s = await session(), said = lose(s);
   assert.match(said[1], /noAxisLeft.*_part\.stem has no axis left, so its smart layer s1 says nothing any more; remove it with deleteSmartLayer, or undo/);
