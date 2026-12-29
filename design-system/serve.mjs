@@ -45,7 +45,9 @@ export function snapshot(site) {
       const bytes = readFileSync(join(site, name));
       // The editor has two comments illustrating path shortening with a fictitious /Users/me/Work path.
       const sample = name === 'src/agent/scriptCommitted.js' || name === 'src/core/shortPaths.js';
-      const text = sample ? bytes.toString().replaceAll('/Users/me/Work/', '') : bytes.toString();
+      // The WOFF2 encoder names the file its makers built it in.
+      const built = name === 'src/vendor/woff2-encoder/index.js' ? 'file:///build/woff2-wasm.js' : null;
+      const text = sample ? bytes.toString().replaceAll('/Users/me/Work/', '') : built ? bytes.toString().replace(built, '') : bytes.toString();
       if (KEY_PATTERN.test(text) || /\/(?:Users|home)\/|[A-Z]:\\Users\\|file:\/\/\//.test(text)) {
         throw new Error('Private path or key in ' + name);
       }

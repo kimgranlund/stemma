@@ -33,7 +33,7 @@ export async function build() {
     const { manifest } = await buildPreview({ src: tree, out, scope: 'review-' + sha, sha, label: 'Review ' + sha.slice(0, 7) });
     // Leave authoring notes and types in the repository. Preserve runtime modules and licences.
     for (const path of readdirSync(join(out, 'src'), { recursive: true })) {
-      if (/\.md$|\.d\.mts$|\bmodule\.json$|\bcolors\.request\.json$/.test(path)) rmSync(join(out, 'src', path));
+      if (/\.md$|\.d\.m?ts$|\bmodule\.json$|\bcolors\.request\.json$/.test(path)) rmSync(join(out, 'src', path));
     }
     mkdirSync(join(out, 'design-system'));
     for (const name of runtime) {
