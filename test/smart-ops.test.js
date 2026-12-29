@@ -508,6 +508,7 @@ test('a restore of a part in which two axes had each other\'s names does not lan
   const drawnAt = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => JSON.stringify(drawn(s.font, 'h', m.id)));
   const add = (/** @type {string} */ name) => ({ op: 'addGlyphAxis', args: { glyph: part, name, min: 0, max: 100 } }), gone = (/** @type {string} */ name) => ({ op: 'deleteGlyphAxis', args: { glyph: part, name } });
   const place = (/** @type {number} */ height) => ({ op: 'setSmartLayerLocation', args: { glyph: part, id: 's1', location: { height } } });
+  const cut = { op: 'deleteSmartLayer', args: { glyph: part, id: 's1' } };
   const h = (/** @type {Record<string, number | null>} */ values) => (/** @type {string} */ id) => ({ op: 'setComponentValues', args: { id, values }, glyph: 'h' });
   /** The proposal of a restore over what came `since`, of a part with these axes after height, on which h sets these values. */
   const restored = async (/** @type {string[]} */ axes, /** @type {Record<string, number>} */ values, /** @type {any[]} */ since) => {
@@ -528,6 +529,9 @@ test('a restore of a part in which two axes had each other\'s names does not lan
     ['swapped, and a new axis', ['Depth'], { Depth: 20 }, [...swap, add('Wide')]],
     ['one deleted, and the one before takes its name', ['Depth'], { height: 60 }, [gone('Depth'), axis('height', { rename: 'Depth' })]],
     ['one deleted, and the one after takes its name', ['Depth'], { Depth: 20 }, [place(0), gone('height'), axis('Depth', { rename: 'height' })]],
+    ['the same, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, gone('height'), axis('Depth', { rename: 'height' })]],
+    ['swapped, with the layer that told them apart deleted', ['Depth'], { Depth: 20 }, [cut, ...swap]],
+    ['one before it deleted, and a layer made on it, which may tell them apart', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), { op: 'addSmartLayer', args: { glyph: part, location: { Depth: 50 } } }, h({ Depth: 40 })]],
   ])) {
     const { s, shape, proposal, ...sides } = await restored(axes, values, since), before = s.font;
     assert.ok(sides.hosts.includes('h'), what);
@@ -543,7 +547,7 @@ test('a restore of a part in which two axes had each other\'s names does not lan
     ['its range changed', ['Depth'], { height: 60 }, [axis('height', { max: 200 }), h({ height: 80 })]],
     ['a layer has another place on it', ['Depth'], { height: 60 }, [place(90), h({ height: 80 })]],
     ['one before it deleted', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), h({ Depth: 40 })]],
-    ['one before it deleted, and a layer made on it', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), { op: 'addSmartLayer', args: { glyph: part, location: { Depth: 50 } } }, h({ Depth: 40 })]],
+    ['one before it deleted, and a layer that sits on neither', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), cut, h({ Depth: 40 })]],
     ['one before it deleted and another made', ['Mid', 'Depth'], { Depth: 20 }, [gone('Mid'), add('Other'), h({ Depth: 40 })]],
   ])) {
     const { s, proposal, part: of, hosts } = await restored(axes, values, since);

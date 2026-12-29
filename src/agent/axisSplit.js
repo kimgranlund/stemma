@@ -35,12 +35,15 @@ function placementsOf(glyphs, parts) {
 const past = (value, axis) => !!axis && (value < axis.min || value > axis.max);
 
 /**
- * Where an axis runs and where the part's layers sit on it, those that `other` has too: what a name
- * stands for there. A checkpoint can list its layers in another order.
- * @param {Glyph} g @param {Glyph} other @param {string} name
+ * What a name stands for in a part: where its axis runs, where each master layer sits on it, and the smart layers that sit off it there. One
+ * that sits with its master layer says nothing of the axis. A checkpoint can list its layers in another order.
+ * @param {Glyph} g @param {Glyph} other the part as it is on the other side: a master only one side has is left out @param {string} name
  */
 const standsFor = (g, other, name) => JSON.stringify([(g.axes ?? []).filter((a) => a.name === name).map((a) => [a.min, a.max]),
-  Object.entries(g.layers).filter(([id]) => other.layers[id]).map(([id, master]) => [id, layerLocation(g, master)[name], (g.smartLayers?.[id] ?? []).filter((l) => other.smartLayers?.[id]?.some((o) => o.smartId === l.smartId)).map((l) => [l.smartId, layerLocation(g, l, master)[name]]).sort()]).sort()]);
+  Object.entries(g.layers).filter(([id]) => other.layers[id]).map(([id, master]) => {
+    const home = layerLocation(g, master)[name];
+    return [id, home, (g.smartLayers?.[id] ?? []).map((l) => [l.smartId, layerLocation(g, l, master)[name]]).filter(([, at]) => at !== home).sort()];
+  }).sort()]);
 
 /**
  * The names that may stand for another axis in a part put back than in the font, each with the name its axis has there, or null where that
