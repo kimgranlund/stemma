@@ -65,10 +65,10 @@ const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { childre
 });
 
 /** Whether a dimension is on none of the file's axes. A file that lists no axis has them by the names on its dimensions. @param {string | undefined} name @param {{ name?: string, tag?: string }[]} axes */
-const isOnNone = (name, axes) => (axes.length > 0 || name === undefined) && !axes.some((a) => isOnAxis(name, a, axes));
+const isOnNone = (name, axes) => (axes.length > 0 || name === undefined) && !axes.some((a) => isOnAxis(name, a));
 
 /** The axis a dimension is on: the first it could be. @template {{ name?: string, tag?: string }} A @param {string | undefined} name @param {A[]} axes */
-const axisOf = (name, axes) => axes.find((a) => isOnAxis(name, a, axes));
+const axisOf = (name, axes) => axes.find((a) => isOnAxis(name, a));
 
 /** An <axis>'s children as written. @param {string} text the file's @param {XmlElement} el */
 const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '');
@@ -82,7 +82,7 @@ const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>
 export function sourcesAtDefault(text, axisEls, sourceEls, orNone = false) {
   const axes = axisEls.map((el) => ({ name: el.attrs.name, tag: el.attrs.tag, at: mapToDesign({ inner: axisInner(text, el) }, Number(el.attrs.default)) }));
   return sourceEls.filter((s) => axes.every((a) => {
-    const written = writtenPlaces(s), own = written.filter((w) => isOnAxis(w.name, a, axes)).pop();
+    const written = writtenPlaces(s), own = written.filter((w) => isOnAxis(w.name, a)).pop();
     if (!own && written.some((w) => isOnNone(w.name, axes))) return orNone;
     return (own ? Number(own.raw ?? 0) : a.at) === a.at || (orNone && !!own && Number.isNaN(writableNumber(own.raw)));
   }));
@@ -109,8 +109,8 @@ export const defaultByIds = (file, root, el, id, name) => ({
   fix: 'A save keeps it the default.', places: [{ kind: 'changed', file, at: wayTo(root, el), used: id }],
 });
 
-/** The last finite place a source gives on an axis, or none. @param {XmlElement} el @param {XmlElement} axis its element @param {XmlElement} root the file's @returns {number[]} */
-const placeOn = (el, axis, root) => writtenPlaces(el).filter((w) => isOnAxis(w.name, axis.attrs, elements(firstElement(root, 'axes') ?? { children: [] }, 'axis').map((a) => a.attrs))).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
+/** The last finite place a source gives on an axis, or none. @param {XmlElement} el @param {XmlElement} axis its element @returns {number[]} */
+const placeOn = (el, axis) => writtenPlaces(el).filter((w) => isOnAxis(w.name, axis.attrs)).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
 
 /** What was done with a number when the file has another for that axis after it. */
 const LAST_USED = 'the last one the file has for that axis is used';
@@ -137,9 +137,9 @@ export function soundAxis(file, text, root, el, id, sourceEls, home, problems) {
   const listed = attrs.values != null && attrs.minimum == null && attrs.maximum == null, texts = listed ? attrs.values.trim().split(/\s+/) : [];
   const values = texts.map(writableNumber).filter((/** @type {number} */ v) => !Number.isNaN(v));
   const given = { minimum: listed ? Math.min(...values) : writableNumber(attrs.minimum), maximum: listed ? Math.max(...values) : writableNumber(attrs.maximum), default: writableNumber(attrs.default) };
-  const [place] = placeOn(home, el, root), homeAt = place === undefined ? NaN : Number(formatNumber(mapToUser(sound, place)));
+  const [place] = placeOn(home, el), homeAt = place === undefined ? NaN : Number(formatNumber(mapToUser(sound, place)));
   // With a map, the masters' places are not in the axis's own coordinates.
-  const reach = [...(maps.length ? pairs.map(([u]) => u) : sourceEls.flatMap((s) => placeOn(s, el, root))), ...Object.values(given)].filter(Number.isFinite);
+  const reach = [...(maps.length ? pairs.map(([u]) => u) : sourceEls.flatMap((s) => placeOn(s, el))), ...Object.values(given)].filter(Number.isFinite);
   const end = (/** @type {'minimum' | 'default' | 'maximum'} */ key, /** @type {number} */ used, /** @type {{ by?: string, mend: string }} */ to) => {
     if (Number.isFinite(given[key])) return given[key];
     if (!listed || key === 'default') problems.push(problemOf(file, `the ${name} axis: its ${key}`, attrs[key], [...at, key], { used, ...to }));
