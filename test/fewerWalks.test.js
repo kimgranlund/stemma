@@ -82,6 +82,15 @@ test('the lists handed on through a row of edits are the ones made anew (#991)',
   does('after it is let go', () => edit([{ op: 'setComponentBinding', glyph: 'Uloose', args: { id: 'c2', mode: 'none' } }], { allMasters: true }));
   assert.ok(!liveGlyphs(s.font).has('Uloose'));
   does('after the glyphs take another order', () => edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: Object.keys(s.font.glyphs).reverse() } }]));
+  // A proposal made after a point holds that point's number, also when the point is taken back, so the next one starts past it (#1034).
+  const halve = { op: 'insertNode', glyph: 'Unew', args: { segment: 's2', at: { t: 0.5 } } };
+  const ids = () => s.font.glyphs.Unew.layers['m-light'].paths[0].points.map((/** @type {Any} */ x) => x.id), old = ids(), made = () => ids().filter((/** @type {string} */ id) => !old.includes(id));
+  does('after a point is made', () => edit([halve], { allMasters: true }));
+  const [first] = made();
+  edit([halve], { propose: true, allMasters: true });
+  does('after the point is taken back', () => s.tools.history('undo'));
+  does('after an edit that makes a point while a proposal holds its number', () => edit([halve], { allMasters: true }));
+  assert.ok(first && made().length === 1 && made()[0] !== first, 'the run was made on a raised copy');
   const { proposal } = edit([{ op: 'moveAnchor', glyph: 'Unew', args: { id: 'a1', dx: 5, dy: 0 } }], { propose: true });
   does('after an accept', () => s.tools.commit(proposal, { byPerson: true }));
 });
