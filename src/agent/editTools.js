@@ -348,12 +348,13 @@ export function editTools(shared) {
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
      * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
      * command line, where the chat's agent may give them too.
+     * reopened: a saved proposal opened again, which is no act: a mark it left would stand before the next one.
      * redraw: a redraw that waits for the designer (heldRedraw.js), whose steps it runs in place of any given, for system redraw alone; redrawRecord: the same from a saved record, not yet looked at.
      * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, redraw?: import('./redrawRecord.js').HeldRedraw, redrawRecord?: unknown, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
+     * @param {{ why?: string, toolSteps?: boolean, reopened?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, redraw?: import('./redrawRecord.js').HeldRedraw, redrawRecord?: unknown, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, redraw: made, redrawRecord, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, reopened = false, line = false, refuseHeld = false, on, redraw: made, redrawRecord, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
       const { caller, turn, hold, replay } = given ? { caller: given, turn: givenTurn, hold: givenHold, replay: givenReplay } : shared.whoNow();
@@ -381,7 +382,7 @@ export function editTools(shared) {
       // Which names a rename reaches (#1230): a script from before they followed has no line that says so, and gives what it gave.
       if (steps.some(isRename)) {
         if (replay && !shared.script.linksFollow()) steps = keepingLinks(steps);
-        else if (!plan) shared.script.noteLinks();
+        else if (!plan && !reopened) shared.script.noteLinks();
       }
       const normalized = normalizeSteps(steps, allMasters);
       const defaultGlyph = glyph ?? s.glyph;

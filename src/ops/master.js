@@ -382,7 +382,7 @@ export function register(registry) {
       if (args.name != null && args.name !== m.name && font.masters.some((x) => x.name === args.name)) return ctx.fail(`a master is already called ${args.name}`);
       if (args.location) checkTags(font, args.location, ctx, 'setMaster');
       const tally = new Tally();
-      const next = { ...(args.name == null || args.links === 'keep' ? m : masterOfStyle(font, m, args.name, tally)) };
+      const next = { ...(args.name == null || args.name === m.name || args.links === 'keep' ? m : masterOfStyle(font, m, args.name, tally)) };
       if (args.name != null) next.name = args.name;
       if (args.location) next.location = { ...(m.location ?? {}), ...args.location };
       if (args.metrics) next.metrics = { ...(m.metrics ?? {}), ...args.metrics };

@@ -209,6 +209,7 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
     assert.equal(readScriptHeader(file.text)?.format, format, name);
     // The committed copy never runs a refused act again, so its line goes too.
     assert.equal(file.committed.includes(`${WHOLE_MARK}\n`), !refused, name);
+    if (format === WHOLE_FORMAT) assert.equal(readScriptHeader(file.committed)?.format === WHOLE_FORMAT, !refused, name);
     for (const text of [file.text, file.committed]) {
       const t = await replay(text);
       assert.equal(outlines(t), outlines(s), name);

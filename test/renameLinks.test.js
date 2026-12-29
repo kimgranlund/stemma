@@ -15,6 +15,7 @@ import { familyFileName } from '../src/store/storeExport.js';
 import { compileFonts } from '../src/export/compile.js';
 import { compileVariable } from '../src/export/variable.js';
 import { readSfnt } from '../src/export/sfnt.js';
+import { unzipTree } from '../src/store/zip.js';
 import { setup } from './support/files.js';
 
 /** @typedef {{ op: string, args: Record<string, unknown> }} Step */
@@ -155,7 +156,7 @@ test('every name of the fonts of a .glyphs italic is new after a rename', async 
   const vf = compileVariable(to, { now: Date.UTC(2026, 11, 28) });
   const said = namesOf((await vf).font.bytes);
   assert.ok(!Object.values(said).some((n) => /Lean|Light/.test(n)), JSON.stringify(said));
-  assert.deepEqual([said[1], said[2], said[6]], ['Other Sans Thin', 'Italic', 'OtherSans-ThinItalic']);
+  assert.deepEqual(IDS.map((i) => said[i]), ['Other Sans Thin', 'Italic', 'Other Sans Thin Italic', 'OtherSans-ThinItalic', 'Other Sans', 'Thin Italic']);
   // Without the names that follow, the static fonts are still of the old family there.
   const kept = await compileFonts(run(font, family('Other Sans', { links: 'keep' })).font, { format: 'ttf', now: Date.UTC(2026, 11, 28) });
   assert.equal(at(kept.fonts, 'Semibold Italic')[0], 'Lean Semibold');
@@ -177,7 +178,46 @@ test('a preferred family, a preferred style and a PostScript name reach the font
     const to = run(run(font, family('Other Sans')).font, master(light.id, { name: 'Thin Italic' })).font;
     const { fonts } = await compileFonts(to, { format: 'ttf', only: light.id, now: Date.UTC(2026, 11, 28) });
     assert.deepEqual(idsOf(/** @type {any} */ (fonts[0]).bytes), want);
+    const said = namesOf((await compileVariable(to, { now: Date.UTC(2026, 11, 28) })).font.bytes);
+    assert.deepEqual(IDS.map((i) => said[i]), want, 'the variable font');
+    // An instance holds a PostScript name of its own, and no preferred names.
+    const semi = structuredClone(font.designspace.instances[0]);
+    font.designspace.instances[0].attrs = { ...semi.attrs, postscriptfontname: made[PS] === 'LLI' ? 'LSI' : 'Lean-SemiboldItalic' };
+    const heavy = run(run(font, family('Other Sans')).font, instance(semi.id, { styleName: 'Heavy Italic' })).font;
+    const one = (await compileFonts(heavy, { format: 'ttf', only: 'Heavy Italic', now: Date.UTC(2026, 11, 28) })).fonts[0];
+    assert.deepEqual(idsOf(/** @type {any} */ (one).bytes), ['Other Sans Heavy', 'Italic', 'Other Sans Heavy Italic', made[PS] === 'LLI' ? 'LSI' : 'OtherSans-HeavyItalic', 'Other Sans', 'Heavy Italic']);
   }
+});
+
+test('a name set again to what it is, and a family given to a font with none, change no other name', () => {
+  const font = lean({ light: link('Lean Light', 'regular', { [SUB]: 'Light Display' }), names: ['Light', 'Black'] }), before = structuredClone(font.masters[0].ufo.fontinfo);
+  const same = run(font, master(font.masters[0].id, { name: 'Light', metrics: { xHeight: 510 } }));
+  assert.deepEqual([same.font.masters[0].ufo.fontinfo, same.font.masters[0].metrics.xHeight], [before, 510]);
+  assert.deepEqual(run(font, family('Lean')).font.masters[0].ufo.fontinfo, before);
+  // The instance of a font with no family takes the first one it is given, as it always did.
+  const bare = lean({ inst: { styleName: 'Semibold', attrs: attrs('Quite Another', 'regular') } });
+  delete bare.familyName;
+  for (const links of ['follow', 'keep']) {
+    const [i] = run(bare, family('New Sans', { links })).font.designspace.instances;
+    assert.deepEqual([i.familyName, i.src, i.attrs.stylemapfamilyname], ['New Sans', undefined, 'Quite Another'], links);
+  }
+  // An instance that Stemma does not read is left as the file has it.
+  const odd = lean({ inst: { ...HELD.inst, unsupported: 'a location of its own' } });
+  assert.deepEqual(run(odd, family('Other Sans')).font.designspace.instances, odd.designspace.instances);
+});
+
+test('a project opened from its files keeps these names in its UFOs after a rename, and one with none gets none', async () => {
+  const rootFS = createMemoryFS(), t = setup({ rootFS });
+  t.session.state.font = lean({ light: HELD.light, names: HELD.names });
+  await t.run('save');
+  const a = setup({ rootFS }), { id } = (await a.run('projects'))[0];
+  await a.run(`open ${id}`);
+  await a.run(`edit ${step(family('Other Sans'))}`);
+  await a.run('save');
+  const b = setup({ rootFS });
+  await b.run(`open ${id}`);
+  const infos = b.session.font.masters.map((/** @type {any} */ m) => m.ufo.fontinfo), has = (/** @type {any} */ i) => [i.styleMapFamilyName, i.styleMapStyleName, i[PREF], i[PS]];
+  assert.deepEqual(infos.map(has), [['Other Sans Light', 'italic', 'Other Sans', 'OtherSans-LightItalic'], [undefined, undefined, undefined, undefined]]);
 });
 
 test('a .glyphs export of a renamed font opens with the names it had', async () => {
@@ -191,6 +231,10 @@ test('a .glyphs export of a renamed font opens with the names it had', async () 
   const to = run(run(r.font, family('Other Sans')).font, instance(r.font.designspace.instances[0].id, { styleName: 'Heavy Italic' })).font;
   assert.deepEqual(linksOf(to), [['Light Italic', 'Other Sans Light', 'italic'], ['Bold Italic', 'Other Sans', 'bold italic'], ['Heavy Italic', 'Other Sans Heavy', 'italic']]);
   assert.deepEqual(await trip(to), linksOf(to));
+  // A master's link that was chosen by hand is not in the file, which has no place for it that Stemma writes.
+  const chosen = structuredClone(to);
+  chosen.masters[0].ufo.fontinfo.styleMapFamilyName = 'Quite Another';
+  assert.deepEqual(await trip(chosen), linksOf(to));
 });
 
 test('the font info of a variable font follows the family, and one of another family is left whole', () => {
@@ -202,6 +246,10 @@ test('the font info of a variable font follows the family, and one of another fa
   const got = run(font, family('R & D')).font.designspace.extra;
   assert.deepEqual(got, xml(dict({ ...own, familyName: 'R &amp; D', styleMapFamilyName: 'R &amp; D', postscriptFontName: 'R&amp;D-Bold' }), dict(mono)));
   assert.deepEqual(run(font, family('R & D', { links: 'keep' })).font.designspace.extra, font.designspace.extra);
+  // One that names no family is of the default master's, and what does not change is not written again.
+  const other = lean({ light: { familyName: 'Lean Mono' }, bold: { familyName: 'Lean Mono' } });
+  other.designspace.extra = xml(dict({ styleMapFamilyName: 'Lean Mono' }), dict(mono)).slice(0, 1);
+  assert.equal(run(other, family('Other')).font.designspace, other.designspace);
 });
 
 /** @param {any} [font] @returns {any} */
@@ -241,6 +289,11 @@ for (const [name, [font, act]] of Object.entries(SCRIPTS)) test(`a script replay
     const to = await replay(t, lean(font));
     assert.deepEqual(held(to), held(s));
     assert.deepEqual(held(await replay((await to.scriptFile()).text, lean(font))), held(s), 'saved again');
+    const before = held(to);
+    await lines(to, 'undo');
+    assert.notDeepEqual(held(to), before);
+    await lines(to, 'redo');
+    assert.deepEqual(held(to), before, 'after an undo and a redo');
   }
   // As an older Stemma wrote it, without the line. What it gave is what the operations give when each is told to keep them.
   const old = fresh(lean(font)), edit = old.tools.edit;
@@ -249,6 +302,8 @@ for (const [name, [font, act]] of Object.entries(SCRIPTS)) test(`a script replay
   assert.notDeepEqual(held(old), held(s), 'the two readings differ');
   const from = await replay(asBefore(text), lean(font));
   assert.deepEqual(held(from), held(old));
+  await lines(from, 'undo', 'redo');
+  assert.deepEqual(held(from), held(old), 'after an undo and a redo');
   const again = (await from.scriptFile()).text;
   assert.deepEqual(held(await replay(again, lean(font))), held(old), 'and saved again');
 });
@@ -269,6 +324,7 @@ test('the line stands for its own act alone: not after a comment, for a plan, or
   const rename = `edit ${step(family('Other Sans'))}`, linkOf = (/** @type {any} */ s) => s.font.designspace.instances[0].attrs.stylemapfamilyname;
   assert.equal(linkOf(await replay(`# stemma-script 11\n${LINKS_MARK}\n${rename}\n`, lean(HELD))), 'Other Sans Semibold');
   assert.equal(linkOf(await replay(`# stemma-script 11\n${LINKS_MARK}\n# failed (person) undo\n${rename}\n`, lean(HELD))), 'Lean Semibold', 'a comment between ends it');
+  assert.equal(linkOf(await replay(`# stemma-script 11\n${LINKS_MARK}\nmetrics n\n${rename}\n`, lean(HELD))), 'Lean Semibold', 'a line that changes nothing ends it too');
   assert.equal(linkOf(await replay(`# stemma-script 3\nedit ${step(family('Other Sans', { links: 'follow' }))}\n`, lean(HELD))), 'Other Sans Semibold', 'a step that says so itself');
   const s = fresh();
   s.tools.edit([family('Other Sans')], { plan: true });
@@ -276,10 +332,16 @@ test('the line stands for its own act alone: not after a comment, for a plan, or
   assert.ok(!(await s.scriptFile()).text.includes(LINKS_MARK), 'a plan runs nothing');
   const rootFS = createMemoryFS(), t = setup({ rootFS });
   t.session.tools.edit([family('Other Sans')], { propose: true });
-  const { t: next } = await reopen(t, rootFS, (r) => r);
-  await next.run('edit setWidth width=655 --glyph o -- Wider');
-  const { text } = await next.session.scriptFile();
-  assert.ok(text.includes('setWidth') && !text.includes(LINKS_MARK), text);
+  await t.run('save');
+  // By the open command, and as the page and the stemma program open one, with no command: the line would then stand before the next act of the canvas.
+  for (const byCommand of [true, false]) {
+    const next = setup({ rootFS }), { id } = (await next.run('projects'))[0];
+    if (byCommand) await next.run(`open ${id}`); else await next.files.open({ project: id });
+    assert.equal(next.session.state.proposals.size, 1);
+    await next.session.act('edit', { steps: [{ op: 'setWidth', args: { width: 655 } }], why: 'Wider' });
+    const { text } = await next.session.scriptFile();
+    assert.ok(text.includes('setWidth') && !text.includes(LINKS_MARK), text);
+  }
 });
 
 test('a held rename is refused where a master name that would follow changed meanwhile, as any field the proposal did not show', async () => {
@@ -331,7 +393,9 @@ test('save --as gives the copy its names, and the zip of its fonts is named afte
   const r = await store.importGlyphs({ bytes: new TextEncoder().encode(italicFile), fileName: 'Lean.glyphs' });
   const zipOf = async (/** @type {any} */ font, options = {}) => {
     const saved = await store.save({ font, projectId: r.projectId, now: Date.UTC(2026, 11, 28) });
-    return (await store.exportFile({ projectId: saved.projectId, format: 'ttf', options })).fileName;
+    const out = await store.exportFile({ projectId: saved.projectId, format: 'ttf', options }), folders = new Set([...(await unzipTree(out.bytes)).keys()].map((f) => f.split('/')[0]));
+    assert.deepEqual([...folders], [out.fileName.replace('.zip', '')], 'the folder in it');
+    return out.fileName;
   };
   const font = (await store.load({ projectId: r.projectId })).font;
   assert.equal(await zipOf(font), 'Lean-Italic-ttf.zip');

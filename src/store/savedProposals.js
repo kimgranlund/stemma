@@ -120,7 +120,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const asked = Array.isArray(rec.steps) ? rec.steps.map((/** @type {any} */ st) => (st?.args ? { ...st, args: localizeNested(st.args) } : st)) : rec.kind === 'redraw' ? [] : rec.steps;
     // One saved before names followed a rename says nothing of it, and leaves them (#1230).
     const leaves = Array.isArray(asked) && rec.links !== 'follow' && asked.some((st) => isRename(st) && st.args?.links === undefined), steps = leaves ? keepingLinks(asked) : asked;
-    const r = session.tools.edit(steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(rec.kind === 'redraw' ? { redrawRecord: rec.redraw ?? null } : {}), ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
+    const r = session.tools.edit(steps, { toolSteps: true, reopened: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(rec.kind === 'redraw' ? { redrawRecord: rec.redraw ?? null } : {}), ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
     const p = session.state.proposals.get(r.proposal);
     p.record = rec;
     p.fileId = id; p.createdAt = rec.created;

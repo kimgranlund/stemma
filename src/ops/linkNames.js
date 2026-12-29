@@ -91,16 +91,16 @@ function dictEnd(xml, at) {
 
 /**
  * The font info of the variable fonts in a designspace's own XML after the family's rename. One that names another family is left whole.
- * @param {string} xml a <lib> or <variable-fonts> of the designspace @param {{ from: string, to: string, style: string }} names style: the default master's, for one that names none @param {Tally} tally
+ * @param {string} xml a <lib> or <variable-fonts> of the designspace @param {{ from: string, to: string, style: string, family: string }} names style and family: the default master's, for one that names none @param {Tally} tally
  */
-export function infoOfFamily(xml, { from, to, style }, tally) {
+export function infoOfFamily(xml, { from, to, style, family }, tally) {
   let out = '', done = 0;
   for (const m of xml.matchAll(/<key>public\.fontInfo<\/key>\s*(?=<dict>)/g)) {
     const start = m.index + m[0].length, end = dictEnd(xml, start);
     const entry = /(<key>([^<]*)<\/key>\s*<string>)([^<]*)(?=<\/string>)/g, info = xml.slice(start, end);
     /** @type {Record<string, string>} */
     const said = Object.fromEntries([...info.matchAll(entry)].map(([, , key, v]) => [key, xmlText(v)]));
-    if ((said.familyName ?? from) !== from) continue;
+    if ((said.familyName ?? family) !== from) continue;
     const names = tally.add(renameFamily(read(said, INFO), { from, to, style: said.styleName ?? style }));
     /** @type {Record<string, string>} */
     const next = { ...write(said, INFO, names), ...(said.familyName == null ? {} : { familyName: to }) };

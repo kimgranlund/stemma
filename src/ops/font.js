@@ -117,13 +117,16 @@ export function register(registry) {
     run(font, { familyName, links: other }, ctx) {
       const name = String(familyName).trim();
       if (!name) return ctx.fail('setFamilyName: give a name with at least one letter, such as "Stemma Sans"');
-      const old = font.familyName ?? '', tally = new Tally();
-      if (old !== name && other !== 'keep') {
+      const old = font.familyName, tally = new Tally();
+      if (old && old !== name && other !== 'keep') {
         // Names made of the old one follow: those of the masters and instances of this family, and of its variable fonts (#1230).
-        const style = defaultMasterOf(font).name, mine = (/** @type {InstanceRecord} */ i) => !i.unsupported && instanceFamily(font, i) === old;
-        const instances = font.designspace?.instances?.map((/** @type {InstanceRecord} */ i) => { const next = mine(i) ? instanceNames(i, { family: [old, name] }, tally) : i; if (next === i) return i; const { src: _src, ...rest } = next; return rest; });
+        const style = defaultMasterOf(font).name, family = instanceFamily(font, {}), mine = (/** @type {InstanceRecord} */ i) => !i.unsupported && instanceFamily(font, i) === old;
+        const { instances = [], extra = [] } = font.designspace ?? {};
+        const named = instances.map((/** @type {InstanceRecord} */ i) => { const next = mine(i) ? instanceNames(i, { family: [old, name] }, tally) : i; if (next === i) return i; const { src: _src, ...rest } = next; return rest; });
         font.masters = font.masters.map((m) => (m.ufo?.fontinfo?.familyName == null ? masterOfFamily(m, old, name, tally) : m));
-        if (font.designspace) font.designspace = { ...font.designspace, ...(instances ? { instances } : {}), ...(font.designspace.extra ? { extra: font.designspace.extra.map((/** @type {string} */ x) => infoOfFamily(x, { from: old, to: name, style }, tally)) } : {}) };
+        const told = extra.map((/** @type {string} */ x) => infoOfFamily(x, { from: old, to: name, style, family }, tally));
+        if (named.some((/** @type {InstanceRecord} */ i, /** @type {number} */ k) => i !== instances[k])) font.designspace = { ...font.designspace, instances: named };
+        if (told.some((/** @type {string} */ x, /** @type {number} */ k) => x !== extra[k])) font.designspace = { ...font.designspace, extra: told };
       }
       Object.assign(font, applyFields(font, { familyName: name }));
       // An instance that named the old family follows the rename (#88: a copy's exports must not keep
