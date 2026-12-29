@@ -107,7 +107,7 @@
       "broader": [
         "treatment:corner-treatment"
       ],
-      "definition": "A designer-drawn open path, kept in its own glyph (Glyphs names it _corner.), fitted live to a corner. Each placement keeps its own scale, and editing the profile redraws every corner that uses it.",
+      "definition": "A designer-drawn open path, kept in its own glyph (named _corner.), fitted live to a corner. Each placement keeps its own scale, and editing the profile redraws every corner that uses it.",
       "excludes": "corner and corner node",
       "exactMatch": [
         "glyphs:_corner. glyph"
@@ -194,7 +194,7 @@
       "broader": [
         "treatment:ending-treatment"
       ],
-      "definition": "A square stroke ending rounded into a half-ellipse cap that overshoots it, live (Glyphs' Rounded Font).",
+      "definition": "A square stroke ending rounded into a half-ellipse cap that overshoots it, live.",
       "appliesTo": [
         "ending"
       ],
@@ -215,7 +215,7 @@
       "broader": [
         "treatment:ending-treatment"
       ],
-      "definition": "A Glyphs _cap. part on an open-path end.",
+      "definition": "A _cap. part on an open-path end.",
       "appliesTo": [
         "openPath"
       ]
@@ -226,7 +226,7 @@
       "broader": [
         "treatment:ending-treatment"
       ],
-      "definition": "A Glyphs _head. glyph docked on an open-path end by its origin and direction anchors.",
+      "definition": "A _head. glyph docked on an open-path end by its origin and direction anchors.",
       "exactMatch": [
         "glyphs:_head. glyph"
       ],

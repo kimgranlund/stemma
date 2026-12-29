@@ -22,7 +22,7 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `contour.json` | path kind: Kinds of path by closure and role. |
 | `designQuality.json` | design quality: Measurable qualities of a design, the facets the reference tool's scoring matrix compares; each links to the sourced quality concept in the prototype (kb). |
 | `geometricDetail.json` | geometric detail: Details derived from points by measurement. |
-| `glyphCategory.json` | glyph category: The category and subcategory facets of glyph classification, after Glyphs glyph data. |
+| `glyphCategory.json` | glyph category: The category and subcategory facets of glyph classification. |
 | `layerKind.json` | layer kind: What a glyph layer is for. |
 | `model.json` | model classes: The ontology: classes of the font model, their stored properties with units, and the relations between them. |
 | `nodeType.json` | node type: The continuity constraint on the handles either side of an on-curve node. |

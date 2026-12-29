@@ -468,7 +468,7 @@
         "generate fonts",
         "export fonts"
       ],
-      "definition": "Write the font as a file for another tool. Built as the project command export (not an L0 operation) for .stemma.zip, UFO zip and Glyphs 3 .glyphs; font binaries (OTF, TTF) are planned. The agent's export is always proposed first (alwaysPropose); the person's writes at once.",
+      "definition": "Write the font as a file for another tool. Built as the project command export (not an L0 operation) for .stemma.zip, UFO zip and .glyphs; font binaries (OTF, TTF) are planned. The agent's export is always proposed first (alwaysPropose); the person's writes at once.",
       "status": "planned",
       "namespace": "font",
       "effects": {
@@ -549,7 +549,7 @@
     {
       "id": "operation:convert-paths-to-shadow", "code": "convertPathsToShadow",
       "prefLabel": "convert paths to shadow",
-      "definition": "Replace closed paths with their solid shadow at offset and angle (Glyphs' Extrude).",
+      "definition": "Replace closed paths with their solid shadow at offset and angle (Extrude).",
       "namespace": "path",
       "effects": {
         "structural": true,
@@ -1428,7 +1428,7 @@
     {
       "id": "operation:tidy-kerning", "code": "tidyKerning",
       "prefLabel": "tidy kerning",
-      "definition": "Glyphs' kerning Clean Up and Compress.",
+      "definition": "Clean up and compress the kerning.",
       "namespace": "kerning",
       "effects": {
         "structural": false,
@@ -1836,7 +1836,7 @@
     {
       "id": "operation:set-features-from-names", "code": "setFeaturesFromNames",
       "prefLabel": "set features from glyph names",
-      "definition": "Turn on (tags, or [\"all\"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i), as Glyphs does; features.fea wins where it defines one. No outline moves.",
+      "definition": "Turn on (tags, or [\"all\"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i); features.fea wins where it defines one. No outline moves.",
       "namespace": "font",
       "effects": {
         "structural": false,

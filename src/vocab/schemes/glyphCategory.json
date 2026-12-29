@@ -1,7 +1,7 @@
 {
   "id": "glyphCategory",
   "prefLabel": "glyph category",
-  "definition": "The category and subcategory facets of glyph classification, after Glyphs glyph data.",
+  "definition": "The category and subcategory facets of glyph classification.",
   "kind": "taxonomy",
   "concepts": [
     { "id": "glyph-category:letter-category", "code": "letterCategory", "notation": "Letter", "prefLabel": "letter", "altLabel": ["alphabetic"], "definition": "Letters of any script." },
