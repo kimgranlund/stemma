@@ -18,11 +18,11 @@ import { CARD, SIZE, cardProblem, esc } from './share-card.mjs';
 
 const START = '<!-- The product\'s texts: change src/ui/product.json, then run node scripts/build-texts.mjs -->', END = '<!-- /texts -->';
 
-/** The main page's title, description and share card. live: the chat answers, where it otherwise plays a recording. @param {Product} p @param {{ live?: boolean }} [opts] */
+/** The main page's title, description, address and share card. live: the chat answers, where it otherwise plays a recording. @param {Product} p @param {{ live?: boolean }} [opts] */
 export function pageTexts(p, { live = false } = {}) {
   const { title, chatRecorded, chatLive } = p.page, description = `${p.page.description} ${live ? chatLive : chatRecorded}`;
   const og = { type: 'website', url: p.site, title, description, image: `${p.site}${CARD}`, 'image:width': String(SIZE.width), 'image:height': String(SIZE.height), 'image:alt': p.card.alt };
-  return [START, `<title>${esc(title)}</title>`, `<meta name="description" content="${esc(description)}">`,
+  return [START, `<title>${esc(title)}</title>`, `<meta name="description" content="${esc(description)}">`, `<link rel="canonical" href="${esc(p.site)}">`,
     ...Object.entries(og).map(([k, v]) => `<meta property="og:${k}" content="${esc(v)}">`), '<meta name="twitter:card" content="summary_large_image">', END].join('\n');
 }
 
