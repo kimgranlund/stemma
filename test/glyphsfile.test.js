@@ -680,7 +680,7 @@ test('an upright beside an italic stays upright, also when the italic is the def
   assert.deepEqual(slantOf(short).map((m) => m[1]), [-9.5, 0], 'an upright whose list of metrics stops before the angle');
 });
 
-test('the line on an unreadable italic angle says what the master has now, and to mend it in Glyphs (#1237)', () => {
+test('the line on an unreadable italic angle says what the master has now, and to mend it in the app that made it (#1237)', () => {
   const said = (/** @type {(string | null)[]} */ angles, /** @type {string[]} */ names) => { const { report } = readGlyphs(slantedFile(angles, { names })); return report.unreadable.map((/** @type {any} */ u) => [u.problem, u.fix, u.places[0].used]); };
   const fix = 'Mend it in the app that made the .glyphs file and open the file again.', was = (/** @type {string} */ m) => `${m}: the italic angle was NaN, which is not a number a font can hold, `;
   assert.deepEqual(said(['9.5', 'abc'], ['Light Italic', 'Bold']), [[`${was('Bold')}and is now 0. ${fix.slice(0, -1)}`, fix, 0]]);

@@ -8,7 +8,7 @@ export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
   ufo: { label: 'UFO zip', summary: 'the designspace and one UFO 3 per master, for fontmake and any type editor that reads UFO' },
   glyphs: { label: '.glyphs', summary: 'one .glyphs file (format 3) with every master; live treatments are drawn in; Stemma ids, anatomy tags and background layers stay behind' },
-  glyphspackage: { label: '.glyphspackage', summary: 'the same as a package folder (one file per glyph, kinder to version control), zipped; unzip it and open the folder' },
+  glyphspackage: { label: '.glyphspackage', summary: 'the same as a .glyphspackage folder (format 3, one file per glyph, kinder to version control), zipped; unzip it before you open it' },
   otf: { label: 'OpenType (.otf)', summary: 'one CFF font per master and instance, zipped when there is more than one; live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
   ttf: { label: 'TrueType (.ttf)', summary: 'one TrueType font per master and instance, zipped when there is more than one; curves converted to quadratics, live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
   variable: { label: 'Variable font (.ttf)', summary: 'one variable TrueType font with every master and the designspace axes, the instances as named instances; live treatments drawn in, overlaps kept, kerning from every master', variable: true },

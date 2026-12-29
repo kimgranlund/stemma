@@ -5,6 +5,9 @@ paths:
   - "src/ui/**"
   - "src/skills/**"
   - "src/treatments/**"
+  - "README.md"
+  - "docs/INTENT.md"
+  - "docs/releases.md"
 ---
 
 # Naming and language (N)

@@ -46,7 +46,7 @@ export function findPackage(paths) {
 export function readPackage(tree, root = findPackage([...tree.keys()]), faults) {
   if (root == null) throw new Error('No .glyphspackage here: it needs fontinfo.plist and a glyphs folder of .glyph files.');
   const read = (/** @type {string} */ p, of = (/** @type {any} */ v) => v) => { const at = join(root, p), d = tree.get(at); return readOf(at, () => of(d == null ? null : parseOpenStep(toText(d))), faults); };
-  const doc = read('fontinfo.plist', (v) => { if (!v || typeof v !== 'object') throw new Error(`${root || 'The package'}: fontinfo.plist is not the one of a .glyphspackage.`); return v; }) ?? {};
+  const doc = read('fontinfo.plist', (v) => { if (!v || typeof v !== 'object') throw new Error(`${root || 'The package'}: this is not a .glyphspackage's fontinfo.plist.`); return v; }) ?? {};
   const at = read('order.plist', (order) => new Map((order ?? []).map((/** @type {any} */ name, /** @type {number} */ i) => [String(name), i]))) ?? new Map();
   const ui = read('UIState.plist');
   if (ui && typeof ui === 'object') {

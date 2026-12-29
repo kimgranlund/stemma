@@ -62,7 +62,7 @@ The code rule files are in `.claude/rules/`, one per group; the reasons and hist
 | `src/**/*.js` | [`ids.md`](.claude/rules/ids.md) |
 | `src/**/*.js` | [`layering.md`](.claude/rules/layering.md) |
 | `src/**`, `scripts/build-*.mjs` | [`modules.md`](.claude/rules/modules.md) |
-| `src/**`, `src/agent/**`, `src/ui/**`, `src/skills/**`, `src/treatments/**` | [`naming.md`](.claude/rules/naming.md) |
+| `src/**`, `src/agent/**`, `src/ui/**`, `src/skills/**`, `src/treatments/**`, `README.md`, `docs/INTENT.md`, `docs/releases.md` | [`naming.md`](.claude/rules/naming.md) |
 | `src/ui/**`, `src/agent/**`, `src/ops/**`, `src/workers/**`, `src/canvas/**`, `src/app.js`, `src/agent/session.js`, `src/agent/chatPanel.js`, `src/vendor/solid/**` | [`state.md`](.claude/rules/state.md) |
 | `src/**/*.js`, `tsconfig.json` | [`types.md`](.claude/rules/types.md) |
 | `src/**/*.css`, `index.html`, `src/ui/**`, `src/canvas/**`, `src/agent/chatPanel.js`, `src/vendor/phosphor/**` | [`ui.md`](.claude/rules/ui.md) |

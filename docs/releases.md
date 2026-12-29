@@ -86,7 +86,7 @@ Mostly about trust: there are far fewer ways for your work to be lost or changed
 - **In Safari each glyph is saved in its own file again.** A project already damaged by that fault does not open. It names the file and can be downloaded as it is.
 - **Kerning that you undo after a save stays undone,** and renaming a glyph keeps its own kerning where the new name already has some.
 - **A UFO keeps its master** when two of its layers share a name.
-- **`export glyphs` writes whole numbers as numbers.** From a UFO, 0.2.0 could write kerning and font info in a form that other programs do not read, and lose Use Typo Metrics, with nothing said.
+- **`export glyphs` writes whole numbers as numbers.** From a UFO, 0.2.0 could write kerning and font info in a form that some programs do not read, and lose Use Typo Metrics, with nothing said.
 - **A glyph made by a name past Latin-1,** such as `quoteright`, gets its code point. One made with 0.2.0 still has none.
 - **A command-line save that is cut off by somebody else's edit** puts back what it had written.
 - **Copy and Paste** give each intermediate layer its own shape and take the selected anchors along.
