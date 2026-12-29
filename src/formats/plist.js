@@ -13,6 +13,8 @@
 
 import { parseXML, elements, textOf, escapeText } from './xml.js';
 
+/** @import { XmlElement } from './xml.js' */
+
 const HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n';
 
 /** A number as the file has it, where the text is no number, or one past what a number holds (1e999). */
@@ -31,7 +33,7 @@ const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
 /** @param {string} text with no space around it */
 export const isNumberText = (text) => NUMBER.test(text);
 
-/** @param {any} el @param {boolean} keepText @returns {any} a number, or an UnreadNumber */
+/** @param {XmlElement} el @param {boolean} keepText @returns {number | UnreadNumber} */
 function numberOf(el, keepText) {
   const raw = textOf(el), text = raw.trim();
   const v = NUMBER.test(text) ? Number(text) : NaN;
@@ -41,7 +43,7 @@ function numberOf(el, keepText) {
 /** @param {{ start: number }} el @param {string} message */
 const errorAt = (el, message) => Object.assign(new Error(message), { offset: el.start });
 
-/** @param {any} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */
+/** @param {string | XmlElement} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */
 export function parsePlist(text, { keepText = false } = {}) {
   const root = typeof text === 'string' ? parseXML(text) : text;
   if (root.name !== 'plist') throw errorAt(root, `plist: root is <${root.name}>, expected <plist>`);
@@ -49,8 +51,8 @@ export function parsePlist(text, { keepText = false } = {}) {
   return v ? fromElement(v, { keepText }) : null;
 }
 
-/** Read a plist value element (dict, array, string ...) that sits inside another document, such as a .glif <lib>. */
-export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
+/** Read a plist value element (dict, array, string ...) that sits inside another document, such as a .glif <lib>. @param {XmlElement} el @param {{ keepText?: boolean }} [opts] @returns {any} */
+export function fromElement(el, { keepText = false } = {}) {
   switch (el.name) {
     case 'dict': {
       const out = /** @type {Record<string, any>} */ ({});

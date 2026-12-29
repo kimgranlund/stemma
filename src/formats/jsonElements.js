@@ -2,9 +2,9 @@
 // value children, array, string, real, true, false and null. Unlike JSON.parse it keeps a key that is written twice,
 // and a number as its text.
 
-/** An element of xml.js's shape. @typedef {{ name: string, attrs: Record<string, string>, children: any[] }} Element */
+/** An element of xml.js's shape; one of a JSON file has no offsets. @typedef {{ name: string, attrs: Record<string, string>, children: (Element | string)[], start?: number, end?: number }} Element */
 
-/** @param {string} name @param {any[]} [children] @returns {Element} */
+/** @param {string} name @param {(Element | string)[]} [children] @returns {Element} */
 const element = (name, children = []) => ({ name, attrs: {}, children });
 
 /** The value a JSON text holds. It throws, as JSON.parse does, when the text is not JSON. @param {string} text @returns {Element} */

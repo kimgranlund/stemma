@@ -12,11 +12,13 @@ import { INFO_TYPES, DICT, LIST } from './fontInfoTypes.js';
 import { isDict, placeOfWrong, rightTypes, saidOfWrong } from './plistTypes.js';
 import { soundEntries } from './unreadable.js';
 
+/** @import { XmlElement } from '../formats/xml.js' */
+
 const INFO = 'public.fontInfo', SKIPPED = 'public.skipExportGlyphs';
 
 /**
  * The lines about them, one for each lib with such an entry.
- * @param {string} file the designspace @param {any} root its element @returns {import('./openingReport.js').OpeningProblem[]}
+ * @param {string} file the designspace @param {XmlElement} root its element @returns {import('./openingReport.js').OpeningProblem[]}
  */
 export function designspaceLibProblems(file, root) {
   const own = elements(firstElement(root, 'variable-fonts') ?? { children: [] }, 'variable-font');
@@ -33,12 +35,12 @@ export function designspaceLibProblems(file, root) {
     const one = wrong.length === 1, { text, more } = saidOfWrong(wrong);
     return [{
       file, problem: `has ${one ? 'an entry' : `${wrong.length} entries`} in ${whose} that an export cannot use: ${text}. Mend the file and open the font again`, ...(more ? { more } : {}),
-      fix: 'A save keeps it as the file has it.', places: wrong.map((w) => placeOfWrong(file, w, wayTo(root, el))),
+      fix: 'A save keeps it as the file has it.', places: wrong.map((w) => placeOfWrong(file, w, wayTo(root, /** @type {XmlElement} */ (el)))),
     }];
   });
 }
 
-/** A lib that cannot be read at all is said by the export that reads it. @param {any} dict */
+/** A lib that cannot be read at all is said by the export that reads it. @param {XmlElement} dict */
 function readable(dict) {
   try { return fromElement(dict, { keepText: true }); } catch { return null; }
 }

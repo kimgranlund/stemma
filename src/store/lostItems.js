@@ -212,7 +212,7 @@ function isOlder(was, is) {
 /** A dict's entries, each as its key and value; what else is in it, such as a comment or a key with no value, is under rest. @param {Element} el */
 function entriesOf(el) {
   const rest = elements(el).filter((c) => c.name[0] === '#'), kids = elements(el).filter((c) => c.name[0] !== '#');
-  if (kids.length % 2) rest.push(kids.pop());
+  if (kids.length % 2) rest.push(/** @type {Element} */ (kids.pop()));
   /** @type {[string, Element, Element][]} */
   const entries = [];
   for (let i = 0; i < kids.length; i += 2) entries.push([textIn(kids[i]), kids[i + 1], kids[i]]);

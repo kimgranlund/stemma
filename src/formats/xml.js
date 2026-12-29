@@ -16,8 +16,13 @@
 // comment, an instruction, a doctype with declarations of its own and text outside the root are then elements
 // too, named #comment, #instruction, #doctype and #text, with their source text as the only child.
 
+/** An element; start and end are offsets into the text it was read from. @typedef {{ name: string, attrs: Record<string, string>, children: (XmlElement | string)[], start: number, end: number }} XmlElement */
+/** What has text in it, at any depth. @typedef {{ children: (HasText | string)[] }} HasText */
+
+/** @type {Record<string, string>} */
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
+/** @param {string} s */
 function decodeEntities(s) {
   if (s.indexOf('&') < 0) return s;
   return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, e) => {
@@ -26,20 +31,26 @@ function decodeEntities(s) {
   });
 }
 
-export const escapeText = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-export const escapeAttr = (s) => String(s).replace(/[&<>"\n\r\t]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '&#13;', '\t': '&#9;' }[c]));
+/** @type {Record<string, string>} */
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '&#13;', '\t': '&#9;' };
+/** @param {unknown} s */
+export const escapeText = (s) => String(s).replace(/[&<>]/g, (c) => ESCAPES[c]);
+/** @param {unknown} s */
+export const escapeAttr = (s) => String(s).replace(/[&<>"\n\r\t]/g, (c) => ESCAPES[c]);
 
-/** @param {string} text @param {{ keepAll?: boolean, only?: boolean }} [opts] @returns {any} */
+/** @param {string} text @param {{ keepAll?: boolean, only?: boolean }} [opts] @returns {XmlElement} */
 export function parseXML(text, { keepAll = false, only = false } = {}) {
   let i = 0;
   const n = text.length;
-  /** @type {any[]} */
+  /** @type {XmlElement[]} */
   const stack = [];
-  let root = null;
-  const file = { name: '#document', attrs: {}, children: /** @type {any[]} */ ([]), start: 0, end: n };
+  let root = /** @type {XmlElement | null} */ (null);
+  /** @type {XmlElement} */
+  const file = { name: '#document', attrs: {}, children: [], start: 0, end: n };
   /** What the readers skip, as an element. @param {string} name @param {number} start @param {number} end */
   const aside = (name, start, end) => { if (keepAll) (stack[stack.length - 1] ?? file).children.push({ name, attrs: {}, children: [text.slice(start, end)], start, end }); };
 
+  /** @type {(msg: string) => never} */
   const fail = (msg) => { throw Object.assign(new Error(`XML: ${msg} at offset ${i}`), { offset: i }); };
 
   while (i < n) {
@@ -72,6 +83,7 @@ export function parseXML(text, { keepAll = false, only = false } = {}) {
     i++;
     const nameStart = i;
     while (i < n && !/[\s/>]/.test(text[i])) i++;
+    /** @type {XmlElement} */
     const el = { name: text.slice(nameStart, i), attrs: {}, children: [], start, end: -1 };
     for (;;) {
       while (i < n && /\s/.test(text[i])) i++;
@@ -100,10 +112,12 @@ export function parseXML(text, { keepAll = false, only = false } = {}) {
   if (!root) throw new Error('XML: no root element');
   return keepAll ? file : root;
 
+  /** @param {string} t */
   function pushText(t) {
     if (stack.length) stack[stack.length - 1].children.push(decodeEntities(t));
     else if (keepAll && t.trim()) aside('#text', i, i + t.length);
   }
+  /** @param {number} at @returns {number} */
   function skipDecl(at) {
     // <!DOCTYPE ...> may hold an internal subset in [ ].
     let depth = 0;
@@ -112,24 +126,26 @@ export function parseXML(text, { keepAll = false, only = false } = {}) {
       else if (text[j] === ']') depth--;
       else if (text[j] === '>' && depth <= 0) return j + 1;
     }
-    fail('unclosed declaration');
+    return fail('unclosed declaration');
   }
 }
 
-/** Child elements, optionally only those with a given name. */
-export const elements = (el, name) => el.children.filter((c) => typeof c === 'object' && (!name || c.name === name));
+/** Child elements, optionally only those with a given name. el: an element, or { children: [] } for one that is not there. @template {{ name: string }} [T=XmlElement] @param {{ children: (T | string)[] }} el @param {string} [name] @returns {T[]} */
+export const elements = (el, name) => el.children.filter(/** @returns {c is T} */ (c) => typeof c === 'object' && (!name || c.name === name));
+/** @template {{ name: string }} [T=XmlElement] @param {{ children: (T | string)[] }} el @param {string} [name] @returns {T | null} */
 export const firstElement = (el, name) => elements(el, name)[0] ?? null;
+/** @param {HasText} el @returns {string} */
 export const textOf = (el) => el.children.map((c) => (typeof c === 'string' ? c : textOf(c))).join('');
 
-/** The exact source text of a parsed element. */
+/** The exact source text of a parsed element. @param {string} text @param {{ start: number, end: number }} el */
 export const sourceOf = (text, el) => text.slice(el.start, el.end);
 
-/** Attributes as XML, in the given order; undefined and null values are left out. */
+/** Attributes as XML, in the given order; undefined and null values are left out. @param {Record<string, unknown>} attrs */
 export function attrString(attrs) {
   return Object.entries(attrs).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('');
 }
 
-/** Format a coordinate: integers stay integers, other values keep at most 6 decimals. */
+/** Format a coordinate: integers stay integers, other values keep at most 6 decimals. @param {number} v */
 export function formatNumber(v) {
   const r = Math.round(v * 1e6) / 1e6;
   return Object.is(r, -0) ? '0' : String(r);
