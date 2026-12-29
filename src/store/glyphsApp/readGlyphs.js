@@ -89,7 +89,7 @@ const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'sha
 const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u, i) => {
   const cp = u instanceof UnreadNumber || String(u).trim() === '' ? NaN : Number(u); // glyphs2.js marks what was no hexadecimal
   if (Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff) return [cp];
-  unread(`${g.glyphname}: a code point`, [{ at: ['glyph', String(g.glyphname), 'unicode', String(i + 1)], was: textOfNumber(typeof u === 'object' ? numberOrText(u) : /** @type {number} */ (u)), glyph: String(g.glyphname) }]);
+  unread(`${g.glyphname}: a code point`, [{ at: ['glyph', String(g.glyphname), 'unicode', String(i + 1)], was: textOfNumber(typeof u === 'object' ? numberOrText(u) : u), glyph: String(g.glyphname) }]);
   return [];
 });
 
@@ -359,7 +359,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   // Brace sources after their master, sorted by location, at the brace's coordinates filled up from the master's (glyphsLib).
   const braceSources = [...braces.values()].map((b) => {
     const m = masters.find((x) => x.id === b.master) ?? defaultMaster; // always one of them
-    const location = Object.fromEntries(axes.map((a, k) => [a.name, k < b.coordinates.length ? /** @type {number} */ (b.coordinates[k]) : m.location[a.name]])); // one that is none on an axis of the font left its layer out
+    const location = Object.fromEntries(axes.map((a, k) => [a.name, k < b.coordinates.length ? /** @type {number} */ (b.coordinates[k]) : m.location[a.name]])); // one that is none left its layer out, but for an axis the designspace has not, whose place is not written
     return { ...b, dir: m.dir, sourceName: `${family} ${m.name} ${b.name}`, location, folder: `glyphs.${glyphFileName(b.name, new Set()).replace(/\.glif$/, '')}` };
   });
   tree.set(dsPath, designspaceText({ axes: dsAxes, masters, instances: dsInstances, braceSources, ...dsRules }, variableFontsXML(varFonts), unread));

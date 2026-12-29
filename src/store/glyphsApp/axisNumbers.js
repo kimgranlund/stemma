@@ -27,10 +27,10 @@ import { UnreadNumber } from '../../formats/plist.js';
 /** @typedef {GlyphsInstance & { [REPLACED]?: number[] }} FoundInstance */
 /** An axis with its place in the file, what a line calls it, and in a Glyphs 2 file the fields that hold its values (glyphs2.js). @typedef {GlyphsAxis & { index: number, called: string, [AXIS_FIELDS]?: { missing?: number, master: string, instance: string } }} CalledAxis */
 /** What cannot be read of an object's place on an axis: its text, and its key where that is not Axis Location. @typedef {{ axis: CalledAxis, was: string, key?: string }} BadPlace */
-/** By axis name, a design value. @typedef {Record<string, number>} Location */
-/** A designspace's parts before it is written, any number of which may be none. @typedef {{ axes: BuiltAxis[], masters: { id: string, name: string, location: Location }[], instances: { styleName: string, location: Location }[], rules: { name: string, box: Record<string, number[]> }[], braceSources: { name: string, master: string, location: Location }[] }} DesignspaceParts */
+/** By axis name, a design value, which can be none or missing until finiteDesignspace has read it. @typedef {Record<string, number>} WrittenPlace */
+/** A designspace's parts before it is written, any number of which may be none. @typedef {{ axes: BuiltAxis[], masters: { id: string, name: string, location: WrittenPlace }[], instances: { styleName: string, location: WrittenPlace }[], rules: { name: string, box: Record<string, number[]> }[], braceSources: { name: string, master: string, location: WrittenPlace }[] }} DesignspaceParts */
 
-/** Whether a design value can be written: formatNumber (src/formats/xml.js) multiplies it by a million. @param {unknown} n @returns {n is number} */
+/** Whether a design value can be written: formatNumber (src/formats/xml.js) multiplies it by a million. @param {unknown} n @returns {boolean} */
 const writable = (n) => Number.isFinite(n) && Number.isFinite(/** @type {number} */ (n) * 1e6);
 /** A number's text when it is none or one that ok refuses, else undefined. @param {unknown} v @param {(n: number) => boolean} ok @returns {string | undefined} */
 const badText = (v, ok) => { const n = numberOrText(v); return n instanceof UnreadNumber ? n.text : ok(n) ? undefined : String(v); };
@@ -162,7 +162,7 @@ export function finiteDesignspace(parts, unread) {
     const min = end('min', reach.length ? Math.min(...reach) : 0), max = end('max', reach.length ? Math.max(...reach) : min);
     return { ...a, map: map?.length ? map : null, min, max, default: end('default', min) };
   });
-  /** @param {Location} location @param {string} name @param {string[]} at @param {string} [master] */
+  /** @param {WrittenPlace} location @param {string} name @param {string[]} at @param {string} [master] */
   const placed = (location, name, at, master) => ({ ...location, ...Object.fromEntries(axes.map((a) => [a.name, mended(`${name}: its place on ${a.name}`, location[a.name], [...at, String(a.name)], a.map ? a.map[0][1] : a.min, master)])) });
   return {
     ...parts, axes,
