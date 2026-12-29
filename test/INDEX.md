@@ -104,6 +104,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsAxisNumbers.test.js` | A number of a .glyphs file that goes into the designspace and is none (docs/design/stemma-project-folder.md, 22 December 2026, #910): each place one can be, with what an open … |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
+| `goOn.test.js` | A long request goes in steps (docs/design/model-gateway.md): a cut answer is asked for again, and Continue goes on from a summary. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
 | `handKept.test.js` | system redraw n keeps what was changed by hand on n (src/agent/handKept.js, redrawInPlace.js; docs/design/glyph-creation.md, 26 December 2026). |
 | `handleBalance.test.js` | One curve's handles in two weights, side by side (#1138): measure handleBalance (src/measure/index.js). |

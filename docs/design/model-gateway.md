@@ -47,7 +47,7 @@ The key never reaches the page, a log, a recording or the repository.
 - **Pinned endpoint, no redirects.** `https://api.anthropic.com/v1/messages` is fixed in code, not config, and redirects are refused.
 - **Retries only before the first byte.** 408, 429, 5xx and 529 are retried twice with backoff; once the stream starts, a failure ends it with an error event instead of repeating output.
 - **Redacted errors.** Upstream error text has the key and workspace id replaced, and a 401 says only that the key was refused.
-- **Nothing kept from a failed turn.** A refusal, a cut-off tool call, a stream error or Stop leaves the chat history as it was. Edits that tools already made stay in the font, each as its own undo step.
+- **Nothing kept from a failed turn.** A refusal, a stream error or Stop leaves the chat history as it was. A stop at a limit is kept ([below](#a-long-request-goes-in-steps)). Edits that tools already made stay in the font, each as its own undo step.
 
 ## Modes, tests and evals
 
@@ -125,8 +125,8 @@ Planned on 28 December 2026 (Kim: build it, deploy nothing yet). The chat on the
 - After a change of model the history stays as it is, as locally: the API leaves out by itself, and does not charge for, the thinking blocks the new model cannot read ([preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking), "Switch models and back", checked 28 December 2026; Kim, the same day, in place of the page taking them out). The new model answers without that reasoning, and the cache is written anew from the first such block, which the largest call above already counts, since it takes every call as written anew. A change to the other model and back is not tried live.
 - A reached limit of a day, when one is set, ends the request with Kim's sentence and the hour in the visitor's own time, and is no fault in the Problems tab. Edits already made stay in the font, as after any failure. A message that got no answer goes back in the box, whatever the reason, unless the visitor stopped it. In a recording each message has a line under it that says it is one, in `npm start -- --replay` too.
 - A request that is refused for its reasoning is asked once more, as locally, and both are counted by the Worker while the page counts one. So a request of 20 calls may take 21 at the Worker. The note that tells the model how many calls are left knows the request's own 20.
-- An answer cut off at its longest length says so under it, here and in the local app. A new chat keeps the cards of decisions, questions, comparisons and drafted tickets, which may still be open.
-- A chat that has grown past 96 KB or 60 messages says so and offers a new one. The page counts before each call, so none is spent on it. In the middle of a request it stops there, and what was done stays, as when the calls run out.
+- An answer cut off at its longest length in its text says so under it, here and in the local app; one cut off in a tool call is asked for again ([below](#a-long-request-goes-in-steps)). A new chat keeps the cards of decisions, questions, comparisons and drafted tickets, which may still be open.
+- A chat that has grown past 96 KB or 60 messages says so and offers a new one. The page counts before each call, so none is spent on it. In the middle of a request it stops there, what was done stays, as when the calls run out, and Continue goes on from a summary.
 - The instructions and tools are the ones the evals ran with. The shorter answer and the line in place of a picture are not: no recorded run stands behind them.
 
 **What can drift.** The page is published with every push to main and the Worker by hand, so its tool list can be older than the page's. The page checks every tool call against its own list and answers with an error the model can act on, as today. After each push to main the previews workflow compares the hash of the instructions, the tools and the Worker's own files with the one `GET` gives when asked with the page's origin, and when they differ it opens one issue, or leaves the open one, which says to deploy again. That job alone gets the right to write issues.
@@ -160,8 +160,53 @@ What only Cloudflare can show, and no test here does: that the Worker's file run
 
 It came in three pull requests: the move with this plan, the Worker with its workflow, then the page. None changed what is live.
 
+## A long request goes in steps
+
+Lane: deep. Kim, 29 December 2026, on "make the full typeface" in the public chat: "we need a solution for this. tasks need to be broken down into steps so context doesnt blow up".
+
+**The limits it meets, in order**
+1. An answer's length: 8,000 tokens on the public page, 64,000 locally. The agent put many letters in one call and the answer ended inside it. The chat threw it away and stopped, and the same words sent again end the same way.
+2. The calls of a request: 20 (Kim).
+3. The size of a chat: 60 messages or 96 KB on the public page.
+
+None of the three is raised. Everything below is in the page: the instructions, the tools and the Worker stay as they are, so no paid run and no deploy is needed.
+
+**A cut answer is asked for again.** When an answer ends at its longest length inside a tool call, none of its calls run. The answer is dropped, as one with malformed input is, and a tagged note goes at the end of the last user message, which no reasoning follows: the answer reached its longest length, nothing in it was run, do less in each answer, and how many calls are left. That is a call of the 20. After two cuts in a row the request stops.
+
+**A stop keeps what was done.** A second cut in a row, a full chat and the end of the calls close the request with a note naming its edits, as the end of the calls did before. So the chat does not forget an edit that is in the font.
+
+**Continue.** The chat shows a button, "Continue", when a request was stopped by a limit (cut, full, out of calls), when it ended after the agent was told that few calls were left, and under an answer cut off in its text. A press is a new request of 20 calls that starts from a summary in place of the history. So a whole alphabet is a few presses, each after a report, and the person decides each time. The button goes when a message the person typed is answered. It stays after a card's message, which goes on with the same request, and after one that was not, a press too. A line says that the agent goes on from a summary.
+
+**The summary** is made by the page and costs no call. It goes ahead of the word "Continue" as text blocks, each under the 20,000 characters a message may have, and each part the page writes starts with a tag that says so:
+- the font as it is: which glyphs have a drawing and which are empty, each list at most 2,000 characters. What is left to do is the request's to say, since a font of three letters has no empty ones;
+- the labels of the edits made since the request began, the newest 60, each one line of at most 60 characters, and the proposals still open, at most 10, so that none is made twice;
+- the end of the agent's last words, at most 2,000 characters;
+- after a stop at a limit, the results of the last calls, which no kept answer has read: each one line cut at 1,500 characters, the newest up to 8,000;
+- the notes of what others changed since the chat began, the newest up to 6,000 characters. The one on those last results is among them, so a hand edit in the last round is told;
+- the designer's earlier messages, from the newest back to 4,000 characters, and as many again of what cards answered since the request;
+- the request, word for word in a block of its own, with the selection or thread that was sent with it. It is the one the designer typed, through every press;
+- the skill catalog, the view, and the text of the skill the request was begun with, which is in use again.
+
+The chat holds these results, notes and last words itself and does not look for them in the history, so a second press carries what the first did.
+
+Names and labels come from a font's files, so they are made one bounded line as in the note of changes (`src/agent/unseen.js`). The designer's messages are the ones the chat sent, never the log, which also shows phrases that are kept from the model. Nothing of the summary enters the script or the list of unknown words.
+
+A summary that is over the chat's size all the same, in a request of 20,000 characters of a script that takes three bytes for each, is not sent, and nothing is lost.
+
+All reasoning goes with the old history, since it cannot move to another one ([preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions), checked 29 December 2026: "start that conversation from a summary instead"). The chat on screen keeps every line. The old history is replaced only when the new request is kept, so a press that fails loses nothing. It is the same locally, where no size asks for it: a short history is what keeps a long job quick and cheap. A chat that holds pictures keeps its history, since the summary has none.
+
+**The review threshold (SD3)** counts from a message the designer types. A press on Continue is the designer's own act after a report, the same as typing "continue", so it starts the count again. Within a request nothing changes: past 20 glyphs the rest waits as a proposal.
+
+**What was not chosen**
+- Folding a full chat in the middle of a request. The agent would lose results, warnings and changes by others that it had not read yet. A press more is the price.
+- Going on past 20 calls without a press. That limit is Kim's, and each call costs money.
+- Telling the agent to plan the work first. That changes its instructions, which waits for the one agreed run.
+
+**How it is checked.** With a stand-in for the API, in `test/goOn.test.js` and `test/chat.test.js`: a cut answer first and after edits, two cuts in a row, a full chat, Continue with a skill, with pictures, after a failure and after a refused reasoning block, a hand edit in the last round before a stop, an open proposal, the review count, the caps, and a whole alphabet over several requests with each sent request put through the Worker's own check. The page in `test/publicChatPage.test.js` and `scripts/public-chat-smoke.cjs`. No run with a real model stands behind the words of the note and the summary.
+
 ## Decisions
 
+- **2026-12-29. A long request in the chat goes in steps (Kim, #1290).** Kim asked for a full typeface, the answer was cut off, and nothing was kept: "tasks need to be broken down into steps so context doesnt blow up". An answer cut off in a tool call is asked for again in smaller parts, a request that is stopped keeps its edits in the chat, and Continue goes on from a summary in place of the history ([above](#a-long-request-goes-in-steps)). This takes back "a turn that fails keeps nothing" for the stops at a limit, and nothing for a refusal, a fault or the person's Stop. A press on Continue starts the count of the review threshold again, as a typed message does (SD3): the builder's reading, told to Kim the same day. The 20 calls and the length of an answer stay. No run with a real model stands behind the words the page adds.
 - **2026-12-29. The public page's chat has no limit of calls a day (Kim).** Kim met the limit on the live page and asked to remove the limits. This takes back "100 calls a day in total and 20 for one visitor" of 28 December, and nothing else of it: a missing key, limit or count still refuses the call, so the settings say `none` in words. The sizes of a request and of an answer stay, and so do the 20 calls after which the page stops one request, as locally. The monthly limit on the key's workspace is now the one bound on the cost. To set a limit again, put a number in `gateway/public/config.json` and deploy.
 - **2026-12-29. The public page's chat is switched on (Kim).** Kim saw the results of eight real messages sent to the Worker that morning, and then asked to publish and to make sure that the chat works. `PUBLIC_CHAT_URL` is set. The Worker was the one deployed the day before, since its instructions and tools were main's.
 - **2026-12-29. Search engines get main's page and none of the previews (Kim, in the plan for the public texts, 28 December).** Main's page names its own address with a `canonical` link, from `site` in `src/ui/product.json`. A pull request's page says `noindex` instead: it is another version of the app, gone when the pull request closes, so it is no copy that a canonical link should stand for. `noindex` works only on a page a crawler may read, so no `robots.txt` blocks the previews (Google's pages on [blocking indexing](https://developers.google.com/search/docs/crawling-indexing/block-indexing) and [duplicate addresses](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls), read 29 December 2026).

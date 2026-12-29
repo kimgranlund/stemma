@@ -108,7 +108,7 @@ test('a chat over the Worker\'s size is not sent: a new message is refused, and 
   assert.equal(await mid.chat.send('go'), false);
   assert.deepEqual([mid.chat.kept, long.asked.length], [true, 5]);
   assert.match(mid.error().message, /^Stopped: this chat has grown too long to go on\. No edits were applied\.$/);
-  assert.equal(mid.error().code, 'size', 'so the page offers a new chat here too');
+  assert.equal(mid.error().code, 'size', 'so the page says which limit it was');
   assert.equal(refusalWords({ code: 'size' }), TOO_LONG, 'the same words when the Worker counts it');
   const near = limits.requestBytes - JSON.stringify([{ role: 'user', content: '' }]).length;
   assert.deepEqual([99, 100].map((left) => isOver([{ role: 'user', content: 'x'.repeat(near - left) }], limits)), [true, false], 'with room for the model and the effort');

@@ -87,13 +87,13 @@ test('a refusal keeps nothing in the chat and runs no tools', async () => {
 });
 
 test('a tool call cut off by max_tokens is not run', async () => {
-  const { chat, session, events } = run([
-    turnEvents([{ type: 'tool_use', id: 'tu1', name: 'edit', input: middle }], { stopReason: 'max_tokens' }),
-  ]);
+  const cut = () => turnEvents([{ type: 'tool_use', id: 'tu1', name: 'edit', input: middle }], { stopReason: 'max_tokens' });
+  const { chat, session, events } = run([cut(), cut()]);
   const before = session.font;
   assert.equal(await chat.send('do it'), false);
   assert.equal(session.font, before);
-  assert.match(events.at(-1).message, /cut off in the middle of a tool call/);
+  assert.match(events.at(-1).message, /cut off in the middle of a tool call twice in a row\. No edits were applied\.$/);
+  assert.deepEqual([events.at(-1).code, chat.kept, chat.messages.length], ['cut', true, 2]);
 });
 
 test('malformed tool input is dropped and the model is asked again, up to a limit', async () => {

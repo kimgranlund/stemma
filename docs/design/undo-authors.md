@@ -67,7 +67,7 @@ Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made ag
 
 - A change is *told* once its line is in a message. The note goes after the results of every call of one model answer, since those all ran before the model reads any of them; no edit can run between the note and the model call that carries it.
 - Lines past the ten stay untold and go with the next result.
-- Told changes leave the list for good when the chat keeps the turn. When a turn is dropped (stopped, refused or failed), what it was told goes back on the list, and the steps the agent made in it join the list. Nothing goes back when another font was opened in it. The lines on the last results of a turn that ends at a limit never went out, so they go with the next request.
+- Told changes leave the list for good when the chat keeps the turn. When a turn is dropped (stopped, refused or failed), what it was told goes back on the list, and the steps the agent made in it join the list. Nothing goes back when another font was opened in it. The lines on the last results of a turn that ends at a limit never went out, so they go with the next request, in its summary where that stands in for the history ([model-gateway.md](model-gateway.md#a-long-request-goes-in-steps)).
 - A new chat or another font empties it.
 
 **Stop once.** An edit that a call the chat makes would apply directly is refused when it changes an untold key. The error names every such key with its value now (a layer with many is named once), and once the results have gone out those keys are told, so the same edit sent again applies. An edit that touches other values applies.
