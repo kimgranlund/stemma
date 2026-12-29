@@ -7,12 +7,13 @@
 //   neither   Axis 1, by its place in the list, and a tag made from that
 //
 // A dimension, a condition or a variable font's range with no name is on the axis that had none, where only that one can be
-// meant. An empty name or tag is what the file has, and stays.
+// meant: every other axis has both, or is named by its tag beside it. An empty name or tag is what the file has, and stays.
 //
 // Exports: nameAxes.
 
 import { elements, escapeAttr, firstElement } from '../formats/xml.js';
 import { REGISTERED_AXES } from '../core/designspace.js';
+import { quoteWord } from '../core/words.js';
 import { wayTo } from './designspaceNumbers.js';
 
 /** @import { XmlElement } from '../formats/xml.js' */
@@ -38,8 +39,8 @@ function tagFor(name, taken) {
   return free([...registered, (letters || 'AXIS').slice(0, 4).padEnd(4, 'X')], taken, (tag, n) => tag.slice(0, 4 - String(n).length) + n);
 }
 
-/** Every element of some names below one. @param {XmlElement} el @param {string[]} names @returns {XmlElement[]} */
-const below = (el, names) => elements(el).flatMap((c) => [...(names.includes(c.name) ? [c] : []), ...below(c, names)]);
+/** Every element of some names below one, with those it stands beside. @param {XmlElement} el @param {string[]} names @returns {{ el: XmlElement, beside: XmlElement[] }[]} */
+const below = (el, names) => elements(el).flatMap((c, _, beside) => [...(names.includes(c.name) ? [{ el: c, beside }] : []), ...below(c, names)]);
 
 /**
  * A designspace's text with a name and a tag on every axis, and a line for each that lacked one.
@@ -58,18 +59,18 @@ export function nameAxes(file, text, root) {
   for (const el of lacking) {
     const { tag: hasTag, name: hasName } = el.attrs, noTag = hasTag === undefined, noName = hasName === undefined, number = axes.indexOf(el) + 1;
     const others = axes.filter((a) => a !== el), taken = new Set(others.flatMap((a) => called.get(a) ?? []));
-    const name = !noName ? hasName : free(noTag ? [`Axis ${number}`] : [Object.hasOwn(REGISTERED_AXES, hasTag) ? REGISTERED_AXES[hasTag] : hasTag, hasTag], taken, (word, n) => `${word} ${n}`);
+    const name = !noName ? hasName : free(!hasTag?.trim() ? [`Axis ${number}`] : [Object.hasOwn(REGISTERED_AXES, hasTag) ? REGISTERED_AXES[hasTag] : hasTag, hasTag], taken, (word, n) => `${word} ${n}`);
     const tag = noTag ? tagFor(name, taken) : hasTag;
     called.set(el, [tag, name]);
-    // Which axis a number with no name is for is not to tell where another has no name either, or has a name and no tag.
-    const isOnly = noName && others.every((a) => a.attrs.name !== undefined && a.attrs.tag !== undefined);
-    const nameless = isOnly ? below(root, ['dimension', 'condition', 'axis-subset']).filter((d) => d.attrs.name === undefined) : [];
-    edits.push({ el, set: { ...(noTag ? { tag } : {}), ...(noName ? { name } : {}) } }, ...nameless.map((d) => ({ el: d, set: { name } })));
+    // Which axis a number with no name is for is not to tell where another has no tag, or has no name and is not beside it by its tag.
+    const nameless = (noName ? below(root, ['dimension', 'condition', 'axis-subset']) : []).filter((d) => d.el.attrs.name === undefined
+      && others.every((a) => a.attrs.tag !== undefined && (a.attrs.name !== undefined || d.beside.some((b) => b.attrs.name === a.attrs.tag))));
+    edits.push({ el, set: { ...(noTag ? { tag } : {}), ...(noName ? { name } : {}) } }, ...nameless.map((d) => ({ el: d.el, set: { name } })));
     // Its name is given too: a tag's usual name goes with it when the tag is changed.
-    const other = `tag=${free(['ABCD'], new Set([...taken, tag]), (word, n) => word.slice(0, 3) + n)} name=${JSON.stringify(name)}`;
+    const other = `tag=${free(['ABCD'], new Set([...taken, tag]), (word, n) => word.slice(0, 3) + n)} name=${quoteWord(name)}`;
     const at = (/** @type {string} */ k, /** @type {string} */ used) => ({ kind: /** @type {const} */ ('changed'), file, at: [...wayTo(root, el), k], used });
     problems.push({
-      file, problem: noTag && noName ? `axis ${number} has no name and no tag, so it is now called ${name}, with the tag ${tag}. To call it something else, rename it in the Masters pane`
+      file, problem: noName && !hasTag?.trim() ? `axis ${number} has no name and no tag, so it is now called ${name}${noTag ? `, with the tag ${tag}` : ''}. To call it something else, rename it in the Masters pane`
         : noTag ? `the ${name} axis has no tag, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} ${other} -- Give the axis another tag`
           : `the ${tag} axis has no name, so it is now called ${name}. To call it something else, rename it in the Masters pane`,
       fix: 'The next save writes that.', places: [...(noTag ? [at('tag', tag)] : []), ...(noName ? [at('name', name)] : [])],
