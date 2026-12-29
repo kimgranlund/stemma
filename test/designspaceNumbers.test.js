@@ -480,7 +480,8 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
     assert.deepEqual([beside.said, beside.font.masters.map((/** @type {any} */ m) => m.location.wght)], [[weight], [300, 700]], other);
   }
   // An empty name on a number is not a missing one.
-  const emptyNumbers = reread((t) => called('')(noName(t)));
+  const emptyNumbers = reread((t) => called('')(noName(t)).replace('</designspace>', '<instances><instance stylename="A"><location><dimension name="" xvalue="500"/></location></instance></instances></designspace>'));
+  assert.match(emptyNumbers.saved, /<dimension name="" xvalue="500"\/>/);
   assert.deepEqual([emptyNumbers.said.length, emptyNumbers.font.masters[1].location], [3, { wght: 300 }], emptyNumbers.said.join('\n'));
   // With an empty tag it is called by its place in the list, not by nothing, and its numbers follow.
   const blank = reread((t) => noNames(noName(t)).replace('tag="wght"', 'tag=""').replace('<axes>', '<axes><axis tag="wdth" name="Width" minimum="75" maximum="125" default="100"/>'));
@@ -488,6 +489,9 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
   // Two axes with no name: a number with none is on the first where the other's stands beside it by its tag.
   const beside = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>').replace(/<dimension (xvalue="[37]00")\/>/g, '<dimension $1/><dimension name="wdth" xvalue="110"/>'));
   assert.deepEqual([beside.said.length, beside.font.masters.map((/** @type {any} */ m) => m.location)], [2, [{ wght: 300, wdth: 110 }, { wght: 700, wdth: 110 }]]);
+  // With nothing beside it, which of the two was meant is not to tell.
+  const neither = reread((t) => noNames(noName(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>'));
+  assert.ok(neither.said.length === 4 && neither.said.slice(2).every((l) => l.includes('a dimension of its place has no name')), neither.said.join('\n'));
   // The command names the axis as the file does, a quote in it too.
   for (const name of ['O"Brien\'s', 'A\\B', 'Slab width']) {
     const { font: f, said: [line] } = reread((t) => noTag(t).replaceAll('name="Weight"', `name="${name.replaceAll('"', '&quot;')}"`));
