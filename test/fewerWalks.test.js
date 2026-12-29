@@ -147,6 +147,7 @@ const withIds = (font) => ({ ...font, glyphs: Object.fromEntries(Object.entries(
 
 test('a run names every glyph whose record is another one than in the font it was given', () => {
   const font = withIds(accentedFont()), master = font.masters[0].id;
+  Object.freeze(font.glyphs); // a run writes into copies of its own, never into this
   const move = (/** @type {string} */ glyph, dx = 3) => ({ op: 'moveAnchor', glyph, args: { id: 'a1', dx, dy: 0 } });
   for (const [steps, want] of /** @type {[Any[], string[]][]} */ ([[[move('U')], ['U', 'Ubound']], [[move('mark', 5), move('U')], ['U', 'mark', 'Ubound']], [[], []]])) {
     const r = /** @type {Any} */ (runStepsOnFont(registry, font, master, steps, { allMasters: true }));

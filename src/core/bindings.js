@@ -139,9 +139,11 @@ export function bindingProblems(font, names) {
  * @template {BindingFont} F
  * @param {F} font
  * @param {Iterable<string>} names
+ * @param {{ own?: boolean }} [opts] own: the list of glyphs is the caller's alone, a copy a step made, so it is written in place and font comes back as it is.
+ * What is kept for the list stays true, since a placement that moves places the same glyph and stays bound
  * @returns {{ font: F, changed: string[], problems: (BindingProblem & { glyph: string, master: string })[] }}
  */
-export function resolveBindings(font, names) {
+export function resolveBindings(font, names, { own = false } = {}) {
   /** @type {Set<string>} */
   const todo = new Set(), users = usersOfAll(font);
   /** @param {string} n */
@@ -163,7 +165,7 @@ export function resolveBindings(font, names) {
     return v;
   };
   const order = [...todo].sort((a, b) => d(a) - d(b));
-  let current = font; // from the first change on, a font of its own whose list of glyphs is written in place
+  let current = font; // from the first change on a list of glyphs that is written in place: its own copy, or the caller's (own)
   /** @type {string[]} */
   const changed = [];
   /** @type {(BindingProblem & { glyph: string, master: string })[]} */
@@ -179,7 +181,7 @@ export function resolveBindings(font, names) {
       if (r.layer !== layer) (layers ??= { ...g.layers })[mid] = r.layer;
     }
     if (layers) {
-      if (current === font) current = /** @type {F} */ ({ ...font, glyphs: { ...font.glyphs } });
+      if (current === font && !own) current = /** @type {F} */ ({ ...font, glyphs: { ...font.glyphs } });
       current.glyphs[n] = { ...g, layers };
       changed.push(n);
     }

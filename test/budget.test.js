@@ -501,12 +501,12 @@ function accentedFont(families, users) {
   return font;
 }
 
-// 2026-12-25 (#991, which stays open): in 3,000 glyphs a nudge takes 2 to 3 ms on a quiet Mac and 4 to 5 on a busy one, with 100 accents as with none,
-// where 100 took 98. What is left is each pass of an edit through the list of glyphs. CI can be six times slower, so those are held to 60, and 100
-// accents to a few times what none cost in the same run: 1.3 to 1.5 times now, over 10 with the font looked through, or its list copied, for each accent.
+// 2026-12-28 (#991): an edit goes through the glyphs it changed and no others, so in 3,000 glyphs a nudge takes at most half of what it took: 1 to 3 ms
+// where it took 3.6 to 6.4 on a quiet moment of a Mac at work, and 12 where it took 34 at its busiest. What is left is mostly the copies of the list of glyphs.
+// CI took up to 6.9 before this, so those are held to 20, and 100 accents to a few times what none cost in the same run.
 test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
   const took = new Map();
-  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 60], [1000, 'U0', 100, 60], [1000, 'alone', 0, 60]])) {
+  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 20], [1000, 'U0', 100, 20], [1000, 'alone', 0, 20]])) {
     const s = createSession({ font: accentedFont(families, users || 2), glyph });
     const at = () => s.font.glyphs['U0.accent0'].layers[s.state.master].components[1].transform[4];
     const before = at();

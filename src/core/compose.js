@@ -541,7 +541,8 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
     carryGlyphLists(current, font, touched);
   }
   if (touched.length && liveGlyphs(current, font, touched).size) {
-    const b = resolveBindings(current, touched);
+    // After steps on a glyph the list of glyphs is a copy that the last of them made; an operation on the font can give back the one it had.
+    const b = resolveBindings(current, touched, { own: !!on });
     // Carry the lists to the resolved font, so the next edit needn't walk every glyph.
     if (b.font !== current) carryGlyphLists(b.font, current, b.changed);
     current = b.font;
