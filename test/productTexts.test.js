@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { cpSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pageTexts, withTexts } from '../scripts/build-texts.mjs';
+import { PLACES, pageTexts, textProblems, withTexts } from '../scripts/build-texts.mjs';
 import { CARD, SIZE, cardProblem, signed } from '../scripts/share-card.mjs';
 import { buildPreview } from '../scripts/build-preview.mjs';
 import { tempDir } from './support/tempDirs.js';
@@ -64,21 +64,36 @@ test('the share card is the one of this line, this logo and this font, unchanged
   assert.deepEqual(signed(bare, product), png);
 });
 
+test('each other place has its text once, and one that differs, is gone or is there twice is named', () => {
+  const file = (/** @type {string} */ f) => String(read(f));
+  assert.deepEqual(textProblems(file, product), []);
+  assert.deepEqual(Object.keys(PLACES), ['about.html', 'design-system/index.html', 'docs/INTENT.md', 'AGENTS.md', 'README.md', 'package.json']);
+  for (const [name, texts] of Object.entries(PLACES)) for (const text of texts(product)) {
+    for (const change of ['', `${text} ${text}`, text.toUpperCase()]) {
+      const [said, ...more] = textProblems((f) => (f === name ? file(f).replace(text, () => change) : file(f)), product);
+      assert.deepEqual([said, more], [`${name} must have this text of src/ui/product.json once: ${text}`, []]);
+    }
+  }
+});
+
 test('validate runs the check, which fails for a page or a picture changed alone, and writes the page again', async () => {
   assert.match(JSON.parse(String(read('package.json'))).scripts.validate, /build-texts\.mjs --check/);
   // Its real path: a script asks whether it is the one run by comparing paths, and a Mac's temporary folder is a link.
   const dir = realpathSync(await tempDir('stemma-texts-')), at = (/** @type {string} */ p) => join(dir, p);
-  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'index.html', 'package.json', 'src/ui/product.json', CARD]) cpSync(join(REPO, p), at(p), { recursive: true });
+  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'index.html', 'src/ui/product.json', CARD, ...Object.keys(PLACES)]) cpSync(join(REPO, p), at(p), { recursive: true });
   for (const p of ['src/vendor', 'src/store', 'src/core']) symlinkSync(join(REPO, p), at(p));
   const run = (/** @type {string[]} */ ...a) => { const r = spawnSync(process.execPath, [at('scripts/build-texts.mjs'), ...a], { encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
   const says = (/** @type {any[]} */ [status, text], /** @type {number} */ want, /** @type {RegExp} */ words) => { assert.equal(status, want, text); assert.match(text, words); };
-  says(run('--check'), 0, /are those of/);
+  says(run('--check'), 0, /say what src\/ui\/product\.json says/);
   writeFileSync(at('index.html'), html.replace(product.page.title, 'Another title'));
   says(run('--check'), 1, /index\.html differs from/);
-  says(run(), 0, /are those of/);
+  says(run(), 0, /say what src\/ui\/product\.json says/);
   assert.equal(readFileSync(at('index.html'), 'utf8'), html);
   writeFileSync(at(CARD), png.subarray(0, -12));
   says(run('--check'), 1, /changed by hand/);
+  writeFileSync(at(CARD), png);
+  writeFileSync(at('README.md'), String(read('README.md')).replace(product.license, ''));
+  says(run('--check'), 1, /README\.md must have this text/);
 });
 
 test('the supplied Paper Mono is the file its README names, with its license beside it', () => {
