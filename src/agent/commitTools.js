@@ -23,6 +23,7 @@ import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
 import { blendOf } from './blendWay.js';
+import { keepApart, stopsReplay } from './apartNames.js';
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { RunBlend } from '../core/compose.js' */
 
@@ -592,6 +593,7 @@ export function commitTools(shared) {
         const { undoLabel, stale } = shared.tools.commit(p.id, { ...as, glyphs, trial: true });
         return undoLabel ? glyphs.filter((n) => ![deleted(n), ...landsOn(n)].some((said) => stale.includes(said))) : [];
       } catch (/** @type {any} */ err) {
+        stopsReplay(err);
         if (err.code === 'stale-glyphs' || err.forIds) undoes = err;
         if (/^stale/.test(err.code)) return [];
         refused = true;
@@ -732,7 +734,7 @@ export function commitTools(shared) {
       const refuseBack = (/** @type {import('./takenBack.js').TakenBack[]} */ back, /** @type {string[]} */ more = []) => {
         const theirs = new Set(back.flatMap((b) => b.shown)), rest = more.length || !triesFor(shown.length) ? [] : shown.filter((n) => wanted(n) && !theirs.has(n));
         let lands = false;
-        try { lands = !trial && rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, replay, glyphs: rest, trial: true }).undoLabel; } catch { /* the rest cannot land by itself, so it is not offered */ }
+        try { lands = !trial && rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, replay, glyphs: rest, trial: true }).undoLabel; } catch (err) { stopsReplay(err); /* the rest cannot land by itself, so it is not offered */ }
         // One it does not show is left out by the name it has now.
         const unshown = back.filter((b) => !b.shown.some((n) => shown.includes(n))).map((b) => b.name);
         if (unshown.some((n) => shown.includes(n))) lands = false; // that name picks the one it shows
@@ -755,7 +757,8 @@ export function commitTools(shared) {
         const lands = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => (other.tools.commit(p.id, { byPerson, caller: who, replay, blend: way.blend, ...pick, trial: true }).undoLabel ? 'too' : null);
         const goes = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => {
           try { return lands(pick) ?? (still.length ? lands({ glyphs: pick === part ? [...still, name] : still }) : null); } catch (/** @type {any} */ err) {
-            if (err.rest?.length) try { return lands({ glyphs: err.rest }); } catch { return null; }
+            stopsReplay(err);
+            if (err.rest?.length) try { return lands({ glyphs: err.rest }); } catch (e) { stopsReplay(e); return null; }
             if (err.code === 'no-glyph' && pick === part && glyphs) return goes({ glyphs }) && 'again';
             return !err.dead && ['atomic-group', 'component-broken'].includes(err.code) ? 'too' : null;
           }
@@ -911,6 +914,7 @@ export function commitTools(shared) {
             else if (parts.length) throw takes();
           }
         } catch (/** @type {any} */ err) {
+          keepApart({ replay, script: shared.script }, [err.sharedName]);
           if (err.forIds) throw err;
           if (err.back) throw refuseBack(err.back, err.clashes);
           if (err.own) throw staleFields(err.own, err.parts);

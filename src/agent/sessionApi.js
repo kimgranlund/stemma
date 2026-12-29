@@ -235,6 +235,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueLinks: () => script.queueLinks(),
     /** A replayed BLEND_MARK: the next act blends a glyph between masters as the font has it (runCommand). */
     queueBlend: () => script.queueBlend(),
+    /** A replayed APART_MARK: the next act may gather values for a glyph with a name every object has (runCommand). */
+    queueApart: () => script.queueApart(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),
@@ -266,7 +268,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const before = script.begin();
       let r;
       // A surface refusal ran nothing, so it writes no line (src/surfaces/).
-      const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) script.record(line, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+      const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) script.record(line, { by: 'person', before, error: String(err?.message ?? err), sharedName: err?.sharedName }); throw err; };
       try { r = fn(); } catch (err) { return failed(err); }
       if (r && typeof (/** @type {any} */ (r)).then === 'function') {
         return /** @type {any} */ (r).then((/** @type {any} */ v) => { script.record(line, { by: 'person', before }); return v; }, failed);

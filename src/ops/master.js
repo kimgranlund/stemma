@@ -228,7 +228,7 @@ function blendAt(font, location, from, id, ctx) {
     const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
       // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
-      if (isSharedRow(k, l)) return ctx.fail(`${m.name} has kerning under the name ${l}, which Stemma cannot blend. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then add the master`);
+      if (isSharedRow(k, l)) return ctx.fail(`${m.name} has kerning under the name ${l}, which Stemma cannot blend. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then add the master`, l);
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }

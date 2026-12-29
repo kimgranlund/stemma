@@ -77,7 +77,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark, isApartMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1039,6 +1039,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isLinksMark(text)) { session.queueLinks?.(); return null; }
   // A new layer was drawn as the font has it; without the line a replayed act draws it the older way, as it did when it was saved.
   if (running.replay && isBlendMark(text)) { session.queueBlend?.(); return null; }
+  // Values were gathered for a glyph with a name every object has; without the line a replayed act stops, as they were written elsewhere then.
+  if (running.replay && isApartMark(text)) { session.queueApart?.(); return null; }
   // That a redraw waited says nothing to a replay, which holds it again by its caller; it must not end the marks before it.
   if (running.replay && isHoldsMark(text)) return null;
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
@@ -1129,7 +1131,7 @@ function lineRecorder(session, text, { by }) {
       // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
       if (err instanceof SurfaceRefusal) return;
       // stopped: it would have written over a change the agent had not been told of, so it never ran (unseen.js).
-      session.recordLine?.(text, { by: author, held: err?.name === 'RequestLimit' ? 'request' : author !== 'person', before, error: String(err?.message ?? err), ...(err?.name === 'UnseenChange' ? { stopped: true } : {}) });
+      session.recordLine?.(text, { by: author, held: err?.name === 'RequestLimit' ? 'request' : author !== 'person', before, error: String(err?.message ?? err), ...(err?.name === 'UnseenChange' ? { stopped: true } : {}), sharedName: err?.sharedName });
     },
   };
 }
@@ -1212,9 +1214,10 @@ async function runOne(session, text, cmd, rest, record, who) {
   // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
   if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
     const taken = takeFlags(rest, ['plan', 'json']);
-    const refuse = (/** @type {string} */ message) => {
-      if (record) lineRecorder(session, text, who).failed(message);
-      throw new Error(message);
+    const refuse = (/** @type {string} */ message, more = {}) => {
+      const err = Object.assign(new Error(message), more);
+      if (record) lineRecorder(session, text, who).failed(err);
+      throw err;
     };
     // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
     const late = splitWhy(rest).why.match(/(?:^|\s)--(plan|json)(?=\s|$)/);
@@ -1229,7 +1232,8 @@ async function runOne(session, text, cmd, rest, record, who) {
         r = await run({ rest: taken.rest, plan: true });
       } catch (err) {
         if (err instanceof SurfaceRefusal) throw err; // ran nothing, so no line
-        refuse(String(/** @type {any} */ (err)?.message ?? err));
+        const { message, sharedName } = /** @type {any} */ (err) ?? {};
+        refuse(String(message ?? err), sharedName === undefined ? {} : { sharedName });
       }
       // One comment line, so a body written over several lines stays commented.
       if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);

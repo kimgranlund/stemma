@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
-import { replayScript, readScriptHeader, BLEND_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, BLEND_MARK, BLEND_FORMAT } from '../src/agent/scriptFile.js';
 import { glyphAt } from '../src/core/interpolate.js';
 import { designAxesOf } from '../src/core/designspace.js';
 import { resolveExportTarget } from '../src/export/sources.js';
@@ -133,7 +133,7 @@ for (const [name, c] of Object.entries(FONTS)) for (const [act, lineOf] of Objec
       if (refused) { assert.equal(refused, was, 'refused as before'); assert.ok(!text.includes(BLEND_MARK)); continue; }
       // No line, and so no report, means the same drawing.
       assert.equal(text.includes(`${BLEND_MARK}\n`), now !== was, `${how}: ${now} ${was}`);
-      assert.equal(readScriptHeader(text)?.format === NEWEST_FORMAT, now !== was);
+      assert.equal(readScriptHeader(text)?.format === BLEND_FORMAT, now !== was);
       for (const t of [text, committed]) {
         const to = await replay(t, font);
         assert.equal(digestOf(to.font), now);

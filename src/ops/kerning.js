@@ -149,7 +149,7 @@ export function register(registry) {
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
             if (keep && kerning[l]?.[r] !== undefined) continue;
             // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
-            if (isSharedRow(kerning, l)) return ctx.fail(`${src.name} has kerning under the name ${l}, which Stemma cannot copy. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then copy the kerning`);
+            if (isSharedRow(kerning, l)) return ctx.fail(`${src.name} has kerning under the name ${l}, which Stemma cannot copy. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then copy the kerning`, l);
             (kerning[l] ??= {})[r] = scale(v);
             n++;
           }
@@ -239,7 +239,7 @@ export function register(registry) {
               if (same(values(pairs), before) && after.every((/** @type {number | null} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
-            if (isSharedRow(kerning, l)) return ctx.fail(`the kerning of ${l} in ${m.name} cannot be put back under that name, so nothing is compressed. Rename the glyph first, or leave out compress`);
+            if (isSharedRow(kerning, l)) return ctx.fail(`the kerning of ${l} in ${m.name} cannot be put back under that name, so nothing is compressed. Rename the glyph first, or leave out compress`, l);
             (kerning[l] ??= {})[r] = v;
           }
         }
