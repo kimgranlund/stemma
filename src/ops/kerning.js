@@ -12,7 +12,7 @@
 // The session reports every glyph pair whose value an edit changes, per master.
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems } from '../core/kerning.js';
-import { masterById, glyphNamed } from '../core/model.js';
+import { masterById, glyphNamed, isSharedRow } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -139,7 +139,7 @@ export function register(registry) {
         // Glyphs' Copy and Paste between masters (Kerning Window): every pair, Overwrite or Keep Existing.
         const src = masterById(font, from) ?? ctx.fail(`no master ${from}; masters: ${font.masters.map((m) => m.name).join(', ')}`);
         if (!src.kerning) return ctx.fail(`${src.name} has no kerning loaded to copy`);
-        const skipped = /** @type {Record<string, string[]>} */ ({});
+        const skipped = /** @type {Record<string, string[]>} */ ({}), leftOut = new Set();
         for (const m of ms) {
           if (m.id === src.id) continue;
           const kerning = /** @type {Record<string, Record<string, number>>} */ (Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }])));
@@ -148,6 +148,7 @@ export function register(registry) {
             // A pair on a group this master does not have would never apply here.
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
             if (keep && kerning[l]?.[r] !== undefined) continue;
+            if (isSharedRow(kerning, l)) { leftOut.add(l); continue; }
             (kerning[l] ??= {})[r] = scale(v);
             n++;
           }
@@ -156,6 +157,7 @@ export function register(registry) {
         }
         if (!changed.size) return ctx.fail(`give masters other than ${src.name} to copy its kerning into`);
         for (const [name, list] of Object.entries(skipped)) ctx.warn('missingGroup', `${list.length} pair${list.length === 1 ? '' : 's'} not copied to ${name}, which lacks their kerning groups: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ', ...' : ''}`);
+        if (leftOut.size) ctx.warn('nameNotCopied', `the kerning of ${[...leftOut].join(', ')} is not copied: Stemma cannot copy it under that name. Rename the glyph, then copy the kerning`);
         replaceMasters(font, changed);
         return { factor, from: src.name, pairs };
       }
@@ -231,12 +233,13 @@ export function register(registry) {
             if (same(values(pairs), before)) { redundant++; continue; }
             // Move it there when the pairs it covered keep their values and no other pair loses a value a record
             // gave it; pairs with no record take the value, which is what Compress is for.
-            if ((nl !== l || nr !== r) && kerning[nl]?.[nr] === undefined) {
+            if ((nl !== l || nr !== r) && !isSharedRow(kerning, nl) && kerning[nl]?.[nr] === undefined) {
               (kerning[nl] ??= {})[nr] = v;
               const after = values(others);
               if (same(values(pairs), before) && after.every((/** @type {number | null} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
+            if (isSharedRow(kerning, l)) return ctx.fail(`the kerning of ${l} in ${m.name} cannot be put back under that name, so nothing is compressed. Rename the glyph first, or leave out compress`);
             (kerning[l] ??= {})[r] = v;
           }
         }

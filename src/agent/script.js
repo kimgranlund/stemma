@@ -21,7 +21,7 @@
 //   rec.restart()                          // another font opened: the saved file starts here
 //   await rec.file({ registry, project })  // the saved file: header and the acts since restart
 
-import { settingsOf } from '../core/model.js';
+import { settingsOf, rowOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
@@ -301,7 +301,7 @@ export function scriptRecorder(s, { masterName }) {
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
     spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; },
     /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
-    noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
+    noteSeq(glyph, target, start) { rowOf(seqNoted, glyph)[target] = start; },
     /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
     queueSeq(text) { seqQueued = readSeqLine(text); },
     /** The act's redraw was given a letter edited by hand by name, without --fresh. */

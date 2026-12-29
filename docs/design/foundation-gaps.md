@@ -91,6 +91,9 @@ Give each deployment one JSON file saying what it has, and let each op and tool 
 
 Kim approved the recommended answer to each open question on 14 December 2026.
 
+- **2026-12-29. Kerning under a name every JavaScript object has is still left out of a blended master and of a copy, now with a warning, and Compress stops instead of losing it (#1276, a thread's call).** `addMaster copy=interpolate`, `transformKerning from=…` and `tidyKerning compress=true` wrote such a row (`constructor`, `__proto__`) on what all objects share, so it was missing from the font they made.
+  - *A blend and a copy* leave the row out and write nothing there, so an older script gives the font it gave. Keeping the row would give it another, and needs a mark (#1277).
+  - *Compress* would lose a pair the font has, so it fails and names the glyph to rename. An older script that lost one that way stops there.
 - **2026-12-29. A saved line whose argument has a name every JavaScript object has is refused, so a replay stops there (a thread's call; Fable found the fault).** `__proto__.by=person` could name the line's caller, and with it export without asking (SD3). It gets no mark: one that let the line run again would open the same hole.
 - **2026-12-25. A script replays as it ran in three places where it did not (#1112, #1113, #1114).**
   - *The shell reads the header.* `stemma FOLDER --script FILE`, and a script piped in, refuse a format newer than `NEWEST_FORMAT` with exit status 2 and no line run. The acts of a format 1 script run under the agent's row, as in `replayScript`. A `-e` line before the script stays the shell's.

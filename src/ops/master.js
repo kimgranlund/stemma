@@ -10,7 +10,7 @@
 // before (src/core/designspace.js) and fails with no change when it makes a new
 // fault; a fault the font already had does not stop it, so each can be mended apart.
 
-import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
+import { clone, makeLayer, defaultMasterOf, isSharedRow } from '../core/model.js';
 import { recordWithCopy, recordWithout } from '../core/skeleton.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
 import { mastersAt, blendLayers, meetings, sourcesAt, wayOf, waysDiffer } from '../core/interpolate.js';
@@ -225,12 +225,14 @@ function blendAt(font, location, from, id, ctx) {
   const sameGroups = used.every(({ m }) => canon(m.groups ?? {}) === canon(used[0].m.groups ?? {}));
   if (used.every(({ m }) => m.kerning) && sameGroups) {
     /** @type {Record<string, Record<string, number>>} */
-    const k = /** @type {Record<string, any>} */ ({});
+    const k = /** @type {Record<string, any>} */ ({}), leftOut = new Set();
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
+      if (isSharedRow(k, l)) { leftOut.add(l); continue; }
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
     }
     kerning = k;
+    if (leftOut.size) ctx.warn('nameNotCopied', `the kerning of ${[...leftOut].join(', ')} is not in the new master: Stemma cannot blend it under that name. Rename the glyph, then add the master`);
   }
   const kerningOnDisk = !kerning && used.some(({ m }) => m.kerning || m.groups);
   return { used, donor, glyphs, notBlended, treatmentsDiffer, anchorsDropped, metrics: metricsAt, zones: zonesAt, kerning, kerningOnDisk, groups: kerning ? clone(used[0].m.groups ?? {}) : null };

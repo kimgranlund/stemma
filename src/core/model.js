@@ -817,6 +817,27 @@ export function glyphNamed(font, name) {
 }
 
 /**
+ * A table's own row of this name, made when there is none. For a table keyed by names a file can hold: (table[name] ??= {})[k] = v
+ * writes on what every object shares when the name is __proto__ or constructor (#1276).
+ * @template V
+ * @param {Record<string, Record<string, V>>} table @param {string} name
+ * @returns {Record<string, V>}
+ */
+export function rowOf(table, name) {
+  if (!Object.hasOwn(table, name)) Object.defineProperty(table, name, { value: {}, enumerable: true, configurable: true, writable: true });
+  return table[name];
+}
+
+/**
+ * Whether a table has no row of its own for a name every object has, so that writing there would change what all objects share.
+ * @param {Record<string, unknown>} table @param {string} name
+ */
+export const isSharedRow = (table, name) => name in Object.prototype && !Object.hasOwn(table, name);
+
+/** What a record has of its own, never what every object shares; null for anything but an object. @template T @param {T} o @returns {T | null} */
+const ownOf = (o) => (o && typeof o === 'object' ? Object.assign(Object.create(null), o) : null);
+
+/**
  * The layer a target names in a glyph: a master layer, a smart layer or an
  * intermediate layer; undefined when the glyph has none there.
  * @param {any} glyph
@@ -931,17 +952,18 @@ export const DEFAULT_SETTINGS = Object.freeze({
  * @param {Font | null | undefined} font
  */
 export function settingsOf(font) {
-  const f = font?.settings?.font ?? {}, a = font?.settings?.agent ?? {};
+  // Own values only: a number planted on what all objects share sets no threshold (#1276).
+  const all = ownOf(ownOf(font)?.settings), f = ownOf(all?.font) ?? {}, a = ownOf(all?.agent) ?? {}, threshold = ownOf(a.reviewThreshold);
   // The caller policy (src/core/policy.js) refuses a threshold that is not a count and a list that is
   // not a list, so a hand-edited settings file ("50", null) is read here: a number in a string is
   // taken, and anything else falls back to the default, rather than every edit throwing.
-  const raw = a.reviewThreshold?.glyphs;
+  const raw = threshold?.glyphs;
   const given = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;
   const glyphs = Number.isFinite(given) && given >= 0 ? given : DEFAULT_SETTINGS.agent.reviewThreshold.glyphs;
   const alwaysPropose = Array.isArray(a.alwaysPropose) ? a.alwaysPropose.filter((/** @type {unknown} */ x) => typeof x === 'string') : DEFAULT_SETTINGS.agent.alwaysPropose;
   return {
     font: { ...DEFAULT_SETTINGS.font, ...f, rounding: { ...DEFAULT_SETTINGS.font.rounding, ...(f.rounding ?? {}) } },
-    agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...(a.reviewThreshold && typeof a.reviewThreshold === 'object' ? a.reviewThreshold : {}), glyphs }, alwaysPropose },
+    agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...threshold, glyphs }, alwaysPropose },
   };
 }
 

@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, everyLayer } from './model.js';
+import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, rowOf, everyLayer } from './model.js';
 import { glyphNameOf } from './ids.js';
 import { resolveBindings, liveGlyphs, carryGlyphLists, usersOfAll } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
@@ -108,7 +108,7 @@ function fromStarts({ floor, seeds, onLift }, first, run) {
     }
     const moved = ours.filter((t) => now[t] !== (was.get(t)?.seq ?? 0));
     if (!moved.length) return null;
-    for (const t of moved) { (starts[gid] ??= {})[t] = from[t]; if (from[t] > old[t]) stale = true; }
+    for (const t of moved) { rowOf(starts, gid)[t] = from[t]; if (from[t] > old[t]) stale = true; }
     return Object.fromEntries(moved.map((t) => [t, now[t]]));
   };
   const say = () => { for (const [gid, layers] of Object.entries(starts)) for (const [t, n] of Object.entries(layers)) onLift?.(gid, t, n); };
