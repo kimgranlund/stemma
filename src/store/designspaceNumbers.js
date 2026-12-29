@@ -67,6 +67,9 @@ const writtenPlaces = (el) => elements(firstElement(el, 'location') ?? { childre
 /** Whether a dimension is on none of the file's axes. A file that lists no axis has them by the names on its dimensions. @param {string | undefined} name @param {{ name?: string, tag?: string }[]} axes */
 const isOnNone = (name, axes) => (axes.length > 0 || name === undefined) && !axes.some((a) => isOnAxis(name, a, axes));
 
+/** The axis a dimension is on: the first it could be. @template {{ name?: string, tag?: string }} A @param {string | undefined} name @param {A[]} axes */
+const axisOf = (name, axes) => axes.find((a) => isOnAxis(name, a, axes));
+
 /** An <axis>'s children as written. @param {string} text the file's @param {XmlElement} el */
 const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '');
 
@@ -181,7 +184,7 @@ export function soundPlace(file, root, el, axes) {
   const written = writtenPlaces(el);
   const unread = written.flatMap(({ raw, key, name, el: d }, i) => {
     if (isOnNone(name, axes)) return [strayPlace(file, root, el, { raw, key, name, el: d })];
-    const axis = axes.find((a) => isOnAxis(name, a, axes)), on = axis?.tag ?? `${name}`, v = writableNumber(raw), again = written.slice(i + 1).some((w) => (axis ? isOnAxis(w.name, axis, axes) : w.name === name));
+    const axis = axisOf(name, axes), on = axis?.tag ?? `${name}`, v = writableNumber(raw), again = written.slice(i + 1).some((w) => (axis ? axisOf(w.name, axes) === axis : w.name === name));
     const used = Number.isNaN(v) ? axis?.designDefault : v;
     if (used !== undefined) location[on] = used;
     if (!Number.isNaN(v)) return [];
@@ -200,9 +203,9 @@ export const instanceProblems = (file, root, all, records, axes, masters) => all
   const { id, styleName, linkedMaster, unsupported } = records[i], written = writtenPlaces(el);
   if (unsupported) return [];
   return written.flatMap(({ raw, key, name, el: d }, k) => {
-    const axis = axes.find((a) => isOnAxis(name, a, axes));
+    const axis = axisOf(name, axes);
     if (raw === undefined || !axis || !Number.isNaN(writableNumber(raw))) return [];
-    const again = written.slice(k + 1).some((w) => w.raw !== undefined && isOnAxis(w.name, axis, axes));
+    const again = written.slice(k + 1).some((w) => w.raw !== undefined && axisOf(w.name, axes) === axis);
     const to = linkedMaster ? { left: `it has the place of ${masters.find((m) => m.id === linkedMaster)?.name}, the master it follows`, mend: 'To place it apart, unlink it in the Masters pane' }
       : { left: again ? LAST_USED : 'the instance has no place', altered: false, mend: `Set it on the command line, for example: edit setInstance instance=${id} location.${axis.tag}=${formatNumber(axis.default)} -- Place the instance` };
     return [problemOf(file, `the instance ${styleName}: its place on ${name}`, raw, [...wayTo(root, d), key], to)];

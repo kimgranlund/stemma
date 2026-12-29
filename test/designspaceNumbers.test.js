@@ -387,6 +387,18 @@ test('a dimension on no axis is said and left out, and makes no axis of its own 
   // An axis named twice, once by its tag: the last one counts, and the line says so.
   const twice = reread(place('Bold', `${at('7OO')}<dimension name="wght" xvalue="700"/>`));
   assert.deepEqual([twice.font.masters[1].location, twice.said], [{ wght: 700 }, ['Bold: its place on Weight was 7OO, which is not a number a font can hold, so the last one the file has for that axis is used. Set it again in the Masters pane']]);
+  // Not so where the later one is on another axis, which has as its name what is this one's tag, or comes first of two with one name.
+  for (const [weight, width, dimensions] of [['wdth', 'Width', ['Width', 'wdth']], ['Weight', 'Weight', ['wdth', 'Weight']]]) {
+    const xml = (/** @type {string} */ t) => t.replaceAll('name="Weight"', `name="${weight}"`).replace('</axes>', `<axis tag="wdth" name="${width}" minimum="75" maximum="125" default="100"/></axes>`);
+    const dims = `<dimension name="${dimensions[0]}" xvalue="9O"/><dimension name="${dimensions[1]}" xvalue="700"/>`;
+    const other = reread((t) => xml(place('Bold', dims)(t)));
+    assert.deepEqual([other.font.masters[1].location, other.said], [{ wdth: 100, wght: 700 }, [`Bold: its place on ${dimensions[0]} was 9O, which is not a number a font can hold, and is now 100. Set it again in the Masters pane`]]);
+    const inst = reread((t) => xml(t).replace('</designspace>', `<instances><instance stylename="A"><location>${dims}</location></instance></instances></designspace>`));
+    assert.match(inst.said[0], /^the instance A: its place on \S+ was 9O, which is not a number a font can hold, so the instance has no place\./);
+  }
+  // The one axis of a file takes a dimension with no name also where it has no tag either.
+  const alone = reread((t) => noTag(noNamesOf(t)));
+  assert.deepEqual([alone.said, alone.font.masters.map((/** @type {any} */ m) => Object.values(m.location))], [[], [[300], [700]]]);
   // In a file that lists no axes, one with no name makes none.
   const noAxes = reread((t) => t.replace(/<axes>[^]*<\/axes>/, '').replace(at('700'), `${at('700')}<dimension xvalue="5"/>`));
   assert.deepEqual([noAxes.said.length, Object.keys(noAxes.font.masters[1].location).length], [1, 1]);
@@ -396,6 +408,7 @@ test('a dimension on no axis is said and left out, and makes no axis of its own 
     const { files, designspace } = family(order, two(width)), r = readSources(files, designspace);
     assert.deepEqual([...new Set(r.report.problems.map((p) => p.problem.split(', ')[0]).filter((l) => l !== 'the numbers do not tell which master is the default'))].sort(), ['Bold', 'Light', 'Medium', 'the layer {400} of StemmaTest-Light.ufo'].map((n) => `${n}: a dimension of its place has no name`));
     assert.equal(r.font.defaultMaster, 'm-light');
+    assert.equal(r.report.problems.some((p) => p.problem.startsWith('the numbers do not tell which master is the default')), order === 'BML', 'the ids tell the default master where another is listed first');
     assert.ok(r.font.masters.every((/** @type {any} */ m) => m.location.wdth === 100), 'no weight is read as a width');
   }
   // Beside a place that is right, only the stray one is left out.
@@ -418,6 +431,10 @@ test('an instance or a rule that names no axis is on none, also where an axis ha
     const { rules, problems } = readRules(font);
     assert.deepEqual([rules, problems], [[], ['Rule R has a condition that names no axis, so it is left out.']]);
   }
+  // Beside an axis with no name, one with no tag leaves both on none: which one was meant is not to tell.
+  const two = reread((t) => noTag(t.replace('</designspace>', `${xml}</designspace>`)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>'));
+  assert.equal(two.font.designspace.instances[0].unsupported, 'uses a dimension with no name');
+  assert.deepEqual(readRules(two.font).problems, ['Rule R has a condition that names no axis, so it is left out.']);
   // A name goes before a tag: this condition is on the axis named wdth, not on the one tagged so.
   const crossed = reread((t) => t.replace('<axes>', '<axes><axis tag="wdth" name="Other" minimum="75" maximum="125" default="100"/>').replaceAll('name="Weight"', 'name="wdth"')
     .replace('</designspace>', `${xml.replace('<condition ', '<condition name="wdth" ')}</designspace>`));

@@ -171,10 +171,10 @@ function instancesOf(font, axes) {
 
 /**
  * Whether the name on a dimension or a condition is an axis's: its name, or its tag. One with no name is on an axis with no name, as in
- * fontTools (designspaceLib 4.69.1, run 29 December 2026), but on none where some axis has no tag: which one was meant is not to tell.
+ * fontTools (designspaceLib 4.69.1, run 29 December 2026), but on none where there are several and one has no tag: which one was meant is not to tell.
  * @param {string | undefined} name @param {{ name?: string, tag?: string }} axis @param {{ name?: string, tag?: string }[]} axes all of the file
  */
-export const isOnAxis = (name, axis, axes) => (name === undefined ? axis.name === undefined && axes.every((a) => a.tag !== undefined) : name === axis.name || name === axis.tag);
+export const isOnAxis = (name, axis, axes) => (name === undefined ? axis.name === undefined && (axes.length === 1 || axes.every((a) => a.tag !== undefined)) : name === axis.name || name === axis.tag);
 
 /**
  * One <instance> as a record. Each coordinate stays in the space it was written in
