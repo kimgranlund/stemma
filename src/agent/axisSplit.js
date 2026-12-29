@@ -34,21 +34,24 @@ function placementsOf(glyphs, parts) {
 /** Whether a value is past an end of its axis. @param {number} value @param {Axis | undefined} axis */
 const past = (value, axis) => !!axis && (value < axis.min || value > axis.max);
 
-/** Where an axis runs and where each layer of the part sits on it: what a name stands for there. @param {Glyph} g @param {string} name */
-const standsFor = (g, name) => JSON.stringify([(g.axes ?? []).filter((a) => a.name === name).map((a) => [a.min, a.max]),
-  Object.entries(g.layers).map(([id, master]) => [id, layerLocation(g, master)[name], Object.fromEntries((g.smartLayers?.[id] ?? []).map((l) => [l.smartId, layerLocation(g, l, master)[name]]))])]);
+/**
+ * Where an axis runs and where the part's layers sit on it, those that `other` has too: what a name
+ * stands for there. A checkpoint can list its layers in another order.
+ * @param {Glyph} g @param {Glyph} other @param {string} name
+ */
+const standsFor = (g, other, name) => JSON.stringify([(g.axes ?? []).filter((a) => a.name === name).map((a) => [a.min, a.max]),
+  Object.entries(g.layers).filter(([id]) => other.layers[id]).map(([id, master]) => [id, layerLocation(g, master)[name], (g.smartLayers?.[id] ?? []).filter((l) => other.smartLayers?.[id]?.some((o) => o.smartId === l.smartId)).map((l) => [l.smartId, layerLocation(g, l, master)[name]]).sort()]).sort()]);
 
 /**
- * The names that stand for another axis in a part put back than in the font, each with the name its axis has there. A restore says nothing of
- * an axis, but a part keeps its axes in the order they were made, and one keeps its place under a new name. So a name in another place is
- * another axis's: its place among all where the two have as many axes, else among the names both have, as one may be new or deleted. With its
- * range and its layers' places the same, a name still does what it did, and is told as no other.
+ * The names that may stand for another axis in a part put back than in the font, each with the name its axis has there, or null where that
+ * cannot be told. A restore says nothing of an axis, but a part keeps its axes in the order they were made, and one keeps its place under a new
+ * name. So a name in the same place, among as many axes, is taken for the same axis. Any other may be another's, unless its range and its
+ * layers' places are the same: then it does what it did.
  * @param {Glyph} now @param {Glyph} back @returns {Map<string, string | null>}
  */
 function movedNames(now, back) {
-  const [was, will] = [now, back].map((g) => (g.axes ?? []).map((a) => a.name)), both = (/** @type {string} */ n) => was.includes(n) && will.includes(n);
-  const [had, has] = was.length === will.length ? [was, will] : [was.filter(both), will.filter(both)];
-  return new Map(has.flatMap((n, i) => (n === had[i] || !both(n) || standsFor(now, n) === standsFor(back, n) ? [] : [[n, had[i]]])));
+  const [was, will] = [now, back].map((g) => (g.axes ?? []).map((a) => a.name)), same = was.length === will.length;
+  return new Map(will.flatMap((n, i) => (!was.includes(n) || standsFor(now, back, n) === standsFor(back, now, n) ? [] : [[n, same ? was[i] : null]])));
 }
 
 /**
