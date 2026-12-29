@@ -12,8 +12,8 @@
 // a tree can't pull a file from outside itself), copies gateway/replay/*.sse to
 // replay/ (recordings only: no gateway code, settings or dotfiles), writes
 // preview.json and adds the preview's two meta tags to index.html
-// (src/preview.js reads them). Every page but main's asks search engines to leave it out, and names no address of its
-// own: the one in index.html is main's. --chat is the address of the public chat's Worker, for
+// (src/preview.js reads them). Every page but main's asks search engines to leave it out, and has no
+// canonical link: the one in index.html is main's address. --chat is the address of the public chat's Worker, for
 // main's page alone (docs/design/model-gateway.md); without it the chat plays the
 // recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
