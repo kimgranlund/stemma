@@ -60,7 +60,7 @@ test('a Standard pull request needs a trusted approval of its exact head', () =>
 });
 
 test('dependencies, CI, the guard, the settled decisions, the principles, agents and vendored code wait for Kim, even approved', () => {
-  for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.strict.json', '.github/workflows/check.yml', 'scripts/pr-guard.mjs', 'scripts/shared-paths.mjs', 'test/prGuard.test.js', 'docs/INDEX.md', 'docs/INTENT.md', '.claude/settings.json', '.claude/agents/fable-reviewer.md', 'src/vendor/solid/solid.js']) {
+  for (const path of ['package.json', 'package-lock.json', 'gateway/public/package.json', 'gateway/public/package-lock.json', 'tsconfig.json', 'tsconfig.strict.json', '.github/workflows/check.yml', 'scripts/pr-guard.mjs', 'scripts/shared-paths.mjs', 'test/prGuard.test.js', 'docs/INDEX.md', 'docs/INTENT.md', '.claude/settings.json', '.claude/agents/fable-reviewer.md', 'src/vendor/solid/solid.js']) {
     const v = pr('Lane: standard', [file(path, 1)], [owner(`Fable review: approve ${head}`)]);
     assert.deepEqual([v.kim, v.ok], [[path], false], path);
     assert.equal(pr('Lane: standard', [file(path, 1)], [owner(`Fable review: approve ${head}`)], [KIM_APPROVED]).ok, true, path);

@@ -1,0 +1,14 @@
+{
+  "origin": "https://kimgranlund.github.io",
+  "models": { "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5" },
+  "efforts": ["low", "medium", "high"],
+  "effort": "medium",
+  "limits": {
+    "callsPerDay": 100,
+    "callsPerVisitor": 20,
+    "requestBytes": 98304,
+    "messages": 60,
+    "messageChars": 20000,
+    "answerTokens": 8000
+  }
+}
