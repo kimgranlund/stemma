@@ -201,6 +201,9 @@ test('a name set again to what it is, and a family given to a font with none, ch
     const [i] = run(bare, family('New Sans', { links })).font.designspace.instances;
     assert.deepEqual([i.familyName, i.src, i.attrs.stylemapfamilyname], ['New Sans', undefined, 'Quite Another'], links);
   }
+  // No old family, so none of a master's names is made of it: they stay as the file has them.
+  const linked = lean({ light: HELD.light, names: HELD.names }), info = structuredClone(linked.masters[0].ufo.fontinfo);
+  for (const none of [undefined, '']) assert.deepEqual(run({ ...linked, familyName: none }, family('New Sans')).font.masters[0].ufo.fontinfo, info);
   // An instance that Stemma does not read is left as the file has it.
   const odd = lean({ inst: { ...HELD.inst, unsupported: 'a location of its own' } });
   assert.deepEqual(run(odd, family('Other Sans')).font.designspace.instances, odd.designspace.instances);
@@ -377,11 +380,18 @@ test('a saved proposal follows when it says so, and one from before leaves the o
     const note = r.opened.proposals[0].note ?? '';
     assert.equal(/other names made of the old one, such as those that link styles, keep it; propose the rename again/.test(note), !follows, `${what}: ${note}`);
     await t.run('edit setWidth width=655 --glyph o -- Wider');
+    const waiting = held(t.session);
     await t.run('accept');
     const font = t.session.font;
     assert.equal(font.familyName, 'Other Sans');
     assert.equal(font.designspace.instances[0].attrs.stylemapfamilyname, follows ? 'Other Sans Semibold' : 'Lean Semibold', what);
     assert.equal(font.masters.find((/** @type {any} */ m) => m.name === 'Light Italic').ufo.fontinfo.styleMapFamilyName, follows ? 'Other Sans Light' : 'Lean Light', what);
+    // Through an undo and a redo, by the whole font.
+    const landed = held(t.session);
+    await t.run('undo');
+    assert.deepEqual(held(t.session), waiting, `${what}: undone`);
+    await t.run('redo');
+    assert.deepEqual(held(t.session), landed, `${what}: redone`);
   }
   const rootFS = createMemoryFS(), t = setup({ rootFS });
   t.session.tools.edit([{ op: 'setWidth', args: { width: 600 } }], { propose: true });
