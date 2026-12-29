@@ -1,6 +1,7 @@
 // Shared text and number formatting for the session's tools: examples the teaching
 // errors quote, and how numbers and step lists print.
 
+/** An example of apply for each treatment. @type {Record<string, string>} */
 export const EXAMPLES = {
   inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
   cornerComponent: "apply('cornerComponent', 'L / all >> corner[convex]', { source: '_corner.foot', scaleX: 1.5, fit: 'shared' })",
@@ -8,6 +9,9 @@ export const EXAMPLES = {
   roundCorner: "apply('roundCorner', 'n / all >> corner[convex]', { radius: 10 })",
   chamfer: "apply('chamfer', 'n / all >> corner[convex]', { length: '0.25stem' })",
   serif: "apply('serif', 'n / all >> ending', { extend: '0.75stem', thickness: '0.3stem', bracket: '0.4stem' })",
+  roundEnding: "apply('roundEnding', 'n / all >> ending', { overshoot: '0.1stem' })",
+  fillLines: "apply('fillLines', 'o', { pattern: 'flow', count: 5 })",
+  inline: "apply('inline', 'o', { width: '0.15stem' })",
 };
 
 export const SERIF_TARGETS = 'Stroke endings: the designer\'s confirmed ending tags (endingTags in anatomy). A glyph with none gets the endings inferred from its outline, and the edit becomes a proposal that tags them too; only the designer can accept it (Confirm, or accept $pN). sides: left or right puts a serif on one side only, as on the top of an n\'s stem.';

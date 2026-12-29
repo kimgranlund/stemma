@@ -19,11 +19,29 @@ import { liveLayer, bakeLayer, treatmentEnv, targetId, treatments } from '../src
 import { overlapFont } from './helpers.js';
 import { treatmentTargets, pickTarget } from '../src/treatments/targets.js';
 import { inkOutline } from '../src/pathops/index.js';
+import { EXAMPLES } from '../src/agent/toolOutput.js';
+import { validate } from '../src/core/schema.js';
 
 const inkOutlineOf = (layer) => inkOutline(layer).layer;
 
 const fresh = (glyph = 'v') => createSession({ font: createSampleFont(), glyph });
 const SHARP = 'all / all >> corner[concave][sharp]';
+
+test('every treatment has an example, which a wrong parameter is answered with, and it runs as it is written where the sample font has what it names', async () => {
+  for (const [type, T] of Object.entries(treatments)) {
+    assert.ok(EXAMPLES[type], `${type} has an example`);
+    /** @type {[string, unknown, Record<string, unknown>]} */
+    const said = new Function('apply', `return ${EXAMPLES[type]}`)((/** @type {unknown[]} */ ...a) => a);
+    assert.equal(said[0], type);
+    assert.deepEqual(validate(T.params, said[2], 'params'), [], type);
+    await assert.rejects(fresh().tools.apply(type, undefined, { nonsense: 1 }), (/** @type {Error} */ err) => err.message.endsWith(`Example: ${EXAMPLES[type]}`));
+    // These three name a result set or a glyph that the sample font has not.
+    if (!['inkTrap', 'cornerComponent', 'headComponent'].includes(type)) {
+      const r = await fresh('n').tools.apply(...said, { plan: true });
+      assert.ok(r.planned && r.steps > 0, type);
+    }
+  }
+});
 
 test('lengths: units, stems, em and per master', () => {
   assert.equal(resolveLength(30), 30);
