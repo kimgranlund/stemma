@@ -29,6 +29,7 @@ import { UnseenChange } from './unseen.js';
 import { curveWarnings } from './curveWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { namedWarnings, warningKeys } from './acceptWarnings.js';
+import { smartWarnings } from './smartWarnings.js';
 import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
@@ -398,6 +399,7 @@ export function editTools(shared) {
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
+      warnings.push(...smartWarnings(r.font, after));
       warnings.push(...hatchWarnings(r, normalized, after, defaultGlyph));
       warnings.push(...curveWarnings(r.font, normalized, before, after, defaultGlyph, finish));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.

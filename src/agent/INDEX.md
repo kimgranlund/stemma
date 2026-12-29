@@ -68,6 +68,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |
 | `sessionView.js` | What the session shows and points at: the glyphs in view and the occurrence being edited, what "this" and "these" mean, the selection's summary, the Proof text's runs and its … |
+| `smartWarnings.js` | What an edit says of a part whose smart layers cannot be used as it leaves them (#1251). |
 | `stream.js` | The Messages API event stream, read without an SDK: an incremental parser for server-sent events and a Turn that rebuilds each content block from its events, so the assistant … |
 | `systemFit.js` | system fit (docs/design/lettering-seeds.md, "Score and fit"): propose system spec values that draw the letters closest to a lettering piece, judged on letters the fit did not see. |
 | `systemTools.js` | The session's system tool: the system spec draw builds letters from, made live (docs/design/glyph-creation.md, "The system command"). |

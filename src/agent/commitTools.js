@@ -1076,7 +1076,7 @@ export function commitTools(shared) {
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
-      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, takes) : [];
+      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, s.font, said, changes, takes) : [];
       return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**

@@ -549,9 +549,9 @@ const lose = (s) => LOSE.map((step) => (s.tools.edit([step], { why: step.op }).w
 test('a smart layer put where the master layer sits is told, at once and on opening, and a script or proposal with that move gives the font it gave', async () => {
   const s = await session(), at = (/** @type {any} */ t) => t.font.masters.map((/** @type {any} */ m) => t.font.glyphs[PART].smartLayers[m.id][0].location);
   const move = (/** @type {number} */ height, /** @type {any} */ opts = {}) => s.tools.edit([{ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: { height } } }], { why: 'move', ...opts });
-  assert.doesNotMatch((move(50).warnings ?? []).join(' '), /sharesPlace/, 'a place of its own is taken');
+  assert.doesNotMatch((move(50).warnings ?? []).join(' '), /smartPart/, 'a place of its own is taken');
   assert.deepEqual([at(s), smartProblems(s.font)], [s.font.masters.map(() => ({ height: 50 })), []]);
-  assert.match(move(0).warnings.join(' '), /sharesPlace.*smart layer s1 sits where the master layer does, so placements draw _part\.stem at its master shape; .*deleteSmartLayer/);
+  assert.match(move(0).warnings.join(' '), /smartPart: _part\.stem cannot use its smart layers: smart layer s1 sits where the master layer does \(Light, Regular, Bold\)\. .*setSmartLayerLocation.*deleteSmartLayer/);
   assert.deepEqual(at(s), s.font.masters.map(() => ({ height: 0 })));
   const [p, ...more] = smartProblems(s.font);
   assert.deepEqual([p.problem, more], ['smart layer s1 sits where the master layer does (Light, Regular, Bold)', []]);
@@ -559,7 +559,7 @@ test('a smart layer put where the master layer sits is told, at once and on open
   const small = await session(), axis = small.font.glyphs[PART].axes[0], placed = small.font.glyphs[PART].smartLayers[small.font.masters[0].id][0].location.height;
   const less = small.tools.edit([{ op: 'setGlyphAxis', args: { glyph: PART, name: 'height', min: placed, max: placed + 50 } }], { why: 'a smaller range' });
   assert.notEqual(axis.min, placed);
-  assert.match(less.warnings.join(' '), /sharesPlace.*smart layer s1 sits where the master layer does/);
+  assert.match(less.warnings.join(' '), /smartPart.*smart layer s1 sits where the master layer does/);
   // A file can hold two smart layers at one place, which no operation makes.
   const twice = structuredClone((await session()).font), first = twice.masters[0].id, layers = twice.glyphs[PART].smartLayers[first];
   layers.push({ ...structuredClone(layers[0]), smartId: 's2' });
@@ -574,9 +574,97 @@ test('a smart layer put where the master layer sits is told, at once and on open
   assert.deepEqual([failures, at(u)], [[], at(s)]);
 });
 
+test('a part with two faults has a problem and a fix for each, and check says what an open says, in the font and in a proposal', async () => {
+  const s = await session(), font = structuredClone(s.font), [light, regular, bold] = font.masters.map((m) => m.id), layers = font.glyphs[PART].smartLayers;
+  const said = (/** @type {any[]} */ list) => list.filter((w) => w.code === 'smartPart');
+  assert.deepEqual([said((await s.tools.check(PART)).warnings), said((await s.tools.check('all')).warnings)], [[], []], 'a healthy part has none');
+  layers[light][0].location = { height: font.glyphs[PART].axes[0].max };
+  layers[regular][0].paths[0].points.pop();
+  layers[bold][0].paths[0].points.pop();
+  font.glyphs[PART].layers[light].location = { height: font.glyphs[PART].axes[0].max };
+  const found = smartProblems(font);
+  assert.deepEqual(found.map((p) => [p.problem, p.places.map((x) => x.master)]), [
+    ['smart layer s1 sits where the master layer does (Light)', [light]],
+    ['the smart layers of _part.stem are not compatible with its master layer (Regular, Bold)', [regular, bold]],
+  ]);
+  assert.match(found[0].fix, /a place of its own/);
+  assert.match(found[1].fix, /the same paths and nodes/);
+  const open = createSession({ font, glyph: PART }), lines = found.map((p) => `${p.problem}. ${p.fix}`);
+  for (const list of [open.tools.check(), (await open.tools.check(PART)).warnings, (await open.tools.check('all')).warnings]) {
+    assert.deepEqual(said(list).map((w) => [w.glyph, w.message]), lines.map((l) => [PART, l]));
+  }
+  // A proposal is read as it would leave the part, and the font as it is.
+  const t = await session();
+  t.tools.edit([LOSE[0]], { why: 'to the master' });
+  const { proposal } = t.tools.edit([LOSE[1]], { propose: true });
+  assert.match(said(t.tools.check(proposal)).map((w) => w.message).join(), /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)\. .*addGlyphAxis/);
+  assert.match(said((await t.tools.check(PART)).warnings).map((w) => w.message).join(), /^smart layer s1 sits where the master layer does/);
+  const u = await session(), moved = u.tools.edit([LOSE[0]], { propose: true });
+  assert.match(said(u.tools.check(moved.proposal)).map((w) => w.message).join(), /^smart layer s1 sits where the master layer does/, 'the other parts of the font it needs are the proposal\'s own');
+  assert.deepEqual(said((await u.tools.check(PART)).warnings), []);
+});
+
+test('an edit that deletes the last axis of a part says that the values are gone, whatever it does to the part after', async () => {
+  const values = (/** @type {any} */ s) => Object.values(s.font.glyphs).flatMap((/** @type {any} */ g) => Object.values(g.layers).flatMap((/** @type {any} */ l) => (l.components ?? []).filter((/** @type {any} */ c) => c.base === PART).map((/** @type {any} */ c) => c.values?.height ?? null))).filter((v) => v !== null);
+  const lost = (/** @type {any} */ r) => (r.warnings ?? []).filter((/** @type {string} */ w) => w.startsWith('noAxisLeft'));
+  const remove = { op: 'deleteSmartLayer', args: { glyph: PART, id: 's1' } }, again = { op: 'addGlyphAxis', args: { glyph: PART, name: 'height', min: 0, max: 100 } };
+  for (const [last, smart] of /** @type {[any, number][]} */ ([[remove, 0], [again, 1]])) {
+    const s = await session();
+    assert.ok(values(s).length, 'the placements set the axis');
+    const r = s.tools.edit([...LOSE, last], { why: 'the axis goes' });
+    assert.deepEqual(values(s), []);
+    assert.equal(lost(r).length, 1, last.op);
+    assert.equal(r.warnings.filter((/** @type {string} */ w) => w.startsWith('smartPart')).length, smart, last.op);
+    s.tools.history('undo');
+    assert.ok(values(s).length, 'an undo brings them back');
+    // A proposal says it, so the accept that runs its steps again does not; one that did not say it does.
+    for (const told of [true, false]) {
+      const t = await session(), { proposal } = t.tools.edit([...LOSE, last], { propose: true });
+      if (!told) t.state.proposals.get(proposal).warned = [];
+      t.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Another' } }]);
+      assert.equal(lost(t.tools.commit(proposal)).length, told ? 0 : 1);
+    }
+  }
+  // An axis that leaves another, and one of a part with no smart layer, are what the person asked for.
+  const s = await session();
+  s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: PART, name: 'width', min: 0, max: 100 } }]);
+  assert.deepEqual(lost(s.tools.edit([{ op: 'deleteGlyphAxis', args: { glyph: PART, name: 'width' } }])), []);
+  assert.deepEqual(lost(s.tools.edit([remove, LOSE[1]])), []);
+});
+
+test('an edit warns of the part it ends with, not of its steps, and an accept that runs them again says it only where the proposal did not', async () => {
+  const to = (/** @type {number} */ height) => ({ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: { height } } }), other = { op: 'setFamilyName', args: { familyName: 'Another' } };
+  const s = await session(), said = (/** @type {any} */ r) => (r.warnings ?? []).filter((/** @type {string} */ w) => w.startsWith('smartPart'));
+  assert.deepEqual(said(s.tools.edit([to(0), to(50)], { why: 'there and on' })), [], 'the last step mends it');
+  assert.deepEqual(said(s.tools.edit([to(0), { op: 'deleteSmartLayer', args: { glyph: PART, id: 's1' } }], { why: 'there and gone' })), []);
+  // With no axis there is no place to give, so the way out begins with an axis. An undo is no way out of what an earlier edit did.
+  const t = await session();
+  lose(t);
+  const [none, ...more] = said(t.tools.edit([{ op: 'setSmartLayerLocation', args: { glyph: PART, id: 's1', location: {} } }], { why: 'nowhere' }));
+  assert.match(none, /_part\.stem has smart layers and no axis.*Add the axis again \(addGlyphAxis\) and put each layer/);
+  assert.doesNotMatch(none, /only an undo/);
+  assert.deepEqual(more, []);
+  // Every layer that sits on the master is named. Only a file can hold two there.
+  const twice = structuredClone((await session()).font), first = twice.masters[0].id, layers = twice.glyphs[PART].smartLayers[first];
+  layers.push({ ...structuredClone(layers[0]), smartId: 's2' });
+  twice.glyphs[PART].layers[first].location = { ...layers[0].location };
+  assert.match(smartProblems(twice)[0].problem, /^smart layers s1, s2 sit where the master layer does \(Light\)$/);
+  // The proposal said it: the accept, which runs again, does not say it twice.
+  const v = await session(), shown = v.tools.edit([to(0)], { propose: true });
+  assert.equal(said(shown).length, 1);
+  v.tools.edit([other]);
+  assert.deepEqual(said(v.tools.commit(shown.proposal)), []);
+  // One that waited since before the warning had these words did not show it, so its accept says it.
+  const w = await session(), waits = w.tools.edit([to(0)], { propose: true });
+  w.state.proposals.get(waits.proposal).warned = [];
+  w.tools.edit([other]);
+  assert.match(said(w.tools.commit(waits.proposal)).join(), /^smartPart: _part\.stem cannot use its smart layers/);
+});
+
 test('an axis given back says that the smart layers have no place on it, and an open lists a part with smart layers and no axis', async () => {
   const s = await session(), said = lose(s);
-  assert.match(said[1], /noAxisLeft.*_part\.stem has no axis left, so its smart layer s1 says nothing any more; remove it with deleteSmartLayer, or undo/);
+  assert.match(said[1], /smartPart: _part\.stem has smart layers and no axis.*Add the axis again .*deleteSmartLayer/);
+  assert.match(said[1], /noAxisLeft: _part\.stem lost its last axis, height: only an undo brings back the places on it and the values of the placements/);
   const [p, ...more] = smartProblems(s.font);
   assert.deepEqual([p.glyph, more], [PART, []]);
   assert.match(p.problem, /^has smart layers and no axis, so nothing says what they are for \(Light, Regular, Bold\)$/);
@@ -586,11 +674,11 @@ test('an axis given back says that the smart layers have no place on it, and an 
   const { report } = await loadProject(fs);
   assert.match(openedMessage({ opened: 'p', from: 'here', notes: [], problems: report.problems }), /_part\.stem has smart layers and no axis/);
   const r = s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: PART, name: 'height', min: 0, max: 100 } }], { why: 'back' });
-  assert.match(r.warnings.join(' '), /noPlaceOnAxis.*on height, smart layer s1 sits where the master layers do, at 100; give it its place with setSmartLayerLocation/);
+  assert.match(r.warnings.join(' '), /smartPart.*smart layer s1 sits where the master layer does.*setSmartLayerLocation/);
   const fresh = s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'A', name: 'Tall', min: 0, max: 100 } }], { why: 'new' });
-  assert.doesNotMatch((fresh.warnings ?? []).join(' '), /noPlaceOnAxis/, 'a glyph with no smart layer has nothing to put in place');
+  assert.doesNotMatch((fresh.warnings ?? []).join(' '), /smartPart/, 'a glyph with no smart layer has nothing to put in place');
   const second = (await session()).tools.edit([{ op: 'addGlyphAxis', args: { glyph: PART, name: 'Tall', min: 0, max: 100 } }, { op: 'deleteGlyphAxis', args: { glyph: PART, name: 'Tall' } }], { why: 'one more axis' });
-  assert.doesNotMatch((second.warnings ?? []).join(' '), /noPlaceOnAxis|noAxisLeft/, 'a layer with a place on another axis has lost nothing');
+  assert.doesNotMatch((second.warnings ?? []).join(' '), /smartPart/, 'a layer with a place on another axis has lost nothing');
 });
 
 test('a part whose smart axis is gone but not its smart layers is refused by name in a .glyphs export, and both ways out that it names work', async () => {

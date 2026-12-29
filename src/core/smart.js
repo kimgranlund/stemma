@@ -82,14 +82,15 @@ function modelFor(font, glyph, masterId) {
 }
 
 /**
- * Which smart layer of a master sits where the master layer or another smart layer does, in words, or null: between two layers at one place nothing can be drawn.
+ * Which smart layers of a master sit where the master layer or another smart layer does, in words, or null: between two layers at one place nothing can be drawn.
  * @param {Glyph} glyph @param {string} masterId @returns {string | null}
  */
 export function sharedSmartPlace(glyph, masterId) {
   const master = glyph.layers[masterId], smart = master ? glyph.smartLayers?.[masterId] ?? [] : [];
   const at = (/** @type {Layer} */ l) => layerLocation(glyph, l, master), equal = (/** @type {Layer} */ a, /** @type {Layer} */ b) => { const [p, q] = [at(a), at(b)]; return Object.keys(p).every((k) => p[k] === q[k]); };
+  const met = smart.filter((l) => equal(l, master)).map((l) => l.smartId);
+  if (met.length) return `${met.length > 1 ? `smart layers ${met.join(', ')} sit` : `smart layer ${met[0]} sits`} where the master layer does`;
   for (const [i, l] of smart.entries()) {
-    if (equal(l, master)) return `smart layer ${l.smartId} sits where the master layer does`;
     const other = smart.slice(0, i).find((o) => equal(o, l));
     if (other) return `smart layers ${other.smartId} and ${l.smartId} sit at one place`;
   }
@@ -185,21 +186,26 @@ export function drawOutSmart(font, layer) {
 const compose = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
 
 /**
- * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master, or have no axis to sit on.
+ * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master, or have no axis to sit on. A part whose masters have different faults has a problem for each.
  * @param {Font} font
+ * @param {Glyph[]} [glyphs] only these of its glyphs
  * @returns {{ glyph: string, problem: string, fix: string, places: ProblemPlace[] }[]} places: with the glyph's name and no file yet, for the opener to fill (src/store/places.js)
  */
-export function smartProblems(font) {
+export function smartProblems(font, glyphs = Object.values(font.glyphs)) {
   /** @type {ReturnType<typeof smartProblems>} */
   const out = [];
-  for (const g of Object.values(font.glyphs)) {
+  for (const g of glyphs) {
     if (!isSmart(g)) {
       const lost = font.masters.filter((m) => g.smartLayers?.[m.id]?.length);
       if (lost.length) out.push({ glyph: g.name, problem: `has smart layers and no axis, so nothing says what they are for (${lost.map((m) => m.name).join(', ')})`, fix: 'Placements draw the part at its master shape. Add the axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer).', places: lost.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
       continue;
     }
-    const bad = font.masters.filter((m) => smartBase(font, g.name, m.id)?.smartProblem);
-    if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0].name)?.id ?? '')?.smartProblem} (${bad.map((m) => m.name).join(', ')})`, fix: bad.some((m) => sharedSmartPlace(g, m.id)) ? 'Placements draw the part at its master shape. Give each smart layer a place of its own (setSmartLayerLocation), or remove it (deleteSmartLayer).' : 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.', places: bad.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
+    const faults = /** @type {Map<string, Font['masters']>} */ (new Map());
+    for (const m of font.masters) {
+      const fault = smartBase(font, g.name, m.id)?.smartProblem;
+      if (fault) faults.set(fault, [...(faults.get(fault) ?? []), m]);
+    }
+    for (const [fault, bad] of faults) out.push({ glyph: g.name, problem: `${fault} (${bad.map((m) => m.name).join(', ')})`, fix: sharedSmartPlace(g, bad[0].id) ? 'Placements draw the part at its master shape. Give each smart layer a place of its own (setSmartLayerLocation), or remove it (deleteSmartLayer).' : 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.', places: bad.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
   }
   return out;
 }
