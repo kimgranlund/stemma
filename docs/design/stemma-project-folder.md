@@ -246,9 +246,9 @@ Checked by running, against glyphsLib 6.17.2's `to_designspace(minimal=True, pro
 
 ## A rename and the names that link styles
 
-Plan for #1230, 28 December 2026. Not built yet.
+Plan for #1230, 28 December 2026. Only its first step, moving `stylemapNames`, is built.
 
-A font has two sets of names. The family and the style ("Other Sans", "Light") are the ones Stemma shows. The *style-map names* (name IDs 1 and 2) are the older ones that link four styles at most, and many Windows apps group fonts by them. A font opened from a `.glyphs` file holds them for each instance and, since #1228, for each italic master (`styleMapFamilyName`, `styleMapStyleName`); one opened from a UFO or a designspace holds them where the file does. A rename leaves them, so the fonts of "Other Sans" still say "Figtree Light" there. An instance or a master that holds none gets them from its family and style at export. A rename gives it none, so this plan does not touch it.
+A font has two sets of names. The family and the style ("Other Sans", "Light") are the ones Stemma shows. The *style-map names* (name IDs 1 and 2) are the older ones that link four styles at most, and many Windows apps group fonts by them. A font opened from a `.glyphs` file holds them for each instance and, since #1228, for each italic master (`styleMapFamilyName`, `styleMapStyleName`); one opened from a UFO or a designspace holds them where the file does. A rename leaves them, so the fonts of "Other Sans" still say "Figtree Light" there. An instance or a master that holds none gets them from its family and style at export. A rename gives it no style-map names; its other names follow by the rule below.
 
 **The rule.** A name that is made of the names being changed follows them. One that says something else is kept.
 
@@ -258,9 +258,9 @@ A font has two sets of names. The family and the style ("Other Sans", "Light") a
   - Where the font holds exactly that, both names become what the import makes of the new style: "Light Italic" to "Bold Italic" goes from "Figtree Light" and italic to "Figtree" and bold italic, and "Bold" to "Heavy" goes from "Figtree" and bold to "Figtree Heavy" and regular. A master that held such names and is now upright by its name and its angle loses them, as after an import.
   - Where only the family agrees, with the bold and italic the font holds, the family follows and the style is kept: the file set the style by hand.
   - Otherwise the file chose the link ("Figtree Condensed" for "Cond Light"), and both are kept.
-  - The PostScript name and the instance's `name` follow by the test above.
+  - The PostScript name and the instance's `name` follow by the test above, and so does a preferred style that is the old style.
 - *Both at once* (`setInstance` with both names) is the family first, then the style.
-- *A new master* that starts as a copy (`addMaster`) gets the names an import would give its own name, where its donor's were made that way. Today "Medium Italic" from "Light Italic" is exported as the Italic of "Figtree Light", as its donor is.
+- *A new master* that starts as a copy (`addMaster`) gets the names an import would give its own name, where its donor's were made that way, and otherwise none, since a link chosen for the donor would put both in one place. Today "Medium Italic" from "Light Italic" is exported as the Italic of "Figtree Light", as its donor is.
 
 An operation with `links` (below) is one of four: `setFamilyName`, `setInstance`, `setMaster` and `addMaster`. The answer of a rename says how many names followed and how many were kept, as it does for instances. The rename and what follows it are one undo step.
 
@@ -271,19 +271,19 @@ An operation with `links` (below) is one of four: `setFamilyName`, `setInstance`
 **Scripts and proposals saved earlier.** They give what they gave.
 
 - The four operations take one more argument, `links`: "follow", which is what they do without it, or "keep", which is the older reading. It is in the step, so it goes wherever the step goes: a held rename has it in its preview, when it is accepted after another edit and runs again, and when it is saved and opened. For `addMaster`, "keep" is the donor's names as they are. A designer who wants a new family name and the old links can give it too.
-- A script has a line before every act that runs or proposes one of the four, `# a rename reaches the names that link styles`, whatever the font holds then: a font can hold other names than the style-map ones, and an undo or a restored checkpoint can bring names back before a held rename is accepted. A replayed act without the line has "keep" put into those steps when it is read. An accept needs no line of its own, as the steps it runs again have what they were made with. A file with the line is format 11, which an older Stemma refuses. So a script that renames, or adds a master, cannot be read by an older Stemma.
+- A script has a line before every act that runs or proposes one of the four with a new name in it (`familyName`, `styleName`, `name`, or a new master), `# a rename reaches the names that link styles`, whatever the font holds then: a font can hold other names than the style-map ones, and an undo or a restored checkpoint can bring names back before a held rename is accepted. A replayed act without the line has "keep" put into those steps when it is read, but for a step that says `links` itself. An accept needs no line of its own, as the steps it runs again have what they were made with. A file with the line is format 11, which an older Stemma refuses. So a script that renames, or adds a master, cannot be read by an older Stemma.
 - A saved proposal's record says `links: "follow"` beside its steps when it holds one of the four. One without it, saved before, has "keep" put into those steps when it is opened, and says that it leaves the old names. A record with no font of its own (from before #975) is read the same way.
 - A replay of an earlier script that uses one of the four also says that the operation "takes different arguments now", as after any new argument. It is a warning, and nothing stops. The recorded runs in `evals/runs/` that use them replay live, without a header, so they follow the new rule; `npm run check` has to show that they still pass, or the builder says which do not. The new argument is read with `describe`, so the prompt and the tool list stay as they are (`evals/modelView.mjs`).
 
-**In two pull requests.** First `stylemapNames` moves from `src/store/glyphsApp/axes.js` to `src/core/`, with its citation and no change of behaviour, as an operation may not ask the store (X9). Then the rule.
+**In two pull requests.** First, with this plan, `stylemapNames` moves from `src/store/glyphsApp/axes.js` to `src/core/styleMap.js`, with its citation and no change of behaviour, as an operation may not ask the store (X9). Then the rule.
 
 **Not in this plan:** an operation that sets or clears a link; two projects of one family, whose zips have one name today when their folders do; a new layer's blend (#1218), which would be format 11 if it lands first, and then this is 12.
 
 **Done when**
 
 - a test opens a `.glyphs` file, renames its family and a style, and reads IDs 1, 2, 4, 6, 16 and 17 from the static fonts of an instance and of an italic master and from the variable italic: all have the new names;
-- the same for a file with a preferred family and PostScript names, once made of the old names and once not;
-- each case of the rule has a row in a table test: a style-map family that names something else, another family of which the old one is a prefix, an instance with no family, both names at once, a rename to and from Bold for an instance and for a master, a style set by hand, a new master, `save --as`, and a UFO with and without such names;
+- the same for a file with a preferred family, a preferred style and PostScript names, once made of the old names and once not;
+- each case of the rule has a row in a table test: a style-map family that names something else, another family of which the old one is a prefix, an instance with no family, both names at once, a rename to and from Bold for an instance and for a master, a style set by hand, a new master from a donor of each kind, `save --as`, and a UFO with and without such names;
 - a script saved before gives the font it gave and one saved after gives the new names, by the digest of the whole font, for a rename that is applied, for one that is held and accepted after another edit, for one held before a `setInstance` that changes what follows, for one on a font that holds a preferred family or a PostScript name and no style-map family, for one proposed while the font held no such name and accepted after an undo brought one back, and for an `addMaster`; the same for a proposal saved before and after, accepted after another edit; and all hold through undo and redo;
 - the zip and its folder have the new family's name, and a family in Cyrillic, "Ærø", "Type: One", "Sans.", "Sans №5" and "★★★" each give a name that Windows takes;
 - `export glyphs` writes an instance's renamed links back, and a master whose names were made by the import comes out the same when the file is opened again; one whose link was chosen by hand does not, as `export glyphs` writes no such names for a master.

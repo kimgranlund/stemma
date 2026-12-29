@@ -51,6 +51,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
 | `spacing.js` | Spacing links: a sidebearing that follows another glyph's (Glyphs calls these metrics keys). |
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |
+| `styleMap.js` | The names that link up to four styles of a family (name IDs 1 and 2), made from the family and the style as glyphsLib 6.17.2 makes them: a port of builder/names.py … |
 | `svgpath.js` | Model -> SVG path data. |
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |
 | `trimHolds.js` | Whether a trimmed stroke plan, or one with freed ends, may be kept: what its outline must hold against the untrimmed one, and against the region its skeleton sweeps, in every … |
