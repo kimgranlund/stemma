@@ -203,7 +203,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    * @param {{ label: string, why?: string, run: () => void, again?: boolean }} o
    */
   function offer({ label, why, run, again = false }) {
-    const el = line('offer', why ? `${why} ` : '');
+    const el = line(again ? 'offer again' : 'offer', why ? `${why} ` : '');
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = label;
@@ -456,12 +456,12 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** @param {string} text */
   function putBack(text) { if (input) input.value = [text, input.value.trim()].filter(Boolean).join('\n'); }
 
-  /** An empty chat with the same font. A message put back in the box stays there, and so do the cards of others (a decision, a question, a comparison): they may be open, and their owners go on drawing in them. */
+  /** An empty chat with the same font. A message put back in the box stays there, and so do the cards of others (a decision, a question, a comparison, a drafted ticket): they may be open, and are the only way to what they hold. */
   function startOver() {
     if (chat.busy) return;
     chat.reset();
     turnRows.length = 0;
-    for (const el of [...log.children]) if (!el.matches('.decision, .ref-compare-chat')) el.remove();
+    for (const el of [...log.children]) if (!el.matches('.decision, .ref-compare-chat, .offer.again')) el.remove();
     line('attached', NOTICE);
   }
 

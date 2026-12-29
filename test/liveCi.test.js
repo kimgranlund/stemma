@@ -70,7 +70,7 @@ test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19
     const seen = new Set();
     for (let m; (m = [...text.matchAll(/npm (?:run )?([\w:-]+)/g)].find((x) => scripts[x[1]] && !seen.has(x[1]))); seen.add(m[1])) text += `\n${scripts[m[1]].replaceAll(' && ', '\n')}`;
     const lines = text.split('\n'), out = [];
-    if (/secrets\s*[.[]|secrets: *inherit|ANTHROPIC/.test(text.replace(/secrets\.GITHUB_TOKEN/g, ''))) out.push('secret');
+    if (/secrets\s*[.[)]|secrets: *inherit|ANTHROPIC/.test(text.replace(/secrets\.GITHUB_TOKEN/g, ''))) out.push('secret');
     if (lines.some((l) => /runs-on:/.test(l) && !/runs-on: ubuntu-latest\s*(#.*)?$/.test(l))) out.push('runner');
     // agent-run.mjs calls the model unless it checks the reference answers or replays recorded runs.
     if (lines.some((l) => /live-ci/.test(l) || (/agent-run/.test(l) && !/--reference|--replay-runs/.test(l)))) out.push('model');
@@ -86,6 +86,7 @@ test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19
 
   assert.deepEqual(problems('env:\n  KEY: ${{ secrets.OTHER_NAME }}'), ['secret']);
   assert.deepEqual(problems("env:\n  KEY: ${{ secrets['OTHER_NAME'] }}"), ['secret']);
+  assert.deepEqual(problems('env:\n  ALL: ${{ toJSON(secrets) }}'), ['secret']);
   assert.deepEqual(problems('runs-on: ubuntu-latest-8-cores'), ['runner']);
   assert.deepEqual(problems('run: node evals/live-ci.mjs --base HEAD^1'), ['model']);
   assert.deepEqual(problems('run: npm run eval:agent'), ['model'], 'reached through package.json');

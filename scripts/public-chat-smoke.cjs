@@ -28,7 +28,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
   const origin = await listen(pages), built = build();
   built.settings.origin = origin; // the deployed file has the public page's
 
-  const state = { over: null, slow: 0, answers: [], hang: false, ended: false }, bodies = [];
+  const state = { stop: 'end_turn', over: null, slow: 0, answers: [], hang: false, ended: false }, bodies = [];
   const stream = (block, stop) => new Response([{ type: 'message_start', message: { id: 'm', role: 'assistant', content: [], model: 'claude-sonnet-5-6', usage: {} } },
     { type: 'content_block_start', index: 0, content_block: block.type === 'text' ? { type: 'text', text: '' } : { ...block, input: {} } },
     { type: 'content_block_delta', index: 0, delta: block.type === 'text' ? { type: 'text_delta', text: block.text } : { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } },
@@ -37,7 +37,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     bodies.push(JSON.parse(init.body));
     if (state.hang) return new Promise((_ok, no) => init.signal.addEventListener('abort', () => { state.ended = true; no(init.signal.reason); }));
     const next = state.answers.shift();
-    return next ? stream(next, 'tool_use') : stream({ type: 'text', text: `Answer ${bodies.length}.` }, 'end_turn');
+    return next ? stream(next, 'tool_use') : stream({ type: 'text', text: `Answer ${bodies.length}.` }, state.stop);
   } });
   const env = { [KEY]: 'test-key', USAGE: { idFromName: String, get: () => ({ fetch: async () => Response.json({ over: state.over, own: 1, day: new Date().toISOString().slice(0, 10) }) }) } };
   const chat = http.createServer(async (req, res) => {
@@ -106,16 +106,32 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     assert.deepEqual(await page.evaluate(() => window.stemma.diagnostics.all().filter((e) => /questions here|for all visitors/.test(e.message)).length), 0, 'a limit is no problem to report');
     ok('a limit, and a call that cannot be counted, are told, call nothing and keep the message');
 
-    for (let i = 0; i < built.settings.limits.messages / 2 - 2; i++) { await send(page, `m${i}`); await said(page, `Answer ${bodies.length || 1}.`); await wait(20); }
+    const extra = await open(), kept = (words) => extra.evaluate((w) => window.stemma.diagnostics.all().filter((e) => e.message.includes(w)).length, words);
+    state.stop = 'max_tokens';
+    await send(extra, 'long');
+    await said(extra, 'This answer was cut off at its longest length.');
+    state.stop = 'end_turn';
+    state.answers = Array.from({ length: 20 }, (_, i) => ({ type: 'tool_use', id: `r${i}`, name: 'find', input: { selector: 'node' } }));
+    await send(extra, 'go on and on');
+    await said(extra, 'Stopped after 20');
+    assert.deepEqual([await kept('Stopped after 20'), await extra.inputValue(box)], [1, ''], 'a request that ran out of calls is a problem, and is in the chat already');
+    const long = 'x'.repeat(20001);
+    await send(extra, long);
+    await extra.waitForFunction(([b, n]) => document.querySelector(b).value.length === n, [box, long.length], { timeout: 5000 });
+    await extra.close();
+    ok('a cut answer says so, a request out of calls is a problem and stays sent, and a message too long goes back');
+
+    for (let i = 0; i < built.settings.limits.messages / 2 - 2; i++) { const n = bodies.length + 1; await send(page, `m${i}`); await said(page, `Answer ${n}.`); }
     const before = asked;
     await send(page, 'the last');
     await page.waitForSelector('#chat button:has-text("Start a new chat")', { timeout: 15000 });
     await page.evaluate(() => window.stemma.session.tools.ask({ question: 'Which one?', choices: ['This', 'That'] }));
+    await page.evaluate(() => window.stemma.session.tools.ticket({ kind: 'bug', title: 'A line is lost', fields: { 'what-happened': 'It went away.' } }));
     await page.click('#chat button:has-text("Start a new chat")', { timeout: 15000 });
     const left = await lines(page);
-    assert.deepEqual([left.length, /Which one\?/.test(left[0]), left[1].startsWith('You can ask'), await page.inputValue(box)], [2, true, true, 'the last'], left.join(' | '));
+    assert.deepEqual([left.length, /Which one\?/.test(left[0]), /A line is lost.*Review and file/.test(left[1]), left[2].startsWith('You can ask'), await page.inputValue(box)], [3, true, true, true, 'the last'], left.join(' | '));
     assert.equal(asked, before, 'the page counts, and asks nothing of the Worker');
-    ok('a full chat offers a new one, and keeps the message and an open question');
+    ok('a full chat offers a new one, and keeps the message, an open question and a drafted ticket');
 
     state.hang = true;
     await page.press(box, 'Enter');

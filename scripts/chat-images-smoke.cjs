@@ -170,6 +170,9 @@ async function run(browser, scheme, schemaCheck) {
   let r = await copied();
   if (r.chat?.turns?.at(-1)?.images?.[0]?.ref !== ref?.[1] || r.images) fail(`${scheme}: report turn images ${JSON.stringify(r.chat?.turns?.at(-1)?.images)}, bytes ${Boolean(r.images)}`);
   else ok(`${scheme}: the report lists the image by hash, without its bytes`);
+  const says = await page.textContent('[data-chat-mode]');
+  if (!says || !JSON.stringify(r).includes(JSON.stringify(says).slice(1, -1))) fail(`${scheme}: the report does not say what the chat's header says of the gateway (${says})`);
+  else ok(`${scheme}: the report says of the gateway what the chat's header does`);
   await page.check('#report-dialog [name="inc-images"]');
   await page.evaluate(async (src) => {
     const make = eval(src);
