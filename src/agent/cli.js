@@ -114,7 +114,10 @@ function listAfter(cmd, read, i) {
   return readList(read[i + 1]);
 }
 
-/** Parse "key=value key.sub=value" pairs, with comma lists for array arguments. */
+/**
+ * Parse "key=value key.sub=value" pairs, with comma lists for array arguments. A name every object has (__proto__, constructor) is no
+ * argument: its part would be written on what all objects share, where a line's word could name its own caller (SD3).
+ */
 export function parseArgs(op, tokens) {
   const def = registry.get(op);
   const props = def.args.properties ?? {};
@@ -123,12 +126,15 @@ export function parseArgs(op, tokens) {
     const eq = tok.indexOf('=');
     if (eq < 0) throw new Error(`${op}: expected key=value, got "${tok}". Arguments: ${Object.keys(props).join(', ')}`);
     const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
-    const [head, ...rest] = key.split('.');
+    const [head, ...rest] = key.split('.'), part = rest.join('.');
+    const shared = [head, part].find((name) => name in Object.prototype);
+    if (shared !== undefined) throw new Error(`${op}: ${shared} is not a known argument. Arguments: ${Object.keys(props).join(', ')}`);
     let value = coerce(raw);
     if (props[registry.argName(op, head)]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
     if (rest.length) {
       args[head] ??= {};
-      args[head][rest.join('.')] = value;
+      if (typeof args[head] !== 'object') throw new Error(`${op}: ${head} is given a value of its own and ${key}; give only one of the two`);
+      args[head][part] = value;
     } else args[head] = value;
   }
   return args;
@@ -582,7 +588,7 @@ export const COMMAND_TABLE = {
     const sp2 = rest.indexOf(' ');
     const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
     const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
-    if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
+    if (!Object.hasOwn(ACTIONS, action)) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
     return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false, inner: true });
   },
   save({ t, rest }) {

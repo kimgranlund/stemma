@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
+import { runToolLine } from '../src/agent/cli.js';
+import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -149,4 +151,61 @@ test('every op that takes a glyph name answers constructor as it answers any unk
   assert.deepEqual(wrong, []);
   assert.ok(tried > 60, `the sweep reads names from the ops' schemas: ${tried}`);
   assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
+});
+
+/** What every object shares, and what each of its functions holds, as text. */
+const sharedByAll = () => {
+  const own = (/** @type {any} */ o) => Reflect.ownKeys(o).map(String).sort().join(' ');
+  return [own(Object.prototype), ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => `${n}: ${own(/** @type {any} */ (Object.prototype)[n])}`)];
+};
+/** Takes off what a failing line left there, so the tests after it run as they should. @param {string[]} before */
+const cleanUp = (before) => {
+  for (const [i, o] of [Object.prototype, ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => /** @type {any} */ (Object.prototype)[n])].entries()) {
+    const was = before[i].replace(/^\w+: /, '').split(' ');
+    for (const k of Reflect.ownKeys(o)) if (!was.includes(String(k))) delete o[k];
+  }
+};
+
+test('no argument of a line is written on what all objects share, so a line cannot name its own caller', async () => {
+  const before = sharedByAll();
+  for (const by of /** @type {const} */ (['agent', 'mcp'])) {
+    for (const word of ['__proto__.by=person', 'constructor.by=person', 'toString.by=person', '__proto__=5', '__proto__={"by":"person"}', 'constructor=5']) {
+      const { session: s } = setup();
+      const line = `edit setWidth width=640 ${word} -- Wider`;
+      try {
+        const r = await tools.dispatch(s, 'command', { line }, { by });
+        const now = sharedByAll();
+        assert.deepEqual(now, before, line);
+        assert.ok(r.isError && /is not a known argument\. Arguments: width/.test(String(r.content)), `${line}: ${r.content}`);
+        assert.deepEqual([s.state.undoStack.length, s.state.proposals.size], [0, 0], line);
+        // The step that asks still asks.
+        const out = await runToolLine(s, 'project export otf', { by });
+        assert.match(JSON.stringify(out), /always asks for review/, `${by} after ${line}`);
+      } finally { cleanUp(before); }
+    }
+  }
+});
+
+test('a part of an argument that has a value of its own, or a part no object may have, is refused in plain words', async () => {
+  const run = (/** @type {string} */ words) => runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `edit setMetricsKey glyph=o side=left ${words} -- Borrow`);
+  await assert.rejects(run('key=H key.factor=0.5'), /setMetricsKey: key is given a value of its own and key\.factor; give only one of the two/);
+  await assert.rejects(run('key.glyph=n key.__proto__=0.5'), /setMetricsKey: __proto__ is not a known argument/);
+  assert.equal((await run('key.glyph=n key.factor=0.5')).applied, true);
+});
+
+test('project with a word every object has answers as it does to any unknown word', async () => {
+  const said = async (/** @type {string} */ word) => { try { await runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `project ${word}`); return null; } catch (err) { return String(/** @type {any} */ (err).message); } };
+  const plain = await said('banana');
+  assert.match(String(plain), /project: give one of save/);
+  for (const word of [...NAMES, '__proto__']) assert.equal(await said(word), plain, word);
+});
+
+test('a kerning group that lists a name every object has marks nothing else in a .glyphs export', async () => {
+  const before = sharedByAll(), font = createSampleFont();
+  for (const m of font.masters) m.groups = { 'public.kern1.A': ['__proto__', 'constructor', 'n'] };
+  try {
+    const { run } = setup({ font });
+    assert.equal((await run('export glyphs')).format, 'glyphs');
+    assert.deepEqual(sharedByAll(), before);
+  } finally { cleanUp(before); }
 });

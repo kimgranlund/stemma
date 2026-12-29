@@ -82,7 +82,8 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   }
   const isBracket = (/** @type {string} */ name) => BRACKET_GLYPH_RE.test(name) && Boolean(font.glyphs[name] && bracketOf(font.glyphs[name]));
 
-  const kernSide = /** @type {Record<string, { kernLeft?: string, kernRight?: string }>} */ ({});
+  // With no prototype: a group may list a name every object has, such as __proto__.
+  const kernSide = /** @type {Record<string, { kernLeft?: string, kernRight?: string }>} */ (Object.create(null));
   const classes = [];
   for (const [g, members] of Object.entries(groups)) {
     const m = /^public\.kern([12])\.(.+)$/.exec(g);
