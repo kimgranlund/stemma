@@ -278,7 +278,8 @@ export async function replayScript(text, { registry, run }) {
     // A line that failed over a name every object has may have written on what they share before it failed (APART_MARK).
     if (replay && err?.sharedName !== undefined && !apart) {
       const said = `${line} failed on replay: ${err?.message ?? err}`;
-      failures.push(said.includes(APART_MARK) ? said : `${said}\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it`);
+      // A line that an operation refuses now stops with the mark too, and the operation says what to do.
+      failures.push(!failed || said.includes(APART_MARK) ? said : `${said}\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it`);
       break;
     }
     apart = isApartMark(raw) || (apart && !failed && raw.trim().startsWith('#'));

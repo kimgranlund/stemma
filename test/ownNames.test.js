@@ -401,10 +401,19 @@ test('an older script stops at a line that failed over such a name, and at an ac
       const older = await replay([line]);
       assert.deepEqual([older.failures.length, older.isAfter], [1, false], line);
       assert.match(older.failures[0], new RegExp(`constructor[^]*put the line "${APART_MARK}" before`), line);
+      assert.equal(older.failures[0].split(APART_MARK).length, 2, line);
       const now = await replay([APART_MARK, '# by agent', line]);
       assert.deepEqual([now.failures, now.isAfter], [[], true], line);
     }
+    // An act saved as run that an operation refuses now stops with the mark too, so the replay does not say to add it.
+    for (const line of [`edit ${OVER[0].op} name=Mid location.wght=500 copy=interpolate -- Mid`, `edit ${compress} -- Compress`]) for (const before of [[], [APART_MARK]]) {
+      const run = await replay([...before, line]);
+      assert.deepEqual([run.failures.length, run.isAfter, run.failures[0].includes(APART_MARK)], [1, false, false], line);
+      assert.match(run.failures[0], /constructor/);
+    }
     // The mark is for the line after it, not for a failed one later.
+    const failed = `# failed (person): edit ${compress} -- Compress`, second = await replay([APART_MARK, failed, failed]);
+    assert.deepEqual([second.failures.length, second.isAfter], [1, false]);
     const later = await replay([APART_MARK, 'find constructor,v / all >> corner | measure turnAngle', `# failed (person): edit ${compress} -- Compress`]);
     assert.deepEqual([later.failures.length, later.isAfter], [1, false]);
     // Live, each says so before its line.
