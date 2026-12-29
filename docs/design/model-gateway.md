@@ -160,6 +160,37 @@ What only Cloudflare can show, and no test here does: that the Worker's file run
 
 It came in three pull requests: the move with this plan, the Worker with its workflow, then the page. None changed what is live.
 
+## A long request goes in steps
+
+Lane: deep. Kim, 29 December 2026, on "make the full typeface" in the public chat: "we need a solution for this. tasks need to be broken down into steps so context doesnt blow up".
+
+**The limits it meets, in order**
+1. An answer's length: 8,000 tokens on the public page, 64,000 locally. The agent put many letters in one call and the answer ended inside it. The chat threw it away and stopped, and the same words sent again end the same way.
+2. The calls of a request: 20 (Kim).
+3. The size of a chat: 60 messages or 96 KB on the public page.
+
+None of the three is raised. Everything below is in the page: the instructions, the tools and the Worker stay as they are, so no paid run and no deploy is needed.
+
+**A cut answer is asked for again.** When an answer ends at its longest length inside a tool call, none of its calls run. The answer is dropped, as one with malformed input is, and a note goes at the end of the last user message, which no reasoning follows: the answer reached its longest length, nothing in it was run, and the next one is to do less, one letter to a call. That is a call of the 20. After two cuts in a row the request stops.
+
+**A stop keeps what was done.** A second cut in a row, a full chat and the end of the calls close the request with a note naming its edits, as the end of the calls does today. So the chat never forgets an edit that is in the font.
+
+**A full chat is folded, and the request goes on.** Before a call that would be over the chat's size, the history is replaced by one message, the summary, and the same request goes on with the calls it has left. It is made by the page, from what the page knows, and costs no call:
+- the designer's own messages, the request whole and earlier ones from the newest back to 4,000 characters;
+- the labels of the edits this request made, those of the steps before it too, the newest 60;
+- which glyphs are drawn and which are empty, by name, read from the font. The empty ones are the list of what is left to draw;
+- the agent's last words, at most 2,000 characters;
+- the skill catalog, the view, and the text of each skill in use, as a first message has them;
+- the line that says to go on with what is left, one letter to a call, and to redo nothing.
+
+All reasoning goes with the old history, since none may move to another one ([preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions), checked 29 December 2026: "start that conversation from a summary instead"). The chat on screen keeps every line, and one more says that the agent goes on from a summary. A request that is over the size again with nothing done since the last fold stops.
+
+**Continue.** When a request ends with two calls or fewer left, or is stopped by a limit, the chat shows a button, "Continue". A press is a new request of 20 calls that starts from the summary. So a whole alphabet is a few presses, each with a report of what is done, and the person decides each time whether to go on. A chat that holds pictures is not folded, since the summary has none: there Continue only sends the request to go on. The button is live until the next message.
+
+**What it does not do.** It does not go on by itself past 20 calls: that limit is Kim's, and each call costs money. It does not make the agent plan the work first: that is a change of its instructions, which waits for the one agreed run.
+
+**How it is checked.** With a stand-in for the API, in `test/chat.test.js`: a cut answer first and after edits, two cuts in a row, a fold in the middle of a request with a skill in use, a fold that does not help, Continue, and a whole alphabet drawn over several requests with each sent request passing the Worker's own check. In the browser, `scripts/public-chat-smoke.cjs`. How well the agent keeps to small calls with a real model is not checked by any of these.
+
 ## Decisions
 
 - **2026-12-29. The public page's chat has no limit of calls a day (Kim).** Kim met the limit on the live page and asked to remove the limits. This takes back "100 calls a day in total and 20 for one visitor" of 28 December, and nothing else of it: a missing key, limit or count still refuses the call, so the settings say `none` in words. The sizes of a request and of an answer stay, and so do the 20 calls after which the page stops one request, as locally. The monthly limit on the key's workspace is now the one bound on the cost. To set a limit again, put a number in `gateway/public/config.json` and deploy.
