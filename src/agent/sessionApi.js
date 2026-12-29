@@ -17,11 +17,15 @@ import { checkRecord } from '../reference/index.js';
 import { changesNothing, refuseDesignersStep } from './commitTools.js';
 import { keepNumbers } from './seqFloor.js';
 
+/** @import { Glyph, Layer } from '../core/types.js' */
+/** @import { LogEntry, SessionShared } from './sessionState.js' */
+/** What the session's lines and tools call on its files service (src/store/files.js). @typedef {{ sample(args: object): unknown, compare(args: object): unknown }} SessionFiles */
+
 const modelTools = createModelTools(registry);
 
 /**
  * Build the API object for a session.
- * @param {any} shared the state and helpers session.js shares with the tool families
+ * @param {SessionShared} shared the state and helpers session.js shares with the tool families
  * @param {{ listeners: Set<(why: string) => void>, canvas: any, selectionSummary: () => string | null, selectionCounts: () => { total: number } }} parts
  */
 export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
@@ -49,7 +53,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * font: the font the components and treatments read their glyphs from, the session's by default;
      * proposalFonts gives a proposal's two.
      */
-    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
+    live(layer = /** @type {Layer} the glyph in view has its layer */ (layerInView(s.preview?.data ?? currentGlyph(), s.master)), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
     /**
      * The font as an open edit proposal found it and as it would leave it: the session's font with the
      * proposal's glyphs (and its masters, when it changes them) in place, so a glyph the proposal does not
@@ -66,10 +70,12 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       };
       return { before: side('before'), after: side('after') };
     },
+    /** Call fn after each change, with why; the answer stops it. @param {(why: string) => void} fn */
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /**
      * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
      * src/agent/images.js). With one set, an edit that places an image it does not hold is refused.
+     * @param {SessionShared['s']['images']} lookup
      */
     useImages(lookup) { s.images = lookup; },
     /** The glyph names the edit view shows, in order. */
@@ -88,7 +94,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      */
     selectionContext() {
       if (!s.selection.size || !s.selectionInChat) return null;
-      const label = selectionSummary();
+      const label = /** @type {string} something is selected */ (selectionSummary());
       const c = selectionCounts();
       const mName = masterName(s.master);
       const ids = [...s.selection];
@@ -110,15 +116,16 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * master. With one address per choice, mark i is choice i. [{ question, n, x, y }]
      */
     questionMarks() {
+      /** @type {{ question: string, n: number, x: number, y: number }[]} */
       const out = [];
       for (const q of s.questions.values()) {
         if (q.status !== 'open') continue;
-        q.at.forEach((a, i) => {
+        q.at.forEach((/** @type {string} */ a, /** @type {number} */ i) => {
           const r = parseAddress(a);
           if ((r.glyph ?? q.glyph) !== s.glyph) return;
           const m = r.master ? masterById(s.font, r.master)?.id : q.master;
           if (m !== s.master) return;
-          const p = findPoint(currentGlyph().layers[m], r.id ?? r.path)?.point;
+          const p = findPoint(/** @type {Layer} */ (/** @type {Glyph} */ (currentGlyph()).layers[m]), /** @type {string} */ (r.id ?? r.path))?.point;
           if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
         });
       }
@@ -132,7 +139,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const q = s.questions.get(id);
       if (!q) return null;
       const state = q.status === 'open' ? 'open' : `answered: ${q.answer.text}`;
-      const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((c, i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
+      const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((/** @type {string} */ c, /** @type {number} */ i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
       return { label: `${q.id} · ${q.question}`, note };
     },
     /**
@@ -178,6 +185,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /**
      * The project's skill files changed (an accepted skill proposal was saved): rebuild the
      * skill set. The chat sees a new signature and sends a fresh catalog with the next message.
+     * @param {SessionShared['s']['projectSkills']} files
      */
     setProjectSkills(files) {
       s.projectSkills = [...files];
@@ -196,7 +204,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     lineEcho: (line) => toolLineEcho(line),
     /** Whether the input of a command call holds a lookup, whose words no message may repeat (modelTools.js). @param {any} input */
     holdsLookup: (input) => inputHoldsLookup(JSON.stringify(input) ?? ''),
-    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request' }} [opts] */
+    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request', sharedName?: string }} [opts] */
     recordLine: (line, opts) => {
       // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
       // goes before each, so the script says CI ran it and a replay runs it under CI's row again.
@@ -327,12 +335,12 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       plainLines(r).forEach((line, i) => api.recordLine(line, { by: 'person', ...(i ? {} : { before }) }));
       return r;
     },
-    /** Tell listeners something changed outside the tools (an export was written). */
+    /** Tell listeners something changed outside the tools (an export was written). @param {string} why */
     notify(why) { emit(why); },
     /**
      * Add an entry to the session log for work done outside the tools (a file written, a checkpoint).
      * Only the session writes its state (P1), so the file service calls this instead of pushing.
-     * @param {Record<string, any>} entry
+     * @param {LogEntry} entry
      */
     record(entry) { s.log.push(entry); },
     /** Hold the point numbers of a font that a checkpoint is made of, so no other point gets one (#1124). @param {any} font */
@@ -340,7 +348,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /**
      * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
      * @param {string} id
-     * @param {Record<string, any>} entry
+     * @param {LogEntry} entry
      */
     settleExport(id, entry) {
       s.exports.delete(id);
@@ -372,9 +380,9 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     },
     /** The reference records as of revision rev are on disk. @param {number} rev */
     referencesSaved(rev) { s.referencesSavedRev = rev; },
-    /** The files service (save, open, export), attached by the page or a test. */
+    /** The files service (save, open, export; src/store/files.js), attached by the page or a test. @type {SessionFiles | null} */
     files: null,
-    /** Record where the font is saved (project id and folder) without touching history. */
+    /** Record where the font is saved (project id and folder) without touching history. @param {SessionShared['s']['font']['project']} project */
     setProject(project) { s.font = { ...s.font, project }; },
   };
   return api;

@@ -93,7 +93,7 @@ import { parseSystemValues, parseSystemNames } from './systemTools.js';
 export { COMMANDS };
 
 /** @import { Font, Layer, Path } from '../core/types.js' */
-/** The session a line runs in (createSession in session.js), which has no type of its own yet (#1025). @typedef {any} Session */
+/** @import { Session } from './session.js' */
 
 /** A value as typed on a line: true, false, null, a number, JSON, or else the text. @param {string} v @returns {unknown} */
 function coerce(v) {
@@ -304,7 +304,7 @@ export const COMMAND_TABLE = {
       return { selected: ids.length };
     }
     const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
-    const set = session.state.sets.get(r.handle);
+    const set = /** @type {NonNullable<ReturnType<typeof session.state.sets.get>>} find just made it */ (session.state.sets.get(r.handle));
     // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
     const ids = set.ids.filter((/** @type {string} */ a) => !isInkAddress(a)).map((/** @type {string} */ a) => a.split('/').pop());
     session.canvas.setSelection(ids, { byAgent: true });
@@ -1047,7 +1047,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
   // "# by ci" marks every act of a CI run, so what it was refused is refused again.
   const marked = text.match(/^#\s*by (\w+)$/)?.[1];
-  if (marked && /** @type {readonly string[]} */ (CALLER_KINDS).includes(marked)) { session.queueHeld?.(marked); return null; }
+  const caller = CALLER_KINDS.find((k) => k === marked);
+  if (caller) { session.queueHeld?.(caller); return null; }
   // The same for an act of the chat's agent held for what its request had changed, which a replay cannot count (scriptFile.js).
   if (isHeldMark(text)) { session.queueHeld?.('agent', true); return null; }
   if (!text) return null;

@@ -76,6 +76,8 @@ import { SurfaceRefusal } from '../core/registry.js';
 /** @import { Glyph } from '../core/types.js' */
 /** @import { SessionShared, SessionState } from './sessionState.js' */
 
+/** What a caller holds: the state's fields, the tools and the API beside them. @typedef {ReturnType<typeof createSession>} Session */
+
 /** The model tools, for the needs each session tool declares (src/surfaces/). */
 const MODEL_TOOLS = createModelTools(registry);
 
