@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
-import { replayScript, HELD_MARK } from '../src/agent/scriptFile.js';
+import { replayScript, ANSWER_MARK, HELD_MARK } from '../src/agent/scriptFile.js';
 import { COMMAND_SPECS, guestPart } from '../src/agent/commandSpecs.js';
 import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
@@ -609,6 +609,58 @@ test('a tool\'s line is one command or one pipeline, and not a command whose ans
   // Only the tool's line: a recorded reference line replays as the agent, as it did.
   assert.doesNotMatch(String(await errorOf(() => s.asAgent(() => runCommand(s, 'reference {"action":"clear"}', { record: false })))), /does not run in this tool/);
   assert.match(String(await errorOf(() => runToolLine(s, 'nonsense', { by: 'agent' }))), /Unknown command "nonsense"/);
+});
+
+test('a call a tool refused is saved as its caller\'s, so a replay refuses it again and goes on (#1281)', async () => {
+  const width = (/** @type {any} */ s) => s.font.glyphs.n.layers['m-light'].width;
+  const call = (/** @type {any} */ s, /** @type {string} */ by, /** @type {string} */ name, /** @type {any} */ input) => tools.dispatch(s, name, input, { by });
+  const start = fresh().font, begun = () => createSession({ font: structuredClone(start), glyph: 'n' });
+  for (const by of GUESTS) {
+    const s = begun(), was = width(s);
+    // The agent may accept a width of its own, so what it is refused is a client's change of the system (the designer's commit is refused
+    // that too, so this leg holds what is written, and the other two what a replay does).
+    if (by === 'agent') await runToolLine(s, 'system set stem=90 --case upper -- Stem', { by: 'mcp' });
+    else await call(s, by, 'edit', { steps: [{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], why: 'Wider' });
+    assert.deepEqual([...s.state.proposals.keys()], ['$p1'], by);
+    const refused = await call(s, by, 'commit', { proposal: '$p1' });
+    assert.ok(refused.isError, by);
+    await runCommand(s, 'edit setWidth width=700 --glyph o -- After');
+    const text = String((await s.scriptFile())?.text), marked = `# by ${by}\n# failed (${by}): commit $p1\n`;
+    assert.equal(text.split(marked).length, 2, text);
+    // As it was saved before: the failed line names its caller, and no line before it does.
+    for (const saved of [text, text.replace(marked, marked.slice(marked.indexOf('\n') + 1))]) {
+      const again = begun();
+      const { failures } = await replayScript(saved, { registry, run: (line, opts) => runCommand(again, line, { record: false, ...opts }) });
+      assert.deepEqual([failures, width(again), again.font.settings?.font?.system, [...again.state.proposals.keys()]], [[], was, s.font.settings?.font?.system, ['$p1']], `${by}: still open`);
+      assert.deepEqual(again.font.glyphs, s.font.glyphs, `${by}: and the line after it ran`);
+    }
+  }
+});
+
+test('an older failed line replays as the caller it names, and only then (#1281)', async () => {
+  const replay = async (/** @type {string[]} */ lines, header = '# stemma-script 3') => {
+    const s = fresh();
+    const { failures } = await replayScript([header, ...lines, ''].join('\n'), { registry, run: (line, opts) => runCommand(s, line, { record: false, ...opts }) });
+    return [failures.length, [...s.state.proposals.keys()].length];
+  };
+  const waits = ['# by mcp', 'edit setWidth width=640 --glyph n -- Wider'];
+  assert.deepEqual(await replay([...waits, '# failed (mcp): commit $p1']), [0, 1]);
+  assert.deepEqual(await replay([...waits, '# failed (person): commit $p1']), [1, 0], 'the designer\'s own failed line is the designer\'s');
+  assert.deepEqual(await replay([...waits, '# failed (someone): commit $p1']), [1, 0], 'and so is one of a caller there is none of');
+  assert.deepEqual(await replay([...waits, '# by mcp', '# failed (agent): commit $p1']), [0, 1], 'a mark that is there counts');
+  const wider = 'edit setWidth width=700 --glyph o -- Wider';
+  assert.deepEqual(await replay(['# by ci', '', `# failed (agent): ${wider}`, ...waits]), [0, 1], 'also across a blank line: CI is refused what the agent is not');
+  assert.deepEqual(await replay([...waits, '# failed (mcp): commit $p1'], '# a text with no header'), [1, 0], 'lines with no header run live');
+  assert.deepEqual(await replay(['# failed (person): edit removeOverlap -- Merge'], '# stemma-script 1'), [1, 1], 'in format 1 every act is the agent\'s, so it is held and not landed');
+  // Marks before a failed line of no known caller still reach it.
+  const s = fresh(), ran = /** @type {string[]} */ ([]);
+  await replayScript(`# stemma-script 13\n${ANSWER_MARK}\n# failed (someone): answer $q1 1`, { registry, run: async (line, opts) => { ran.push(line); return runCommand(s, line, { record: false, ...opts }); } });
+  assert.deepEqual(ran, ['# stemma-script 13', ANSWER_MARK, 'answer $q1 1'], 'no comment is put between');
+  // The designer's own failed call has no mark.
+  const own = fresh();
+  assert.ok((await tools.dispatch(own, 'commit', { proposal: '$p9' }, { by: 'person' })).isError);
+  await runCommand(own, 'edit setWidth width=700 --glyph o -- After');
+  assert.doesNotMatch(String((await own.scriptFile())?.text), /^# by/m);
 });
 
 test('two marked lines that overlap leave the session as it was (#1113)', async () => {

@@ -431,7 +431,7 @@ test('an older script stops at a line that failed over such a name, and at an ac
     // An act has to land before a script is saved.
     await runCommand(s, 'edit setWidth width=700 -- After it');
     const text = String((await s.scriptFile())?.text);
-    assert.deepEqual(['person', 'agent', 'mcp'].map((by) => text.split(`${APART_MARK}\n# failed (${by}): `).length - 1), [5, 2, 2], text);
+    assert.deepEqual(['person', 'agent', 'mcp'].map((by) => text.split(`${APART_MARK}\n${by === 'person' ? '' : `# by ${by}\n`}# failed (${by}): `).length - 1), [5, 2, 2], text);
     const again = createSession({ font: structuredClone(opened), glyph: 'n' });
     const { failures } = await replayScript(text, { registry, run: (l, o) => runCommand(again, l, o) });
     assert.deepEqual([failures, again.font], [[], s.font]);
@@ -442,7 +442,7 @@ test('an older script stops at a line that failed over such a name, and at an ac
     await doors(c, OVER[1]);
     await runCommand(c, 'edit setWidth width=700 -- After it');
     const copied = String((await c.scriptFile())?.text);
-    assert.equal(copied.split(`${APART_MARK}\n# failed (`).length - 1, 3, copied);
+    assert.equal(copied.split(new RegExp(`${APART_MARK}\n(?:# by \\w+\n)?# failed \\(`)).length - 1, 3, copied);
     assert.deepEqual(spoiled(), []);
   } finally { cleanUp(); }
 });

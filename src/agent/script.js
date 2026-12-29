@@ -15,7 +15,7 @@
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
 //   rec.record(line, { by: 'agent', held: true })  // an act the caller policy held: "# by agent" (or mcp, web) goes before it;
 //                                          // held: 'request' writes "# held for its request" instead: held for what its request had changed;
-//                                          // every act of a CI run is marked so too ("# by ci"), failed ones included
+//                                          // every act of a CI run is marked so too ("# by ci"), and so is a line or a tool call of any caller but the designer that failed
 //   rec.queueHeld(); rec.takeHeld()        // replay: the next act runs under the agent's row
 //   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
 //   rec.restart()                          // another font opened: the saved file starts here
@@ -202,7 +202,7 @@ export function scriptRecorder(s, { masterName }) {
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
-      // A marked act that failed (a CI run's refused edit) keeps its mark, so a replay refuses it again.
+      // A marked act that failed (a CI run's refused edit, an MCP client's refused commit) keeps its mark, so a replay refuses it again.
       if (error) { if (idsLine) s.script.push(idsLine); if (seqLine) s.script.push({ ...seqLine, ofFailed: true }); s.script.push(...markLines.map((l) => ({ ...l, ofFailed: true }))); if (held) s.script.push({ line: mark, by }); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
