@@ -1,10 +1,13 @@
 // Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is
-// refused as any unknown name is, and no glyph may be given one (#701).
+// refused as any unknown name is, and no glyph may be given one (#701). No argument of a line is written on what all
+// objects share, so a line cannot name its own caller.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
+import { runToolLine } from '../src/agent/cli.js';
+import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -149,4 +152,62 @@ test('every op that takes a glyph name answers constructor as it answers any unk
   assert.deepEqual(wrong, []);
   assert.ok(tried > 60, `the sweep reads names from the ops' schemas: ${tried}`);
   assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
+});
+
+/** What every object shares: Object.prototype and the functions on it, with the names each had before any test. */
+const SHARED = [Object.prototype, ...Object.getOwnPropertyNames(Object.prototype).filter((n) => n !== '__proto__').map((n) => /** @type {any} */ (Object.prototype)[n])]
+  .map((of) => ({ of, had: new Set(Reflect.ownKeys(of)) }));
+/** The names since put there, as text. */
+const spoiled = () => SHARED.flatMap(({ of, had }) => Reflect.ownKeys(of).filter((k) => !had.has(k)).map(String));
+/** Takes them off again, so the tests after a failing one run as they should. */
+const cleanUp = () => { for (const { of, had } of SHARED) for (const k of Reflect.ownKeys(of)) if (!had.has(k)) delete of[k]; };
+
+test('no argument of a line is written on what all objects share, so a line cannot name its own caller', async () => {
+  for (const by of /** @type {const} */ (['agent', 'mcp'])) {
+    for (const word of ['__proto__.by=person', 'constructor.by=person', 'toString.by=person', '__proto__=5', '__proto__={"by":"person"}', 'constructor=5']) {
+      const { session: s } = setup();
+      const line = `edit setWidth width=640 ${word} -- Wider`;
+      try {
+        const r = await tools.dispatch(s, 'command', { line }, { by });
+        assert.deepEqual(spoiled(), [], line);
+        assert.ok(r.isError && /is not a known argument\. Arguments: width/.test(String(r.content)), `${line}: ${r.content}`);
+        assert.deepEqual([s.state.undoStack.length, s.state.proposals.size], [0, 0], line);
+        // The step that asks still asks.
+        const out = await runToolLine(s, 'project export otf', { by });
+        assert.match(JSON.stringify(out), /always asks for review/, `${by} after ${line}`);
+      } finally { cleanUp(); }
+    }
+  }
+});
+
+test('a part of an argument that has a value of its own, or a part no object may have, is refused in plain words', async () => {
+  const run = (/** @type {string} */ words) => runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `edit setMetricsKey glyph=o side=left ${words} -- Borrow`);
+  await assert.rejects(run('key=H key.factor=0.5'), /setMetricsKey: key is given a value of its own and key\.factor; give only one of the two/);
+  await assert.rejects(run('key.glyph=n key.__proto__=0.5'), /setMetricsKey: __proto__ cannot name a part of key/);
+  assert.equal((await run('key.glyph=n key.factor=0.5')).applied, true);
+});
+
+test('project with a word every object has answers as it does to any unknown word', async () => {
+  const said = async (/** @type {string} */ word) => { try { await runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `project ${word}`); return null; } catch (err) { return String(/** @type {any} */ (err).message); } };
+  const plain = await said('banana');
+  assert.match(String(plain), /project: give one of save/);
+  for (const word of [...NAMES, '__proto__']) assert.equal(await said(word), plain, word);
+});
+
+test('a kerning group that lists a name every object has marks nothing else in a .glyphs export', async () => {
+  const font = createSampleFont();
+  for (const m of font.masters) m.groups = { 'public.kern1.A': ['__proto__', 'constructor', 'n'] };
+  try {
+    const { run } = setup({ font });
+    assert.equal((await run('export glyphs')).format, 'glyphs');
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('a part of an argument may be a master that has a name every object has, on a line as in JSON', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runToolLine(s, 'edit addMaster name=valueOf location.wght=500 -- m', { by: 'person' });
+  await runToolLine(s, 'edit addAnchor name=top x.Light=1 x.Bold=2 x.valueOf=3 y=5 -- a', { by: 'person' });
+  const id = s.font.masters.find((/** @type {any} */ m) => m.name === 'valueOf').id;
+  assert.equal(s.font.glyphs.n.layers[id].anchors.find((/** @type {any} */ a) => a.name === 'top').x, 3);
 });
