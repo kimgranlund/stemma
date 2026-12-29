@@ -148,7 +148,12 @@ export function register(registry) {
             // A pair on a group this master does not have would never apply here.
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
             if (keep && kerning[l]?.[r] !== undefined) continue;
-            if (isSharedRow(kerning, l)) { leftOut.add(l); continue; }
+            if (isSharedRow(kerning, l)) {
+              // What a script made of this row before was no kerning, so there is nothing to give again (#1276).
+              if (l === '__proto__') return ctx.fail(`${src.name} has kerning under the name __proto__, which Stemma cannot copy. Rename the glyph, or take the kerning out with tidyKerning where the font has no such glyph, then copy`);
+              leftOut.add(l);
+              continue;
+            }
             (kerning[l] ??= {})[r] = scale(v);
             n++;
           }
@@ -157,7 +162,7 @@ export function register(registry) {
         }
         if (!changed.size) return ctx.fail(`give masters other than ${src.name} to copy its kerning into`);
         for (const [name, list] of Object.entries(skipped)) ctx.warn('missingGroup', `${list.length} pair${list.length === 1 ? '' : 's'} not copied to ${name}, which lacks their kerning groups: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ', ...' : ''}`);
-        if (leftOut.size) ctx.warn('nameNotCopied', `the kerning of ${[...leftOut].join(', ')} is not copied: Stemma cannot copy it under that name. Rename the glyph, then copy the kerning`);
+        if (leftOut.size) ctx.warn('nameNotCopied', `the kerning of ${[...leftOut].join(', ')} is not copied: Stemma cannot copy it under that name. To have it there, rename the glyph and copy the kerning again`);
         replaceMasters(font, changed);
         return { factor, from: src.name, pairs };
       }

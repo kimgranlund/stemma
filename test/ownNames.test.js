@@ -215,26 +215,43 @@ test('a part of an argument may be a master that has a name every object has, on
   assert.equal(s.font.glyphs.n.layers[id].anchors.find((/** @type {any} */ a) => a.name === 'top').x, 3);
 });
 
-/** Kerning a file can hold, under two names every object has and one it has not. */
-const kerned = () => {
+/** Kerning a file can hold, under a name every object has and one it has not. @param {string} name */
+const kerned = (name) => {
   const font = /** @type {any} */ (createSampleFont());
-  for (const m of font.masters) { m.groups = {}; m.kerning = JSON.parse('{"__proto__":{"reviewThreshold":100000,"glyphs":100000},"constructor":{"keys":5},"n":{"o":-10}}'); }
+  for (const m of font.masters) { m.groups = {}; m.kerning = JSON.parse(`{"${name}":{"reviewThreshold":100000,"keys":5},"n":{"o":-10}}`); }
   return font;
 };
+/** A blend over such kerning, and a copy of it. @type {{ op: string, args: any }[]} */
+const OVER = [
+  { op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } },
+  { op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } },
+];
 
 test('kerning under a name every object has is left out of a new master and of a copy, as before, and said', () => {
-  for (const step of [
-    { op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } },
-    { op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } },
-  ]) {
-    const font = kerned();
+  for (const step of OVER) for (const name of ['constructor', 'toString']) {
+    const font = kerned(name), without = /** @type {any} */ (structuredClone(font));
+    for (const m of without.masters) delete m.kerning[name];
+    if (step.op === 'transformKerning') font.masters[1].kerning = without.masters[1].kerning = {};
+    try {
+      const { font: after, warnings } = registry.apply(font, step), plain = registry.apply(without, step);
+      assert.deepEqual(spoiled(), [], step.op);
+      assert.deepEqual(after.masters.at(-1), plain.font.masters.at(-1), 'the master is the one a font without that row gets');
+      assert.deepEqual(after.masters.at(-1).kerning, { n: { o: -10 } }, step.op);
+      assert.match(JSON.stringify(warnings), new RegExp(`the kerning of ${name} is not .*rename the glyph and`), step.op);
+      assert.deepEqual(Object.keys(after.masters[0].kerning), [name, 'n'], step.op);
+    } finally { cleanUp(); }
+  }
+});
+
+test('kerning under __proto__ stops a blend and a copy with a word, and both run once it is tidied away', () => {
+  for (const step of OVER) {
+    const font = kerned('__proto__');
     if (step.op === 'transformKerning') font.masters[1].kerning = {};
     try {
-      const { font: after, warnings } = registry.apply(font, step);
+      assert.throws(() => registry.apply(font, step), /Light has kerning under the name __proto__, which Stemma cannot (blend|copy)\. Rename the glyph, or take the kerning out with tidyKerning/, step.op);
       assert.deepEqual(spoiled(), [], step.op);
-      assert.deepEqual(after.masters.at(-1).kerning, { n: { o: -10 } }, step.op);
-      assert.match(JSON.stringify(warnings), /the kerning of __proto__, constructor is not .*Rename the glyph, then/, step.op);
-      assert.deepEqual(Object.keys(after.masters[0].kerning), ['__proto__', 'constructor', 'n'], step.op);
+      const tidied = registry.apply(font, { op: 'tidyKerning', args: { masters: 'all' } }).font;
+      assert.deepEqual(registry.apply(tidied, step).font.masters.at(-1).kerning, { n: { o: -10 } }, step.op);
     } finally { cleanUp(); }
   }
 });
@@ -266,6 +283,15 @@ test('the review threshold and the counts of an act are read from the font and t
       assert.equal(decide('agent', { glyphs: 25, ops: ['setWidth'] }, settingsOf(f).agent).verdict, 'propose');
     }
     assert.throws(() => decide('agent', { ops: ['setWidth'] }, settingsOf(font).agent), /decide: glyphs must be a number/);
+    // An object and a list planted: what has to ask still asks, whatever the font says of itself.
+    const loose = { reviewThreshold: { glyphs: 100000 }, alwaysPropose: [] };
+    Object.assign(Object.prototype, { ...loose, rounding: { x: 1 }, agent: loose, settings: { agent: loose } });
+    for (const f of [null, font, { ...font, settings: {} }, { ...font, settings: { agent: null, font: 5 } }, { ...font, settings: { agent: {}, font: {} } }]) {
+      const { agent, font: own } = settingsOf(f);
+      assert.equal(decide('agent', { glyphs: 25, ops: ['setWidth'] }, agent).verdict, 'propose');
+      assert.equal(decide('agent', { glyphs: 1, ops: ['removeOverlap'] }, agent).verdict, 'propose');
+      assert.ok(!Object.hasOwn(own.rounding, 'x'));
+    }
   } finally { cleanUp(); }
 });
 

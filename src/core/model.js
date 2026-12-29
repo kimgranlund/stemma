@@ -952,8 +952,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
  * @param {Font | null | undefined} font
  */
 export function settingsOf(font) {
-  // Own values only: a number planted on what all objects share sets no threshold (#1276).
-  const all = ownOf(ownOf(font)?.settings), f = ownOf(all?.font) ?? {}, a = ownOf(all?.agent) ?? {}, threshold = ownOf(a.reviewThreshold);
+  // Own values only: nothing planted on what all objects share is read as a setting (#1276).
+  const none = Object.create(null);
+  const all = ownOf(ownOf(font)?.settings), f = ownOf(all?.font ?? {}) ?? none, a = ownOf(all?.agent ?? {}) ?? none, threshold = ownOf(a.reviewThreshold);
   // The caller policy (src/core/policy.js) refuses a threshold that is not a count and a list that is
   // not a list, so a hand-edited settings file ("50", null) is read here: a number in a string is
   // taken, and anything else falls back to the default, rather than every edit throwing.
@@ -962,7 +963,7 @@ export function settingsOf(font) {
   const glyphs = Number.isFinite(given) && given >= 0 ? given : DEFAULT_SETTINGS.agent.reviewThreshold.glyphs;
   const alwaysPropose = Array.isArray(a.alwaysPropose) ? a.alwaysPropose.filter((/** @type {unknown} */ x) => typeof x === 'string') : DEFAULT_SETTINGS.agent.alwaysPropose;
   return {
-    font: { ...DEFAULT_SETTINGS.font, ...f, rounding: { ...DEFAULT_SETTINGS.font.rounding, ...(f.rounding ?? {}) } },
+    font: { ...DEFAULT_SETTINGS.font, ...f, rounding: { ...DEFAULT_SETTINGS.font.rounding, ...f.rounding } },
     agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...threshold, glyphs }, alwaysPropose },
   };
 }
