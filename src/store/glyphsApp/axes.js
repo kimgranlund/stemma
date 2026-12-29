@@ -2,8 +2,8 @@
 // upgraded by glyphs2.js), as glyphsLib 6.17.2 builds them for fontmake (minimal mode).
 // A port of builder/axes.py (to_designspace_axes, AxisDefinition.get_user_loc,
 // update_mapping_from_instances, _choose_instance_or_master_mapping, _extend_to_masters,
-// _trim_to_masters) and builder/instances.py (_to_designspace_instance) with
-// builder/names.py (build_stylemap_names), read on 12 December 2026.
+// _trim_to_masters) and builder/instances.py (_to_designspace_instance), read on 12 December 2026.
+// The names that link styles are src/core/styleMap.js.
 //
 // The mapping of an axis comes from, in order:
 //   the font's Axis Mappings parameter  { tag: { user: design } }
@@ -12,6 +12,7 @@
 // Without any of them the axis is an identity (design values are user values).
 // Disabled custom parameters count as absent, as in glyphsLib's minimal mode.
 
+import { stylemapNames } from '../../core/styleMap.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
@@ -208,24 +209,6 @@ export function designspaceAxes(src, axes, masters, def) {
   // No axis left: glyphsLib's last resort, a Weight axis at 400 that does nothing (fontmake issue 644).
   if (!out.length && axes.length) { const w = axes.find((a) => a.tag === 'wght') ?? axes[0]; out.push({ name: w.name, tag: w.tag, hidden: w.hidden, min: 400, max: 400, default: 400, map: null }); }
   return { axes: out, unmapped };
-}
-
-/** glyphsLib's _get_linked_style and build_stylemap_names. @param {string | undefined} familyName @param {string} styleName @param {boolean} isBold @param {boolean} isItalic @param {string | undefined} linkStyle */
-export function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
-  const styleMapStyleName = [isBold ? 'bold' : '', isItalic ? 'italic' : ''].filter(Boolean).join(' ') || 'regular';
-  let linked = linkStyle;
-  if (!linked || linked === 'Regular') {
-    const parts = [];
-    let isRegular = !(isBold || isItalic), bold = isBold, italic = isItalic;
-    for (const part of String(styleName).split(/\s+/).filter(Boolean).reverse()) {
-      if (part === 'Regular' && isRegular) isRegular = false;
-      else if (part === 'Bold' && bold) bold = false;
-      else if ((part === 'Italic' || part === 'Oblique') && italic) italic = false;
-      else parts.unshift(part);
-    }
-    linked = parts.join(' ');
-  }
-  return { styleMapFamilyName: linked ? `${familyName ?? ''} ${linked}` : familyName, styleMapStyleName };
 }
 
 /** A localised property's value (dflt or ENG first), or a plain one. @param {GlyphsProperty[] | undefined} list @param {string} key @returns {string | undefined} */

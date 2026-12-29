@@ -51,6 +51,7 @@
     "smart.js",
     "spacing.js",
     "stroke.js",
+    "styleMap.js",
     "svgpath.js",
     "text.js",
     "unicode.js",
