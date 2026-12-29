@@ -309,7 +309,7 @@ function writeDesignspace(font, ufoDirs) {
     // An axis with a <map> keeps its user-space range: master locations are design coordinates.
     if (/<map\b/.test(a.inner ?? '')) return a;
     return {
-      ...a, name: a.name ?? REGISTERED_AXES[a.tag] ?? a.tag,
+      ...a, name: a.name ?? (Object.hasOwn(REGISTERED_AXES, a.tag) ? REGISTERED_AXES[a.tag] : a.tag),
       minimum: Math.min(...vals, a.minimum ?? Infinity), maximum: Math.max(...vals, a.maximum ?? -Infinity),
       default: Number.isFinite(own) ? /** @type {number} */ (own) : a.default ?? vals[0], inner: a.inner ?? '',
     };

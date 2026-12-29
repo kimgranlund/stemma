@@ -474,6 +474,11 @@ test('an axis with no tag or no name gets one, every number stays on it, and a s
     const empty = reread(change);
     assert.deepEqual([empty.said, empty.font.masters.map((/** @type {any} */ m) => Object.values(m.location)), empty.saved.match(/<axis /g).length], [[], [[300], [700]], 1]);
   }
+  // Beside an axis whose name or tag is there and empty, a number with no name is still on the one that has none.
+  for (const other of ['tag="" name="Width"', 'tag="wdth" name=""']) {
+    const beside = reread((t) => noNames(noName(t)).replace('</axes>', `<axis ${other} minimum="75" maximum="125" default="100"/></axes>`));
+    assert.deepEqual([beside.said, beside.font.masters.map((/** @type {any} */ m) => m.location.wght)], [[weight], [300, 700]], other);
+  }
   // A variable font's range with no name is of that axis too.
   const vf = '<variable-fonts><variable-font name="VF"><axis-subsets><axis-subset userminimum="300" usermaximum="500"/></axis-subsets></variable-font></variable-fonts></designspace>';
   assert.match(reread((t) => noNames(noName(t)).replace('</designspace>', vf)).saved, /<axis-subset name="Weight" userminimum="300" usermaximum="500"\/>/);
