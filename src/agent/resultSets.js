@@ -132,6 +132,7 @@ export function createResultSets(fontOf) {
     /** How many times the sets were cleared, which is once for each font opened: a caller that awaits compares it to know whether its font is still the open one. */
     opened: () => opened,
     get size() { return sets.size; },
+    /** @returns {Generator<[string, ResultSet], void>} */
     *entries() { for (const [k, v] of sets) yield [k, view(v)]; },
     [Symbol.iterator]() { return this.entries(); },
   };

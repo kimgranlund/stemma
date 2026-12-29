@@ -24,6 +24,10 @@ import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
 
+/** @import { Font, Glyph, Layer, Master } from '../core/types.js' */
+/** Where an intermediate layer stands. @typedef {{ id: string, master: string }} Brace */
+/** A meaning a word has. @typedef {{ id: string, scheme: string }} Sense */
+
 /** How many lines of one proposal context gives: a whole system is some 23 for each master. */
 const MOST_LINES = 20;
 
@@ -52,7 +56,10 @@ function alone(font, names) {
 
 const docTools = createModelTools(registry);
 
-/** shared: the session's state and helpers, built by createSession in session.js. */
+/** The measures and the treatments by an id that may name none. */
+const byId = /** @type {Record<string, (typeof measures)[keyof typeof measures] | undefined>} */ (measures), treatmentOf = /** @type {Record<string, (typeof treatments)[keyof typeof treatments] | undefined>} */ (treatments);
+
+/** shared: the session's state and helpers, built by createSession in session.js. @param {import('./sessionState.js').SessionShared} shared */
 export function readTools(shared) {
   const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow, screenNow, screenManifest } = shared;
 
@@ -63,6 +70,7 @@ export function readTools(shared) {
    * (test/modelTools.test.js holds it to 85% of MAX_RESULT_CHARS).
    */
   function describeAll() {
+    /** @type {Record<string, string[]>} */
     const operations = {};
     // An op kept out of the edit tool's list (agent: 'line') is left out here too; describe(<op>) and the page of system explain it.
     for (const o of registry.list()) if (!registry.get(o.name)?.agent) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
@@ -86,6 +94,7 @@ export function readTools(shared) {
     return toolDocs;
   }
 
+  /** @type {ReturnType<typeof docTools.definitions> | null} */
   let toolDocs = null;
 
   /** Whether such a text names something inspect can read: a set, or an address in a glyph that has it (a glyph, a master and an id from another editor may hold spaces). @param {string} ref */
@@ -93,7 +102,7 @@ export function readTools(shared) {
     if (s.sets.has(ref)) return true;
     const a = parseAddress(ref), g = glyphNamed(s.font, a.glyph ?? s.glyph), id = a.id ?? a.path;
     return !!g && sourceTargets(g).some((t) => {
-      const layer = layerInView(g, t), m = measureLayer(layer);
+      const layer = /** @type {Layer} */ (layerInView(g, t)), m = measureLayer(layer);
       return [m.nodes, m.handles, m.segments, m.paths].some((x) => x.has(id)) || [...(layer.anchors ?? []), ...(layer.components ?? [])].some((x) => x.id === id);
     });
   }
@@ -107,8 +116,8 @@ export function readTools(shared) {
         masters: s.font.masters.map((m) => m.name),
         glyphs: Object.keys(s.font.glyphs),
         glyph: s.glyph,
-        unicodes: (currentGlyph().unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
-        metrics: Object.fromEntries(Object.entries(currentGlyph().layers).map(([mid, layer]) => {
+        unicodes: (/** @type {Glyph} */ (currentGlyph()).unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
+        metrics: Object.fromEntries(Object.entries(/** @type {Glyph} */ (currentGlyph()).layers).map(([mid, layer]) => {
           const mm = layerMetrics(layer, s.font);
           return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
         })),
@@ -155,8 +164,8 @@ export function readTools(shared) {
       const handle = name ?? shared.nextId('$c');
       s.sets.set(handle, result);
       highlightSet(handle);
-      const names = [...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))];
-      s.lastFind = { handle, count: result.count, glyphIds: names.map((n) => glyphIdOf(s.font, n)).filter(Boolean) };
+      const names = /** @type {string[]} */ ([...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))]);
+      s.lastFind = { handle, count: result.count, glyphIds: /** @type {string[]} */ (names.map((n) => glyphIdOf(s.font, n)).filter(Boolean)) };
       s.log.push({ tool: 'find', selector: String(selector), handle, count: result.count });
       emit('find');
       const { ids, parsed, ...concise } = result;
@@ -192,13 +201,13 @@ export function readTools(shared) {
      * @param {string | string[]} [ref]
      */
     measure(prop, ref = '@selection') {
-      const m = measures[vocab.resolve(prop, { expect: 'property' }) ?? prop];
+      const m = byId[vocab.resolve(prop, { expect: 'property' }) ?? prop];
       if (!m) throw new Error(`Unknown measure ${prop}. Measures: ${Object.keys(measures).join(', ')}`);
       let list = ref;
       if (typeof list === 'string' && list.startsWith('$')) {
         const set = s.sets.get(list);
         if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
-        refuseComponents(set.parsed, 'measure');
+        refuseComponents(/** @type {{ element?: string } | undefined} */ (set.parsed), 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
       if (list === undefined || list === '@selection') {
@@ -213,7 +222,7 @@ export function readTools(shared) {
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
-      const isComponent = (/** @type {any} */ a) => Object.values(glyphNamed(s.font, a.glyph ?? s.glyph)?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
+      const isComponent = (/** @type {ReturnType<typeof parseAddress>} */ a) => Object.values(glyphNamed(s.font, a.glyph ?? s.glyph)?.layers ?? {}).some((l) => l.components?.some((c) => c.id === (a.id ?? a.path)));
       if (addrs.some(isComponent)) refuseComponents({ element: 'component' }, 'measure');
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
       if (glyphs.length > 1) {
@@ -222,14 +231,15 @@ export function readTools(shared) {
         if (unknown.length) throw noGlyph(s.font, unknown);
         keepApart({ replay: shared.whoNow().replay, script: shared.script }, glyphs);
         const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
-        const key = Object.keys(measures).find((k) => measures[k] === m);
+        const key = Object.keys(measures).find((k) => byId[k] === m);
         return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
+          /** @type {Record<string, Record<string, object>>} */
           const perGlyph = {};
           if (m === measures.handleBalance) {
             /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
             const by = {};
             for (const r of results) rowOf(by, r.glyph)[masterName(r.master)] = r.values;
-            return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, idsByGlyph[n])])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
+            return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, /** @type {string[]} */ (idsByGlyph[n]))])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
           }
           for (const r of results) rowOf(perGlyph, r.glyph)[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
           return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
@@ -238,15 +248,17 @@ export function readTools(shared) {
       const glyphName = glyphs[0] ?? s.glyph;
       const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
-      const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
+      // The type leaves out one case: an address with neither an id nor a path gives null here, to which most measures answer null.
+      const ids = /** @type {string[]} */ ([...new Set(addrs.map((a) => a.id ?? a.path))]);
       if (m === measures.handleBalance) {
-        const compared = compareHandles(Object.fromEntries(sourceTargets(g).map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(layerInView(g, t), id)]))])), ids.filter((id) => id != null));
+        const compared = compareHandles(Object.fromEntries(sourceTargets(g).map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(/** @type {Layer} */ (layerInView(g, t)), id)]))])), ids.filter((id) => id != null));
         return { measure: prop, units: HANDLE_UNITS, glyph: glyphName, compared, ...alone(s.font, [glyphName]) };
       }
+      /** @type {Record<string, object>} */
       const per = {};
       // Every source of the glyph: its masters, then its intermediate layers (Light~i1).
       for (const t of sourceTargets(g)) {
-        per[masterName(t)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(layerInView(g, t), id))]));
+        per[masterName(t)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(/** @type {Layer} */ (layerInView(g, t)), id))]));
       }
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
     },
@@ -302,7 +314,7 @@ export function readTools(shared) {
       const note = 'width is the advance width (what "how wide" means); left and right are the sidebearings; bounds is the outline box.';
       /** @param {string} name @param {string} mid @param {any} bounds */
       const row = (name, mid, bounds) => {
-        const layer = layerInView(s.font.glyphs[name], mid);
+        const layer = /** @type {Layer} */ (layerInView(s.font.glyphs[name], mid));
         const mm = layerMetrics(layer, s.font, bounds);
         const b = mm.bounds;
         return {
@@ -312,6 +324,7 @@ export function readTools(shared) {
       };
       /** @param {{ glyph: string, master: string, bounds: any }[]} results */
       const answer = (results) => {
+        /** @type {Record<string, Record<string, ReturnType<typeof row>>>} */
         const out = Object.fromEntries(names.filter((n) => glyphNamed(s.font, n)).map((n) => [n, {}]));
         for (const r of results) {
           const g = glyphNamed(s.font, r.glyph);
@@ -334,11 +347,11 @@ export function readTools(shared) {
         return { unit: 'fontUnit', note, glyphs: glyphsOut, ...(problems.size ? { problems: [...problems] } : {}), ranIn: s.pool ? 'workers' : 'main thread' };
       });
     },
-    /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
+    /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. @param {string} [ref] */
     render(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
-      const m = masterById(s.font, masterOfTarget(s.master));
+      const m = /** @type {Master} */ (masterById(s.font, masterOfTarget(s.master)));
       // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
       const shown = layerShown(g, s.master, true);
       if (!shown) throw new Error(`${g.name} has no drawing in ${m.name}`);
@@ -357,29 +370,30 @@ export function readTools(shared) {
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       // Every layer a glyph is drawn from, its intermediate layers too, under its own target (#700).
-      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((im) => g.intermediates?.[im.id]).map((im) => [`${im.master}~${im.id}`, g.intermediates[im.id]])];
-      const skipped = (g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((sk) => ({
+      /** @type {(g: Glyph) => [string, Layer][]} */
+      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((/** @type {Brace} */ im) => g.intermediates?.[im.id]).map((/** @type {Brace} */ im) => [`${im.master}~${im.id}`, g.intermediates?.[im.id]])];
+      const skipped = (/** @type {Glyph} */ g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((/** @type {{ id: string, target: string, reason: string }} */ sk) => ({
         glyph: g.name, master: masterName(target), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));
       // Masters that pair as stored and not as drawn, which a variable font refuses. A treatment on a crossing removes the glyph's
       // overlaps first, and strokes can cross on a line in one master and on a curve in another. Not said of a treatment that is not
       // drawn (skipped says so), of lines drawn per master on purpose (hatchWarnings.js), or of a glyph the default master lacks, which that font leaves out.
-      const apart = (g) => {
+      const apart = (/** @type {Glyph} */ g) => {
         const font = proposed ?? s.font, sources = sourcesOf(g);
         if (sources.length < 2 || !g.layers[defaultMasterOf(font).id] || !sources.some(([, l]) => l.treatments?.length)) return [];
         const live = sources.map(([target, l]) => liveOf(l, target, font));
         if (live.some((r) => r.skipped.length) || perMasterReason(live.flatMap((r) => r.layer.paths))) return [];
-        const problem = (layers) => pairingProblem(layers.map((l) => l.paths.filter((path) => path.closed)));
+        const problem = (/** @type {Layer[]} */ layers) => pairingProblem(layers.map((l) => l.paths.filter((path) => path.closed)));
         const why = problem(sources.map(([, l]) => l)) ? null : problem(live.map((r) => r.layer));
         if (!why) return [];
         // The treatments that do it alone; none when only two together do.
-        const idsOf = ([, l]) => (l.treatments ?? []).map((t) => t.id), ids = [...new Set(sources.flatMap(idsOf))];
+        const idsOf = (/** @type {[string, Layer]} */ [, l]) => (l.treatments ?? []).map((t) => t.id), ids = [...new Set(sources.flatMap(idsOf))];
         const by = ids.filter((id) => problem(sources.map(([target, l]) => liveLayer(l, treatmentEnv(font, target), { only: [id] }).layer)));
         const it = by.length === 1 ? 'it' : 'them', everywhere = by.every((id) => sources.every((x) => idsOf(x).includes(id)));
         return [{ glyph: g.name, master: '', code: 'incompatible', message: `with ${by.length ? by.join(', ') : 'its treatments'} drawn in, ${why}: a variable font that holds ${g.name} is refused. ${everywhere ? `Detach ${it}, or redraw the glyph so that its strokes cross on the same segments in every master` : `Attach ${it} in every master, or detach ${it}`}` }];
       };
       // Nodes that overshoot past an overshoot zone of their master (issue #78). Cheap, so read here.
-      const zones = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => {
+      const zones = (/** @type {Glyph} */ g) => Object.entries(g.layers).flatMap(([mid, layer]) => {
         const m = masterById(s.font, mid);
         return m?.zones ? checkZones(layer, m).map((w) => ({ glyph: g.name, master: m.name, code: w.code, message: w.message })) : [];
       });
@@ -387,7 +401,7 @@ export function readTools(shared) {
       // A proposal is read with its own glyphs in place, so a glyph and what it places can arrive together.
       // Otherwise the font is read when asked, not before the pool's job: an edit may land during it (P6).
       const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
-      const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
+      const broken = (/** @type {Glyph} */ g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
         glyph: g.name, master: targetLabel(font, b.target), code: 'brokenComponent',
         message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${glyphNamed(font, b.base) ? `is not drawn in ${masterName(splitTarget(b.target)[0])}` : 'is not in the font'}, so it draws nothing`,
       }));
@@ -407,14 +421,14 @@ export function readTools(shared) {
           warnings: results.flatMap((r) => {
             const g = glyphNamed(s.font, r.glyph);
             const live = g && sourcesOf(g).some(([, l]) => l.treatments?.length) ? [...skipped(g), ...apart(g)] : [];
-            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g), ...smart(g)] : []), ...live];
+            return [...r.warnings.map((/** @type {{ master: string, code: string, message: string }} */ w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g), ...smart(g)] : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
         }));
       }
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
-        ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
+        ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(/** @type {string} */ (w.master)), code: w.code, message: w.message })),
         ...zones(g),
         ...broken(g),
         ...smart(g),
@@ -434,6 +448,7 @@ export function readTools(shared) {
     /**
      * Operations, vocabulary terms and the glossary, and the command line: describe("commands") lists every command, and
      * a name that is a command too gets its command's flags beside its page. Read-only.
+     * @param {string} [name]
      */
     describe(name) {
       if (!name) return describeAll();
@@ -443,7 +458,7 @@ export function readTools(shared) {
     },
   };
 
-  /** What describe says of a name, its command line aside. @param {string} name */
+  /** What describe says of a name, its command line aside. @param {string} name @returns {Record<string, unknown>} */
   function pageOf(name) {
     if (registry.has(name)) return opPage(registry.canonical(name));
     // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
@@ -459,26 +474,27 @@ export function readTools(shared) {
       limits: 'Default 3 matches, maximum 10 per page. Metadata is limited to 4096 bytes. A cursor lasts only in this session. Keep the pin and occurrenceId for later inspection.',
     };
     if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
-    if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
+    if (/^(ui|screen|view)$/i.test(name)) return /** @type {Record<string, unknown>} */ (screenManifest());
     if (/^surfaces?$/i.test(name)) return surfacePage();
     if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
     const id = vocab.resolve(name);
     if (id) {
       const c = vocab.get(id);
       if (c.scheme === 'operation' && registry.has(id)) return opPage(id);
-      const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
+      const other = vocab.senses(name).filter((/** @type {Sense} */ x) => x.id !== id).map((/** @type {Sense} */ x) => `${x.id} (${x.scheme})`);
       const more = other.length ? { otherSenses: other } : {};
-      if (treatments[id]) {
-        return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
+      const treatment = treatmentOf[id];
+      if (treatment) {
+        return { ...vocab.describe(id), appliesTo: treatment.appliesTo, params: treatment.params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
       }
       return { ...vocab.describe(id), ...more };
     }
     const senses = vocab.senses(name);
-    if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
+    if (senses.length) return { ambiguous: name, senses: senses.map((/** @type {Sense} */ x) => vocab.describe(x.id)) };
     // A CLI command with no model tool and no word of its own (gesture, explain, man ...): its declaration.
     if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name, shared.whoNow().caller) };
     const style = vocab.style(name);
-    if (style) return vocab.describe(style);
+    if (style) return /** @type {Record<string, unknown>} */ (vocab.describe(style));
     s.words.add(name, { source: 'describe' });
     throw new Error(`Nothing called "${name}". Try describe() for the list.`);
   }
@@ -500,7 +516,7 @@ function opPage(name) {
   };
 }
 
-/** The first sentence of a summary: up to the first . ! or ? that ends the text or comes before a space (not the one in e.g., i.e., etc. or vs.), or all of it. */
+/** The first sentence of a summary: up to the first . ! or ? that ends the text or comes before a space (not the one in e.g., i.e., etc. or vs.), or all of it. @param {string} text */
 function firstSentence(text) {
   const m = /^[\s\S]*?(?<!\b(?:e\.g|i\.e|etc|vs))[.!?](?=\s|$)/.exec(text);
   return m ? m[0] : text;
