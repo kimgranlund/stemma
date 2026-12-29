@@ -38,7 +38,7 @@ export function snapshot(site) {
       const name = folder + entry.name;
       if (entry.isDirectory()) { collect(name + '/'); continue; }
       const guide = name.startsWith('design-system/') && runtime.includes(name.slice('design-system/'.length));
-      const editor = /^(?:src\/(?:[\w.-]+\/)*(?:[\w.-]+\.(?:js|mjs|css|json|svg)|LICENSE)|index\.html|preview\.json|replay\/[\w-]+\.sse)$/.test(name);
+      const editor = /^(?:src\/(?:[\w.-]+\/)*(?:[\w.-]+\.(?:js|mjs|css|json|svg|png|woff2|txt)|LICENSE)|index\.html|preview\.json|replay\/[\w-]+\.sse)$/.test(name);
       if (!entry.isFile() || (!guide && !editor)) {
         throw new Error('Unexpected review file ' + name);
       }
