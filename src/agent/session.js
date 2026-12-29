@@ -132,7 +132,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       .filter((addr) => !isInkAddress(addr))
       .map(parseAddress)
       .filter((a) => (a.glyph == null || a.glyph === glyphName) && (a.master == null || a.master === '*' || a.master === mName || a.master === masterId))
-      // The type leaves out one case: an address with neither an id nor a path gives null here.
       .map((a) => /** @type {string} */ (a.id ?? a.path));
   }
 

@@ -8,6 +8,7 @@ import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
 
+/** @import { SpecimenRecord } from '../reference/record.js' */
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { UiManifest } from './screenView.js' */
 /** @import { UndoStep } from './unseen.js' */
@@ -15,8 +16,7 @@ import { skillsFor } from '../skills/index.js';
 /** @import { FieldChange } from '../core/projectFields.js' */
 /** @import { CallerKind } from '../core/policy.js' */
 /** @import { ScriptEntry } from './scriptCommitted.js' */
-/** Something kept under a $ id until the person answers it: a proposal, an export, a ticket or a question. Its shape is its tool's. References are kept the same way, by their own ids. @typedef {any} Held */
-/** An intermediate layer in the font's designspace, by its master. @typedef {{ id: string, name: string, master: string }} IntermediateRecord */
+/** Something kept under a $ id until the person answers it: a proposal, an export, a ticket or a question. Its shape is its tool's. @typedef {any} Held */
 /** An undo step: what changed, which request it belongs to and the fields it wrote. @typedef {UndoStep & Pick<CountedStep, 'turn' | 'proposedIn' | 'acceptedBy'> & { fields?: FieldChange[] }} HistoryStep */
 /** What a tool did, for the session's log. @typedef {{ tool: string, choice?: number | null, [key: string]: unknown }} LogEntry */
 /**
@@ -33,7 +33,7 @@ import { skillsFor } from '../skills/index.js';
  * @property {{ compare: string | null, segments: boolean, landmarks: boolean } | null} inspect
  * @property {boolean} agentSelection
  * @property {{ get: (hash: string) => unknown } | null} images
- * @property {Map<string, Held>} references
+ * @property {Map<string, SpecimenRecord>} references
  * @property {number} referencesRev
  * @property {number} referencesSavedRev
  * @property {ReturnType<typeof createResultSets>} sets
@@ -106,7 +106,7 @@ import { skillsFor } from '../skills/index.js';
  * @property {() => { caller: CallerKind, turn: number | null, hold: boolean, replay: boolean }} whoNow
  * @property {(by: CallerKind, how?: { acceptedBy?: CallerKind | null, turn?: number | null }) => { by: CallerKind, acceptedBy?: CallerKind, turn?: number }} stepAuthor
  * @property {ReturnType<typeof import('./unseen.js').createUnseen>} unseen
- * @property {(opts: Parameters<typeof import('./session.js').createSession>[0]) => SessionShared['api']} scratch another session, to try something in
+ * @property {(opts: Parameters<typeof import('./session.js').createSession>[0]) => import('./session.js').Session} scratch another session, to try something in
  * @property {import('./blendWay.js').BlendFrom | null} blendFrom
  * @property {(prefix: '$c' | '$p' | '$q') => string} nextId
  * @property {(prefix: '$c' | '$p' | '$q') => void} dropId

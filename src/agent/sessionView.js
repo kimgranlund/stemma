@@ -13,6 +13,7 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { proofRunsOf, proofGapAt } from '../core/scenes.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 
+/** @import { Intermediate } from '../store/ufo.js' */
 /** @import { Font, Glyph, Layer } from '../core/types.js' */
 
 /**
@@ -131,7 +132,7 @@ export function viewHelpers(s, { masterName }) {
     if (!masterById(s.font, mid)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
     // A glyph that is gone (renamed, deleted) is checked once ensureView has followed it, not here.
     else if (sid && currentGlyph() && !layerInView(currentGlyph(), s.master)) {
-      const known = (s.font.designspace?.intermediates ?? []).find((/** @type {import('./sessionState.js').IntermediateRecord} */ im) => im.id === sid && im.master === mid);
+      const known = (s.font.designspace?.intermediates ?? []).find((/** @type {Intermediate} */ im) => im.id === sid && im.master === mid);
       s.viewNote = known
         ? `${s.glyph} has no ${known.name} layer; showing ${masterById(s.font, mid)?.name ?? mid}.`
         : `The ${targetLabel(s.font, s.master)} layer is gone; showing ${masterById(s.font, mid)?.name ?? mid}.`;

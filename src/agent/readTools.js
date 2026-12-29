@@ -25,7 +25,7 @@ import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
 
 /** @import { Font, Glyph, Layer, Master } from '../core/types.js' */
-/** @import { IntermediateRecord } from './sessionState.js' */
+/** @import { Intermediate } from '../store/ufo.js' */
 /** A meaning a word has. @typedef {{ id: string, scheme: string }} Sense */
 
 /** How many lines of one proposal context gives: a whole system is some 23 for each master. */
@@ -248,7 +248,6 @@ export function readTools(shared) {
       const glyphName = glyphs[0] ?? s.glyph;
       const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
-      // The type leaves out one case: an address with neither an id nor a path gives null here, to which most measures answer null.
       const ids = /** @type {string[]} */ ([...new Set(addrs.map((a) => a.id ?? a.path))]);
       if (m === measures.handleBalance) {
         const compared = compareHandles(Object.fromEntries(sourceTargets(g).map((t) => [masterName(t), Object.fromEntries(ids.map((id) => [id, m.fn(/** @type {Layer} */ (layerInView(g, t)), id)]))])), ids.filter((id) => id != null));
@@ -371,7 +370,7 @@ export function readTools(shared) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       // Every layer a glyph is drawn from, its intermediate layers too, under its own target (#700).
       /** @type {(g: Glyph) => [string, Layer][]} */
-      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((/** @type {IntermediateRecord} */ im) => g.intermediates?.[im.id]).map((/** @type {IntermediateRecord} */ im) => [`${im.master}~${im.id}`, g.intermediates?.[im.id]])];
+      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((/** @type {Intermediate} */ im) => g.intermediates?.[im.id]).map((/** @type {Intermediate} */ im) => [`${im.master}~${im.id}`, g.intermediates?.[im.id]])];
       const skipped = (/** @type {Glyph} */ g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((/** @type {{ id: string, target: string, reason: string }} */ sk) => ({
         glyph: g.name, master: masterName(target), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));

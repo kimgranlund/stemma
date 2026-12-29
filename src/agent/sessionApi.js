@@ -125,7 +125,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
           if ((r.glyph ?? q.glyph) !== s.glyph) return;
           const m = r.master ? masterById(s.font, r.master)?.id : q.master;
           if (m !== s.master) return;
-          const p = findPoint(/** @type {Layer} */ (/** @type {Glyph} */ (currentGlyph()).layers[m]), /** @type {string} null when it has neither, which the type leaves out */ (r.id ?? r.path))?.point;
+          const p = findPoint(/** @type {Layer} */ (/** @type {Glyph} */ (currentGlyph()).layers[m]), /** @type {string} */ (r.id ?? r.path))?.point;
           if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
         });
       }
