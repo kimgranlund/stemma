@@ -47,7 +47,7 @@ The key never reaches the page, a log, a recording or the repository.
 - **Pinned endpoint, no redirects.** `https://api.anthropic.com/v1/messages` is fixed in code, not config, and redirects are refused.
 - **Retries only before the first byte.** 408, 429, 5xx and 529 are retried twice with backoff; once the stream starts, a failure ends it with an error event instead of repeating output.
 - **Redacted errors.** Upstream error text has the key and workspace id replaced, and a 401 says only that the key was refused.
-- **Nothing kept from a failed turn.** A refusal, a cut-off tool call, a stream error or Stop leaves the chat history as it was. Edits that tools already made stay in the font, each as its own undo step.
+- **Nothing kept from a failed turn.** A refusal, a stream error or Stop leaves the chat history as it was. A stop at a limit is kept ([below](#a-long-request-goes-in-steps)). Edits that tools already made stay in the font, each as its own undo step.
 
 ## Modes, tests and evals
 

@@ -7,10 +7,11 @@
 //   await chat.send('add a point in the middle of the shoulder');
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
-// An error carries a code: stopped (the person pressed Stop), limit, malformed, cut, stream (the gateway or
+// An error carries a code: stopped (the person pressed Stop), limit, malformed, cut (two answers in a row ran into their longest length), stream (the gateway or
 // the recording) or failed (anything else). On the public page it may also be size (the chat is full), quota (the day's
 // calls are used) or a code of the Worker's (gateway/public/worker.mjs). The Problems tab records all but stopped, size and quota.
-// complete has stopReason: max_tokens when the answer ran into its longest length.
+// complete has stopReason: max_tokens when the answer ran into its longest length, and more: true when there may be more to
+// do (that, or the agent was told that few calls were left), so the page offers to go on.
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
@@ -20,9 +21,13 @@
 // change sent messages remove the thinking after the change on purpose: dropping
 // old diff images at the start of a request (trimToolImages), and, if the API still
 // refuses a block, stripping from that block and asking once more. Edits the tools already made stay in the
-// font and in undo, labelled with their why. The one exception is a turn that
-// reaches the model-call limit: it is kept, closed with a note naming the edits it
-// made, because those edits are already in the font.
+// font and in undo, labelled with their why. The one exception is a turn stopped by a
+// limit (the calls, the chat's size, two cut answers in a row): it is kept, closed with a
+// note naming the edits it made, because those edits are already in the font.
+//
+// A long request goes in steps (goOn.js). An answer cut off in a tool call is dropped and asked for again in
+// smaller parts. send(GO_ON, { goOn: true }) goes on with the newest request from a summary in place of the history,
+// which is replaced only when that turn is kept.
 //
 // Each tool call is also logged as its CLI line (chat.script()), so a chat
 // transcript replays as a script through runCommand.
@@ -42,6 +47,7 @@ import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
 import { answerSteps } from './turnSteps.js';
+import { cutNote, summaryBlocks } from './goOn.js';
 import { NO_IMAGES, NO_PICTURE, TOO_LONG, isOver } from './publicChat.js';
 
 /** What the history keeps for a model turn that ended with no content. */
@@ -49,7 +55,8 @@ export const EMPTY_TURN = '(Ended the turn without a reply.)';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
-const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
+// maxCuts: how many answers in a row may be cut off in a tool call before the request stops.
+const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxCuts: 1, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
 
 // The budget note rides on a tool-result message and stays in the history as sent: editing an
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
@@ -171,6 +178,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     turn: null,
     kept: false, // the newest request is in messages
     controller: null,
+    /** @type {import('./goOn.js').Job | null} the newest request the person typed that was kept, which Continue goes on with */
+    job: null,
+    /** @type {readonly string[]} what the person typed before it */
+    said: [],
     active: new Map(), // skills loaded in this request: name -> record. They limit the tools until the request ends.
   };
 
@@ -273,7 +284,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   }
 
   /** The text blocks that open a request: the skill catalog when this conversation has not seen the current one. */
-  function catalogBlocks() {
+  function catalogBlocks(/** @type {readonly import('./goOn.js').Message[]} */ before) {
     const set = session.skills;
     if (!set?.list().length) return [];
     const { text } = set.catalog();
@@ -282,9 +293,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // Compare with the newest catalog sent, not any: a set that changes and changes back
     // (a skill created, then deleted) must be listed again, as the newest block is out of date.
     let last = null;
-    for (const m of chat.messages) {
+    for (const m of before) {
       if (m.role !== 'user' || !Array.isArray(m.content)) continue;
-      for (const c of m.content) if (c.type === 'text' && c.text.startsWith('<skills set="')) last = c.text;
+      for (const c of m.content) if (c.type === 'text' && c.text?.startsWith('<skills set="')) last = c.text;
     }
     return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
@@ -294,12 +305,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
    * the view holds until a newer note, so an unchanged view costs no tokens (docs/design/agent-tool-api.md).
    * @param {string | null} note
    */
-  function viewBlocks(note) {
+  function viewBlocks(note, /** @type {readonly import('./goOn.js').Message[]} */ before) {
     if (typeof note !== 'string' || !note.trim()) return [];
     let last = null;
-    for (const m of chat.messages) {
+    for (const m of before) {
       if (m.role !== 'user' || !Array.isArray(m.content)) continue;
-      for (const c of m.content) if (c.type === 'text' && c.text.startsWith(VIEW_TAG)) last = c.text;
+      for (const c of m.content) if (c.type === 'text' && c.text?.startsWith(VIEW_TAG)) last = c.text;
     }
     return last === note ? [] : [{ type: 'text', text: note }];
   }
@@ -334,16 +345,19 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
    * view: the screen when the message was sent (session.viewContext().note); sent only when it changed.
    * @param {string} text
    * fromCard: a card's message (an answered question, a decision on a proposal), not one the person typed.
-   * @param {{ context?: string | null, view?: string | null, fromCard?: boolean, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
+   * goOn: the person pressed Continue: the request before goes on from a summary, or from the history where that holds pictures.
+   * @param {{ context?: string | null, view?: string | null, fromCard?: boolean, goOn?: boolean, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
    */
-  async function send(text, { context = null, view = null, images = [], fromCard = false } = {}) {
+  async function send(text, { context = null, view = null, images = [], fromCard = false, goOn = false } = {}) {
     if (!chat.busy) chat.kept = false; // before the checks: a message refused here is not kept either
     if (typeof text !== 'string') throw new Error('The message must be text.');
     if (!text.trim() && !images.length) throw new Error('The message is empty.');
     const imgWhy = imageProblem(images);
     if (imgWhy) throw new Error(imgWhy);
     // "/ink-traps on the n": the skill's text goes with the request, and the skill is active from the start.
-    const slash = readSlash(text, session.skills);
+    const going = goOn ? chat.job : null, folded = going && !countImages(chat.messages) ? going : null;
+    const again = folded?.skill ? session.skills?.get(folded.skill) : null;
+    const slash = again ? { skill: again, rest: text } : readSlash(text, session.skills);
     const request = slash ? slash.rest : text;
     if (request.length > lim.maxMessageChars) throw new Error(`The message is ${request.length} characters; the limit is ${lim.maxMessageChars}.`);
     if (chat.busy) throw new Error('The agent is still answering. Wait for it, or stop it.');
@@ -358,7 +372,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const recording = { hasLookup: false };
     const companion = companionTurn(session, images.length > 0);
     /** @type {any[]} */
-    const blocks = catalogBlocks();
+    const blocks = catalogBlocks(folded ? [] : chat.messages);
     if (slash) {
       blocks.push({ type: 'text', text: skillText(slash.skill) });
       chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
@@ -373,7 +387,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const keepImages = () => { if (imageLines.length) { chat.transcript.splice(imageAt, 0, ...imageLines); imageLines.forEach((l, k) => session.noteLine?.(l.cli, scriptAt + k)); } };
     // Each is followed by its name, so a step can place it to trace over (addImage).
     for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
-    blocks.push(...viewBlocks(view));
+    if (folded) blocks.push(...summaryBlocks({ job: folded, said: chat.said, messages: chat.messages, font: session.font, undoStack: session.state?.undoStack ?? [], proposals: session.state?.proposals?.values() ?? [] }));
+    blocks.push(...viewBlocks(view, folded ? [] : chat.messages));
     // What others changed since the agent was last told, ahead of the words that may be about it.
     session.unseen?.begin();
     blocks.push(...changeBlocks());
@@ -384,10 +399,24 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const content = blocks.length === 1 && !slash && !images.length ? request : blocks;
     // Old diff images go only here, between requests, so no tool call is waiting on its thinking.
     chat.messages = trimToolImages(chat.messages);
-    let pending = [...chat.messages, { role: 'user', content }];
+    let pending = [...(folded ? [] : chat.messages), { role: 'user', content }];
     let kept = false; // the chat keeps this answer, so what it told the agent stays told
+    let warned = false, cuts = 0;
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
     let turnNo = chat.turn = null; // not the last answer's, should the start fail
+    /** The chat keeps this request: its messages, and what Continue goes on with. @param {import('./goOn.js').Message[]} messages */
+    const keep = (messages) => {
+      chat.messages = messages;
+      kept = chat.kept = true;
+      if (!going) {
+        if (fromCard && chat.job) chat.job = { ...chat.job, cards: [...chat.job.cards, request] };
+        else {
+          if (chat.job?.request) chat.said = [...chat.said, chat.job.request];
+          chat.job = { request, context, skill: slash?.skill.name ?? null, turn: turnNo, cards: [] };
+        }
+      }
+      keepImages();
+    };
     try {
       turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
       for (;;) {
@@ -397,9 +426,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
-          chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
-          kept = chat.kept = true;
-          keepImages();
+          keep([...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }]);
           emit({ type: 'error', code, message: note });
           return false;
         };
@@ -432,7 +459,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           rebound = true;
           rounds--;
           pending = stripped;
-          chat.messages = pending.slice(0, chat.messages.length);
+          // A summary has no reasoning, so the history it stands in for stays as it is until the turn is kept.
+          if (!folded) chat.messages = pending.slice(0, chat.messages.length);
           emit({ type: 'step', status: 'failed', label: 'The API refused earlier reasoning because the history before it changed; dropped that reasoning and asked again' });
           continue;
         }
@@ -449,9 +477,16 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           return false;
         }
         if (turn.stopReason === 'max_tokens' && calls.length) {
-          emit({ type: 'error', code: 'cut', message: 'The answer was cut off in the middle of a tool call. Nothing was kept in the chat.' });
-          return false;
+          cuts++;
+          if (lim.maxRounds - rounds <= lim.warnRounds) warned = true;
+          if (cuts > lim.maxCuts) return stopWith('Stopped: the answer was cut off in the middle of a tool call twice in a row.', 'cut');
+          emit({ type: 'step', status: 'failed', label: 'The answer was too long to finish; asking for smaller steps' });
+          // The answer and its reasoning are dropped, so nothing after the last user message is bound to it.
+          const last = pending[pending.length - 1], had = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+          pending = [...pending.slice(0, -1), { ...last, content: [...had, cutNote(lim.maxRounds - rounds)] }];
+          continue;
         }
+        cuts = 0;
         if (turn.stopReason === 'pause_turn') {
           pending = [...pending, { role: 'assistant', content }];
           continue;
@@ -477,14 +512,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const left = lim.maxRounds - rounds;
           // After the results: every call of this answer ran before the agent reads any of them.
           const userContent = [...sent, ...changeBlocks(), ...(left > 0 && left <= lim.warnRounds ? [budgetNote(left)] : [])];
+          if (left <= lim.warnRounds) warned = true;
           pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];
-        chat.messages = pending;
-        kept = chat.kept = true;
-        keepImages();
-        emit({ type: 'complete', stopReason: turn.stopReason, model: turn.message.model ?? null, usage: numbers(turn.usage) });
+        keep(pending);
+        emit({ type: 'complete', stopReason: turn.stopReason, ...(warned || turn.stopReason === 'max_tokens' ? { more: true } : {}), model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
       }
     } catch (err) {
@@ -508,7 +542,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   return {
     send,
     stop() { chat.controller?.abort(); },
-    reset() { if (!chat.busy) { chat.messages = []; chat.transcript = []; session.unseen?.reset(); } },
+    reset() { if (!chat.busy) { chat.messages = []; chat.job = null; chat.said = []; chat.transcript = []; session.unseen?.reset(); } },
     get messages() { return chat.messages; },
     get transcript() { return chat.transcript; },
     get busy() { return chat.busy; },

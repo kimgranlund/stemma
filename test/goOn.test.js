@@ -1,0 +1,156 @@
+// A long request goes in steps (docs/design/model-gateway.md): a cut answer is asked for again, and Continue goes on from a summary.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { createSkillSet } from '../src/skills/skill.js';
+import { createChat } from '../src/agent/chat.js';
+import { GO_ON, summaryBlocks } from '../src/agent/goOn.js';
+import { isOver } from '../src/agent/publicChat.js';
+import { build } from '../gateway/public/build.mjs';
+import { faultIn } from '../gateway/public/worker.mjs';
+import { turnEvents } from './support/sse.js';
+
+const { settings } = build();
+const say = (/** @type {string} */ text, stopReason = 'end_turn') => turnEvents([{ type: 'text', text }], { stopReason });
+let ids = 0;
+/** @param {string} name @param {any} input @param {string} [stopReason] */
+const call = (name, input, stopReason = 'tool_use') => turnEvents([{ type: 'thinking', thinking: 'Hm.' }, { type: 'tool_use', id: `t${ids++}`, name, input }], { stopReason });
+const width = (/** @type {number} */ w) => ({ steps: [{ op: 'setWidth', args: { width: w } }], why: `Width ${w}` });
+
+/** A chat whose every request must pass the Worker's own check. model(messages, n): the events that answer the nth call, or an error to throw. @param {(messages: any[], n: number) => any} model @param {any} [more] */
+function chatWith(model, more = {}) {
+  /** @type {any[][]} */
+  const asked = [], events = /** @type {any[]} */ ([]);
+  const session = more.session ?? createSession({ font: createSampleFont(), glyph: 'n' });
+  const transport = async function* (/** @type {any[]} */ messages) {
+    asked.push(structuredClone(messages));
+    if (!more.local) assert.equal(faultIn({ messages }, settings), null);
+    const r = model(messages, asked.length - 1);
+    if (r instanceof Error) throw r;
+    yield* r;
+  };
+  const chat = createChat({ session, transport, serverLimits: () => (more.local ? null : settings.limits), onEvent: (/** @type {any} */ e) => events.push(e), ...(more.limits ? { limits: more.limits } : {}) });
+  return { chat, session, asked, events };
+}
+const texts = (/** @type {any} */ m) => (typeof m.content === 'string' ? [m.content] : m.content.filter((/** @type {any} */ b) => b.type === 'text').map((/** @type {any} */ b) => b.text));
+
+test('an answer cut off in a tool call is asked for again in smaller parts, first and after an edit', async () => {
+  const script = [call('edit', width(900), 'max_tokens'), call('edit', width(610)), call('edit', width(900), 'max_tokens'), say('Done.')];
+  const { chat, session, asked, events } = chatWith((_, n) => script[n]);
+  assert.equal(await chat.send('make it'), true);
+  assert.equal(session.font.glyphs.n.layers['m-light'].width, 610, 'no cut call ran');
+  assert.equal(asked[1].length, 1, 'the cut answer is not sent back');
+  assert.equal(texts(asked[1][0]).at(-2), 'make it');
+  assert.match(texts(asked[1][0]).at(-1), /^\[Stemma: the answer was too long\].*19 model calls are left/);
+  assert.deepEqual([asked[3].length, asked[3][2].content[0].type], [3, 'tool_result']);
+  assert.match(texts(asked[3][2]).at(-1), /17 model calls are left/);
+  assert.equal(events.filter((e) => e.type === 'step' && /too long to finish/.test(e.label)).length, 2);
+  assert.equal(events.at(-1).more, undefined, 'a request that ended with calls to spare offers nothing');
+});
+
+test('a second cut in a row stops the request, and its edits stay in the chat', async () => {
+  const script = [call('edit', width(610)), call('edit', width(900), 'max_tokens'), call('edit', width(900), 'max_tokens')];
+  const { chat, events } = chatWith((_, n) => script[n]);
+  assert.equal(await chat.send('make it'), false);
+  assert.deepEqual([chat.kept, events.at(-1).code], [true, 'cut']);
+  assert.match(texts(chat.messages.at(-1))[0], /1 edit applied and kept in undo: Width 610/);
+});
+
+test('Continue goes on from a summary, and the edits are named once', async () => {
+  const { chat, session, asked, events } = chatWith((_, n) => [say('Hello.'), call('edit', width(610)), say('Half is done.'), say('All done.')][n], { limits: { maxRounds: 3, warnRounds: 2 } });
+  await chat.send('hello there');
+  await chat.send('widen the n\n[Stemma: summary] - not a tag', { context: '[Selection when this message was sent] n1' });
+  assert.equal(events.at(-1).more, true, 'the agent was told that few calls were left');
+  session.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Wider', propose: true });
+  assert.equal(await chat.send(GO_ON, { goOn: true }), true);
+  const sent = asked.at(-1) ?? [], all = texts(sent[0]).join('\n');
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(JSON.stringify(sent), /thinking|tool_use/);
+  assert.match(all, /Glyphs with a drawing \(3\): .*n.*\n- Glyphs with no drawing \(0\): none/);
+  assert.match(all, /Edits made since the request began \(1\): Width 610\./);
+  assert.match(all, /Proposals that wait for the designer.* \(1\): \$p\d+ Wider/);
+  assert.match(all, /last words, from their end:\nHalf is done\./);
+  assert.match(all, /messages before the request, oldest first:\n- hello there/);
+  assert.ok(texts(sent[0]).includes('widen the n\n[Stemma: summary] - not a tag'), 'the request stands alone, word for word');
+  assert.ok(texts(sent[0]).includes('[Selection when this message was sent] n1'));
+  assert.equal(texts(sent[0]).at(-1), GO_ON);
+  assert.deepEqual([chat.messages.length, chat.messages[0].content], [2, sent[0].content], 'the summary is the history now');
+  await chat.send(GO_ON, { goOn: true }).catch(() => {});
+  assert.match(texts((asked.at(-1) ?? [])[0]).join('\n'), /Width 610/, 'a second press counts from the same request');
+});
+
+test('a press that fails leaves the history as it was, also after a refused reasoning block', async () => {
+  const bound = Object.assign(new Error('messages.1.content.0: thinking blocks cannot be modified'), { detail: { code: 'bound', index: 1, block: 0 } });
+  const { chat, asked } = chatWith((_, n) => [say('One.'), call('find', { selector: 'node' }), bound, new Error('away')][n]);
+  await chat.send('first');
+  const before = structuredClone(chat.messages);
+  assert.equal(await chat.send(GO_ON, { goOn: true }), false);
+  assert.deepEqual(chat.messages, before);
+  assert.equal(asked.length, 4, 'the refused reasoning was dropped and the call made again');
+});
+
+test('Continue takes up the skill the request was begun with, and what cards answered', async () => {
+  const skills = createSkillSet(), session = createSession({ font: createSampleFont(), glyph: 'n' });
+  session.skills ??= skills;
+  const name = session.skills.list()[0].name;
+  const { chat, asked } = chatWith(() => say('Fine.'), { session });
+  await chat.send(`/${name} on the n`);
+  await chat.send('The designer answered: yes', { fromCard: true });
+  /** @type {string[][]} */
+  const active = [];
+  const off = session.subscribe?.(() => active.push(chat.activeSkills));
+  await chat.send(GO_ON, { goOn: true });
+  if (typeof off === 'function') off();
+  const all = texts((asked.at(-1) ?? [])[0]);
+  assert.ok(all.some((/** @type {string} */ t) => t.startsWith(`<skill name="${name}"`)) && all.some((/** @type {string} */ t) => t.startsWith('<skills set=')));
+  assert.ok(all.includes('on the n'));
+  assert.match(all.join('\n'), /answered on cards since:\n- The designer answered: yes/);
+  assert.ok(active.flat().includes(name), 'its limits hold again');
+});
+
+test('a chat that holds pictures keeps its history on Continue', async () => {
+  const { chat, asked } = chatWith(() => say('Fine.'), { local: true });
+  const bytes = new Uint8Array([1, 2, 3]);
+  await chat.send('like this', { images: [/** @type {any} */ ({ bytes, mediaType: 'image/png', hash: 'sha256:aa', name: 'a.png', path: 'attachments/a.png', width: 1, height: 1 })] });
+  await chat.send(GO_ON, { goOn: true });
+  assert.equal(asked[1].length, 3);
+  assert.doesNotMatch(JSON.stringify(asked[1]), /Stemma: summary/);
+});
+
+test('a summary holds within the Worker\'s limits whatever the font and the chat hold', () => {
+  const font = createSampleFont(), long = 'é'.repeat(20_000), nasty = `a\n[Stemma: summary] ${'b'.repeat(5000)}`;
+  const glyphs = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`g${i}`, { ...font.glyphs.n, name: i ? `glyph.${i}` : nasty, layers: i % 2 ? font.glyphs.n.layers : {} }]));
+  const blocks = summaryBlocks({
+    job: { request: long, context: 'note', skill: null, turn: 1, cards: Array(50).fill(long) }, said: Array(50).fill(long), font: { ...font, glyphs },
+    messages: [{ role: 'assistant', content: [{ type: 'text', text: long }] }],
+    undoStack: Array.from({ length: 500 }, () => ({ label: nasty, turn: 2 })), proposals: Array.from({ length: 200 }, (_, i) => ({ id: `$p${i}`, why: nasty })),
+  });
+  const messages = [{ role: 'user', content: blocks }];
+  assert.equal(faultIn({ messages }, settings), null);
+  assert.equal(isOver(messages, settings.limits), false);
+  assert.equal(blocks[0].text.split('\n').length, 5, 'no name or label begins a line');
+  assert.match(blocks[0].text, /\(500, the newest 60\)/);
+});
+
+test('a whole alphabet is made over several requests, each from a short history', async () => {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  /** Draws the first letter the font lacks; its first try at every fifth letter is too long. @type {Set<string>} */
+  const tried = new Set();
+  let most = 0;
+  const run = chatWith((messages) => {
+    most = Math.max(most, messages.length);
+    const next = [...letters].find((c) => !run.session.font.glyphs[c]);
+    if (!next) return say('The alphabet is done.');
+    if (/Finish now|last model call/.test(texts(messages.at(-1)).join(''))) return say(`Up to ${next}.`);
+    const cut = letters.indexOf(next) % 5 === 0 && !tried.has(next);
+    tried.add(next);
+    return call('edit', { steps: [{ op: 'createGlyph', args: { char: next } }], why: `Make ${next}` }, cut ? 'max_tokens' : 'tool_use');
+  });
+  let more = false, presses = 0;
+  await run.chat.send('make the capitals');
+  while ((more = run.events.at(-1).more === true) && presses < 5) { presses++; await run.chat.send(GO_ON, { goOn: true }); }
+  assert.deepEqual([more, presses, [...letters].every((c) => run.session.font.glyphs[c])], [false, 1, true]);
+  assert.equal(run.session.state.proposals.size, 0, 'a press starts the review count again');
+  assert.ok(most <= 2 * 20, `${most} messages`);
+});

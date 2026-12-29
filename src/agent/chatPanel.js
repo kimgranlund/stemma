@@ -16,6 +16,7 @@ import { changedDrawings, beforeAfterHtml } from './glyphThumbs.js';
 import { createCarried } from './carried.js';
 import { turnLine, turnState } from './turnSteps.js';
 import { createWorkingRow } from './workingRow.js';
+import { GO_ON } from './goOn.js';
 import { NOTICE, NO_IMAGES, RECORDED, refusalWords } from './publicChat.js';
 
 // Tool lines longer than this show their start only, until clicked.
@@ -68,7 +69,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   let turnPick = {};
   /** The public page's Worker, once it has said that it is ready. @type {import('./publicChat.js').PublicChat | null} */
   let live = null;
-  let opening = publicChat !== null, lastError = '';
+  let opening = publicChat !== null, lastError = '', more = false;
+  /** The button that goes on with a long request, until another message is sent. @type {HTMLElement | null} */
+  let goOnRow = null;
 
   // Lines in the log stay until the log is emptied, so they take no listener of their own: one
   // listener on the log runs the handler of the nearest line or button that has one.
@@ -185,14 +188,21 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       else if (ev.type === 'refusal' || ev.type === 'error') {
         reply = null; line('error', ev.message);
         lastError = ev.code ?? ev.type;
-        if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
+        if (chat.kept) more = true; // a limit stopped it, and the chat kept it: Continue goes on from there
+        else if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
         diagnostics?.chat.error(ev.message);
         if (ev.type === 'error' && ev.code !== 'stopped') refreshGateway();
         // Stop is the person's own act, a refusal is the model's answer, and a full chat or a day's calls used up is the public page's: none is a fault.
         if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
         else if (!['stopped', 'quota', 'size'].includes(ev.code)) diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
       }
-      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; if (ev.stopReason === 'max_tokens') line('attached', 'This answer was cut off at its longest length. Ask the agent to go on.'); endTrace(); turnFont = null; }
+      else if (ev.type === 'complete') {
+        more = ev.more === true;
+        if (reply) diagnostics?.chat.reply(reply.raw);
+        reply = null;
+        if (ev.stopReason === 'max_tokens') line('attached', 'This answer was cut off at its longest length.');
+        endTrace(); turnFont = null;
+      }
     },
   });
 
@@ -356,9 +366,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    * delivered: a message that did not come from the composer (deliver); typed: the person typed it all the same.
    * quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made.
    * @param {string | null} [delivered]
-   * @param {{ quiet?: boolean, typed?: boolean, starter?: boolean }} [opts]
+   * goOn: the Continue button, a press of the person's.
+   * @param {{ quiet?: boolean, typed?: boolean, starter?: boolean, goOn?: boolean }} [opts]
    */
-  async function submit(delivered = null, { quiet = false, typed = false, starter = false } = {}) {
+  async function submit(delivered = null, { quiet = false, typed = false, starter = false, goOn = false } = {}) {
     const text = delivered ?? input.value.trim();
     if (!text && !images?.draft.size) return;
     // Keep reference requests out of diagnostics, chat history and model traffic. A queued image
@@ -425,7 +436,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     turnPick = settings.pick();
     endTrace(); turnFont = session.font;
     showBusy(true);
-    const attached = session.selectionContext?.() ?? null;
+    goOnRow?.remove(); goOnRow = null; more = false;
+    // The request that goes on has the selection it was sent with.
+    const attached = goOn ? null : session.selectionContext?.() ?? null;
     // The log says what went with the message, under it.
     if (attached) line('attached sent', `with ${attached.label}`);
     if (thread) line('attached sent', `about ${thread.label}`);
@@ -436,7 +449,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (settings.status?.mode === 'replay') line('attached sent', RECORDED);
     lastError = '';
     let kept = false, turn = null;
-    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed }); turn = chat.turn; }
+    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed, goOn }); turn = chat.turn; }
     catch (err) { line('error', err.message); lastError = 'failed'; }
     finally { showBusy(false); reply = null; }
     // A message the chat did not keep told the agent nothing, so what waited goes with the next one.
@@ -449,7 +462,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     addTurnRow(turn);
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
     // On the public page a message that was not answered (a limit, a full chat, no connection) goes back in the box, ahead of a draft typed meanwhile.
-    if (!chat.kept && live && lastError && lastError !== 'stopped') putBack(text);
+    if (!chat.kept && live && lastError && lastError !== 'stopped' && !goOn) putBack(text);
+    if (more || (goOn && !chat.kept)) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
     sendWaiting(kept);
   }
 

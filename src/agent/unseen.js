@@ -320,13 +320,13 @@ export function createUnseen({ font }) {
 }
 
 /** Text someone typed, as one line of bounded length: a line break in a name or a label cannot start a line of its own in the note. @param {string} t @param {number} [max] */
-const clean = (t, max = WORDS) => {
+export const oneLine = (t, max = WORDS) => {
   const line = t.slice(0, max * 4).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
   return line.length > max || t.length > max * 4 ? `${line.slice(0, max - 1)}…` : line;
 };
-const num = (/** @type {any} */ v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v == null ? 'none' : typeof v === 'string' ? clean(v) : null);
+const num = (/** @type {any} */ v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v == null ? 'none' : typeof v === 'string' ? oneLine(v) : null);
 /** The first few, then a count. @param {string[]} list @param {number} [most] */
-const some = (list, most = NAMED) => (list.length > most ? `${list.slice(0, most).map((x) => clean(x)).join(', ')} and ${list.length - most} more` : list.map((x) => clean(x)).join(', '));
+const some = (list, most = NAMED) => (list.length > most ? `${list.slice(0, most).map((x) => oneLine(x)).join(', ')} and ${list.length - most} more` : list.map((x) => oneLine(x)).join(', '));
 
 /** The stored fields whose names are the code's, in words. @type {Record<string, string>} */
 const FIELD_WORDS = { familyName: 'family name', defaultMaster: 'default master', designspace: 'axes and instances', system: 'type system', derivedStyles: 'derived styles', metricsKeys: 'spacing links', dir: 'direction', intermediates: 'intermediate layers' };
@@ -349,8 +349,8 @@ function unseenLines(open, font) {
     const around = (kind === 'glyph' || kind === 'master') && open.has(key(kind, id)) ? key(kind, id) : layer && open.has(key('master', layer)) ? key('master', layer) : null;
     const name = kind === 'glyph' ? glyphName.get(id) ?? open.get(key('glyph', id, 'field', 'name'))?.was ?? id : kind === 'master' ? masterName(id) : '';
     const at = around ?? (kind === 'font' || kind === 'order' ? 'font' : key(kind, id ?? '', layer ?? ''));
-    const head = around === key('master', layer ?? '') ? clean(masterName(layer ?? '')) : layer && !around ? `${clean(name)} ${clean(masterName(layer))}`
-      : kind === 'many' ? '' : name ? clean(name) : 'font';
+    const head = around === key('master', layer ?? '') ? oneLine(masterName(layer ?? '')) : layer && !around ? `${oneLine(name)} ${oneLine(masterName(layer))}`
+      : kind === 'many' ? '' : name ? oneLine(name) : 'font';
     const group = groups.get(at) ?? { head, master: kind === 'master' ? id : '', keys: [], parts: [] };
     group.keys.push(k);
     if (!around || k === around) group.parts.push([layer ? parts.slice(4) : parts.slice(kind === 'glyph' || kind === 'master' ? 2 : 0), item]);
@@ -381,11 +381,11 @@ function changeText(parts, fieldWords) {
   const of = (/** @type {string} */ kind) => byKind.get(kind) ?? [];
   const out = [];
   const wordsOf = (/** @type {string[]} */ [kind, a = '', b = '']) => {
-    if (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(kind)) return clean(fieldWords([kind, a]));
-    if (kind === 'kerning') return `kerning ${clean(a)} ${clean(b)}`;
-    if (kind === 'groups') return `kerning group ${clean(a)}`;
-    if (['field', 'font', 'other'].includes(kind)) return FIELD_WORDS[a] ?? clean(a);
-    return kind === 'order' ? 'glyph order' : clean(kind);
+    if (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(kind)) return oneLine(fieldWords([kind, a]));
+    if (kind === 'kerning') return `kerning ${oneLine(a)} ${oneLine(b)}`;
+    if (kind === 'groups') return `kerning group ${oneLine(a)}`;
+    if (['field', 'font', 'other'].includes(kind)) return FIELD_WORDS[a] ?? oneLine(a);
+    return kind === 'order' ? 'glyph order' : oneLine(kind);
   };
   for (const [p, { was, now }] of parts) {
     const label = wordsOf(p);
