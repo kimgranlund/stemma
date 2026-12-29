@@ -38,11 +38,12 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
-import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
+import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY, REGISTERED_AXES } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
+import { nameAxes } from './axisNames.js';
 import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
 import { designspaceLibProblems } from './designspaceLib.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
@@ -68,8 +69,6 @@ import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layer
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** The files a UFO has for what lives on the master (src/core/kerning.js). */
 export const KERNING_FILES = ['groups.plist', 'kerning.plist'];
-/** @type {Record<string, string>} */
-const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
 /** The keys of a UFO's lib.plist that the reader or an export uses; any other is kept as it is. */
@@ -310,7 +309,7 @@ function writeDesignspace(font, ufoDirs) {
     // An axis with a <map> keeps its user-space range: master locations are design coordinates.
     if (/<map\b/.test(a.inner ?? '')) return a;
     return {
-      ...a, name: a.name ?? AXIS_NAMES[a.tag] ?? a.tag,
+      ...a, name: a.name ?? (Object.hasOwn(REGISTERED_AXES, a.tag) ? REGISTERED_AXES[a.tag] : a.tag),
       minimum: Math.min(...vals, a.minimum ?? Infinity), maximum: Math.max(...vals, a.maximum ?? -Infinity),
       default: Number.isFinite(own) ? /** @type {number} */ (own) : a.default ?? vals[0], inner: a.inner ?? '',
     };
@@ -462,9 +461,13 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
 export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults } = {}) {
   const report = { assignedIds: 0, problems: /** @type {OpeningProblem[]} */ ([]) };
   const stop = (/** @type {string} */ message) => fileError(designspacePath, new Error(message));
-  const text = readOf(designspacePath, () => toText(tree.get(designspacePath)));
-  if (text == null) throw stop(`The designspace ${designspacePath} is missing.`);
-  const root = /** @type {XmlElement} */ (readOf(designspacePath, () => parseXML(text))); // with no faults to go past, readOf throws
+  const written = readOf(designspacePath, () => toText(tree.get(designspacePath)));
+  if (written == null) throw stop(`The designspace ${designspacePath} is missing.`);
+  const asWritten = /** @type {XmlElement} */ (readOf(designspacePath, () => parseXML(written))); // with no faults to go past, readOf throws
+  // Every axis has a name and a tag from here on, in the text that is kept as written too.
+  const { text, problems: unnamed } = nameAxes(designspacePath, written, asWritten);
+  report.problems.push(...unnamed);
+  const root = text === written ? asWritten : /** @type {XmlElement} */ (parseXML(text));
   if (root.name !== 'designspace') throw stop(`${designspacePath} is not a designspace file.`);
   const dsDir = dirname(designspacePath);
 
