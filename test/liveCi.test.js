@@ -60,7 +60,7 @@ test('text from the model cannot issue a workflow command or break the log line'
   assert.ok(!plain('a\n::error::b').includes('::'));
 });
 
-test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19 December 2026)', () => {
+test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19 December 2026), but the one that deploys the public chat holds its three', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   /** What a workflow's text may cost money with: every problem found, so each rule below can be shown to bite. */
@@ -78,7 +78,11 @@ test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19
   };
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
   assert.ok(files.includes('check.yml'));
-  for (const f of files) assert.deepEqual(problems(readFileSync(new URL(f, dir), 'utf8')), [], f);
+  // Kim, 28 December 2026: a workflow started by hand gives the public chat's Worker its key (docs/design/model-gateway.md).
+  // It calls no model either, and test/publicChat.test.js holds every line of it.
+  const DEPLOYS = 'public-chat.yml';
+  assert.ok(files.includes(DEPLOYS));
+  for (const f of files) assert.deepEqual(problems(readFileSync(new URL(f, dir), 'utf8')), f === DEPLOYS ? ['secret'] : [], f);
 
   assert.deepEqual(problems('env:\n  KEY: ${{ secrets.OTHER_NAME }}'), ['secret']);
   assert.deepEqual(problems("env:\n  KEY: ${{ secrets['OTHER_NAME'] }}"), ['secret']);
