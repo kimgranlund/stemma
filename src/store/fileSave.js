@@ -221,11 +221,20 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       for (const p of spoiled) saidSpoiled.add(p);
     }
     if (waiting && !quiet) notices.push(`${stuckText(waiting)}. The next save tries again.`);
-    if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
+    if (store.persisted && await answered(store.persisted()) === false) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     if (lost) tell(/** @type {string} */ (out.notice));
     session.notify?.('saved'); // whoever saved: the save state beside the File menu, and the question before leaving, read dirty again
     return out;
+  }
+
+  let patienceMs = 300; // for the browser's answer: only the first save waits at all
+  /** Whether the browser agreed, or undefined while the person has not answered its question (Firefox asks one; docs/design/stemma-project-folder.md, 28 December 2026): a later save says a no. @param {Promise<boolean>} asked */
+  async function answered(asked) {
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    const none = new Promise((ok) => { timer = setTimeout(() => { patienceMs = 0; ok(undefined); }, patienceMs); });
+    try { return await Promise.race([asked, none]); } finally { clearTimeout(timer); }
   }
 
   /** Keep a folder on disk in sync on every save (Chromium). quiet: as for save. */
