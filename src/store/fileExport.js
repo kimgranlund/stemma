@@ -9,6 +9,7 @@ import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { variableFontPlan, plannedVariableFiles, wholeFont } from '../export/variableFonts.js';
+import { webNames } from '../export/woff2.js';
 import { textHash } from '../core/digest.js';
 import { decide } from '../core/policy.js';
 
@@ -79,15 +80,28 @@ export function brokenPlacementNotes(font) {
 /**
  * export and accept over a file service's store and session. download(bytes, fileName) hands a file
  * to the person.
- * @param {{ store: any, session: any, tell: (message: string) => void, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, tell: (message: string) => void, download: (bytes: Uint8Array, fileName: string, format: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
 export function exportTools({ store, session, download, now, saved, proof, projectId, tell }) {
   const { unstored: dirty, save } = saved; // an export builds from the browser's copy, so a linked folder that is behind does not stop it
 
   const formats = { ...EXPORT_FORMATS };
 
+  /**
+   * What an export would write; for a website (woff2), with each font under the name it is packed to.
+   * @param {string} format @param {{ woff2?: boolean }} [options]
+   */
   function exportSummary(format, options = {}) {
+    const out = /** @type {ReturnType<typeof summaryOf> & { files?: string[], fonts?: string[], clashes?: { fileName: string }[] }} */ (summaryOf(format, options));
+    if (!options.woff2) return out;
+    const said = webNames(out, out.files ?? []);
+    return { ...said, label: said.label.replace(/\(\.[ot]tf\)/, '(.woff2)'), contents: `${said.contents}; packed as WOFF2 for a website`, woff2: true };
+  }
+
+  /** @param {string} format */
+  function summaryOf(format, options = {}) {
     const f = formats[format];
+    if (!f && format === 'woff2') throw new Error('export: unknown format "woff2". A web font is one of the font formats, packed: ask for export variable --woff2, or the same with otf, ttf or variable-otf.');
     if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}.`);
     const font = session.font;
     const notes = [];
@@ -172,7 +186,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       const built = fonts?.length ?? 0;
       throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
     }
-    await download(bytes, fileName);
+    await download(bytes, fileName, format);
     if (format === 'zip' && notes?.length) tell(notes.join(' ')); // it holds originals (zipProject)
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
@@ -185,7 +199,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     }
     return {
       exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
-      ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest })) } : {}),
+      ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest, ...(r.woff2 ? { woff2: true } : {}) })) } : {}),
       ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}),
     };
   }
@@ -198,15 +212,17 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * held, never let through. direct: true is the person's own click in the header; it counts only
    * for the person, and a refusal stands whatever the flags.
    * omitSkipped builds a font binary or a .glyphs file without live treatments whose target is gone or ambiguous, naming each.
-   * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean }} [req]
+   * woff2 packs the fonts for a website (src/export/woff2.js).
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, woff2 = false } = {}) {
     if (autohint && format !== 'otf') throw new Error(`export ${format}: --autohint adds CFF hints, so it is for export otf only; ${format === 'variable-otf' ? 'the stems it finds would have to be the same in every master of a variable font' : 'TrueType hinting is not built yet (issue #1199)'}.`);
     if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error(`export ${format} builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.`);
     if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error(`export ${format} --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export ${format} without --only.`);
     const binary = formats[format]?.fonts || formats[format]?.variable;
+    if (woff2 && formats[format] && !binary) throw new Error(`export ${format}: --woff2 packs a font for a website, so it is for export otf, ttf, variable and variable-otf.`);
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
-    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}), ...(autohint ? { autohint: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
+    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}), ...(autohint ? { autohint: true } : {}), ...(woff2 ? { woff2: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
     const summary = exportSummary(format, options);
     const policy = decide(caller, { export: true }, settingsOf(session.font).agent);
     if (policy.verdict === 'refuse') throw new Error(`export: ${policy.reason}`);
