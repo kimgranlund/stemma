@@ -9,7 +9,7 @@
 // like structural edits. A glyph object is replaced, never changed in place.
 
 import { clone, componentUsers, mapLayers } from '../core/model.js';
-import { isSmart, layerLocation, sharedSmartPlace } from '../core/smart.js';
+import { isSmart, layerLocation } from '../core/smart.js';
 import { mustGlyph } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -61,12 +61,6 @@ function mapPlacements(font, part, fn) {
   }
 }
 
-/** Say so when a part's smart layer now sits where the master layer or another does. @param {{ masters: { id: string }[] }} font @param {Glyph} g @param {{ warn: (code: string, message: string) => void }} ctx */
-function warnShared(font, g, ctx) {
-  const met = font.masters.map((m) => sharedSmartPlace(g, m.id)).find(Boolean);
-  if (met) ctx.warn('sharesPlace', `${met}, so placements draw ${g.name} at its master shape; give the smart layer a place of its own, or remove it with deleteSmartLayer`);
-}
-
 const withLocation = (layer, loc) => {
   const out = { ...layer };
   if (loc && Object.keys(loc).length) out.location = loc; else delete out.location;
@@ -90,9 +84,6 @@ export function register(registry) {
       if ((g.axes ?? []).some((a) => a.name === name)) return ctx.fail(`${glyph} already has an axis ${name}`);
       if (!(min < max)) return ctx.fail(`min (${min}) must be less than max (${max})`);
       font.glyphs[glyph] = { ...g, axes: [...(g.axes ?? []), { name, min, max }] };
-      // An axis given back after deleteGlyphAxis does not bring back where the layers sat on it.
-      const ids = smartIds(g);
-      if (ids.length && !g.axes?.length) ctx.warn('noPlaceOnAxis', `on ${name}, ${ids.length === 1 ? `smart layer ${ids[0]} sits` : `the smart layers ${ids.join(', ')} sit`} where the master layers do, at ${max}; give ${ids.length === 1 ? 'it' : 'each'} its place with setSmartLayerLocation`);
       return { axes: font.glyphs[glyph].axes };
     },
   });
@@ -134,7 +125,6 @@ export function register(registry) {
         if (v?.[to] != null && clamp(v[to]) !== v[to]) { clamped++; return { ...v, [to]: clamp(v[to]) }; }
         return v;
       });
-      warnShared(font, font.glyphs[glyph], ctx); // a smaller range can move the master layer onto a smart layer
       if (clamped) ctx.warn('valuesClamped', `${clamped} placement value${clamped === 1 ? ' was' : 's were'} clamped to ${next.min} to ${next.max}`);
       return { axis: next };
     },
@@ -164,8 +154,6 @@ export function register(registry) {
       if (g.smartLayers) next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => withLocation(l, rekey(l.location, name, null)))]));
       font.glyphs[glyph] = next;
       mapPlacements(font, glyph, (values) => rekey(values, name, null));
-      const ids = axes.length ? [] : smartIds(g);
-      if (ids.length) ctx.warn('noAxisLeft', `${glyph} has no axis left, so its ${ids.length === 1 ? `smart layer ${ids[0]} says` : `smart layers ${ids.join(', ')} say`} nothing any more; remove ${ids.length === 1 ? 'it' : 'them'} with deleteSmartLayer, or undo: adding the axis again brings back neither the places on it nor the values of the placements`);
       return { axes };
     },
   });
@@ -224,8 +212,7 @@ export function register(registry) {
         return { ...l, location: full };
       })]));
       font.glyphs[glyph] = { ...g, smartLayers };
-      // addSmartLayer refuses this place. Here it is told and not refused: saved scripts and proposals did it, on the way to delete the axis or through the corner to another place (#1222).
-      warnShared(font, font.glyphs[glyph], ctx);
+      // addSmartLayer refuses this place. The edit tells it (src/agent/smartWarnings.js) and nothing refuses it: saved scripts and proposals did it, on the way to delete the axis or through the corner to another place (#1222).
     },
   });
 

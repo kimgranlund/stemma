@@ -82,14 +82,15 @@ function modelFor(font, glyph, masterId) {
 }
 
 /**
- * Which smart layer of a master sits where the master layer or another smart layer does, in words, or null: between two layers at one place nothing can be drawn.
+ * Which smart layers of a master sit where the master layer or another smart layer does, in words, or null: between two layers at one place nothing can be drawn.
  * @param {Glyph} glyph @param {string} masterId @returns {string | null}
  */
 export function sharedSmartPlace(glyph, masterId) {
   const master = glyph.layers[masterId], smart = master ? glyph.smartLayers?.[masterId] ?? [] : [];
   const at = (/** @type {Layer} */ l) => layerLocation(glyph, l, master), equal = (/** @type {Layer} */ a, /** @type {Layer} */ b) => { const [p, q] = [at(a), at(b)]; return Object.keys(p).every((k) => p[k] === q[k]); };
+  const met = smart.filter((l) => equal(l, master)).map((l) => l.smartId);
+  if (met.length) return `${met.length > 1 ? `smart layers ${met.join(', ')} sit` : `smart layer ${met[0]} sits`} where the master layer does`;
   for (const [i, l] of smart.entries()) {
-    if (equal(l, master)) return `smart layer ${l.smartId} sits where the master layer does`;
     const other = smart.slice(0, i).find((o) => equal(o, l));
     if (other) return `smart layers ${other.smartId} and ${l.smartId} sit at one place`;
   }

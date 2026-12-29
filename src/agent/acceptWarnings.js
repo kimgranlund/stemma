@@ -3,6 +3,8 @@
 import { checkCompatibility } from '../core/checks.js';
 import { glyphNameOf } from '../core/ids.js';
 import { nameList } from './unseen.js';
+import { smartWarnings } from './smartWarnings.js';
+/** @import { Font } from '../core/types.js' */
 
 const text = (/** @type {any} */ w) => `${w.code}: ${w.message}`;
 
@@ -30,15 +32,16 @@ export function namedWarnings(summarize, warnings, hasFontOps) {
 }
 
 /**
- * The warnings an accept gives, as edit gives its own: masters that do not match are looked for in the result, not between the steps.
- * @param {(warnings: any[]) => any[]} summarize @param {any} p @param {any} font the font the steps ran on
+ * The warnings an accept gives, as edit gives its own: masters that do not match, and smart layers that cannot be used, are looked for in the result, not between the steps.
+ * @param {(warnings: any[]) => any[]} summarize @param {any} p @param {any} font the font the steps ran on @param {Font} now the font as the accept left it
  * @param {any[]} said what the steps warned of @param {Record<string, any>} changes the glyphs that landed @param {(name: string) => boolean} takes whether a glyph is part of what was accepted
  * @returns {string[]}
  */
-export function acceptWarnings(summarize, p, font, said, changes, takes) {
+export function acceptWarnings(summarize, p, font, now, said, changes, takes) {
   const all = [
     ...said.filter((w) => w.code !== 'incompatible' && (!w.glyph || takes(w.glyph))),
     ...Object.entries(changes).flatMap(([glyph, g]) => (g ? checkCompatibility(g.layers).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph })) : [])),
+    ...smartWarnings(font, now, changes),
   ];
   const shown = new Set(p.warned), keys = warningKeys(font, changes, all), fresh = all.filter((_, i) => !shown.has(keys[i]));
   return namedWarnings(summarize, fresh, p.hasFontOps).map(text);
