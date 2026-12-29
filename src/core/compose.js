@@ -474,7 +474,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
   /** @type {string | null} */
   let lastCreated = null;
   /** The glyphs that steps on a glyph ran on, or null once a step on the font ran, which can change any. @type {Set<string> | null} */
-  let on = new Set();
+  let on = new Set(), failed = false;
   for (const step of steps) {
     try {
       checkStep(step);
@@ -528,6 +528,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
     } catch (err) {
       // A run that will be thrown away goes on, to find the starts of the other glyphs.
       if (!opts.onFail && !watch?.stale()) throw err;
+      failed = true;
       opts.onFail?.(step);
     }
   }
@@ -541,8 +542,9 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
     carryGlyphLists(current, font, touched);
   }
   if (touched.length && liveGlyphs(current, font, touched).size) {
-    // After steps on a glyph the list of glyphs is a copy that the last of them made; an operation on the font can give back the one it had.
-    const b = resolveBindings(current, touched, { own: !!on });
+    // After steps on a glyph the list of glyphs is a copy that the last of them made; an operation on the font can give back the one it had,
+    // and a step that failed after that copy was given it to read.
+    const b = resolveBindings(current, touched, { own: !!on && !failed });
     // Carry the lists to the resolved font, so the next edit needn't walk every glyph.
     if (b.font !== current) carryGlyphLists(b.font, current, b.changed);
     current = b.font;

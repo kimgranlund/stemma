@@ -157,7 +157,7 @@ A nudge changes one glyph and those bound to it, and yet the list of all glyphs 
 - a glyph that is made gets the id main gives it, also in a replayed script;
 - a gesture whose placements could not follow before it either still says nothing of them, and one that loses an anchor by the gesture is told.
 
-**As built.** A run makes both lists for the font it was given and hands them on from there, which the plan did not see. Made for its own result they were lost each time, since a session lists the glyphs anew from the font it had. The first half of the fallback was needed for 100 accents: the resolve writes into the copy the last step made. The second was not. The times and the limit, 20 ms now, are in `test/budget.test.js`. That the font is the one main gave was checked once, over the 24 acts of the row, and the repository has no test of it.
+**As built.** A run makes both lists for the font it was given and hands them on from there, which the plan did not see. Made for its own result they were lost each time, since a session lists the glyphs anew from the font it had. The first half of the fallback was needed for 100 accents: the resolve writes into the copy the last step made. The second was not. The times and the limit, 20 ms now, are in `test/budget.test.js`. That the font is the one main gave, which "Done when" asks a test for, was checked by hand: over the 24 acts of the row, and by the reviewer over some 58,000 random acts. The repository has no test of it, since that needs the older code beside the new.
 
 ## Decisions
 

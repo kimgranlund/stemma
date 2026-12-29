@@ -95,6 +95,18 @@ test('the lists handed on through a row of edits are the ones made anew (#991)',
   does('after an accept', () => s.tools.commit(proposal, { byPerson: true }));
 });
 
+test('the first placement bound in a font with none bound goes to its anchor at once', () => {
+  const font = accentedFont();
+  delete font.glyphs.Ubound;
+  const s = /** @type {Any} */ (createSession({ font, glyph: 'U' })), x = () => s.font.glyphs.Uloose.layers['m-light'].components[1].transform[4];
+  assert.equal(liveGlyphs(s.font).size, 0);
+  s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }], 'Nudge');
+  assert.equal(x(), 0, 'nothing follows yet');
+  s.tools.edit([{ op: 'setComponentBinding', glyph: 'Uloose', args: { id: 'c2', mode: 'live', anchor: 'top' } }], { why: 'Bind', allMasters: true });
+  assert.equal(x(), 7);
+  listsStand(s.font, 'after the first placement is bound');
+});
+
 test('the lists are made once and then handed on, from the first nudge', () => {
   const s = /** @type {Any} */ (createSession({ font: accentedFont(), glyph: 'U' })), nudge = () => s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 1, dy: 0 } }], 'Nudge');
   const first = s.font;

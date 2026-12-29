@@ -501,8 +501,8 @@ function accentedFont(families, users) {
   return font;
 }
 
-// 2026-12-28 (#991): an edit goes through the glyphs it changed and no others, so in 3,000 glyphs a nudge takes at most half of what it took: 1 to 3 ms
-// where it took 3.6 to 6.4 on a quiet moment of a Mac at work, and 12 where it took 34 at its busiest. What is left is mostly the copies of the list of glyphs.
+// 2026-12-28 (#991): an edit goes through the glyphs it changed and no others, so in 3,000 glyphs a nudge takes about two fifths of what it took: 1.0 to 2.7 ms
+// where it took 2.95 to 6.1, five runs each in turn on a Mac at work. What is left is mostly the copies of the list of glyphs.
 // CI took up to 6.9 before this, so those are held to 20, and 100 accents to a few times what none cost in the same run.
 test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
   const took = new Map();
