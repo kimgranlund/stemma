@@ -404,6 +404,9 @@ test('an older script stops at a line that failed over such a name, and at an ac
       const now = await replay([APART_MARK, '# by agent', line]);
       assert.deepEqual([now.failures, now.isAfter], [[], true], line);
     }
+    // The mark is for the line after it, not for a failed one later.
+    const later = await replay([APART_MARK, 'find constructor,v / all >> corner | measure turnAngle', `# failed (person): edit ${compress} -- Compress`]);
+    assert.deepEqual([later.failures.length, later.isAfter], [1, false]);
     // Live, each says so before its line.
     const s = createSession({ font: structuredClone(opened), glyph: 'n' });
     for (const line of [`edit ${OVER[0].op} name=Mid location.wght=500 copy=interpolate -- Mid`, `explain ${OVER[0].op} name=Mid location.wght=500 copy=interpolate`]) await assert.rejects(runCommand(s, line), /kerning under the name constructor/);
