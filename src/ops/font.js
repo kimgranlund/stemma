@@ -10,11 +10,14 @@ import { designAxesOf } from '../core/designspace.js';
 import { firstNames, intermediatesChanged, sameLoc } from '../core/intermediateList.js';
 import { mustBeValid } from './master.js';
 import { xmlText, xmlAttr } from './util.js';
+import { links, Tally, masterOfFamily, instanceNames, instanceFamily, infoOfFamily } from './linkNames.js';
+import { defaultMasterOf } from '../core/model.js';
 import { partProblem, namesProblem, BUILTIN_PARTS, expandParts, skeletonPartsOf } from '../core/parts.js';
 import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
+/** @import { InstanceRecord } from '../core/designspace.js' */
 
 /** The closed shape of one derived-italic recipe (export/derive.js normalizeDerived checks the rest). */
 const recipe = {
@@ -107,14 +110,24 @@ export function register(registry) {
     namespace: 'font',
     scope: 'font',
     summary: 'Rename the family, used by every master, instance and exported font. No outline moves.',
-    args: { type: 'object', properties: { familyName: { type: 'string', minLength: 1 } }, required: ['familyName'], additionalProperties: false },
+    args: { type: 'object', properties: { familyName: { type: 'string', minLength: 1 }, links }, required: ['familyName'], additionalProperties: false },
     effects: { idempotent: true },
     masters: 'all',
     example: { familyName: 'Stemma Sans' },
-    run(font, { familyName }, ctx) {
+    run(font, { familyName, links: other }, ctx) {
       const name = String(familyName).trim();
       if (!name) return ctx.fail('setFamilyName: give a name with at least one letter, such as "Stemma Sans"');
-      const old = font.familyName;
+      const old = font.familyName, tally = new Tally();
+      if (old && old !== name && other !== 'keep') {
+        // Names made of the old one follow: those of the masters and instances of this family, and of its variable fonts (#1230).
+        const style = defaultMasterOf(font).name, family = instanceFamily(font, {}), mine = (/** @type {InstanceRecord} */ i) => !i.unsupported && instanceFamily(font, i) === old;
+        const { instances = [], extra = [] } = font.designspace ?? {};
+        const named = instances.map((/** @type {InstanceRecord} */ i) => { const next = mine(i) ? instanceNames(i, { family: [old, name] }, tally) : i; if (next === i) return i; const { src: _src, ...rest } = next; return rest; });
+        font.masters = font.masters.map((m) => (m.ufo?.fontinfo?.familyName == null ? masterOfFamily(m, old, name, tally) : m));
+        const told = extra.map((/** @type {string} */ x) => infoOfFamily(x, { from: old, to: name, style, family }, tally));
+        if (named.some((/** @type {InstanceRecord} */ i, /** @type {number} */ k) => i !== instances[k])) font.designspace = { ...font.designspace, instances: named };
+        if (told.some((/** @type {string} */ x, /** @type {number} */ k) => x !== extra[k])) font.designspace = { ...font.designspace, extra: told };
+      }
       Object.assign(font, applyFields(font, { familyName: name }));
       // An instance that named the old family follows the rename (#88: a copy's exports must not keep
       // the original's family); one that names another family keeps it. Its source text is dropped so
@@ -155,7 +168,7 @@ export function register(registry) {
           return { ...m, ufo: { ...m.ufo, fontinfo } };
         });
       }
-      return { familyName: name, ...(instances ? { instances } : {}), ...(keptMasters ? { mastersInOtherFamilies: keptMasters } : {}), ...(variableFonts ? { variableFonts } : {}) };
+      return { familyName: name, ...(instances ? { instances } : {}), ...(keptMasters ? { mastersInOtherFamilies: keptMasters } : {}), ...(variableFonts ? { variableFonts } : {}), ...tally.said };
     },
   });
 

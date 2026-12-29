@@ -23,11 +23,18 @@ import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
 import { derivedTargets, drawnItalicWord, italicFilePart } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
+import { postscriptName } from '../core/styleMap.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { ProjectFS } from './project.js' */
 
-/** What the name of a zip of fonts, and of the folder in it, starts with: a family drawn as an italic says so, as its upright is another project of the same family; not where the family or the project's folder (name) says it. @param {Font} font @param {string} name */
-const fontSetName = (font, name) => `${name}${italicFilePart(`${font.familyName} ${name}`, drawnItalicWord(font))}`;
+/** A family's name as a file can have it on macOS and Windows, or null where a letter or a digit of it has nothing left (Ærø, Шрифт) or nothing is. @param {string} family */
+export function familyFileName(family) {
+  if ([...family].some((c) => /[\p{L}\p{N}]/u.test(c) && !postscriptName(c))) return null;
+  return postscriptName(family).replace(/[\\:*?"|]/g, '').replace(/^\.+|\.+$/g, '') || null;
+}
+
+/** What the name of a zip of fonts, and of the folder in it, starts with: the family's name, or the project's (name) where a file cannot have it. A family drawn as an italic says so, as its upright is another project of the same family; not where the name says it. @param {Font} font @param {string} name */
+const fontSetName = (font, name) => { const set = familyFileName(font.familyName ?? '') ?? name; return `${set}${italicFilePart(`${font.familyName} ${set}`, drawnItalicWord(font))}`; };
 
 /** A font as the builders in src/export/ return it. @typedef {{ bytes: Uint8Array<ArrayBuffer>, fileName: string, target?: { id?: string, styleName?: string }, hinted?: boolean }} BuiltFont */
 

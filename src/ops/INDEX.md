@@ -19,6 +19,7 @@ The L0 operations. Each file registers one namespace; `index.js` registers them 
 | `index.js` | Registers every L0 operation on a registry. |
 | `intermediate.js` | master namespace, intermediate layers (a Glyphs brace layer, a designspace sparse layer source): addIntermediate, setIntermediate, deleteIntermediate. |
 | `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup, tidyKerning. |
+| `linkNames.js` | Where a font holds the names that src/core/styleMap.js decides on when it is renamed (#1230): a master in its UFO's font info, an instance in the designspace's attributes, a … |
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `module.json` | The folder's manifest: tier L0, may import core, pathops, vocab; runs in page, worker, node. |

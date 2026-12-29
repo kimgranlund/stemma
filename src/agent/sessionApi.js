@@ -231,6 +231,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueBetween: () => script.queueBetween(),
     /** A replayed ANSWER_MARK: the next answer, whose variant cannot land, leaves the others open (runCommand). */
     queueAnswer: () => script.queueAnswer(),
+    /** A replayed LINKS_MARK: the names that are made of the old one follow the next act's rename (runCommand). */
+    queueLinks: () => script.queueLinks(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),

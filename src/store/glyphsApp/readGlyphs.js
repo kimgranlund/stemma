@@ -45,7 +45,7 @@ import { calledMark, markKind } from '../../export/markNames.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { asDict, writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
-import { stylemapNames } from '../../core/styleMap.js';
+import { stylemapNames, styleFlags } from '../../core/styleMap.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
 import { soundEntries, textOfNumber } from '../unreadable.js';
@@ -550,10 +550,10 @@ export const ORIGINAL_WIDTH_KEY = 'com.schriftgestaltung.Glyphs.originalWidth';
  * @param {boolean} mixed whether some master of the file leans @returns {Record<string, unknown>}
  */
 function slantInfo(family, name, lean, mixed) {
-  const angle = typeof lean === 'number' ? 0 - lean : lean, italic = leans(lean) || /(^|\s)(Italic|Oblique)(\s|$)/.test(name);
+  const angle = typeof lean === 'number' ? 0 - lean : lean, { bold, italic } = styleFlags(name, leans(lean));
   return {
     ...(angle != null && (angle !== 0 || mixed) ? { italicAngle: angle } : {}),
-    ...(italic ? stylemapNames(family, name, /^Bold( Italic| Oblique)?$/.test(name), true, undefined) : {}),
+    ...(italic ? stylemapNames(family, name, bold, true, undefined) : {}),
   };
 }
 
