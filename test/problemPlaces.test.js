@@ -28,6 +28,10 @@ const EXPECTED = {
   'another units per em in a master': ['units-differ | Bold fontinfo.plist | unitsPerEm | "2048" > 1000 | m-bold'],
   'an axis with no number for its maximum': ['unread | sources/StemmaTest.designspace | axes axis maximum | "7OO" > 700 |'],
   'a master\'s place that is no number': ['unread | sources/StemmaTest.designspace | sources source place 2 location dimension xvalue | "7OO" > 300 | m-bold'],
+  'a master\'s place on no axis': [
+    'unread | sources/StemmaTest.designspace | sources source place 2 location dimension xvalue | "700" > undefined | m-bold',
+    'unread | sources/StemmaTest.designspace | sources source place 2 location dimension name | "Wieght" > undefined | m-bold',
+  ],
   'an instance\'s place that is no number': ['unread | sources/StemmaTest.designspace | instances instance location dimension xvalue | "wide" > undefined |'],
   'a designspace as Stemma wrote one with no place for Bold': [
     'unread | sources/StemmaTest.designspace | axes axis minimum | "NaN" > 300 |',

@@ -6,6 +6,8 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
 import { createSession } from '../src/agent/session.js';
 import { compileVariable } from '../src/export/variable.js';
+import { readRules } from '../src/formats/designspace.js';
+import { defaultMasterOf } from '../src/core/model.js';
 import { runCommand } from '../src/agent/cli.js';
 import { mastersModel, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 
@@ -55,6 +57,8 @@ test('open, save, open, save: the default master, the glyphs\' ids and their axe
       ['BML', 'm-light', place('Bold', at(v))], ['MBL', 'm-light', place('Medium', at(v))], ['LMB', 'm-light', place('Light', at(v))], ['BML', 'm-light', place('Light', at(v))],
     ])),
     ['BML', 'm-light', place('Bold', '<dimension name="Weight"/>')],
+    // One on no axis is no place at the default, whoever is listed first (#1266).
+    ...['<dimension xvalue="700"/>', '<dimension name="Wieght" xvalue="700"/>'].map((d) => /** @type {[string, string, any]} */ (['BML', 'm-light', place('Bold', d)])),
     ['BML', 'm-light', place('Bold', `${at('650')}${at('7OO')}`)],
     ['BML', 'm-light', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))], // with a map the default stays 300, where Light is put
     ['MLB', 'm-light', (t) => t.replace('default="300"', 'default="5OO"')],
@@ -184,7 +188,7 @@ test('a file whose numbers tell the default master is taken at its word, whateve
 });
 
 test('with no ids to tell, the one master whose bad place stands in at the default is it, so a second save moves nothing', () => {
-  for (const [order, change] of /** @type {[string, (t: string) => string][]} */ ([['BML', place('Light', at('3OO'))], ['BML', place('Light', '<dimension name="Weight"/>')], ['BML', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))]])) {
+  for (const [order, change] of /** @type {[string, (t: string) => string][]} */ ([['BML', place('Light', at('3OO'))], ['BML', place('Light', '<dimension name="Weight"/>')], ['BML', place('Light', '<dimension name="Wieght" xvalue="300"/>')], ['BML', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))]])) {
     let { files, designspace } = idsOnly(family(order, change));
     const { font: first } = readSources(files, designspace), want = limits(first);
     for (const round of [1, 2, 3]) {
@@ -222,6 +226,7 @@ const RULE = '<rules><rule name="R"><condition name="Weight" maximum="6OO"/><sub
 const FAULTS = [
   ['Light', place('Light', at('3OO'))], ['Medium', place('Medium', at('5OO'))], ['Bold', place('Bold', at('7OO'))],
   ['Bold', place('Bold', at('1e305'))], ['Bold', place('Bold', at(''))], ['Bold', place('Bold', '<dimension name="Weight"/>')], ['Bold', place('Bold', at('7OO') + at('650'))],
+  ['Bold', place('Bold', '<dimension xvalue="700"/>')], ['Light', place('Light', '<dimension name="Wieght" xvalue="300"/>')], ['Medium', place('Medium', '<dimension/>')],
   ['layer', (t) => t.replace('xvalue="400"', 'xvalue="4OO"')],
   ['minimum', limit('minimum', '3OO')], ['minimum', limit('minimum')], ['maximum', limit('maximum', '7OO')], ['maximum', limit('maximum')],
   ['default', limit('default', '3OO')], ['default', limit('default')], ['default', (t) => inLib('<key>defaultMaster</key><string>m-light</string>')(limit('default', '700')(t))],
@@ -255,13 +260,19 @@ async function follow(s, line, mapped) {
     assert.match(problem, /Set it again in the Masters pane$/);
     if (way[0] === 'axes') form(way.at(-1) === 'minimum' ? { minimum: mapped ? '90' : '290' } : { maximum: mapped ? '950' : '750' });
     else if (problem.startsWith('the layer')) edit({ op: 'setIntermediate', args: { id: 'i1', location: { wght: 410 } } });
-    else edit({ op: 'setMaster', args: { master, location: { wght: { 'm-light': 310, 'm-bold': 690 }[/** @type {string} */ (master)] ?? 510 } } });
+    else {
+      const to = { 'm-light': 310, 'm-bold': 690 }[/** @type {string} */ (master)] ?? 510;
+      edit({ op: 'setMaster', args: { master, location: { wght: to } } });
+      const { files, designspace } = writeSources(s.font, 'S');
+      assert.equal(readSources(files, designspace).font.masters.find((/** @type {any} */ m) => m.id === master).location.wght, to, `${problem}: the place stays`);
+      return files;
+    }
   }
   return writeSources(s.font, 'S').files;
 }
 
 test('the step each line prints works, and with two faults at once the lines work in either order', async () => {
-  const about = (/** @type {any} */ p) => p.problem.split(/ (?:was|has no|is) /)[0];
+  const about = (/** @type {any} */ p) => p.problem.split(/ (?:was|has no|is|names) /)[0];
   for (const mapped of [false, true]) {
     const base = mapped ? axis(FULL, MAP) : (/** @type {string} */ t) => t;
     const faults = FAULTS.filter(([has]) => mapped || has !== 'map');
@@ -351,6 +362,90 @@ test('an axis goes as far as its map, or its masters and other limits, and its d
   assert.deepEqual([none.font.designspace.axes[0].values, none.said.length], [[300], 1]);
   // A number too large for the writer, which multiplies by a million, would be written as Infinity.
   assert.doesNotMatch(reread(axis('minimum="300" maximum="1e305" default="300"')).saved, /Infinity/);
+});
+
+test('a dimension on no axis is said and left out, and makes no axis of its own (#1266)', () => {
+  const left = 'and an axis with no other number there is at its default. Set it again in the Masters pane';
+  const nameless = place('Bold', '<dimension xvalue="700"/>'), noTag = (/** @type {string} */ t) => t.replace(/(<axis [^>]*?)tag="wght" /, '$1');
+  for (const [dimension, line] of [
+    ['<dimension xvalue="700"/>', `Bold: a dimension of its place has no name, so its 700 was left out, ${left}`],
+    ['<dimension name="Wieght" xvalue="700"/>', `Bold: its place names Wieght, which is no axis of the font, so its 700 was left out, ${left}`],
+    ['<dimension/>', `Bold: a dimension of its place has no name, so it was left out, ${left}`],
+  ]) {
+    const { font, said, saved } = reread(place('Bold', dimension));
+    assert.deepEqual(said, [line]);
+    assert.deepEqual(font.masters.map((/** @type {any} */ m) => m.location), [{ wght: 300 }, { wght: 300 }]);
+    assert.deepEqual([saved.match(/<axis /g).length, saved.match(/<dimension [^>]*>/g)], [1, [at('300'), at('300')]]);
+  }
+  assert.equal(reread(place('Bold', '<dimension name="" xvalue=" "/>')).said[0], `Bold: its place names empty text, which is no axis of the font, so its empty text was left out, ${left}`);
+  // All that such a dimension says is lost, and each part has its place.
+  assert.deepEqual(reread(place('Bold', '<dimension name="Wieght" uservalue="6" xvalue="700" yvalue="8"/>')).problems[0].places?.map((p) => [p.at?.at(-1), p.was]), [['xvalue', '700'], ['uservalue', '6'], ['yvalue', '8'], ['name', 'Wieght']]);
+  // A dimension with no name is on an axis with no name, as before and as in fontTools.
+  const noNamesOf = (/** @type {string} */ t) => t.replace(/(<axis [^>]*?)name="Weight" /, '$1').replaceAll('<dimension name="Weight"', '<dimension');
+  const noNames = reread(noNamesOf);
+  assert.deepEqual([noNames.said, noNames.font.masters.map((/** @type {any} */ m) => m.location)], [[], [{ wght: 300 }, { wght: 700 }]]);
+  assert.match(reread((t) => noNamesOf(place('Bold', '<dimension xvalue="7OO"/>')(t))).said[0], /^Bold: its place on wght was 7OO/);
+  // An axis named twice, once by its tag: the last one counts, and the line says so.
+  const twice = reread(place('Bold', `${at('7OO')}<dimension name="wght" xvalue="700"/>`));
+  assert.deepEqual([twice.font.masters[1].location, twice.said], [{ wght: 700 }, ['Bold: its place on Weight was 7OO, which is not a number a font can hold, so the last one the file has for that axis is used. Set it again in the Masters pane']]);
+  // Not so where the later one is on another axis, which has as its name what is this one's tag, or comes first of two with one name.
+  for (const [weight, width, dimensions] of [['wdth', 'Width', ['Width', 'wdth']], ['Weight', 'Weight', ['wdth', 'Weight']]]) {
+    const xml = (/** @type {string} */ t) => t.replaceAll('name="Weight"', `name="${weight}"`).replace('</axes>', `<axis tag="wdth" name="${width}" minimum="75" maximum="125" default="100"/></axes>`);
+    const dims = `<dimension name="${dimensions[0]}" xvalue="9O"/><dimension name="${dimensions[1]}" xvalue="700"/>`;
+    const other = reread((t) => xml(place('Bold', dims)(t)));
+    assert.deepEqual([other.font.masters[1].location, other.said], [{ wdth: 100, wght: 700 }, [`Bold: its place on ${dimensions[0]} was 9O, which is not a number a font can hold, and is now 100. Set it again in the Masters pane`]]);
+    const inst = reread((t) => xml(t).replace('</designspace>', `<instances><instance stylename="A"><location>${dims}</location></instance></instances></designspace>`));
+    assert.match(inst.said[0], /^the instance A: its place on \S+ was 9O, which is not a number a font can hold, so the instance has no place\./);
+  }
+  // The one axis of a file takes a dimension with no name also where it has no tag either.
+  const alone = reread((t) => noTag(noNamesOf(t)));
+  assert.deepEqual([alone.said, alone.font.masters.map((/** @type {any} */ m) => Object.values(m.location))], [[], [[300], [700]]]);
+  // In a file that lists no axes, one with no name makes none.
+  const noAxes = reread((t) => t.replace(/<axes>[^]*<\/axes>/, '').replace(at('700'), `${at('700')}<dimension xvalue="5"/>`));
+  assert.deepEqual([noAxes.said.length, Object.keys(noAxes.font.masters[1].location).length], [1, 1]);
+  // Where another axis has no tag, which one was meant is not to tell: each is said, the default master stays, and nothing more is lost.
+  const two = (/** @type {string} */ width) => (/** @type {string} */ t) => noTag(t).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>').replaceAll(/<dimension name="Weight" (xvalue="\d+")\/>/g, `<dimension $1/>${width}`);
+  for (const width of ['', '<dimension name="wdth" xvalue="100"/>']) for (const order of ['LMB', 'BML']) {
+    const { files, designspace } = family(order, two(width)), r = readSources(files, designspace);
+    assert.deepEqual([...new Set(r.report.problems.map((p) => p.problem.split(', ')[0]).filter((l) => l !== 'the numbers do not tell which master is the default'))].sort(), ['Bold', 'Light', 'Medium', 'the layer {400} of StemmaTest-Light.ufo'].map((n) => `${n}: a dimension of its place has no name`));
+    assert.equal(r.font.defaultMaster, 'm-light');
+    assert.equal(r.report.problems.some((p) => p.problem.startsWith('the numbers do not tell which master is the default')), order === 'BML', 'the ids tell the default master where another is listed first');
+    assert.ok(r.font.masters.every((/** @type {any} */ m) => m.location.wdth === 100), 'no weight is read as a width');
+  }
+  // With no ids to tell, the one master with such a place stands in at the default, as one with a bad number does.
+  const one = idsOnly(family('BML', (t) => noTag(place('Light', '<dimension xvalue="300"/>')(t)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>')));
+  assert.equal(defaultMasterOf(readSources(one.files, one.designspace).font).name, 'Light');
+  // Beside a place that is right, only the stray one is left out.
+  const both = reread(place('Bold', `<dimension name="Width" xvalue="90"/>${at('700')}`));
+  assert.deepEqual([both.said.length, both.font.masters[1].location], [1, { wght: 700 }]);
+  // An axis with no tag does not take the dimension with no name for its own.
+  assert.match(reread((t) => noTag(nameless(t))).said[0], /^Bold: a dimension of its place has no name, so its 700 was left out/);
+  // A file that lists no axis has its axes by the names on the dimensions, as before.
+  const bare = reread((t) => t.replace(/<axes>[^]*<\/axes>/, ''));
+  assert.deepEqual([bare.said, bare.font.masters.map((/** @type {any} */ m) => m.location)], [[], [{ Weight: 300 }, { Weight: 700 }]]);
+});
+
+test('an instance or a rule that names no axis is on none, also where an axis has no tag (#1266)', () => {
+  const noTag = (/** @type {string} */ t) => t.replace(/(<axis [^>]*?)tag="wght" /, '$1');
+  const xml = '<rules><rule name="R"><condition minimum="500"/><sub name="n" with="o"/></rule></rules><instances><instance stylename="A"><location><dimension xvalue="500"/></location></instance></instances>';
+  for (const tag of [(/** @type {string} */ t) => t, noTag]) {
+    const { font, saved } = reread((t) => tag(t.replace('</designspace>', `${xml}</designspace>`)));
+    assert.equal(font.designspace.instances[0].unsupported, 'uses a dimension with no name');
+    assert.ok(saved.includes('<location><dimension xvalue="500"/></location>'), 'a save keeps it as written');
+    const { rules, problems } = readRules(font);
+    assert.deepEqual([rules, problems], [[], ['Rule R has a condition that names no axis, so it is left out.']]);
+  }
+  // Beside an axis with no name, one with no tag leaves both on none: which one was meant is not to tell.
+  const two = reread((t) => noTag(t.replace('</designspace>', `${xml}</designspace>`)).replace('</axes>', '<axis tag="wdth" minimum="75" maximum="125" default="100"/></axes>'));
+  assert.equal(two.font.designspace.instances[0].unsupported, 'uses a dimension with no name');
+  assert.deepEqual(readRules(two.font).problems, ['Rule R has a condition that names no axis, so it is left out.']);
+  // A name goes before a tag: this condition is on the axis named wdth, not on the one tagged so.
+  const crossed = reread((t) => t.replace('<axes>', '<axes><axis tag="wdth" name="Other" minimum="75" maximum="125" default="100"/>').replaceAll('name="Weight"', 'name="wdth"')
+    .replace('</designspace>', `${xml.replace('<condition ', '<condition name="wdth" ')}</designspace>`));
+  assert.equal(readRules(crossed.font).rules[0].conditionSets[0][0].tag, 'wght');
+  // An axis with no name takes both, as before.
+  const { font } = reread((t) => t.replace('</designspace>', `${xml}</designspace>`).replace(/(<axis [^>]*?)name="Weight" /, '$1').replaceAll('<dimension name="Weight"', '<dimension'));
+  assert.deepEqual([font.designspace.instances[0].location, readRules(font).rules[0].conditionSets], [{ wght: { design: 500 } }, [[{ tag: 'wght', min: 500, max: null }]]]);
 });
 
 test('an instance\'s place and a rule\'s limit are said and stay as the file has them', async () => {

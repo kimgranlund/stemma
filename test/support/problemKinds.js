@@ -32,6 +32,7 @@ export const KINDS = [
   ['another units per em in a master', true, { 'sources/StemmaTest-Bold.ufo/fontinfo.plist': (t) => t.replace('<integer>1000<', '<integer>2048<') }],
   ['an axis with no number for its maximum', true, { [DESIGNSPACE]: (t) => t.replace(/maximum="[^"]*"/, 'maximum="7OO"') }],
   ['a master\'s place that is no number', true, { [DESIGNSPACE]: (t) => t.replace('xvalue="700"', 'xvalue="7OO"') }],
+  ['a master\'s place on no axis', true, { [DESIGNSPACE]: (t) => t.replace('<dimension name="Weight" xvalue="700"', '<dimension name="Wieght" xvalue="700"') }],
   ['an instance\'s place that is no number', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', WIDE) }],
   ['a default another program moved off the master a save named', true, { [DESIGNSPACE]: (t) => t.replace('default="300"', 'default="700"').replace('</designspace>', stemmaLib('<key>defaultMaster</key><string>m-light</string>')) }],
   ['a default master that is not there', true, { [DESIGNSPACE]: (t) => t.replace('</designspace>', stemmaLib('<key>defaultMaster</key><string>m-gone</string>')) }],
