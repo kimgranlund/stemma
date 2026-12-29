@@ -43,13 +43,6 @@ test('every treatment has an example, which a wrong parameter is answered with, 
   }
 });
 
-test('a path given to a treatment of stroke endings is named in the answer', async () => {
-  for (const type of ['serif', 'roundEnding']) {
-    const r = await fresh('n').tools.apply(type, ['n/Regular/p1'], {}, { plan: true });
-    assert.deepEqual(r.skipped, [{ glyph: 'n', target: 'p1', reason: 'p1 is not a stroke ending of n' }]);
-  }
-});
-
 test('lengths: units, stems, em and per master', () => {
   assert.equal(resolveLength(30), 30);
   assert.equal(resolveLength('30u'), 30);

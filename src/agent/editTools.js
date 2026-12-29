@@ -300,7 +300,7 @@ export function editTools(shared) {
       return { byGlyph, tags, skipped, selector: set.selector ?? null };
     }
     if (Array.isArray(target)) {
-      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, /** @type {string} */ (a.id ?? a.path));
+      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, /** @type {string} */ (a.id));
       return { byGlyph, tags, skipped, selector: null };
     }
     const sel = parseQueued(target, 'apply');
