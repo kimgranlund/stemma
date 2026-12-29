@@ -3,8 +3,9 @@
 //   GET  /v1/messages                                { mode: 'live' | 'no-key', model, effort, choices, limits, view }
 //   POST /v1/messages { messages, model?, effort? }  one model call, answered with the API's own event stream
 //
-// The origin check stops other sites in a browser and no script, which can send any origin. So the limits bound what it
-// can cost: each call is counted before it is made, and a missing key, limit or count refuses it.
+// The origin check stops other sites in a browser and no script, which can send any origin. So the limits bound what a
+// call can cost, and how many there are in a day unless the settings say "none". Each call is counted before it is made,
+// and a missing key, limit or count refuses it.
 // Nothing here uses Node. Design: docs/design/model-gateway.md, "The public chat".
 
 import { open, UpstreamError } from '../send.mjs';
@@ -13,7 +14,9 @@ import { boundBlock } from '../../src/agent/history.js';
 
 export const PATH = '/v1/messages';
 export const KEY = 'STEMMA_ANTHROPIC_API_KEY';
-const LIMITS = ['callsPerDay', 'callsPerVisitor', 'requestBytes', 'messages', 'messageChars', 'answerTokens'];
+/** The limits of a day. Each may be the word "none", so that a limit is off only where the settings say so. */
+const DAILY = ['callsPerDay', 'callsPerVisitor'];
+const LIMITS = [...DAILY, 'requestBytes', 'messages', 'messageChars', 'answerTokens'];
 
 /**
  * What build.mjs writes: this folder's config.json, the part of the gateway's config a call needs with the instructions in it, the tools, and a hash of all that and of the Worker's files.
@@ -25,12 +28,12 @@ const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 /** @param {any} o @param {string[]} keys */
 const only = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
-/** Whether the settings are whole. One that is missing, misspelt or no whole number above 0 makes the Worker refuse every call. @param {any} s @param {any} gateway */
+/** Whether the settings are whole. One that is missing, misspelt or no whole number above 0 makes the Worker refuse every call; a limit of a day may be "none". @param {any} s @param {any} gateway */
 export function settingsHold(s, gateway) {
   if (!plain(s) || !only(s, ['origin', 'models', 'efforts', 'effort', 'limits']) || typeof s.origin !== 'string' || !s.origin) return false;
   if (!plain(s.models) || !Object.keys(s.models).length || !Object.values(s.models).every((id) => gateway?.choices?.models?.some((/** @type {any} */ m) => m.id === id))) return false;
   if (!Array.isArray(s.efforts) || !s.efforts.every((/** @type {any} */ e) => gateway.choices.efforts.includes(e)) || !s.efforts.includes(s.effort)) return false;
-  return plain(s.limits) && only(s.limits, LIMITS) && LIMITS.every((k) => Number.isSafeInteger(s.limits[k]) && s.limits[k] > 0);
+  return plain(s.limits) && only(s.limits, LIMITS) && LIMITS.every((k) => (Number.isSafeInteger(s.limits[k]) && s.limits[k] > 0) || (DAILY.includes(k) && s.limits[k] === 'none'));
 }
 
 /** @param {any} b */
