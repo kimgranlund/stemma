@@ -1,0 +1,88 @@
+// The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, and the check that
+// neither is changed alone (scripts/build-texts.mjs, scripts/share-card.mjs).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { cpSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pageTexts, withTexts } from '../scripts/build-texts.mjs';
+import { CARD, SIZE, cardProblem, signed } from '../scripts/share-card.mjs';
+import { buildPreview } from '../scripts/build-preview.mjs';
+import { tempDir } from './support/tempDirs.js';
+
+const REPO = new URL('..', import.meta.url).pathname, read = (/** @type {string} */ p) => readFileSync(join(REPO, p));
+const product = JSON.parse(String(read('src/ui/product.json'))), html = String(read('index.html')), png = read(CARD);
+
+test('the main page has the texts of src/ui/product.json, and a change in either shows', () => {
+  assert.equal(withTexts(html, product), html);
+  assert.notEqual(withTexts(html, { ...product, page: { ...product.page, title: 'Another title' } }), html);
+  const byHand = html.replace(product.page.description, 'You draw.');
+  assert.notEqual(byHand, html);
+  assert.equal(withTexts(byHand, product), html, 'writing them again mends it');
+  assert.throws(() => withTexts('<title>Stemma</title>', product), /no place for the texts/);
+  // Beside them the page has no second one, which a search engine could take instead.
+  const own = pageTexts(product);
+  assert.doesNotMatch(html.slice(0, html.indexOf('<body')).replace(own, ''), /<title|name="description"|property="og:|name="twitter:/);
+});
+
+test('the promise is the same line in the title, in the picture and in its description, and the link leads to the picture', () => {
+  const line = product.card.line, said = line[0].toLowerCase() + line.slice(1);
+  assert.equal(product.page.title, `Stemma: ${said}`);
+  assert.ok(product.card.alt.endsWith(`the words Stemma, ${said}`));
+  const image = pageTexts(product).match(/og:image" content="([^"]+)"/)?.[1] ?? '';
+  assert.ok(image.startsWith(product.site) && read(image.slice(product.site.length)).equals(png), image);
+});
+
+test('the title, the description and the shared link say the same, and the marks in a text are escaped', () => {
+  const page = pageTexts({ ...product, page: { ...product.page, title: 'A & "B" <c>' } });
+  assert.match(page, /<title>A &amp; &quot;B&quot; &lt;c&gt;<\/title>/);
+  assert.match(page, /og:title" content="A &amp; &quot;B&quot; &lt;c&gt;"/);
+  const said = [...pageTexts(product).matchAll(/(?:name="description"|property="og:description") content="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(said, Array(2).fill(`${product.page.description} ${product.page.chatRecorded}`));
+});
+
+test('the published page says the chat plays a recording until it has a chat address', async () => {
+  const page = async (/** @type {string} */ chat) => { const out = await tempDir('stemma-texts-'); await buildPreview({ src: REPO, out, scope: 'main', chat }); return readFileSync(join(out, 'index.html'), 'utf8'); };
+  const [recorded, live] = [await page(''), await page('https://chat.example/v1/messages')];
+  assert.ok(recorded.includes(product.page.chatRecorded) && !recorded.includes(product.page.chatLive));
+  assert.ok(live.includes(product.page.chatLive) && !live.includes(product.page.chatRecorded));
+});
+
+test('the share card is the one of this line, this logo and this font, unchanged since it was drawn', () => {
+  assert.equal(cardProblem(png, product), null);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [SIZE.width, SIZE.height]);
+  assert.match(String(cardProblem(png, { ...product, card: { ...product.card, line: 'Another line' } })), /stale/);
+  // One byte anywhere: the signature, the size, the pixels, a checksum, the note's own, the end; and a file cut short, or longer.
+  const note = png.indexOf('tEXt'), flip = (/** @type {number} */ i) => { const b = Buffer.from(png); b[i] ^= 1; return b; };
+  const gamma = Buffer.concat([png.subarray(0, 33), Buffer.from('0000000467414d410000b18f0bfc6105', 'hex'), png.subarray(33)]);
+  for (const b of [flip(0), flip(17), flip(30), flip(2000), flip(note - 5), flip(png.length - 13), flip(png.length - 1), png.subarray(0, -12), Buffer.concat([png, Buffer.alloc(5000)]), gamma]) assert.match(String(cardProblem(b, product)), /changed by hand/);
+  assert.match(String(cardProblem(null, product)), /missing/);
+  // As another tool saves it: without the note.
+  const at = png.indexOf('tEXt') - 4, bare = Buffer.concat([png.subarray(0, at), png.subarray(at + 12 + png.readUInt32BE(at))]);
+  assert.match(String(cardProblem(bare, product)), /stale/);
+  assert.deepEqual(signed(bare, product), png);
+});
+
+test('validate runs the check, which fails for a page or a picture changed alone, and writes the page again', async () => {
+  assert.match(JSON.parse(String(read('package.json'))).scripts.validate, /build-texts\.mjs --check/);
+  // Its real path: a script asks whether it is the one run by comparing paths, and a Mac's temporary folder is a link.
+  const dir = realpathSync(await tempDir('stemma-texts-')), at = (/** @type {string} */ p) => join(dir, p);
+  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'index.html', 'package.json', 'src/ui/product.json', CARD]) cpSync(join(REPO, p), at(p), { recursive: true });
+  for (const p of ['src/vendor', 'src/store', 'src/core']) symlinkSync(join(REPO, p), at(p));
+  const run = (/** @type {string[]} */ ...a) => { const r = spawnSync(process.execPath, [at('scripts/build-texts.mjs'), ...a], { encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
+  const says = (/** @type {any[]} */ [status, text], /** @type {number} */ want, /** @type {RegExp} */ words) => { assert.equal(status, want, text); assert.match(text, words); };
+  says(run('--check'), 0, /are those of/);
+  writeFileSync(at('index.html'), html.replace(product.page.title, 'Another title'));
+  says(run('--check'), 1, /index\.html differs from/);
+  says(run(), 0, /are those of/);
+  assert.equal(readFileSync(at('index.html'), 'utf8'), html);
+  writeFileSync(at(CARD), png.subarray(0, -12));
+  says(run('--check'), 1, /changed by hand/);
+});
+
+test('the supplied Paper Mono is the file its README names, with its license beside it', () => {
+  const dir = 'src/vendor/paper-mono/', sum = createHash('sha256').update(read(`${dir}PaperMono-wght.woff2`)).digest('hex');
+  assert.ok(String(read(`${dir}README.md`)).includes(sum));
+  for (const f of ['OFL.txt', 'LICENSE.txt']) assert.match(String(read(dir + f)), /SIL OPEN FONT LICENSE Version 1\.1/);
+});
