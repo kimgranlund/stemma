@@ -156,12 +156,13 @@ test('the chat stops a model that keeps asking for what the surface lacks, and a
     const events = /** @type {any[]} */ ([]);
     const transport = async function* () { const t = turns.shift(); if (!t) throw new Error('no more turns'); yield* t; };
     const chat = createChat({ session: createSession({ font: createSampleFont(), glyph: 'n' }), transport, tools: createModelTools(registry, { needs: { metrics: ['workers'], inspect: ['workers'] } }), onEvent: (e) => events.push(e) });
-    return { ok: await chat.send('metrics please'), events };
+    return { ok: await chat.send('metrics please'), events, chat };
   };
   const m = (/** @type {string} */ id) => call(id, 'metrics', {});
   const surface = await run([m('a'), m('b'), m('c'), m('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
   assert.equal(surface.ok, false);
-  assert.match(surface.events.at(-1).message, /asked 4 times in a row for tools this surface cannot run/);
+  assert.match(surface.events.at(-1).message, /^Stopped: the agent kept asking for something that cannot be done here\. The agent made no edits\. Ask for it in another way\.$/);
+  assert.match(JSON.stringify(surface.chat.messages.at(-1)), /asked 4 times in a row for tools this surface cannot run/);
   // A skill refusal in a round that also has a surface refusal still counts toward the skill's limit.
   // inspect is one the skill allows, so its refusal is the surface's; edit is the skill's.
   const both = (/** @type {string} */ id) => turnEvents([
@@ -170,7 +171,7 @@ test('the chat stops a model that keeps asking for what the surface lacks, and a
   ], { stopReason: 'tool_use' });
   const mixed = await run([call('s', 'skill', { name: 'outline-review' }), both('a'), both('b'), both('c'), both('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
   assert.equal(mixed.ok, false);
-  assert.match(mixed.events.at(-1).message, /times in a row for tools the skill outline-review does not allow/);
+  assert.match(mixed.events.at(-1).message, /^Stopped: the agent kept asking for something the skill outline-review does not allow\. The agent made no edits\. Ask for it in a new message, without the skill\.$/);
 });
 
 // Last, because it adds an op to the shared registry for the rest of this file.

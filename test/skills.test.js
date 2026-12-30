@@ -284,10 +284,10 @@ test('refusals have their own limit and message, and are not counted as malforme
   const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
   const { chat, events } = chatWith([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), del('c'), del('d'), answer()]);
   assert.equal(await chat.send('review the n'), false);
-  assert.match(events.at(-1).message, /asked 4 times in a row for tools the skill outline-review does not allow\. No edits were applied/);
+  assert.match(events.at(-1).message, /the skill outline-review does not allow\. The agent made no edits\. Ask for it in a new message, without the skill\.$/);
   // Like the call budget's stop, the turn is kept, closed with the note.
   assert.equal(chat.messages.at(-1).role, 'assistant');
-  assert.match(chat.messages.at(-1).content[0].text, /does not allow/);
+  assert.match(chat.messages.at(-1).content[0].text, /asked 4 times in a row for tools the skill outline-review does not allow\. No edits were applied/);
 });
 
 test('refused rounds count against the call budget, and the budget note still arrives', async () => {

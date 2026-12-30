@@ -37,6 +37,8 @@ export async function connectPublicChat(url, { fetchImpl = globalThis.fetch, wai
  */
 export function refusalWords(detail, hour = (at) => at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) {
   if (detail?.code === 'size') return TOO_LONG;
+  // The Worker says what went wrong, and when to try again where it knows: a month used up looks to it like any other refusal of the model's.
+  if (detail?.error && ['upstream', 'count', 'failed'].includes(detail.code ?? '')) return `${detail.error} Your message is kept, and drawing and commands still work.`;
   const at = new Date(detail?.again ?? NaN);
   if (detail?.code !== 'limit' || Number.isNaN(at.getTime())) return undefined;
   const rest = `${hour(at)}. Your message is kept, and drawing and commands still work.`;
