@@ -13,6 +13,8 @@ import { saveProject } from '../src/store/project.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { createChat } from '../src/agent/chat.js';
+import { turnEvents } from './support/sse.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { replayScript, readScriptHeader, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
@@ -98,7 +100,7 @@ test('an accept with no number after a restore that waited stops, and stops agai
   const s = OLD['restore that waits'].text.replace(/^accept \$p3$/m, 'accept');
   const at = async (/** @type {string} */ text) => (await whole(text, createSession({ font: createSampleFont() }))).failures[0];
   assert.match(await at(s), /^accept failed on replay: accept: this may have accepted what "# restore cp .*a replay stops there/);
-  assert.match(await at(after(s, '# skip $p2 to $p2').replace(/^accept$/m, 'accept $p2')), /No open proposal \$p2/);
+  assert.match(await at(after(s, '# skip $p2 to $p2').replace(/^accept$/m, 'accept $p2')), /^accept \$p2 failed on replay: accept \$p2: \$p2 is a number this script skips.*restore/);
 });
 
 test('a pipeline that failed after its edit is in doubt where the reader does not run it again', async () => {
@@ -152,6 +154,48 @@ test('the numbers start again with the script when another font opens', async ()
   assert.deepEqual(await whole(text, createSession({ font: createSampleFont() })), { width: was, failures: [] });
 });
 
+test('two comments in doubt with a proposal between them are settled one after the other', async () => {
+  const at = async (/** @type {string} */ text) => whole(text, createSession({ font: createSampleFont() }));
+  // What 0.4.1 wrote for an export, A, an export, B, the rejection of the first export and an accept of B.
+  const [head, a, b] = [OLD['export by the agent'].text.split('\n').slice(0, 3).join('\n'), 590, 700].map((x) => typeof x === 'number' ? `edit setWidth width=${x} --glyph n --propose -- P` : x);
+  const out = '# by agent\n# export otf (a project file step, not replayed)';
+  const script = (/** @type {string[]} */ ...skips) => [head, out, ...skips.slice(0, 1), a, out, ...skips.slice(1), b, 'accept $p4'].join('\n');
+  assert.match((await at(script())).failures[0], /Write "# skip \$p1 to \$p1" on the line after it.*1 more comment is in doubt/);
+  assert.match((await at(script('# skip $p1 to $p1'))).failures[0], /Write "# skip \$p3 to \$p3" on the line after it[^.]*$/);
+  assert.deepEqual(await at(script('# skip $p1 to $p1', '# skip $p3 to $p3')), { width: 700, failures: [] });
+});
+
+test('a rejection of a skipped export says to make the line a comment, and then replays right', async () => {
+  const { text, width: was } = OLD['export rejected'], skipped = after(text, '# skip $p1 to $p1');
+  assert.match((await whole(skipped, createSession({ font: createSampleFont() }))).failures[0], /^reject \$p1 .*Put a # before the line if it closed an export/);
+  assert.deepEqual(await whole(skipped.replace(/^reject \$p1$/m, '# reject $p1'), createSession({ font: createSampleFont() })), { width: was, failures: [] });
+});
+
+test('a number in doubt stops a line that has it in its JSON, and not one that has it in its reason', async () => {
+  const at = async (/** @type {string} */ line) => (await whole(OLD['export by the agent'].text.replace(/^accept \$p2$/m, line), createSession({ font: createSampleFont() }))).failures;
+  assert.match((await at('ask {"question":"Which?","variants":["$p1","$p2"]}'))[0], /^ask .*may be another proposal here/);
+  assert.deepEqual(await at('edit setWidth width=610 --glyph v -- Like $p2'), []);
+});
+
+test('a slash skill in the chat has the numbers before it skipped, as every other line does', async () => {
+  for (const opens of [true, false]) {
+    const first = /** @type {Any} */ (setup({ font: createSampleFont() }));
+    if (opens) await first.run('edit setWidth width=640 --glyph n --propose -- S');
+    await first.run('save');
+    const t = /** @type {Any} */ (setup({ rootFS: first.rootFS }));
+    await t.run(`open ${(await t.run('projects'))[0].id}`);
+    const s = t.session;
+    if (!opens) await runCommand(s, 'export otf', { by: 'agent' });
+    const chat = createChat({ session: s, transport: async function* () { yield* turnEvents([{ type: 'text', text: 'Which one?' }]); }, onEvent: () => {} });
+    await chat.send('/add-ligatures on the n');
+    await play(s, [['agent', 'edit setWidth width=590 --glyph n --propose -- A'], ['agent', 'edit setWidth width=700 --glyph n --propose -- B'], ['person', 'accept $p2']]);
+    assert.equal(width(s), 590);
+    const f = await s.scriptFile();
+    assert.match(f.text, /^# skip \$p1 to \$p1\n(?:glyph n\n|master Light\n)*skill add-ligatures$/m);
+    for (const copy of [f.text, f.committed]) for (const read of [whole, byLine]) assert.deepEqual(await read(copy, createSession({ font: createSampleFont() })), { width: 590, failures: [] }, copy);
+  }
+});
+
 test('a session that began with a proposal opened again says so, and its script stops where other proposals are open', async () => {
   const first = /** @type {Any} */ (setup({ font: createSampleFont() }));
   await first.run('edit setWidth width=640 --glyph n --propose -- S');
@@ -176,6 +220,8 @@ test('a "# skip" line that does not fit the numbers given stops, and counts in a
   }
   // Right after a failed act a replay may have run it or not; anywhere else it stands at the start.
   assert.match((await whole(text.replace('# skip $p1 to $p1', 'edit setWidth width=560 --glyph n --propose -- C\n# skip $p1 to $p1'), createSession({ font: createSampleFont() }))).failures[0], /the next number here is \$p2/);
+  // An act in between ends that: the line after it is no longer the failed act's.
+  assert.match((await byLine(['# stemma-script 15', '# failed (person): edit setWidth width=1 --glyph n | uses $nosuch -- P', 'edit setWidth width=560 --glyph n --propose -- C', '# skip $p1 to $p1'].join('\n'), createSession({ font: createSampleFont() }))).failures[0], /the next number here is \$p2/);
   const live = createSession({ font: createSampleFont() });
   await runCommand(live, '# skip $p1 to $p9');
   assert.equal((/** @type {Any} */ (await runCommand(live, 'edit setWidth width=601 --glyph n --propose -- D'))).proposal, '$p1');
@@ -192,12 +238,12 @@ test('the script a replay writes replays too', async () => {
   }
 });
 
-test('the binary reads the numbers of a new script, and does not save after an older one that is in doubt', async () => {
+test('the binary reads the numbers of a new script, and fails on an older one that is in doubt', async () => {
   const dir = await tempDir('stemma-numbers-');
   await saveProject(createNodeFS(dir), createSampleFont());
   const folder = join(dir, 'StemmaTest.stemma'), file = join(dir, 'x.stemma-script');
   const run = async (/** @type {string} */ text) => { await writeFile(file, text); return [spawnSync(process.execPath, [BIN, folder, '--script', file], { encoding: 'utf8' }), spawnSync(process.execPath, [BIN, folder], { encoding: 'utf8', input: text })]; };
-  for (const name of ['export by the agent', 'pipeline that failed after its edit']) {
+  for (const name of ['export by the agent', 'export accepted', 'export rejected', 'pipeline that failed after its edit']) {
     const { text } = await (await play(stored(createSampleFont()), OLD[name].acts)).scriptFile();
     for (const r of await run(text)) assert.equal(r.status, 0, r.stderr);
     for (const r of await run(OLD[name].text)) { assert.equal(r.status, 1); assert.match(r.stdout + r.stderr, /may be another proposal here/); }

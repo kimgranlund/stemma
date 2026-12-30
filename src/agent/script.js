@@ -216,7 +216,7 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
       // What a replay leaves out: the numbers it took are skipped ahead of the next act that a replay runs. An act that opened a font is of the chain before.
       const left = step === 'file' || stopped || closed, now = given(), more = before.given < now;
       if (!left && before.epoch === epoch) {
-        if (began && before.given > replayAt) s.script.push({ line: skipLine(replayAt + 1, before.given), by });
+        if (before.given > replayAt) s.script.push({ line: skipLine(replayAt + 1, before.given), by });
         if (began && !error) for (let n = before.given + 1; n <= now; n++) replayGives.add(n);
         replayAt = now;
       }

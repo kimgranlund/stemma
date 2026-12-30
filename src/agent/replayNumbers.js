@@ -66,11 +66,13 @@ export function replayNumbers({ given, goTo, waiting }) {
   let doubtful = [];
   /** The last comment that may stand for a proposal a replay does not hold, and whether it may be a restore. @type {{ comment: string, edit: boolean } | null} */
   let missing = null;
+  /** The numbers skipped so far, which stand for nothing here. @type {[number, number][]} */
+  let left = [];
   /** The line before this one failed live, so a replay stands before the numbers it took or after them. */
   let failed = false;
   return {
     /** A header was read. @param {number} n the format it names */
-    starts(n) { format = n; before = given(); doubtful = []; missing = null; failed = false; },
+    starts(n) { format = n; before = given(); doubtful = []; missing = null; left = []; failed = false; },
     /** A failed act was run again. */
     failedAgain() { failed = true; },
     /** A comment was read. @param {string} line @param {string | null} by the caller a line before it names */
@@ -95,6 +97,7 @@ export function replayNumbers({ given, goTo, waiting }) {
       failed = false;
       if (before > 0) throw new Error(`${line}: ${hadGiven(before)}`);
       if (to < from || (at !== from - 1 && !(after && at === to))) throw new Error(`${line}: the next number here is $p${at + 1}, so a line before this one gave other numbers than when the script was saved`);
+      if (at === from - 1) left.push([from, to]);
       goTo(to);
       doubtful = [];
       return true;
@@ -104,11 +107,15 @@ export function replayNumbers({ given, goTo, waiting }) {
       failed = false;
       const { body } = splitWhy(line), bare = unnamed(line), { edits, others } = waiting();
       const number = /\$p\d+\b/.exec(body)?.[0];
+      if (number && /^(accept|commit|reject)\b/i.test(line.trim()) && left.some(([from, to]) => Number(number.slice(2)) >= from && Number(number.slice(2)) <= to)) {
+        throw new Error(`${line}: ${number} is a number this script skips, so a replay holds no such proposal. Put a # before the line if it closed an export or a skill. If it accepted a restore, a replay stops there, since it cannot bring back what the restore did`);
+      }
       if (number) {
         if (before > 0) throw new Error(`${number} may be another proposal here: ${hadGiven(before)}`);
         if (doubtful.length) {
-          const { next } = doubtful[doubtful.length - 1];
-          throw new Error(`${number} may be another proposal here: the script does not say whether ${doubtful.map((d) => `"${d.comment}"`).join(', ')} took a number. It did if it waited for an accept, was a restore that changed something, or was a pipeline that failed after its edit had run. Write "${skipLine(next, next)}" on the line after ${doubtful.length > 1 ? 'the last of them if one of them took a number, with a higher second number if more did' : 'it if it took one'}, or "${SKIP_NONE}" if ${doubtful.length > 1 ? 'none' : 'it'} did${doubtful.length > 1 ? '' : ' not'}`);
+          // One at a time: a proposal that stays open can lie between two of them, so only the first one's number is certain.
+          const [{ comment, next }] = doubtful;
+          throw new Error(`${number} may be another proposal here: the script does not say whether "${comment}" took a number. It did if it waited for an accept, was a restore that changed something, or was a pipeline that failed after its edit had run. Write "${skipLine(next, next)}" on the line after it if it took one, or "${SKIP_NONE}" if it did not${doubtful.length > 1 ? `. ${doubtful.length - 1} more ${doubtful.length > 2 ? 'comments are' : 'comment is'} in doubt before this line: replay again after each` : ''}`);
         }
       }
       if (bare === 'reject' && (missing || others || edits > 1)) throw new Error(`${line}: the script does not say which proposal this closed${missing ? `, and it may have been the one of "${missing.comment}"` : ''}. Give its number, as in reject $p1${missing ? `, or put a # before the line if it closed an export or a skill` : ''}`);
