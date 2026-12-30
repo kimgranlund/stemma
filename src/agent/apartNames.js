@@ -3,6 +3,7 @@
 // that made (#1276, docs/design/foundation-gaps.md).
 //
 //   keepApart(act, names)   before the values of those glyphs are gathered, or where an accept's own run of the steps failed over one
+//   givesProto(steps)        whether a step's arguments give the font an entry called __proto__: until 29 December 2026 a later line lost it (#1277)
 //   stopsReplay(err)        throws such a stop on, where an error is otherwise taken for an answer
 //
 // An error that such a name made has it as sharedName: also where the line failed when it was saved, a replay without the mark stops there
@@ -20,6 +21,12 @@ export function keepApart({ replay, script }, names) {
   if (replay && !script.keepsApart()) throw Object.assign(new Error(`this line works on ${name}, and the Stemma that saved this script changed other values with it, so the lines after it may not give the font they gave. To run them all the same, put the line "# values are kept apart by glyph" before this one`), { sharedName: name });
   script.noteApart();
 }
+
+/** Whether a value holds an entry called __proto__, however deep; only JSON can give one. @param {unknown} v @returns {boolean} */
+const holdsProto = (v) => v !== null && typeof v === 'object' && (Object.hasOwn(v, '__proto__') || Object.values(v).some(holdsProto));
+
+/** @param {readonly { args?: unknown }[]} steps */
+export const givesProto = (steps) => steps.some((st) => holdsProto(st.args));
 
 /** Throws a stop of a replay on; any other error is left to the caller. @param {unknown} err */
 export function stopsReplay(err) {

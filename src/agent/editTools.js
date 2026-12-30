@@ -6,6 +6,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { seqFloorOf } from './seqFloor.js';
+import { givesProto, keepApart } from './apartNames.js';
 import { blendOf } from './blendWay.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
@@ -413,6 +414,7 @@ export function editTools(shared) {
         if (replay && !shared.script.linksFollow()) steps = keepingLinks(steps);
         else if (!plan && !reopened) shared.script.noteLinks();
       }
+      if (!plan && !reopened && givesProto(steps)) keepApart({ replay, script: shared.script }, ['__proto__']);
       /** @type {Step[]} */
       const normalized = normalizeSteps(steps, allMasters);
       const defaultGlyph = glyph ?? s.glyph;

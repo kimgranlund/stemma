@@ -396,6 +396,28 @@ test('a script says which line gathered values for a glyph with such a name, and
   }
 });
 
+test('a line whose JSON gives an entry called __proto__ has the mark, and an older script stops there (#1277)', async () => {
+  const first = createSession({ font: createSampleFont(), glyph: 'n' });
+  const start = () => createSession({ font: structuredClone(first.font), glyph: 'n' });
+  const masters = (/** @type {string} */ name) => `[${first.font.masters.map((/** @type {any} */ m) => JSON.stringify({ ...m, kerning: { n: { o: -10 } } }).replace('"kerning":{', `"kerning":{"${name}":{"o":-20},`)).join(',')}]`;
+  const more = ['edit transformKerning factor=2 masters=["Light"] -- Scale', 'edit addMaster name=Mid location.wght=500 copy=outlines from=Light -- Mid'];
+  const replay = async (/** @type {string} */ text) => { const s = start(); return { ...(await replayScript(text, { registry, run: (l, o) => runCommand(s, l, o) })), s }; };
+  for (const [name, isMarked] of /** @type {[string, boolean][]} */ ([['__proto__', true], ['constructor', false]])) {
+    const s = start();
+    await runCommand(s, `edit restoreProject masters=${masters(name)} -- Back`);
+    for (const line of more) await runCommand(s, line);
+    assert.equal(JSON.stringify(s.font.masters[0].kerning), `{"${name}":{"o":-40},"n":{"o":-20}}`);
+    const text = String((await s.scriptFile())?.text), same = await replay(text);
+    assert.equal(text.split(`${APART_MARK}\n`).length - 1, isMarked ? 1 : 0, text);
+    assert.deepEqual(same.failures, []);
+    assert.equal(JSON.stringify(same.s.font), JSON.stringify(s.font));
+    const older = await replay(text.replace(`${APART_MARK}\n`, ''));
+    assert.equal(older.failures.length, isMarked ? 1 : 0);
+    if (isMarked) { assert.match(older.failures[0], /this line works on __proto__/); assert.equal(older.s.font.masters.length, 2); }
+  }
+  assert.deepEqual(spoiled(), []);
+});
+
 test('an older script stops at a line that failed over such a name, and at an accept that ran its steps again over one (#1276)', async () => {
   const font = /** @type {any} */ (createSampleFont());
   font.glyphs.constructor = { ...structuredClone(font.glyphs.n), name: 'constructor', id: 'gx' };
