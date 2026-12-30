@@ -99,7 +99,33 @@ Lane: deep (#1277). A font's file may use `__proto__` or `constructor` as a kern
 3. A glyph `__proto__` cannot be in a font (19 December, [agent-tool-api.md](agent-tool-api.md)). A UFO's or a `.glyphs` file's is left out where its list of glyphs is read, with one line that names it and says to rename it there. That adds to the entry of 19 December, which let a file with a glyph `constructor` open, and to the one of 22 December on unlisted files in [stemma-project-folder.md](stemma-project-folder.md); both are amended with the code. In a UFO its file and its row in `contents.plist` stay as they are: `wasRead` in `src/store/glyphFiles.js` leaves the name out, since a save would otherwise take the listed file for one of a deleted glyph, and the save writes the row again, in the list of a smart layer nothing else uses too, and the name again in each `public.glyphOrder` that had it. So the advice can be followed at any time, and each open gives the same one line.
 4. A test puts the name in every dictionary of a project's UFO files, one at a time, with a dictionary, a text and a number as its value. After an open nothing has a changed prototype, the font is otherwise the one without the name, and the entry is in the saved file or, for a glyph, the report has a line for it. Another holds such a glyph's `.glif` byte for byte, its rows and its place in the order across several saves, and a third opens a `.glyphs` file with the name in its kerning, its groups and its glyphs.
 
-**Third part: the operations.** A blend, a copy of kerning and Compress keep such a row in place of the refusals of #1276, whose advice, `tidyKerning`, deletes the rows. Then the messages that show the engine's words.
+**Third part: the operations.** Tried on main at a72e6903, with the name as the first and as the second side of a pair:
+
+| Operation | Name first | Name second |
+|---|---|---|
+| `addMaster copy=interpolate` | refused (#1276) | the pair is missing from the new master, with nothing said |
+| `transformKerning from=…`, into a master without the row or pair | refused (#1276) | `__proto__` is missing, and with `keep=true` `constructor` too |
+| `tidyKerning compress=true` | refused (#1276) where the pair stays | the pair stays, but is not moved to its group as another name's is |
+| `deleteGlyph` of any glyph with a pair, and `renameGlyph` where kerning stands under the new name | a row `__proto__` is gone, with nothing said | kept |
+| `renameGlyph` of a glyph called `constructor` with no kerning, to a name that has some | that kerning is gone, where another glyph takes it on | the same |
+| `explainPair` (the kerning panel, `kerning n constructor`) | right | not a number, where the row has no such pair |
+
+1. Each reads and writes an entry of the table's own: one function in `src/core/kerning.js` gives a pair's own value, and `explainPair`, `inPairs`, `effectiveKern`, the copy and Compress ask it; rows are made with `rowOf`, and `deleteFromKerning` builds its table with `Object.fromEntries`. The three refusals go, with their advice to run `tidyKerning`, which deletes the rows. `src/core/kerning.js` changes in the same pull request, since Compress reads through `explainPair` and would change without its mark otherwise.
+2. A saved script. Five operations give another font than they did: all in the table but `explainPair`, which only reads. An act with one of them says `# kerning is kept under every name` before it where a master's kerning has a side, or the act's own arguments hold a word, that every object has. The mark makes the file format 14, since 0.4.1 reads 13 and would leave the pair out. The check is in `src/agent/apartNames.js` and looks at the font and the steps before they run, beside `keepEntry`: at an edit, a gesture, an accept, and a plan or a try, which only a failed act is marked for. So no operation has to say it, and nothing in `src/core/` but the kerning changes.
+3. What a replay does with such an act:
+
+| The saved line | What it did then | What a replay does |
+|---|---|---|
+| run, with the new mark | kept the row and the pair | the same |
+| run, no mark (any version before) | lost a pair or a row, or wrote on what all objects share | stops before it runs, and names the line to add |
+| run, with `# values are kept apart by glyph` alone (0.4.1 and after) | lost a pair, in an act marked for another reason | stops in the same way |
+| failed, with that mark (0.4.1's refusal) | nothing | fails again, by the stop, so the acts after it land as they did |
+| failed, with no mark (0.4.0 and before) | could write on what all objects share before it failed | stops, as it does today |
+| `accept`, `explain` | as the act they run | the same rows; an `accept` of a proposal saved with the project stops without the mark, though it may only land what was shown |
+
+4. Fixtures: the target master has neither the row nor the pair; each operation with each of `constructor` and `__proto__` on each side gives what it gives for a name no object has, by name exchanged; nothing is written on what all objects share. Each row of the second table is a test. The assertion of `test/ownNames.test.js` that an act with the older mark is refused turns into the third row's.
+
+**Fourth part: the messages** that show the engine's words, and a master and an axis with such a name.
 
 **What was not chosen.** Tables with no prototype everywhere: a spread, `structuredClone` and JSON give a plain object back. Leaving every such entry out with a line: a save would then take a designer's data from their file over a name that is legal there. Opening the glyph under another name, as the reader of compiled fonts does: a UFO's files are written back, and in both formats each group, kerning row and component that names it would have to follow in every master.
 
