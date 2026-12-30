@@ -6,7 +6,7 @@ One file per thing an op acts on. Outlines: `node.js`, `handle.js`, `segment.js`
 
 **Words** ([docs/glossary.md](../../docs/glossary.md)): none homed here; designer words are in `src/vocab/schemes/`.
 
-**Rules:** [`asymmetry.md`](../../.claude/rules/asymmetry.md) (S1, S2, S3, S4, S5, S6, S7); [`craft.md`](../../.claude/rules/craft.md) (C1, C2, C3, C4, C5, C6, C7, C8); [`entry-files.md`](../../.claude/rules/entry-files.md) (F1, F2, F4, F5, X1, X2, X3, X7, X4, X8, X9, X10); [`ids.md`](../../.claude/rules/ids.md) (I1, I2, I3, I4); [`layering.md`](../../.claude/rules/layering.md) (A1, A2, A3, A4, A5, A6, A7, A9, A8); [`modules.md`](../../.claude/rules/modules.md) (M1, M2, M3, M4, M5, R1, R2, R3, R4, R5); [`naming.md`](../../.claude/rules/naming.md) (N1, N2, N3, N4, N5, N6, N7, N8, N9, N10); [`state.md`](../../.claude/rules/state.md) (P1, P2, P3, P4, P5, P6, P7, P8); [`types.md`](../../.claude/rules/types.md) (T1, T2, T3).
+**Rules:** [`asymmetry.md`](../../.claude/rules/asymmetry.md) (S1, S2, S3, S4, S5, S6, S7); [`craft.md`](../../.claude/rules/craft.md) (C1, C2, C3, C4, C5, C6, C7, C8); [`entry-files.md`](../../.claude/rules/entry-files.md) (F1, F2, F4, F5, X1, X2, X3, X7, X4, X8, X9, X10); [`ids.md`](../../.claude/rules/ids.md) (I1, I2, I3, I4); [`layering.md`](../../.claude/rules/layering.md) (A1, A2, A3, A4, A5, A6, A7, A9, A8); [`modules.md`](../../.claude/rules/modules.md) (M1, M2, M3, M4, M5, R1, R2, R3, R4, R5); [`naming.md`](../../.claude/rules/naming.md) (N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N11); [`state.md`](../../.claude/rules/state.md) (P1, P2, P3, P4, P5, P6, P7, P8); [`types.md`](../../.claude/rules/types.md) (T1, T2, T3).
 
 **Settled decisions** ([docs/INDEX.md](../../docs/INDEX.md)): SD2.
 
