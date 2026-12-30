@@ -209,7 +209,7 @@ function sheets() {
   const names = [...LAYERS, ...SCREEN];
   if (names.join() !== layers.map(([name]) => name).join()) throw new Error(`about: the canvas has the layers ${names.join(', ')}, and the plate draws others`);
   const art = layers.map(([name, draw], i) => { const f = flat(i), [x] = f(280, 0); return `<g>${path(frame(f), 'sheet')}${i > 3 ? path(d(n, f), 'ghost') : ''}${draw(f)}${text(x, 520, name, 't', 'middle')}</g>`; }).join('');
-  return svg(1200, 530, 'The canvas as eight sheets of glass, one behind the other: a sketch to trace, metrics, neighbouring letters, the outline of an n, the lines to its handles, its nodes and handles, the selection, and the agent’s proposal.', art);
+  return svg(1200, 530, 'The canvas as eight sheets of glass, one behind the other: a sketch to trace, metrics, neighboring letters, the outline of an n, the lines to its handles, its nodes and handles, the selection, and the agent’s proposal.', art);
 }
 
 /** A frame's time as an advance width. */

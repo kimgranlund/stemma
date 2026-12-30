@@ -1,6 +1,6 @@
 # How Stemma speaks
 
-One page for every text a person reads: labels, messages, the site, the README and the release notes. Kim approved its sentences on 28 December 2026. The rules with a check are N10 and N11 in `.claude/rules/naming.md`.
+One page for every text a person reads: labels, messages, the site, the README and the release notes. Kim approved the sentences on 28 December 2026; the examples, and the details that go with a sentence, are the lead's. The rules with a check are N10 and N11 in `.claude/rules/naming.md`.
 
 ## Who we talk to
 
@@ -26,6 +26,8 @@ Say what happened, then what to do. Short sentences, everyday words, no exclamat
 Say what went wrong, what is kept, and what to do next. Never blame the reader, never apologize twice.
 
 Offer a next step the person can take now: try again, open another file, or **Report a problem…** in the app's menu. A step that cannot help is left out.
+
+A message to write toward:
 
 | Part | Example |
 |---|---|
