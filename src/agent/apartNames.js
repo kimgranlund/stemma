@@ -58,9 +58,9 @@ function namesIn(v) {
   }
   return out;
 }
-/** @param {object | undefined} args */
+/** Arguments that are no object hold nothing: whether the step may run is for its own check. @param {unknown} args @returns {{ name?: string, entry?: boolean }} */
 function heldBy(args) {
-  if (!args) return {};
+  if (args === null || typeof args !== 'object') return {};
   let is = held.get(args);
   if (!is) held.set(args, is = namesIn(args));
   return is;
@@ -80,7 +80,7 @@ function nameOf(table, find) {
 function nameInFont({ glyphs, masters, designspace }) {
   for (const m of masters) {
     const name = nameOf(m.kerning, (rows) => SHARED.find((n) => Object.hasOwn(rows, n) || Object.values(rows).some((row) => row && Object.hasOwn(row, n))))
-      ?? nameOf(m.groups, (groups) => Object.values(groups).flatMap((list) => list ?? []).find(isShared)) ?? [m.name].find(isShared);
+      ?? nameOf(m.groups, (groups) => Object.entries(groups).flatMap(([key, list]) => [key, ...(list ?? [])]).find(isShared)) ?? [m.name].find(isShared);
     if (name !== undefined) return name;
   }
   return SHARED.find((n) => Object.hasOwn(glyphs, n)) ?? (designspace?.axes ?? []).flatMap((/** @type {{ name?: string, tag?: string }} */ a) => [a.name, a.tag]).find(isShared);
@@ -89,7 +89,7 @@ function nameInFont({ glyphs, masters, designspace }) {
 /**
  * Notes an act that works on the font where the font or the steps hold such a name, and one whose steps hold an entry called
  * __proto__, whatever they work on; stops a replayed one without the mark. A mark too many only asks more of an older Stemma.
- * @param {ApartNames} act @param {readonly { op: string, glyph?: string, args?: object }[]} steps @param {Font} font the font they run on
+ * @param {ApartNames} act @param {readonly { op: string, glyph?: string, args?: unknown }[]} steps @param {Font} font the font they run on
  * @param {{ quiet?: boolean }} [opts] quiet: a plan, which writes no line but where it failed, and a replay must fail there too
  */
 export function keepNames({ replay, script }, steps, font, { quiet = false } = {}) {

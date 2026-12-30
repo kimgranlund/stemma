@@ -48,9 +48,9 @@ function merge(at, was, edit, now, clash) {
 /** Kerning groups, glyph by glyph: each glyph is in a group or not. @param {any} was @param {any} edit @param {any} now */
 function mergeGroups(was, edit, now) {
   return Object.fromEntries(keysOf(now, edit).flatMap((k) => {
-    const [w, e, n] = [was, edit, now].map((g) => /** @type {string[]} */ (g?.[k] ?? []));
+    const [w, e, n] = [was, edit, now].map((g) => /** @type {string[]} */ (ownIn(g, k) ?? []));
     const list = [...new Set([...n, ...e])].filter((g) => (w.includes(g) === e.includes(g) ? n : e).includes(g));
-    const kept = !!was?.[k] === !!edit?.[k] ? now?.[k] : edit?.[k]; // an empty group stays while something is kerned with it
+    const kept = !!ownIn(was, k) === !!ownIn(edit, k) ? ownIn(now, k) : ownIn(edit, k); // an empty group stays while something is kerned with it
     return list.length || kept ? [[k, list]] : [];
   }));
 }

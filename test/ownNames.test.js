@@ -583,8 +583,43 @@ test('a replayed answer stops before it rejects the other variants, and a plan b
   } finally { cleanUp(); }
 });
 
-test('an act on the font is marked too where a master or an axis has such a name (#1277)', async () => {
-  for (const spoil of [(/** @type {any} */ f) => { f.masters[1].name = 'constructor'; }, (/** @type {any} */ f) => { f.designspace = { axes: [{ tag: 'wght', name: 'toString', minimum: 300, default: 300, maximum: 700, inner: '' }] }; }, (/** @type {any} */ f) => { f.masters[1].name = 'Heavy'; }]) {
+test('a step whose arguments are no object runs or is refused as it was, with no word of the engine\'s (#1277)', async () => {
+  const s = /** @type {any} */ (createSession({ font: createSampleFont(), glyph: 'n' }));
+  const lines = ['edit [{"op":"tidyPaths","args":5}] -- A', 'edit [{"op":"correctDirection","args":true}] -- B', 'gesture [{"op":"tidyPaths","args":7}] -- C', 'edit [{"op":"tidyKerning","args":5}] -- D'];
+  const { failures } = await replayScript(['# stemma-script 3', ...lines].join('\n'), { registry, run: (l, o) => runCommand(s, l, o) });
+  assert.deepEqual(failures, []);
+  await assert.rejects(runCommand(s, 'edit [{"op":"setWidth","args":"x"}] -- E'), (/** @type {Error} */ err) => /setWidth/.test(err.message) && !ENGINE.test(err.message) && !/WeakMap|weak map/.test(err.message));
+});
+
+test('an accept keeps a kerning group whose own key is such a name, and says a changed pair of one in its own words (#1277)', async () => {
+  try {
+    for (const name of ODD) {
+      const land = async (/** @type {string} */ as) => {
+        const key = JSON.stringify(as);
+        const font = oddFont('odd', ['{"n":{"o":-1}}', '{}'], '{}', false);
+        const back = JSON.stringify(font.masters.map((/** @type {any} */ m) => ({ ...m, groups: 'G', kerning: { n: { o: -2 } } }))).replaceAll('"G"', `{${key}:["n"]}`);
+        const s = /** @type {any} */ (createSession({ font, glyph: 'n' }));
+        for (const line of [`propose restoreProject masters=${back} -- Back`, 'edit setKerningPair first=o second=v value=-5 -- Later', 'accept $p1']) await runCommand(s, line);
+        await runCommand(s, 'edit deleteGlyph glyph=v -- Out');
+        const text = String((await s.scriptFile())?.text);
+        if (as !== 'odd') assert.match(text, new RegExp(`${KERN_MARK}\n(#.*\n)*edit deleteGlyph`), 'the font holds it as the key of a group alone');
+        return kerningOf(s.font);
+      };
+      assert.equal(await land(name), (await land('odd')).replaceAll('odd', name), name);
+    }
+    // Both changed a pair of such a name: the accept says which.
+    const s = /** @type {any} */ (createSession({ font: oddFont('constructor', ['{"N":{"n":-20}}', '{}'], '{}'), glyph: 'n' }));
+    for (const line of ['propose setKerningPair first=constructor second=n value=-9 -- Pair', 'edit setKerningPair first=constructor second=n value=-5 -- Later']) await runCommand(s, line);
+    await assert.rejects(runCommand(s, 'accept $p1'), /the kerning of constructor n/);
+    const c = createSession({ font: oddFont('constructor', ['{"n":{"o":-1}}', '{}'], '{}'), glyph: 'n' });
+    const { exceptions } = /** @type {any} */ (await runCommand(c, 'kerning constructor')).perMaster.Light;
+    assert.equal(exceptions, 0);
+    assert.deepEqual(registry.apply(oddFont('constructor', ['{"n":{"o":-1}}', '{}'], '{}'), { op: 'setKerningPair', args: { first: 'n', second: 'constructor', value: -3, masters: ['Light'] } }).info?.before, { Light: null });
+  } finally { cleanUp(); }
+});
+
+test('an act on the font is marked too where a glyph, a master or an axis has such a name (#1277)', async () => {
+  for (const spoil of [(/** @type {any} */ f) => { f.glyphs.constructor = { ...structuredClone(f.glyphs.n), name: 'constructor', id: 'gx' }; }, (/** @type {any} */ f) => { f.masters[1].name = 'constructor'; }, (/** @type {any} */ f) => { f.designspace = { axes: [{ tag: 'wght', name: 'toString', minimum: 300, default: 300, maximum: 700, inner: '' }] }; }, (/** @type {any} */ f) => { f.masters[1].name = 'Heavy'; }]) {
     const font = /** @type {any} */ (createSampleFont());
     spoil(font);
     const s = createSession({ font, glyph: 'n' });
