@@ -229,7 +229,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     // Only where it cannot pick for them: a plain question, or no choice made yet. With variants a
     // variant is always picked, so Enter there stays a new line and Use B is the click that accepts.
     if (c) c.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return; // 229: Safari's Enter that confirms a composed word
       if (!plain(session.state.questions.get(id)) && d.choice >= 0) return;
       e.preventDefault(); answer(id);
     }, { signal });

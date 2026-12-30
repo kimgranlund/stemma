@@ -329,8 +329,8 @@ async function run(browser, scheme) {
   await page.waitForSelector('#chat .decision.link.open');
   const chip = await page.textContent('[data-open-chips]');
   const badge = await page.textContent('[data-badge="decisions"]');
-  if (!/1 open/.test(chip) || badge.trim() !== '1') fail(`${scheme}: chip "${chip}", Decisions badge "${badge}"`);
-  else console.log(`ok ${scheme}: the card shrank to a link; chip "${chip.trim()}", Decisions shows ${badge}`);
+  if (!/1 open/.test(chip) || badge.trim() !== '1') fail(`${scheme}: chip "${chip}", Proposals badge "${badge}"`);
+  else console.log(`ok ${scheme}: the card shrank to a link; chip "${chip.trim()}", Proposals shows ${badge}`);
   await shot('decision-link');
   await page.click('[data-open-chips] .chip');
   await page.click('#chat .decision.full [data-act="accept"]');

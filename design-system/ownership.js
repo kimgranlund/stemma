@@ -95,15 +95,15 @@ export async function mountOwnership(root, theme) {
     </div>
     <div class="owner-numbers"></div>
     <div class="owner-story">
-      <div><h3>What survives without colour?</h3>
+      <div><h3>What survives without color?</h3>
         <p>A is your selection. B is the agent’s. Both use the same shape. The dashed curve shows a proposed edit.</p>
         <p>Turn on Monochrome and try the proposed cues. In Close together, the rings overlap. The label stays clear. Neither cue changes the editor.</p>
       </div>
-      <div><h3>Read the colour distance</h3>
+      <div><h3>Read the color distance</h3>
         <p id="owner-finding"></p><p id="owner-limit"></p></div>
     </div>
-    <details class="owner-bindings"><summary>Trace the marks to their colour roles</summary>
-      <p><b>Fresh selections.</b> The editor’s <a href="../src/ui/viewState.js">selection signal</a> compares point IDs. When only the owner changes, the old colour can remain until the <a href="../src/app.js">canvas redraws</a>. These proofs render each owner separately.</p>
+    <details class="owner-bindings"><summary>Trace the marks to their color roles</summary>
+      <p><b>Fresh selections.</b> The editor’s <a href="../src/ui/viewState.js">selection signal</a> compares point IDs. When only the owner changes, the old color can remain until the <a href="../src/app.js">canvas redraws</a>. These proofs render each owner separately.</p>
       <p>The preview uses the sRGB source values below. Follow a role to the inventory to find other uses. The P3 distances come from the authored palette.</p>
       <div></div>
     </details>`;
@@ -130,8 +130,8 @@ export async function mountOwnership(root, theme) {
     get('#owner-finding').textContent = 'Stemma compares the two marks in OKLab (ΔE × 100). ' +
       (accepted ? 'Both shortfalls are recorded in the editor’s accepted exceptions.' :
         lower.length ? 'At least one gamut falls below the target.' : 'Both gamuts clear the target. Try Dark · Higher contrast.');
-    get('#owner-limit').textContent = 'Distances describe the source colours before monochrome simulation.' +
-      (theme.forced() ? ' Forced colours can replace these marks.' : ' Check both marks against the canvas in the colour study.');
+    get('#owner-limit').textContent = 'Distances describe the source colors before monochrome simulation.' +
+      (theme.forced() ? ' Forced colors can replace these marks.' : ' Check both marks against the canvas in the color study.');
     get('.owner-bindings div').innerHTML = explain(env, point.value, ghost.checked);
   }
 

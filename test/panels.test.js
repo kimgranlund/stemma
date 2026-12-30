@@ -91,7 +91,7 @@ test('a stacked group mounts every subpane under its header; one that fails show
   assert.deepEqual(secs.map((x) => x.dataset.subpane), ['a', 'b', 'c']);
   assert.equal(secs[0].children[0].textContent, 'First', 'a heading replaces a label that repeats the group');
   assert.equal(secs[1].children[0].textContent, 'B');
-  assert.match(secs[1].textContent, /B failed to open/);
+  assert.match(secs[1].textContent, /^BB did not open\. Your font is not changed\./);
   assert.match(secs[2].textContent, /c body/);
   assert.deepEqual(seen, ['st'], 'a stack reports its own id');
   g.show('c');

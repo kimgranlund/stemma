@@ -147,13 +147,13 @@ function Pane({ ui, session, head }) {
   const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
   const SORT_LABELS = { left: 'Left', right: 'Right', value: 'Value' };
   // Kerning ops work on the font, not a glyph, so they go through the session's edit, as the Grid's bar does. The
-  // note line says what happened: applied, waiting in Decisions (a caller that must propose), or refused.
+  // note line says what happened: applied, waiting in Proposals (a caller that must propose), or refused.
   const [note, setNote] = createSignal(/** @type {{ text: string, warn: boolean } | null} */ (null));
   /** @returns {boolean} true when the font changed */
   const commit = (/** @type {any[]} */ steps, /** @type {string} */ why) => {
     try {
       const r = session.act('edit', { steps, why });
-      if (r?.proposal) { setNote({ text: `Waiting in Decisions: ${r.reason}.`, warn: false }); return false; }
+      if (r?.proposal) { setNote({ text: `Waiting in Proposals: ${r.reason}.`, warn: false }); return false; }
       setNote({ text: r?.warnings?.length ? r.warnings.join(' · ') : `${why}.`, warn: !!r?.warnings?.length });
       return true;
     } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }

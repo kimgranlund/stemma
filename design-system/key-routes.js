@@ -20,7 +20,7 @@ export const routes = {
     read: get => [get('[aria-pressed=true]').textContent, get('output').value.split(' · ')[1]],
   },
   buttons: {
-    sheet: basics.buttons, preset: 'ready', labels: ['Decision', 'Undo'],
+    sheet: basics.buttons, preset: 'ready', labels: ['Proposal', 'Undo'],
     keys: ['Tab', 'Enter', 'Space'],
     hint: 'Apply raises the shoulder and hands focus to Undo. Space restores the point and moves focus to Reset. Try Reject to see where focus goes without an edit.',
     read: get => [get('output').value.split(' · ')[0], get('[aria-label=Undo]').disabled ? 'Unavailable' : 'Available'],

@@ -44,7 +44,7 @@
     <div class="wrap">
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
-        <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
+        <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Color</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
         <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#continuity">Continuity</a><a href="#drag">Node drag</a><a href="#handle-drag">Handle drag</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -106,7 +106,7 @@
         <div><strong id="measure"></strong><span>Font units</span></div>
         <ol id="sequence"></ol>
       </div>
-      <div class="caption"><span>01 &nbsp; Proposal review</span><a href="../src/canvas/render.js">Canvas</a><a href="../src/ui/decisionCards.js">Chat card</a><a href="../src/ui/proposalsPanel.js">Decisions panel</a></div>
+      <div class="caption"><span>01 &nbsp; Proposal review</span><a href="../src/canvas/render.js">Canvas</a><a href="../src/ui/decisionCards.js">Chat card</a><a href="../src/ui/proposalsPanel.js">Proposals panel</a></div>
       <p class="decision-note"><a href="../docs/design/ui-components.md">22 Dec 2026</a> · Two edits can leave the same shape. Stemma replays the moves in order so Undo can tell whose edit came last. <a href="#evidence">Check the replay</a></p>
     </section>
 
@@ -149,18 +149,18 @@
     </section>
 
     <section id="colour" class="chapter">
-      <div><div class="kicker">02 / Foundations</div><h2>Colour</h2></div>
+      <div><div class="kicker">02 / Foundations</div><h2>Color</h2></div>
       <div>
         <p class="lead">Warm panels frame a neutral canvas. Fine dividers separate regions. Stronger edges show where you can type.</p>
-        <p>The selected master uses an ink fill with page-coloured text. On the canvas, blue marks your selection. Purple dashes distinguish the agent’s proposal from the solid outline.</p>
+        <p>The selected master uses an ink fill with page-colored text. On the canvas, blue marks your selection. Purple dashes distinguish the agent’s proposal from the solid outline.</p>
         <div id="palette"></div>
-        <p>Switch the theme above to inspect each role. Higher contrast follows your system settings. In forced colours, system colours can replace these token values.</p>
+        <p>Switch the theme above to inspect each role. Higher contrast follows your system settings. In forced colors, system colors can replace these token values.</p>
         <div id="trace"></div>
-        <details><summary>All colour roles <span id="total"></span></summary>
+        <details><summary>All color roles <span id="total"></span></summary>
           <label class="filter">Filter roles <input type="search" placeholder="Try agent or handle"></label>
           <div id="roles"></div>
         </details>
-        <div class="sources"><a href="../src/ui/uiColors.js">Colour roles and contrast</a><a href="../src/ui/theme.js">Theme</a></div>
+        <div class="sources"><a href="../src/ui/uiColors.js">Color roles and contrast</a><a href="../src/ui/theme.js">Theme</a></div>
       </div>
     </section>
 
@@ -168,10 +168,10 @@
       <div class="kicker">02.1 / Foundations</div>
       <div class="heading">
         <h2 id="ownership-title">Who selected the point?</h2>
-        <p>Compare the same Bold n in two sessions. Can you tell who selected the point when the colour disappears?</p>
+        <p>Compare the same Bold n in two sessions. Can you tell who selected the point when the color disappears?</p>
       </div>
       <div id="owner-demo"></div>
-      <div class="sources"><a href="#trace">Contrast on canvas</a><a href="#surfaces">Inspect the layers</a><a href="#geometry">Measure the field</a><a href="../src/canvas/render.js">Renderer</a><a href="../src/app.css">Mark styles</a><a href="../src/ui/uiColors.js">Colour rules</a><a href="ownership-check.mjs">Proof checks</a></div>
+      <div class="sources"><a href="#trace">Contrast on canvas</a><a href="#surfaces">Inspect the layers</a><a href="#geometry">Measure the field</a><a href="../src/canvas/render.js">Renderer</a><a href="../src/app.css">Mark styles</a><a href="../src/ui/uiColors.js">Color rules</a><a href="ownership-check.mjs">Proof checks</a></div>
     </section>
 
     <section id="surfaces" aria-labelledby="surfaces-title">
@@ -295,7 +295,7 @@
       </div>
       <p class="kr-result" role="status"></p>
       <div class="kr-help">
-        <p><b>Pick a gap.</b> Choose 1 or 2 beneath either line to edit that master. Both gaps use the same pair. The grey rule marks the unkerned advance. The blue rule marks the current advance.</p>
+        <p><b>Pick a gap.</b> Choose 1 or 2 beneath either line to edit that master. Both gaps use the same pair. The gray rule marks the unkerned advance. The blue rule marks the current advance.</p>
         <p><b>Compare with Proof off.</b> Turn off Proof kerning to hide the adjustments in both lines. The winning rows stay in the font. Undo steps through edits only.</p>
       </div>
       <p class="kr-note">This temporary font starts with a group pair of −40 in Light and −80 in Bold, plus one Bold exception of −30. Loading an example replaces any edits. Links reopen the chosen example.</p>
@@ -688,7 +688,7 @@ console.log((to - from).toFixed(1));</code></pre>
       </div>
       <p id="inspect-notice" role="status"></p>
       <div class="rule"><h3>Flat surfaces</h3><p>Stemma keeps the canvas recessed and panels flat so shadows stay clear of the outline. Higher contrast replaces surface tints with stronger edges and removes shadows.</p></div>
-      <div class="rule"><h3>Icons</h3><div class="icons" id="icons"></div><p>Phosphor icons inherit the label colour. In the editor an icon-only button also names its action for screen readers.</p></div>
+      <div class="rule"><h3>Icons</h3><div class="icons" id="icons"></div><p>Phosphor icons inherit the label color. In the editor an icon-only button also names its action for screen readers.</p></div>
       <div class="sources"><a href="../src/ui/controls.js">Keyboard</a><a href="../src/ui/uiMaterial.js">Materials</a><a href="../src/app.css">Control styles</a></div>
     </section>
 
@@ -743,16 +743,16 @@ console.log((to - from).toFixed(1));</code></pre>
             <a href="./cell.js">Reply fixture</a></div>
         </article>
         <article data-scope="fields">
-          <div>Live fields<small>Shared behaviour</small></div>
+          <div>Live fields<small>Shared behavior</small></div>
           <div><h3><a href="#coordinates">Blank Y</a></h3>
             <p>Both panels restore the previous value when Y is blank. An explicit zero moves the point to the baseline.</p>
             <a href="./coordinate-check.mjs">Editor comparison</a></div>
         </article>
         <article data-scope="gap">
-          <div>Colour<small>Known exception</small></div>
+          <div>Color<small>Known exception</small></div>
           <div><h3><a href="#trace">Selection and proposal marks</a></h3>
-            <p>In dark higher contrast, the two colours fall below the project’s minimum distance in both gamuts. The dashed line also distinguishes the proposal.</p>
-            <a href="../src/ui/uiColors.js">Colour rules</a></div>
+            <p>In dark higher contrast, the two colors fall below the project’s minimum distance in both gamuts. The dashed line also distinguishes the proposal.</p>
+            <a href="../src/ui/uiColors.js">Color rules</a></div>
         </article>
         <article data-scope="gap">
           <div>Coverage<small>Missing examples</small></div>
@@ -767,7 +767,7 @@ console.log((to - from).toFixed(1));</code></pre>
         <div class="kicker">08 / Identity</div>
         <h2 id="identity-title">Logo and wordmark</h2>
         <p class="identity-story">Two peaks</p>
-        <p>Each peak is a point that pulls the S into shape. Turn the upper bow halfway around the centre ring and it becomes the lower bow.</p>
+        <p>Each peak is a point that pulls the S into shape. Turn the upper bow halfway around the center ring and it becomes the lower bow.</p>
         <p>The wordmark sets Stemma in Inter SemiBold. Its capital S sits beside the drawn S. The closer spacing between the two m’s keeps the six stems together.</p>
         <div class="sources"><a href="#materials">Explore materials</a><a href="identity.js">Drawing source</a><a href="../docs/design/ui-components.md">Decision</a></div>
       </div>
@@ -793,17 +793,17 @@ console.log((to - from).toFixed(1));</code></pre>
         </div>
         <p class="note">Downloads match the selected proof. Construction reveals the points that shape the symbol. The lettering stays fixed.</p>
         <h3>At actual size</h3>
-        <p class="note">Small marks have thicker handles. The 16 px logo uses Inter’s normal spacing. Select a drawing to save its colour SVG.</p>
+        <p class="note">Small marks have thicker handles. The 16 px logo uses Inter’s normal spacing. Select a drawing to save its color SVG.</p>
         <div class="identity-sizes">
           <div>16 px logo<button class="compact-logo" aria-label="Download 16 px logo SVG"><img height="20" alt=""></button></div>
         </div>
         <details>
-          <summary>Colour, placement and small sizes</summary>
+          <summary>Color, placement and small sizes</summary>
           <p>Use the full logo in the header, the framed icon in a square slot and the wordmark where the name stands alone. The guide tab uses the fitted 16 px icon.</p>
           <p>In the full logo, the symbol occupies a 128-unit square. The 64-unit wordmark starts 5 units beyond that square. The SVGs include the letter outlines, so the spacing holds without Inter installed.</p>
-          <p>Poster uses <strong>vermilion</strong> <code>#EB4719</code>, <strong>ink</strong> <code>#161815</code> and <strong>paper</strong> <code>#F8F2E4</code>. Use One ink on white and Reverse on ink. The ring has a painted centre. Match its fill to the background if you change the paper colour.</p>
+          <p>Poster uses <strong>vermilion</strong> <code>#EB4719</code>, <strong>ink</strong> <code>#161815</code> and <strong>paper</strong> <code>#F8F2E4</code>. Use One ink on white and Reverse on ink. The ring has a painted center. Match its fill to the background if you change the paper color.</p>
           <p>The S sits on a 32-unit square. At 16 px the two triangles can close up. Use the fitted icon and keep the name nearby when space allows. The construction view is for studying the curves.</p>
-          <p>Round 06 selected Two peaks at variation 62. The wordmark uses Inter SemiBold at weight 600. The browser tab uses the 16 px Poster icon. The 24 px icon opens the File menu. The editor keeps its own interface colours.</p>
+          <p>Round 06 selected Two peaks at variation 62. The wordmark uses Inter SemiBold at weight 600. The browser tab uses the 16 px Poster icon. The 24 px icon opens the File menu. The editor keeps its own interface colors.</p>
         </details>
       </div>
     </section>
@@ -825,7 +825,7 @@ console.log((to - from).toFixed(1));</code></pre>
         <p class="download-note">Open the dated studies and decisions for the original context.</p>
         <article><time datetime="2026-12-11">11 Dec 2026</time><div><h3>The name opens the File menu</h3><p>Three rounds of layout studies led to a rail, a canvas and a conversation pane. Originally the name “Stemma” opened file commands. On 26 December Kim chose the Two peaks mark for that button.</p><a href="../docs/design/screen-layout.md">Layout decisions</a> · <a href="../src/ui/fileMenu.js">File menu</a></div></article>
         <article><time datetime="2026-12-15">15 Dec 2026</time><div><h3>A common control height</h3><p>Buttons measured 26.84 px beside 24 px icon buttons. The Affine geometry preset brought them onto one grid. On 18 December the text scale changed independently.</p><a href="../docs/design/ui-geometry.md">Measurements and decisions</a></div></article>
-        <article><time datetime="2026-12-18">18 Dec 2026</time><div><h3>Where the blue came from</h3><p>The team sampled a dark screenshot and deepened its blue to keep button labels legible. The light neutrals were estimates. These are interface roles. Using them in a brand palette is a separate choice.</p><a href="../docs/design/ui-colors.md">Colour study</a></div></article>
+        <article><time datetime="2026-12-18">18 Dec 2026</time><div><h3>Where the blue came from</h3><p>The team sampled a dark screenshot and deepened its blue to keep button labels legible. The light neutrals were estimates. These are interface roles. Using them in a brand palette is a separate choice.</p><a href="../docs/design/ui-colors.md">Color study</a></div></article>
         <article><time datetime="2026-12-21">21 Dec 2026</time><div><h3>A trace of the last reply</h3><p>Stemma adapted the ring around a changed item from Noise. Here the ring leaves a dashed outline so you can still find the agent’s edits after reading its reply.</p><a href="../docs/design/noise-ui-study.md">Noise study</a> · <a href="../docs/design/ui-components.md">Component decisions</a></div></article>
         <article><time datetime="2026-12-22">22 Dec 2026</time><div><h3>Two peaks</h3><p>The first guide recorded the File menu and left the logo open. Kim chose the S from the sixth study. After trying hand-drawn lettering and Paper Mono, Kim chose a smaller Inter wordmark, narrowed the gap and increased the weight to SemiBold.</p><a href="#identity">Logo and wordmark</a></div></article>
       </div>

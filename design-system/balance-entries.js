@@ -67,7 +67,7 @@ export const balanceEntries = [
   {
     id: 'point-overlay', group: 'Overlays', name: 'Path starts, nodes and handles', status: 'Editor',
     where: 'View → Nodes and handles',
-    action: 'Toggle the points off to check the silhouette. Turn them back on and select a node to trace the neighbouring handles.',
+    action: 'Toggle the points off to check the silhouette. Turn them back on and select a node to trace the neighboring handles.',
     look: 'Node shapes distinguish join types. Arrows mark the start and direction of closed contours. Inactive handles recede so the active pair stays legible.',
     terms: 'winding direction order smooth corner control tangent scene show nodes', source: 'src/canvas/render.js',
   },
@@ -75,7 +75,7 @@ export const balanceEntries = [
     id: 'tangent-triangle', group: 'Overlays', name: 'Handle triangle', status: 'Editor',
     where: 'Canvas → Select (V)',
     action: 'Drag a cubic handle and watch the triangle between the endpoints and the intersection of their tangents.',
-    look: 'A warning colour appears when a handle leaves the triangle. Inspect the bend before deciding whether to shorten the handle.',
+    look: 'A warning color appears when a handle leaves the triangle. Inspect the bend before deciding whether to shorten the handle.',
     terms: 'curvature control point overshoot bezier bézier tangent warning', source: 'src/canvas/render.js',
   },
   {
@@ -117,7 +117,7 @@ export const balanceEntries = [
     id: 'cut-overlay', group: 'Overlays', name: 'Cut targets', status: 'Editor',
     where: 'Layers → Cuts',
     action: 'Open Cuts and pick a target to relate a treatment to its position on the source outline.',
-    look: 'Rings show candidates, dots show placed treatments and a double ring marks the pick. Look for neighbouring candidates at a tight join.',
+    look: 'Rings show candidates, dots show placed treatments and a double ring marks the pick. Look for neighboring candidates at a tight join.',
     terms: 'ink trap corner serif terminal treatment ambiguous hit', source: 'src/canvas/render.js',
   },
   {
@@ -139,7 +139,7 @@ export const balanceEntries = [
     id: 'counter-faces', group: 'Optical balance', name: 'Counter-facing edges', status: 'Command',
     where: 'Chat → /find',
     action: 'Run /find n / all >> segment[faces=counter] to isolate the inside of the arch. Change counter to outside for the other edge.',
-    look: 'The classifier recognises partly enclosed white space as well as closed counters. A segment with ink on both sides can have no reading.',
+    look: 'The classifier recognizes partly enclosed white space as well as closed counters. A segment with ink on both sides can have no reading.',
     terms: 'negative space aperture interior exterior overlap arch faces whitespace', source: 'src/measure/whitespace.js',
   },
   {
@@ -150,11 +150,11 @@ export const balanceEntries = [
     terms: 'white space negative space winding bowl hole area path', source: 'src/agent/outlineTools.js',
   },
   {
-    id: 'reference-tone', group: 'Optical balance', name: 'Reference colour and contrast', status: 'Command',
+    id: 'reference-tone', group: 'Optical balance', name: 'Reference color and contrast', status: 'Command',
     where: 'Chat → /reference',
     action: 'With a calibrated image behind the glyph, run /reference {"action":"brief"}.',
     look: 'Read the share of ink within the sample, thin and thick stroke estimates, slant and gaps. Compare similar crops because framing affects the ink share.',
-    terms: 'colour color density darkness texture weight contrast rhythm reference', source: 'src/reference/brief.js',
+    terms: 'color density darkness texture weight contrast rhythm reference', source: 'src/reference/brief.js',
   },
   {
     id: 'ink-agreement', group: 'Optical balance', name: 'Reference overlap', status: 'Command',
@@ -175,7 +175,7 @@ export const balanceEntries = [
     where: 'Chat → /apply → proposal',
     action: 'Preview /apply fillLines o --pattern hatch --weight 6 --propose or /apply fillLines n --pattern flow --count 5 --weight 6 --propose.',
     look: 'Compare parallel hatching with strands following the stroke. Concentric lines wrap around a contour. Accepting adds a live treatment to the glyph.',
-    terms: 'hatching texture ink colour color density concentric strands inline', source: 'src/treatments/fillLines.js',
+    terms: 'hatching texture ink color density concentric strands inline', source: 'src/treatments/fillLines.js',
   },
   {
     id: 'curvature-comb', group: 'Optical balance', name: 'Curvature comb', status: 'Proposed',
@@ -201,16 +201,16 @@ export const balanceEntries = [
   {
     id: 'mass-axis', group: 'Optical balance', name: 'Ink distribution', status: 'Proposed',
     where: 'Suggested for Measure',
-    action: 'Set a horizontal or vertical dividing line. Compare ink on either side and toggle the area centroid against the centre of the bounding box.',
-    look: 'See how a heavy bowl or long terminal shifts the mass. Judge perceived centring separately in the line.',
-    terms: 'centre center gravity balance symmetry centroid axis optical alignment',
+    action: 'Set a horizontal or vertical dividing line. Compare ink on either side and toggle the area centroid against the center of the bounding box.',
+    look: 'See how a heavy bowl or long terminal shifts the mass. Judge perceived centering separately in the line.',
+    terms: 'center gravity balance symmetry centroid axis optical alignment',
   },
   {
     id: 'squint-proof', group: 'Optical balance', name: 'Squint and blur', status: 'Proposed',
     where: 'Suggested for Proof',
     action: 'Set a reading size, then increase blur across a line. Hold a key to alternate with the sharp version.',
     look: 'Look for counters closing early, dark joins and bright gaps. Keep the same size and blur radius when comparing cuts.',
-    terms: 'squint blur softness ink density small size legibility colour color',
+    terms: 'squint blur softness ink density small size legibility color',
   },
   {
     id: 'mirror-proof', group: 'Optical balance', name: 'Mirror and reverse', status: 'Proposed',
@@ -220,10 +220,10 @@ export const balanceEntries = [
     terms: 'reflect mirror invert polarity negative positive upside down silhouette',
   },
   {
-    id: 'rhythm-proof', group: 'Optical balance', name: 'Page rhythm and colour', status: 'Proposed',
+    id: 'rhythm-proof', group: 'Optical balance', name: 'Page rhythm and color', status: 'Proposed',
     where: 'Suggested for Proof',
     action: 'Sweep a fixed-width window across a paragraph and plot ink coverage below each line. Select a peak or trough to revisit the corresponding letters.',
     look: 'Compare repeated dark clusters, pale gaps and rivers of white at the same size and leading. Keep the unmarked text beside the plot.',
-    terms: 'line paragraph typography texture evenness spacing color colour rhythm proof heatmap',
+    terms: 'line paragraph typography texture evenness spacing color rhythm proof heatmap',
   },
 ];

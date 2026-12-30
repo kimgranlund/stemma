@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <!-- /texts -->
 <link rel="icon" type="image/svg+xml" href="src/ui/favicon.svg">
-<!-- The theme chosen in the File menu, on the root before the first paint (none in forced colours); src/ui/theme.js
+<!-- The theme chosen in the File menu, on the root before the first paint (none in forced colors); src/ui/theme.js
      keeps it from then on, and test/theme.test.js holds this script to its themeClasses and inEffect. -->
 <script>try { const t = localStorage.getItem('stemma.theme.v1'); if ((t === 'light' || t === 'dark') && !matchMedia('(forced-colors: active)').matches) document.documentElement.classList.add(t, ...(matchMedia('(prefers-contrast: more)').matches ? ['contrast-more'] : [])); } catch {}</script>
 <link rel="stylesheet" href="src/colors.css">
@@ -46,7 +46,7 @@
   <main class="layout" id="layout">
     <nav class="rail" aria-label="Panes">
       <!-- The rail's groups (layout.js RAIL_GROUPS): the panels from src/ui/panels/ join theirs by railGroup.
-           Find's is one button, so it is no labelled group: a screen reader would say Find twice. -->
+           Find's is one button, so it is no labeled group: a screen reader would say Find twice. -->
       <div role="group" aria-label="Glyph work" data-rail-group="glyph">
         <button type="button" data-rail="glyphs" aria-controls="left-pane" aria-expanded="false" title="Glyphs"><span class="icon icon-text-aa" aria-hidden="true"></span><span class="visually-hidden">Glyphs</span></button>
         <button type="button" data-rail="selection" aria-controls="left-pane" aria-expanded="false" title="Selection: the selected points' values"><span class="icon icon-bezier-curve" aria-hidden="true"></span><span class="visually-hidden">Selection</span></button>
@@ -131,7 +131,7 @@
       <div class="resizer" data-resize="right" role="separator" tabindex="0" aria-label="Resize the right pane" aria-orientation="vertical" title="Drag to resize; double-click for the automatic width" aria-description="Arrow keys resize the pane; Delete gives it the automatic width"></div>
       <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Agent">
         <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="true" title="Chat"><span class="icon icon-chat-circle" aria-hidden="true"></span><span class="visually-hidden">Chat</span> <span class="badge dot" data-badge="chat" hidden></span></button>
-        <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1" title="Decisions"><span class="icon icon-check-square" aria-hidden="true"></span><span class="visually-hidden">Decisions</span> <span class="badge" data-badge="decisions" hidden></span></button>
+        <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1" title="Proposals"><span class="icon icon-check-square" aria-hidden="true"></span><span class="visually-hidden">Proposals</span> <span class="badge" data-badge="decisions" hidden></span></button>
         <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1" title="Changes"><span class="icon icon-git-diff" aria-hidden="true"></span><span class="visually-hidden">Changes</span></button>
         <button type="button" role="tab" id="tab-problems" data-tab="problems" aria-controls="panel-problems" aria-selected="false" tabindex="-1" title="Problems"><span class="icon icon-warning" aria-hidden="true"></span><span class="visually-hidden">Problems</span> <span class="badge alert" data-badge="problems" hidden></span></button>
       </div>
@@ -139,7 +139,7 @@
         <div id="chat" class="chat-card">
           <div class="chat-head muted small" data-chat-mode></div>
           <div class="chat-start" role="group" aria-label="Local commands">
-            <p>Run a local command or ask the agent below.</p>
+            <p>Ask Stemma, the agent, below, or run a local command.</p>
             <button type="button" data-start="status"><code>/status</code><span>Show the current glyph and master</span></button>
             <button type="button" data-start="inspect" hidden><code>/inspect</code><span>Inspect the selected points</span></button>
             <button type="button" data-start="metrics"><code>/metrics</code><span>Compare spacing across masters</span></button>

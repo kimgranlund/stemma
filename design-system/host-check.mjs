@@ -75,7 +75,7 @@ export async function checkHosts(browser, base) {
       await inspect('apply', width, chat[1], applySelector, 'Apply');
       await apply();
       await compare(chat, '.decision.full.open [data-act=reject]', 'Reject');
-      await compare(chat, '.decision.full.open [data-act=show]', 'In Decisions');
+      await compare(chat, '.decision.full.open [data-act=show]', 'In Proposals');
     });
     // Prove a guide-only inset change fails even with the same control height.
     const drift = await guide.addStyleTag({ content: '#card [data-act=accept] { padding-left: 1px }' });
@@ -93,7 +93,7 @@ export async function checkHosts(browser, base) {
     for (const p of pages) await p.keyboard.down('Space');
     await compare(decisions, '[data-accept]:active', 'Accept');
     for (const p of pages) await p.keyboard.up('Space');
-    // The editor stays in Decisions. The guide returns to the chat card.
+    // The editor stays in Proposals. The guide returns to the chat card.
     await editor.press('#tab-chat', 'Enter');
     await widths(async width => {
       const undo = '.decision.link.decided [data-act=undo]';

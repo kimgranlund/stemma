@@ -1,4 +1,4 @@
-// The Decisions tab's list: open edit proposals, export proposals and skill
+// The Proposals tab's list: open edit proposals, export proposals and skill
 // proposals, each with Accept (or Confirm) and Reject. The first panel written
 // as a Solid component with html templates (docs/design/code-rubric.md,
 // section P): it reads the view state's signals and redraws only when the

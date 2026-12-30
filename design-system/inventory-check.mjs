@@ -59,7 +59,7 @@ export async function checkInventory(browser, base) {
     await root.locator('select').selectOption('Icon');
     assert.equal(await visible.count(), icons.length);
     for (const [term, id] of [['undo back', 'arrow-u-up-left'], ['find filter', 'magnifying-glass'], ['zones', 'align-top'],
-      ['send', 'arrow-up'], ['chat tab', 'chat-circle'], ['decisions tab', 'check-square'], ['changes tab', 'git-diff']]) {
+      ['send', 'arrow-up'], ['chat tab', 'chat-circle'], ['proposals tab', 'check-square'], ['changes tab', 'git-diff']]) {
       await search.fill(term);
       assert.equal(await visible.getAttribute('data-foundation'), id);
     }

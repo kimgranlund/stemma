@@ -7,7 +7,7 @@
 // calt itself, since export would refuse the pair.
 // The draft is checked as it is typed (checkPairs), pairs whose names differ in base are
 // flagged for review, and Set sends one setAlternates edit, which is undone as one step; a
-// flagged pairing arrives as a proposal in Decisions instead. Until the person types, the
+// flagged pairing arrives as a proposal in Proposals instead. Until the person types, the
 // fields show the rule as it stands, so an undo or an agent's edit shows at once; Cancel
 // drops what was typed. Delete sends deleteAlternates. Nothing changes the font but those edits.
 //
@@ -121,7 +121,7 @@ export default {
       const run = (steps, why) => {
         try {
           const r = session.act('edit', { steps, why });
-          setNote({ text: r.proposal ? `Waiting in Decisions as ${r.proposal}: ${r.reason}` : `Done: ${why}. Undo takes it back.`, font: session.state.font });
+          setNote({ text: r.proposal ? `Waiting in Proposals as ${r.proposal}: ${r.reason}` : `Done: ${why}. Undo takes it back.`, font: session.state.font });
           return !r.proposal;
         } catch (err) { setNote({ text: err.message, font: session.state.font }); return false; }
       };
@@ -162,20 +162,20 @@ export default {
           <Show when=${() => draft().pairs.length}>
             ${Head('Pairs', () => draft().pairs.length)}
             <ol class="plain alternates-pairs">
-              <For each=${() => draft().pairs}>${(p) => tpl`<li class="pane-row" data-review=${() => (val(p).review ? 'yes' : null)} title=${() => (val(p).review ? 'Check: the names differ, so this pairing goes to Decisions' : null)}>
+              <For each=${() => draft().pairs}>${(p) => tpl`<li class="pane-row" data-review=${() => (val(p).review ? 'yes' : null)} title=${() => (val(p).review ? 'Check: the names differ, so this pairing goes to Proposals' : null)}>
                 <code>${() => val(p).default}</code><span class="muted" aria-hidden="true">→</span><span class="visually-hidden"> becomes </span><code class="row-name">${() => val(p).alternate ?? '?'}</code>
                 <Show when=${() => val(p).review}><span class="icon icon-warning" aria-hidden="true"></span></Show></li>`}</For>
             </ol>
           </Show>
           <For each=${() => draft().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
-          <Show when=${() => draft().review.length}><p class="small">${() => 'A pairing whose names differ goes to Decisions for review before it applies.'}</p></Show>
+          <Show when=${() => draft().review.length}><p class="small">${() => 'A pairing whose names differ goes to Proposals for review before it applies.'}</p></Show>
           <Show when=${() => draft().feaCalt}><p class="warn small" id="alt-fea" role="status" data-alt-fea>${() => `${draft().feaCalt} defines calt too, and export refuses a font with both. Delete the calt block in that file outside Stemma and reopen the project, or delete this rule.`}</p></Show>
           <div class="pane-actions">
             <button type="button" data-alt-cancel disabled=${() => !edits()} onClick=${cancel}>Cancel</button>
             <button type="submit" class="primary" data-alt-set aria-describedby=${() => (draft().feaCalt ? 'alt-fea' : null)} disabled=${() => !draft().canSet || waiting()}>Set rule</button>
           </div>
           <Show when=${() => edits() && draft().same}><p class="muted small">${'This is the rule as it stands (the rule keeps pairs, not the order typed).'}</p></Show>
-          <Show when=${waiting}><p class="small">${'A rule change is waiting in Decisions: accept or reject it first.'}</p></Show>
+          <Show when=${waiting}><p class="small">${'A rule change is waiting in Proposals: accept or reject it first.'}</p></Show>
           <Show when=${shownNote}><p class="small" data-alt-note>${shownNote}</p></Show>
         </form>
         ${Head('Trace', () => `${trace().changed} replaced`)}

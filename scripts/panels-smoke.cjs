@@ -717,10 +717,10 @@ async function run(browser, scheme) {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).catch(() => {});
   const kept = await page.evaluate(() => ({ open: Boolean(document.querySelector('#samples-popover:popover-open')), status: document.querySelector('#status')?.textContent ?? '' }));
-  check(!kept.open && !/draft cancelled/.test(kept.status), `${scheme}: Samples' Escape closes it and keeps a Pen draft`, JSON.stringify(kept));
+  check(!kept.open && !/draft canceled/.test(kept.status), `${scheme}: Samples' Escape closes it and keeps a Pen draft`, JSON.stringify(kept));
   await page.locator('#stage').hover();
   await page.keyboard.press('Escape');
-  check(/draft cancelled/.test(await page.textContent('#status')), `${scheme}: the next Escape drops the Pen draft`);
+  check(/draft canceled/.test(await page.textContent('#status')), `${scheme}: the next Escape drops the Pen draft`);
   await page.keyboard.press('v');
   await page.click('#split-toggle');
   await page.waitForSelector(`${SB}`, { state: 'hidden' });
@@ -849,9 +849,9 @@ async function run(browser, scheme) {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('Escape');
   const pen = await page.evaluate(() => ({ open: document.querySelector('#shortcuts-sheet').open, status: document.querySelector('#status')?.textContent ?? '' }));
-  check(!pen.open && !/draft cancelled/.test(pen.status), `${scheme}: Escape closes the sheet and keeps a Pen draft`, JSON.stringify(pen));
+  check(!pen.open && !/draft canceled/.test(pen.status), `${scheme}: Escape closes the sheet and keeps a Pen draft`, JSON.stringify(pen));
   await page.keyboard.press('Escape');
-  check(/draft cancelled/.test(await page.textContent('#status')), `${scheme}: the next Escape after the sheet drops the Pen draft`);
+  check(/draft canceled/.test(await page.textContent('#status')), `${scheme}: the next Escape after the sheet drops the Pen draft`);
   await page.keyboard.press('v');
   await page.evaluate(() => window.stemma.session.canvas.setSelection([]));
 

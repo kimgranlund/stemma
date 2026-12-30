@@ -115,7 +115,7 @@ export const outlineEntries = [
   {
     id: 'break-path', group: 'Paths', name: 'Delete or break at a node', status: 'Editor',
     where: 'Canvas → Select → One node',
-    action: 'Press Delete to remove the node and reconnect its neighbours. Press Shift-Delete to break the contour at that point.',
+    action: 'Press Delete to remove the node and reconnect its neighbors. Press Shift-Delete to break the contour at that point.',
     look: 'A break opens a closed contour or divides an open path in two. To cut between nodes, use edit splitPath segment=s7 at.t=0.5 on segment s7.',
     terms: 'cut scissors openPathAtNode deleteNodes splitPath refit', source: 'src/canvas/selectTool.js',
   },
@@ -142,7 +142,7 @@ export const outlineEntries = [
   },
   {
     id: 'remove-overlap', group: 'Paths', name: 'Remove overlap', status: 'Editor',
-    where: 'Canvas → Select → Cmd-Shift-O → Decisions',
+    where: 'Canvas → Select → Cmd-Shift-O → Proposals',
     action: 'Select at least two whole closed contours. Press Cmd-Shift-O to propose their union in every master. Review the resulting shapes and warnings before accepting.',
     look: 'Interior seams disappear. Cmd-K → Union in this master only can leave masters with incompatible paths.',
     terms: 'boolean merge unite removeOverlap combine intersections', source: 'src/canvas/selectTool.js',
@@ -186,7 +186,7 @@ export const outlineEntries = [
     id: 'transform-outline', group: 'Paths', name: 'Transform and offset outlines', status: 'Command',
     where: 'Cmd-K → edit transformPoints or edit offsetPaths',
     action: 'Run edit transformPoints matrix=[1,0,0.2,1,0,0] for a horizontal shear. Supply point ids to limit the transform. Use edit offsetPaths distance=20 to grow the ink.',
-    look: 'The matrix can also rotate, scale, reflect or translate. An offset keeps the point count, mitres corners and shrinks the ink for negative distances.',
+    look: 'The matrix can also rotate, scale, reflect or translate. An offset keeps the point count, miters corners and shrinks the ink for negative distances.',
     terms: 'slant skew italic mirror flip expand contract weight affine', source: 'src/ops/path.js',
   },
   {
@@ -249,7 +249,7 @@ export const outlineEntries = [
     id: 'inline-cut', group: 'Construction', name: 'Cut an inline', status: 'Command',
     where: 'Cmd-K → apply inline',
     action: 'Run apply inline n on a solid n, then inspect the channel through its joins and tune the treatment in Cuts.',
-    look: 'A paper-coloured channel follows the centre of each stroke through junctions while the outer contour stays in place.',
+    look: 'A paper-colored channel follows the center of each stroke through junctions while the outer contour stays in place.',
     terms: 'hollow engraved negative space channel skeleton centreline treatment', source: 'src/treatments/inline.js',
   },
 ];

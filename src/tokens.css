@@ -91,7 +91,7 @@
   --shadow-floating: 0 0.375px 0.75px rgb(0 0 0 / 0.1646), 0 0.75px 1.5px rgb(0 0 0 / 0.1234), 0 1.5px 3px rgb(0 0 0 / 0.0926), 0 3px 6px rgb(0 0 0 / 0.0694);
   --shadow-modal: 0 0.5px 1px rgb(0 0 0 / 0.1646), 0 1px 2px rgb(0 0 0 / 0.1234), 0 2px 4px rgb(0 0 0 / 0.0926), 0 4px 8px rgb(0 0 0 / 0.0694);
 }
-/* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
+/* Color tokens: roles of the color system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
 :root {
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
   --panel:             var(--colors-chrome-panel); /* warm panels, bars and menus */
@@ -118,7 +118,7 @@
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
   --agent-ink:         var(--colors-secondary-on-solid); /* text on the agent’s fill */
-  --unsaved-dot:       var(--colors-amber-9); /* the amber centre of both the first-save and unsaved changes dots */
+  --unsaved-dot:       var(--colors-amber-9); /* the amber center of both the first-save and unsaved changes dots */
   --unsaved-edge:      var(--colors-fg); /* the visible edge of both unsaved dots on the header */
   --warn:              var(--colors-warning-fg); /* warnings as text and as marks */
   --alert:             var(--colors-critical-solid-hover); /* the count on the Problems bell */
@@ -243,7 +243,7 @@
   --solid-face:              var(--accent); /* default accent for chat bubbles and controls, overridden by ink in editor control groups */
   --solid-hover-face:        var(--accent-hover); /* accent hover by default, filled-hover in ink groups */
   --solid-pressed-face:      var(--accent-active); /* accent active by default, subtle in ink groups */
-  --on-solid:                var(--accent-ink); /* accent ink by default, page colour on ink-filled controls */
+  --on-solid:                var(--accent-ink); /* accent ink by default, page color on ink-filled controls */
   --field-hover-edge:        var(--muted); /* a field or a menu trigger under the pointer */
   --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
   --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */

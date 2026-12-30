@@ -26,6 +26,7 @@ import { mountInspector } from './inspect.js';
 import { mountTheme } from '../src/ui/theme.js';
 import { COLORS } from '../src/ui/uiColors.js';
 import { mountReview } from './review.js';
+import { inGuideSpelling } from './spelling.js';
 
 const el = (selector) => document.querySelector(selector);
 
@@ -60,7 +61,7 @@ for (const [token, , usage] of COLORS) {
 }
 el('.filter input').oninput = filterRoles;
 function filterRoles() {
-  const query = el('.filter input').value.trim().toLowerCase();
+  const query = inGuideSpelling(el('.filter input').value.trim().toLowerCase());
   let count = 0;
   for (const row of el('#roles').children) {
     row.hidden = !row.textContent.toLowerCase().includes(query);

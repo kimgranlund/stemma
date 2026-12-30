@@ -164,7 +164,7 @@ export async function checkReplay(browser, base, sha) {
     assert.ok(await cell.evaluate(n => {
       const ring = getComputedStyle(n, '::after');
       return ring.borderStyle === 'dashed' && parseFloat(ring.borderWidth) > 0 && ring.content !== 'none';
-    }), 'The agent ring should still be visible in forced colours');
+    }), 'The agent ring should still be visible in forced colors');
   });
   assert.deepEqual(errors, []);
 }

@@ -124,7 +124,7 @@ function sample(stage, { id, weight, step, surface }, save) {
   let ready = false;
 
   function show(decisions) {
-    el('#surface').textContent = decisions ? 'Decisions · guide panel' : 'Chat';
+    el('#surface').textContent = decisions ? 'Proposals · guide panel' : 'Chat';
     el('#card').hidden = decisions;
     el('#decisions').hidden = !decisions;
   }

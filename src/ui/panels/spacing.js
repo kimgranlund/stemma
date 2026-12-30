@@ -16,7 +16,7 @@ export default {
   id: 'spacing',
   label: 'Spacing',
   icon: 'arrows-out-line-horizontal',
-  title: 'Spacing: the occurrence in the line, its neighbours, sidebearings and width',
+  title: 'Spacing: the occurrence in the line, its neighbors, sidebearings and width',
   mount: solidPanel(Pane),
 };
 
@@ -109,7 +109,7 @@ function Pane({ session, ui, head }) {
           <p class="warn small" data-spacing-drawn-as>${() => `${model()?.drawnAs}.`}</p>
         </Show>
         <p class="warn small" data-spacing-status>${status}</p>
-        ${Head('Neighbours')}
+        ${Head('Neighbors')}
         <ul class="plain" data-spacing-neighbours>${Pair('left')}${Pair('right')}</ul>
       </Show>`;
 }

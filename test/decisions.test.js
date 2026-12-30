@@ -19,7 +19,7 @@ test('a proposal arrives as a full card, shrinks to a link when the person sends
   const p = session.tools.edit(nudge(), { why: 'Widen the stem', propose: true });
   assert.deepEqual(t.sync(), [p.proposal]);
   assert.equal(t.view(p.proposal).size, 'full');
-  assert.equal(t.view(p.proposal).text, 'Decision: Widen the stem');
+  assert.equal(t.view(p.proposal).text, 'Proposal: Widen the stem');
   t.userSent();
   assert.equal(t.view(p.proposal).size, 'link');
   assert.deepEqual(t.open, [p.proposal]);

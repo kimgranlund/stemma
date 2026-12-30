@@ -109,7 +109,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     const extra = await open(), kept = (words) => extra.evaluate((w) => window.stemma.diagnostics.all().filter((e) => e.message.includes(w)).length, words);
     state.stop = 'max_tokens';
     await send(extra, 'long');
-    await said(extra, 'This answer was cut off at its longest length.');
+    await said(extra, 'This answer stopped at its longest length. What is here is kept; ask the agent to go on for the rest.');
     await extra.waitForSelector('#chat button:has-text("Continue")', { timeout: 15000 });
     state.stop = 'end_turn';
     state.answers = Array.from({ length: 20 }, (_, i) => ({ type: 'tool_use', id: `r${i}`, name: 'find', input: { selector: 'node' } }));

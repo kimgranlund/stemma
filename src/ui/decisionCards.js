@@ -1,10 +1,10 @@
 // Decision cards in the chat log: a full card when a decision arrives, a
 // one-line link once the talk moves on, and "Decided … Undo" once answered.
 // The state is src/ui/decisions.js; this file only draws it and routes clicks
-// to the same session calls the Decisions tab and the CLI use.
+// to the same session calls the Proposals tab and the CLI use.
 
 import { createDecisionTracker } from './decisions.js';
-// What the agent hears when the person settles its proposal from a card or the Decisions tab.
+// What the agent hears when the person settles its proposal from a card or the Proposals tab.
 export { acceptStatus, agentProposal, decisionReply, hearsLater } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
@@ -59,20 +59,20 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     el.className = `decision ${v.size} ${v.status}`;
     if (v.size === 'full' && v.kind === 'skill') {
       el.innerHTML = `
-        <div class="decision-kicker muted small">Decision</div>
+        <div class="decision-kicker muted small">Proposal</div>
         <div class="why"></div>
         ${skillProposalHtml(v.skill)}
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${skillButtonLabel(v.skill)}</button>
           <button type="button" data-act="reject">Reject</button>
-          <button type="button" class="link-btn" data-act="show">In Decisions</button>
+          <button type="button" class="link-btn" data-act="show">In Proposals</button>
         </div>`;
     } else if (v.size === 'full') {
       const meta = v.kind === 'export'
         ? `${id} · ${escapeHtml(v.summary?.contents ?? v.format)}`
         : `${id} · ${escapeHtml(v.glyphs.join(', ') || 'no outlines')} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
       el.innerHTML = `
-        <div class="decision-kicker muted small">Decision</div>
+        <div class="decision-kicker muted small">Proposal</div>
         <div class="why"></div>
         <div class="muted small">${meta}</div>
         ${v.kind === 'export' ? '' : proposalGlyphs(id)}
@@ -81,7 +81,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : v.confirm ? 'Confirm' : 'Apply'}</button>
           <button type="button" data-act="reject">Reject</button>
-          <button type="button" class="link-btn" data-act="show">In Decisions</button>
+          <button type="button" class="link-btn" data-act="show">In Proposals</button>
         </div>`;
     } else {
       const action = v.status === 'open'

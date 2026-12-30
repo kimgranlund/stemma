@@ -542,7 +542,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const p = session.act('edit', { steps: [step], why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });
       const counts = (p?.union?.[0] ? Object.entries(p.union[0].masters).filter(([, v]) => v.changed).map(([m, v]) => `${m} ${v.paths[0]}→${v.paths[1]} paths`) : []).join(', ');
       const incompatible = (p?.warnings ?? []).some((w) => w.startsWith('incompatible'));
-      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}${counts ? ` (${counts})` : ''}${incompatible ? '; the masters will not be compatible' : ''}: accept or reject it under Decisions` });
+      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}${counts ? ` (${counts})` : ''}${incompatible ? '; the masters will not be compatible' : ''}: accept or reject it under Proposals` });
     } catch (err) { onStatus?.({ error: `Union: ${err.message}` }); }
   }
 

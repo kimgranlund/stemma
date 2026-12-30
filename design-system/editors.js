@@ -33,7 +33,7 @@ function agent(id) {
   const prompts = ['Inspect this point', 'Compare Light and Bold', 'Check the outline'];
   const commands = ['inspect @selection', 'measure continuity', 'check'];
   return `<div class="agent" inert>
-    <div class="tabs">${['Chat','Decisions','Changes','Problems'].map((t,i)=>`<button role="tab" aria-selected="${!i}">${t}</button>`).join('')}</div>
+    <div class="tabs">${['Chat','Proposals','Changes','Problems'].map((t,i)=>`<button role="tab" aria-selected="${!i}">${t}</button>`).join('')}</div>
     <div class="welcome">${id === 'current' ? 'Chat preview' :
       `<strong>${id === 'noise' ? 'commands' : 'Working on n · Bold'}</strong>
       ${prompts.map((p,i)=>`<div class="prompt">${id === 'noise' ? `<code>$ ${commands[i]}</code>` : ''}${p}</div>`).join('')}`}</div>

@@ -1,5 +1,5 @@
 // The body of a skill proposal, shared by the chat's decision card and the
-// Decisions tab: what the person approves, shown before they click. The
+// Proposals tab: what the person approves, shown before they click. The
 // description and the tools are what every later request sees, so they are
 // never collapsed; the full text is one click away, and an update opens on its diff.
 
