@@ -47,7 +47,7 @@
   padding: var(--gap-fields) calc(10% - 1.5ch) var(--inset);
   background: var(--bg);
   color: var(--muted);
-  font: var(--text-code)/var(--line-code) ui-monospace, monospace;
+  font: var(--text-code)/var(--line-code) var(--ui-mono);
   border-bottom: var(--border) solid var(--ground-edge);
 }
 .key-ruler::before {

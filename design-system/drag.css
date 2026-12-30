@@ -23,7 +23,7 @@
 .dg-grid [data-dg-mode=scale] { --curve: var(--ok); }
 .dg-title { padding: var(--panel-inset) var(--panel-inset) 0; background: var(--field); }
 .dg-title h3 { margin-top: var(--inset); font-size: 1.55rem; letter-spacing: -.025em; }
-.dg-title span { font-family: ui-monospace, monospace; }
+.dg-title span { font-family: var(--ui-mono); }
 .dg-grid svg { width: 100%; max-height: 310px; display: block; background: var(--field); }
 .dg-grid :is(path, circle, rect) { vector-effect: non-scaling-stroke; }
 .dg-grid [data-dg-ink] { fill: var(--ink); }

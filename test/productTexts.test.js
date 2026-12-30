@@ -155,6 +155,16 @@ test('the supplied Paper Mono is the file its README names, with its license bes
   for (const f of ['OFL.txt', 'LICENSE.txt']) assert.match(String(read(dir + f)), /SIL OPEN FONT LICENSE Version 1\.1/);
 });
 
+test('the editor and the guide set their monospace in the supplied Paper Mono, and name another only where it is missing', () => {
+  const file = 'vendor/paper-mono/PaperMono-wght.woff2', css = String(read('src/app.css'));
+  assert.match(css, new RegExp(`@font-face \\{ font-family: "Paper Mono"; src: url\\(${file.replaceAll('.', '\\.')}\\) format\\("woff2"\\); font-weight: 100 800;`));
+  assert.match(css, /--ui-mono: "Paper Mono", /);
+  assert.ok(String(read('index.html')).includes(`<link rel="preload" href="src/${file}" as="font" type="font/woff2" crossorigin>`));
+  // design-system/editors.css draws three studies, one of which names its fonts itself.
+  const sheets = ['src/app.css', ...readdirSync(join(REPO, 'design-system')).filter((f) => f.endsWith('.css') && f !== 'editors.css').map((f) => `design-system/${f}`)];
+  assert.deepEqual(sheets.flatMap((f) => String(read(f)).split('\n').filter((l) => /(?:ui-)?monospace[;,}]/.test(l) && !l.includes('--ui-mono:')).map((l) => `${f}: ${l.trim()}`)), []);
+});
+
 test('every link in the README and the reference leads to a file, and to a heading where it names one, and each page of the reference is in the README', () => {
   const pages = readdirSync(join(REPO, 'docs/reference')).map((f) => `docs/reference/${f}`);
   /** The headings of a page as GitHub names them; a line in a code block is none. @param {string} text */

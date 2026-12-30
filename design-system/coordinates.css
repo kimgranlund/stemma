@@ -55,7 +55,7 @@
   font-size: var(--text-read);
   color: var(--muted);
 }
-.coordinate-result dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); font: 500 1.06rem/1.4 ui-monospace, monospace; text-align: end; }
+.coordinate-result dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); font: 500 1.06rem/1.4 var(--ui-mono); text-align: end; }
 .coordinate-result [data-bold] { color: var(--accent-text); }
 .coordinate-note { margin-top: var(--gap-groups); }
 @container (width >= 1150px) {

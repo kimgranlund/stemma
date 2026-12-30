@@ -2,6 +2,9 @@
    earlier one whatever their specificity, so icons come before the parts that size them, and forced colours come last. */
 @layer base, controls, icons, layout, panes, chat, canvas, menus, scenes, panels, forced;
 @layer base {
+/* The editor's own monospace face, supplied with it (src/vendor/paper-mono/README.md): one variable file, so a copy the person
+   installed is not used. index.html asks for it early; until it is here the computer's own monospace face stands in. */
+@font-face { font-family: "Paper Mono"; src: url(vendor/paper-mono/PaperMono-wght.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 :root {
   /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into
      src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
@@ -446,14 +449,14 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; -webkit-user-select: none; user-select: none; } /* its labels are drawing, not text: a selection dragged here from a pane ends at the pane */
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: var(--text-ui); line-height: var(--line-ui); }
-.out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; }
+.out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) var(--ui-mono); }
 .out:empty { display: none; }
 /* The step log stays at its newest line with no script: a column-reverse box starts scrolled to its end. The wrapper's
    auto margin takes any free space below it, so a few lines sit at the top (docs/design/opening-compiled-fonts.md, 16 December 2026). */
 #log { display: flex; flex-direction: column-reverse; }
 #log > .log-lines { margin-block-end: auto; }
 #log:has(> .log-lines:empty) { display: none; }
-#cli-input { width: 100%; min-block-size: var(--control-h); padding: var(--control-pad) var(--field-pad); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
+#cli-input { width: 100%; min-block-size: var(--control-h); padding: var(--control-pad) var(--field-pad); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: var(--ui-mono); font-size: var(--text-code); }
 /* Find: the command and Run on one line, a find's matches as a row per glyph, then the output and the examples as rows. */
 .cli-form { display: flex; gap: var(--gap-grouped); }
 .cli-form #cli-input { flex: 1; min-inline-size: 0; }
@@ -513,7 +516,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @keyframes working-dot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; } }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
-:is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+:is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) var(--ui-mono); color: var(--muted); }
 /* The person's own lines: a solid bubble at the right, as wide as its words need. The border is seen in forced colours only, where the fill goes. */
 .msg.user { position: relative; align-self: flex-end; max-inline-size: 85%; background: var(--solid-face); color: var(--on-solid); border: var(--border) solid transparent; }
 /* Who is speaking, for assistive tech: on screen the side and the colour say it. */
@@ -522,7 +525,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* What went with the message stays under it, at the right. */
 .msg.sent { align-self: flex-end; max-inline-size: 85%; }
 .msg.sent.images { justify-content: flex-end; }
-.msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
+.msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .trace-step.long .trace-line { cursor: pointer; }
 /* The agent trace (chatPanel.js): a summary line that folds the steps; each step shows its status by shape
@@ -573,7 +576,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .msg.assistant li + li { margin-top: var(--composite-edge); }
 .msg.assistant li:has(> input) { list-style: none; }
 .msg.assistant li > input { margin: 0 var(--composite-edge) 0 calc(-1 * var(--slot)); vertical-align: middle; }
-:is(.msg.assistant, .decision, .proposal) kbd { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--inset); border: var(--border) solid var(--line-strong); border-radius: var(--radius-inner); }
+:is(.msg.assistant, .decision, .proposal) kbd { font: var(--text-code)/var(--line-code) var(--ui-mono); padding: 0 var(--inset); border: var(--border) solid var(--line-strong); border-radius: var(--radius-inner); }
 .msg.assistant :is(sub, sup) { line-height: 0; }
 .msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); }
 .msg.assistant pre code { background: none; padding: 0; color: inherit; }
@@ -624,7 +627,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .note-mark circle { fill: var(--agent); }
 .note-mark text { fill: var(--bg); font-size: var(--text-ui); text-anchor: middle; font-weight: 600; }
 .skill-text { margin-top: var(--inset); }
-.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); font: var(--text-code)/var(--line-code) var(--ui-mono); white-space: pre-wrap; }
 .open-chips { display: flex; gap: var(--gap-hosted); margin-top: var(--inset); }
 .open-chips:empty { display: none; }
 .chip { min-block-size: var(--control-h-inline); border-radius: calc(var(--control-h-inline) / 2); padding: 0 var(--field-pad); font-size: var(--text-ui); line-height: var(--line-ui); border-color: var(--accent); color: var(--accent-text); }
@@ -803,7 +806,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .anchor path { fill: var(--anchor); stroke: var(--anchor); stroke-width: 1.2; }
 .anchor.attach path { fill: var(--panel); }
 .anchor.selected path { fill: var(--selection); stroke: var(--selection); }
-.recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
+.recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) var(--ui-mono); }
 }
 @layer menus {
 /* A recipe is a row: a ready one picks the preview under the list; a blocked one is marked and says why under it. */
@@ -901,11 +904,11 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .problem { border-bottom: var(--border) solid var(--line); padding: var(--inset) 0; }
 .problem-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: var(--gap-grouped); align-items: baseline; width: 100%; text-align: start; border: 0; background: none; padding: var(--inset) 0; border-radius: var(--radius-row); }
 .problem-row:disabled { cursor: default; opacity: 1; }
-.problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-.problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
+.problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); font-variant-numeric: tabular-nums; }
+.problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
 .problem.error .message { color: var(--alert-text); }
 .problem-row .repeats { color: var(--muted); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
-.problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) var(--ui-mono); white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .problem .link-btn { margin-left: var(--composite-edge); }
 #problems-hidden { padding: 0 var(--panel-inset); }
 /* Put the diagnostic on its own line so long paths get the full width. */

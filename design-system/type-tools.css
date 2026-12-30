@@ -12,7 +12,7 @@
 .study-sheet { display: grid; grid-template-rows: 1fr auto; align-items: center; }
 .study-sheet svg { display: block; width: 100%; height: clamp(19rem, 25vw, 32rem); }
 .study-sheet [data-grip] { cursor: grab; touch-action: none; }
-.study-read { font: var(--text-read)/var(--line-body) ui-monospace, monospace; text-align: center; padding: var(--panel-inset); }
+.study-read { font: var(--text-read)/var(--line-body) var(--ui-mono); text-align: center; padding: var(--panel-inset); }
 .study-panel, #tool-info {
   display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-groups); min-width: 0;
   padding: var(--page-inset); border-left: var(--border) solid var(--ground-edge); overflow-wrap: anywhere;

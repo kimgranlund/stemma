@@ -31,7 +31,7 @@
   font-size: var(--text-read);
 }
 #state-live kbd {
-  font: var(--text-code)/var(--line-code) ui-monospace, monospace;
+  font: var(--text-code)/var(--line-code) var(--ui-mono);
   color: var(--ink);
   border: var(--border) solid var(--ground-edge);
   border-radius: var(--radius-row);

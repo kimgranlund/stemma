@@ -21,7 +21,7 @@ h1 { font-size: clamp(3.4rem,6.2vw,7.6rem); }
 h2 { font-size: clamp(2.4rem,3vw,3.5rem); }
 h3 { font-size: 1.34rem; font-weight: 600; letter-spacing: -.015em; }
 section { scroll-margin-top: var(--page-inset); }
-.kicker, .caption span, time { font: var(--text-code)/var(--line-code) ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.kicker, .caption span, time { font: var(--text-code)/var(--line-code) var(--ui-mono); letter-spacing: .06em; text-transform: uppercase; }
 .demo { display: grid; grid-template-columns: minmax(0,1fr) var(--pane-right); border: var(--border) solid var(--ground-edge); border-radius: var(--radius-card) var(--radius-card) 0 0; overflow: clip; }
 .drawing { display: grid; grid-template-rows: auto 1fr auto; background: var(--recessed-face); }
 .drawing .strip, .legend { padding: var(--panel-inset); }
@@ -55,7 +55,7 @@ section { scroll-margin-top: var(--page-inset); }
 .trail { border: var(--border) solid var(--ground-edge); border-top: none; border-radius: 0 0 var(--radius-card) var(--radius-card); padding: var(--panel-inset); gap: var(--gap-fields) var(--page-inset); font-size: var(--text-read); }
 .trail span { display: block; color: var(--muted); }
 #sequence { list-style: none; margin: 0; padding: 0; }
-#sequence b { font: 500 1.7rem/1.25 ui-monospace, monospace; }
+#sequence b { font: 500 1.7rem/1.25 var(--ui-mono); }
 #sequence li:last-child b { color: var(--accent-text); }
 #sequence li + li { padding-inline-start: var(--gap-groups); border-inline-start: var(--border) solid var(--ground-edge); }
 .caption, .sources { flex-wrap: wrap; gap: var(--gap-grouped) var(--gap-groups); font-size: var(--text-read); }
@@ -68,7 +68,7 @@ section { scroll-margin-top: var(--page-inset); }
 .chapter p { max-width: 70ch; text-wrap: pretty; }
 .chapter .lead { font-size: clamp(1.55rem,1.65vw,2rem); line-height: 1.38; letter-spacing: -.02em; margin-bottom: var(--page-inset); max-width: 62ch; }
 .sources, details, .spec:last-of-type, .spec + p { margin-top: var(--page-inset); }
-code { font: var(--text-code)/var(--line-code) ui-monospace, monospace; overflow-wrap: anywhere; }
+code { font: var(--text-code)/var(--line-code) var(--ui-mono); overflow-wrap: anywhere; }
 #palette { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: var(--gap-grouped); margin-block: var(--page-inset); }
 #palette div { display: grid; align-content: start; gap: var(--gap-label); }
 #palette i, #roles i { display: block; height: var(--thumb-md); border-radius: var(--radius); border: var(--border) solid var(--ground-edge); margin-bottom: var(--inset); }
