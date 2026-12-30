@@ -107,7 +107,7 @@ test('a chat over the Worker\'s size is not sent: a new message is refused, and 
   const mid = pageChat(long, { tools: { definitions: () => [], dispatch: async () => ({ isError: false, content: 'x'.repeat(19_000), cli: 'find' }) } });
   assert.equal(await mid.chat.send('go'), false);
   assert.deepEqual([mid.chat.kept, long.asked.length], [true, 5]);
-  assert.match(mid.error().message, /^Stopped: this chat is full\. No edits were made\. Continue goes on from a summary of it\.$/);
+  assert.match(mid.error().message, /^Stopped: this chat is full\. The agent changed nothing\. Continue goes on from a summary of it\.$/);
   assert.equal(mid.error().code, 'size', 'so the page says which limit it was');
   assert.equal(refusalWords({ code: 'size' }), TOO_LONG, 'the same words when the Worker counts it');
   const near = limits.requestBytes - JSON.stringify([{ role: 'user', content: '' }]).length;
