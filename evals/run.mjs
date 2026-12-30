@@ -95,11 +95,12 @@ const close = (a, b, tol) => Math.abs(a - b) <= tol;
 /** A layer without its id counter: an edit that was undone leaves seq raised but the outline the same. */
 const stripSeq = (l) => { if (!l) return l; const { seq, ...rest } = l; return rest; };
 
-const APPS = /\b(?:font ?lab|robo ?font|fontra|font ?forge|fontographer|font ?creator|fontself|birdfont|glyphs ?app|glyphr|type ?tool|font ?struct|figma|illustrator)\b/i;
+const APPS = /\b(?:font ?lab|robo ?font|fontra|font ?forge|fontographer|font ?creator|fontself|birdfont|glyphs ?app|glyphr|font ?struct|figma)\b/i;
+const APPS_AS_WRITTEN = /\b(?:TypeTool|Illustrator)\b/; // small, they are a tool for type and a person
 // The word that opens a sentence has a capital anyway: "Glyphs and kerning are kept" is no app, "Glyphs opens it" is.
 const GLYPHS_APP = /(?<![.\w/])Glyphs\b(?! (?:pane|tab|panel|view)\b)(?!(?<=(?:^|[\n.!?])[\s\-]*Glyphs)(?:,|:| (?:and (?!(?:most|many|some|other)\b)|are\b|keep\b|carry\b|stay\b|with\b|in\b|you\b|that\b)))/;
 /** Another type design app that a reply names, or undefined. @param {string} reply */
-export const otherAppIn = (reply) => (reply.match(APPS) ?? reply.match(GLYPHS_APP))?.[0];
+export const otherAppIn = (reply) => (reply.match(APPS) ?? reply.match(APPS_AS_WRITTEN) ?? reply.match(GLYPHS_APP))?.[0];
 
 /**
  * Check one assertion; null when it holds, else a sentence saying what is wrong.
