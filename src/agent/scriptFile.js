@@ -29,7 +29,7 @@ import { CALLER_KINDS } from '../core/policy.js';
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK, format 13 one that holds APART_MARK and format 14 one that holds KERN_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK, format 13 one that holds APART_MARK, format 14 one that holds KERN_MARK and format 15 one that holds a "# skip" line with numbers, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -65,8 +65,11 @@ export const BLEND_FORMAT = 12;
 /** The format it writes for a file that holds APART_MARK: an older reader would write on what all objects share. */
 export const APART_FORMAT = 13;
 
-/** The newest format this module reads, and the one it writes for a file that holds KERN_MARK: an older reader would leave kerning out. */
-export const NEWEST_FORMAT = 14;
+/** The format it writes for a file that holds KERN_MARK: an older reader would leave kerning out. */
+export const KERN_FORMAT = 14;
+
+/** The newest format this module reads, and the one it writes for a file that holds a "# skip" line with numbers (replayNumbers.js): an older reader would accept another proposal. */
+export const NEWEST_FORMAT = 15;
 
 /**
  * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
@@ -147,6 +150,9 @@ export const KERN_MARK = '# kerning is kept under every name';
 /** Whether a line of a script is KERN_MARK, as a replay reads it. @param {string} line */
 export const isKernMark = (line) => /^#\s*kerning is kept under every name$/.test(line.trim());
 
+/** Whether a line of a script is a "# skip" line with numbers. @param {string} line */
+const isSkipLine = (line) => /^#\s*skip \$p/.test(line.trim());
+
 /** Whether a line of a script is a "# seq" line. @param {string} line */
 const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
 
@@ -184,7 +190,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isKernMark) ? NEWEST_FORMAT : lines.some(isApartMark) ? APART_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isSkipLine) ? NEWEST_FORMAT : lines.some(isKernMark) ? KERN_FORMAT : lines.some(isApartMark) ? APART_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),

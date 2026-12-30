@@ -51,6 +51,69 @@ Save the session script with the project, one file per session, stamped with the
 
 **Size.** M: the registry version and header (one PR), saving and reading (one PR), then `log` and `blame` over the saved scripts (mini-spec 1, stage A).
 
+### An export that waits keeps its number in a replay
+
+Lane: deep (#1296). Some steps take a `$p` number and are only a comment in the saved script, so in a replay every later number is lower. Recorded with 0.4.1: an export by the agent, two edits it proposed (`$p2`, `$p3`) and `accept $p2`. The font has the first edit, and a replay accepts the second and says nothing.
+
+| What took a number | What the script has |
+|---|---|
+| `export` typed by the agent or an MCP client | `# by agent`, then `# export otf (a project file step, not replayed)` |
+| `export --propose` by the person or the shell, `writeSkill` create, update or delete as a line | the comment alone |
+| `project export otf` as a line | a comment whose first word is `project` |
+| `restore`, at once or as a proposal | a comment |
+| a proposal opened again with the project, or after the folder was read again | nothing |
+| the `project` tool's export | the line itself, which stops where no project is open |
+
+**New scripts.**
+1. **The script counts as a replay would.** It keeps the number a replay is at after each line that replays. When the next act that replays starts from a higher one, a line goes ahead of it and of its marks: `# skip $p1 to $p3`. The rule names no command, so a step added later is covered too.
+2. **A replay checks both ends.** It goes on from `$p4` only when it was about to give `$p1`. Anywhere else it stops and says which number it was at.
+3. **An act that failed and kept its number,** such as a pipeline whose edit was taken back, has a `# skip` line right after it, in both copies. `replayScript` runs the failed line again and the binary does not, so there, and only there, a replay may stand at either end. A failed act counts as an act for point 1: a line for the comments before it goes ahead of it and is not joined with its own.
+4. **What a replay does not hold is not closed there.** A rejection of an export or a skill that a comment opened is a comment too, as its accept is today. Nothing stands in for the export. One that a tool's line opened is held again by a replay, and its rejection stays a line.
+5. **An accept or a rejection with no number is written with the one it took.** An MCP client's `reject` takes its own export first, and a replay runs the line as the designer.
+6. A file this version writes with a `# skip` line is of format 15. 0.4.1 would read the line as a comment and accept another proposal, and refuses the file instead. Every other file keeps its format.
+
+**Every replay, of a new script or an older one.**
+1. **A replay in a session that has given numbers already** (a project opened with a proposal that waits, lines run before the script) stops at the first line that names a `$p` or the first `# skip` line, since that number is another proposal there. It says to replay in a session that has given none, on a project with no proposal open. That message comes first where the script starts with a `# skip` line. A line with no number goes on, and so does one inside another act, such as a pipeline's own accept.
+2. **A `reject` with no number stops while an export or a skill waits, or while two or more proposals are open,** since an MCP client or a web page rejects its own and the line does not say who wrote it. Recorded on main: a client proposes A, the agent B, the client's `reject` takes A and the person accepts B; a replay rejects B and accepts A. Only an older script has such a line.
+
+**Older scripts.** The text does not always say whether a comment took a number: the copy git keeps cuts `export otf --propose --only "Semi/Bold"` to `# export Bold"`. So nothing is worked out.
+1. A comment for a project file step leaves the numbers in doubt, unless it is one that takes none: `save`, `projects`, `storage`, `checkpoint`, `checkpoints`, `open`, `new`, `delete`, `writeSkill draft` or `check`, or an `export` that has a format, a flag or nothing after it, has `--propose` nowhere and no `# by agent`, `# by mcp` or `# by web` before it. A `# failed` comment that holds a pipeline leaves them in doubt where the reader does not run it again; it took a number if its edit ran before the stage that failed, and the comment can go if it did not.
+2. The replay then stops at the next line that names a `$p`. The message names the comment and the line. It says that the step took a number if it waited for an accept, or was a restore that changed something, and gives both ways on: `# skip $p1 to $p1` after the comment if it did, or `# skip none` if it did not. Where several are in doubt it names the first and says how many more there are, since a proposal that stays open can lie between two of them. An accept or a rejection of a number that was skipped stops too, and says to make the line a comment if it closed an export or a skill.
+3. A line with no number is another question: which proposal it closed. After the comment of a project file step in doubt a `reject` with none stops, and so does an `accept` or a `commit` with none after a `restore`, a `project` line or a cut one. A `# skip` line does not settle that. The message says to give the line its number, or, where the comment is an export or a skill and the line closed that, to make it a comment. After a `restore` it offers the number alone, and says that the replay then stops at that accept, since it cannot give what the restore brought back.
+4. A comment that would be in doubt and took none has the line `# skip none` after it from now on. An older reader loses nothing by skipping that line, so it makes no new format.
+5. A doubt stays until it is settled, so in the binary, where a stop is a failed line and the rest runs, each later line that names a `$p` fails too. As today the exit code is 1 and `--save` is skipped.
+
+`src/agent/replayNumbers.js` holds the reading and `runCommand` asks it, so `replayScript`, the binary's `--script` and a script piped in give the same answer.
+
+**What stops now and replayed right before.** A script replayed in a project with the same proposals open as when it was recorded. An older one with a restore that changed nothing, a `project save` (or any other `project` line that took no number), or a direct export whose format the git copy cut, ahead of a line that names a number. One of format 1 or 2 with a person's own export ahead of such a line. A line whose only `$p` is in `--why "…"` or in the words of its JSON, after a comment in doubt. A line with no number in the cases above, and an older whole copy with a failed pipeline that took none, read by the binary. Each stop says how to go on, but for a script that names a proposal opened with its project, whose lines have to be typed by hand. That holds for a new script too: an accept of such a proposal by its number stops, and nothing in the script gives what it held.
+
+**Not covered.**
+- An older script that began with proposals opened again, and has nothing in doubt, says nothing of it. Neither does an older git copy whose `# failed (person) edit` was a pipeline that kept its number, nor a script from before 22 December 2026 with an agent's export, which had no `# by agent` then. Their numbers can still be wrong, as today.
+- An older file mended by hand keeps its header, so 0.4.1 reads it as before.
+- Two acts that overlap, where the one that ends last took its number first: the replay can then stop where it need not, as with an agent's typed export that ends after an edit begun with it, or be one number off as today. A probe makes the first happen by beginning the two acts without waiting for the first, and no path in the app was found that begins them so. There the line to write after the comment is `# skip none`, since the number is skipped already; the `# skip` line the message gives for a step that waited leads to another font. No case of the second is known.
+- A restore is not replayed, as today. The accept of one that waited stops the replay.
+- An export asked for with the `project` tool is a line that is held again by a replay in a project, and stops a replay from the font alone, as today. The run records of the evals keep such lines too.
+- An edit keeps its number when its commit throws, but for a change its caller had not seen. No case is known. A new script covers it, and an older one says nothing.
+- A script with no header runs live, and its comments stay comments.
+
+**Check.** In `test/replayNumbers.test.js`, with the scripts 0.4.1 saved in `test/fixtures/replay-numbers-0.4.1.json`, each case with the one result it must give.
+
+| Script | Result |
+|---|---|
+| Recorded with 0.4.1 and kept as text: an export by the agent, one by a person with `--propose`, `writeSkill`, `project export`, a `restore` that waited, the cut comment, `--propose` in the why, each with two proposals and an accept by number | stops at the accept |
+| The same, mended with a `# skip` line | the font 0.4.1 had; for the restore, a stop at its accept |
+| 0.4.1: a `restore` that waited, then `accept` with no number | stops there, and again with the number |
+| 0.4.1: an MCP client proposes, the agent proposes, the client's `reject`, the person's `accept` | stops at the `reject`; with its number, the font 0.4.1 had |
+| 0.4.1: a pipeline that failed after its edit, in the whole copy, through the binary | stops at the accept by number |
+| 0.4.1: an MCP client's export or skill, typed and by the tool, two edits, `reject`, then the person's `accept` | stops at the `reject`, but at the export's line where the tool asked for it and no project is open; with its number, or as a comment, the font 0.4.1 had |
+| 0.4.1: an export by the person that ran at once, one that was refused, `save`, `storage` | the font 0.4.1 had |
+| All of these acts written by this version, both copies, with a project and, but for the `project` tool's, without | the font it was saved with; for a restore that waited, a stop at its accept |
+| An export accepted, one rejected, a session that began with a proposal opened again, a pipeline that failed after its edit | the same, through `replayScript` and through the binary |
+| A `# skip` line with a wrong start | stops at the line |
+| A new and an older script in a project that opens with another proposal behind the same number | stops at the line that names it |
+
+`evals/modelView.mjs` stays as it is.
+
 ## Caller policy table
 
 Move the permission policy into one table, keyed by caller kind and by what an act does (reads, edits up to the threshold, larger edits, ops in alwaysPropose, exports), so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` to every caller of edit, the agent and a person's typed line alike; the actor only labels the log, and autonomy is never read (`src/agent/editTools.js:243-256`, `src/agent/sessionApi.js:179`).
@@ -170,6 +233,7 @@ An older script with such a line stops there and says which words to take out: w
 
 Kim approved the recommended answer to each open question on 14 December 2026.
 
+- **2026-12-30. A saved script says which `$p` numbers a replay skips, and a replay stops where a number or an unnamed `reject` is in doubt (#1296, a thread's call).** An export, a skill or a restore typed as a command takes a number and is only a comment in the script, so a replay accepted another proposal and said nothing. A file with such a line is of format 15. A script saved before this is not worked out from its text: it stops, and the message says what to write. Some that replayed right stop too; they are listed under "An export that waits keeps its number in a replay", with what stays undetected.
 - **2026-12-29. A command answers for a master with a name every JavaScript object has as for any other, and such a word is no measure, format or master unless the font has it (#1277, a thread's call).** The cases are [above](#names-every-javascript-object-has), fourth part, second table. `export constructor` opened a proposal that no accept could build; it is refused, and says which formats there are; a replay runs no export that ran. An edit at `Light~constructor` wrote its layer and its width where no layer is; it is refused, as at any other word. An older script stops at a line that ran and is refused now, or failed and runs now; the table's text lists them. There is no mark: the stop is loud and names the line, and to keep such a line running a replay would have to write on what every object shares again. A script main saved this same day with the edit that draws in such a new master as a failed line stops there too; no release wrote one.
 - **2026-12-29. An axis whose tag is a word every JavaScript object has gets another tag as the file is opened, and an open says so; a smart part draws and keeps its places on an axis of such a name (#1277, a thread's call).** With the tag `__proto__` every master lost its place and a save wrote `NaN`; with `constructor` no master could be blended. The [table](#names-every-javascript-object-has) is above, fourth part. A tag has one to four characters, so none of these can be in a font file, and the axis keeps its name and every place. An act on a font that has a smart part with such an axis has the line of format 14 before it, whatever it works on, since the part was drawn as its master layer alone until now. An older script over a font whose axis had such a tag and an ordinary name stops where a line names the tag, or where a line that failed over it runs now; its other lines land as they did. A file that was saved with the tag `__proto__` has `NaN` for its places: they open at the axis's default, and the open says so. A new master never gets one of these words as its id; one that a file has already keeps it. Main has written format 14 since earlier the same day, in no release: a script it saved over such a part has no line, and stops.
 - **2026-12-29. The operations keep kerning under a name every JavaScript object has, and format 14 of a saved script, for a file that holds the line `# kerning is kept under every name` (#1277, a thread's call).** The table and the points are [above](#names-every-javascript-object-has), third part. The three refusals of #1276 are gone. An act on a font that holds such a name, or whose steps do, has the line before it, and a replayed one without it stops before it runs, also where it would give the same font. The name of a master and of an axis count too. `tidyKerning` no longer takes out the pairs of `__proto__`, a glyph the file can have though the font here cannot. An act whose steps hold an entry called `__proto__` has this line in place of `# values are kept apart by glyph`, which stays for the values a line gathers by glyph. Not kept: an older script that deleted a pair which was not there fails at that line, with the mark too.

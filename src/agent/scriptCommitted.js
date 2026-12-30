@@ -10,10 +10,11 @@
 import { COMMAND_SPECS } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
 import { isHeldMark } from './scriptFile.js';
+import { needsSkipNone, SKIP_NONE } from './replayNumbers.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
-/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null }, ofFailed?: boolean }} ScriptEntry */
+/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null }, ofFailed?: boolean, took?: boolean, closed?: boolean }} ScriptEntry took: a step outside a replay, or one that failed, took a $p number; closed: a rejection of what a replay does not hold */
 
 /** A line whose why, after a lone -- or as --why "…", has its paths cut; the words of the act stay as they are. @param {string} line */
 function shortWhy(line) {
@@ -43,12 +44,18 @@ function askWithoutText(line) {
   })}`;
 }
 
+/** A comment for a step a replay leaves out, and the line that says it took no number where that would be in doubt (replayNumbers.js). @param {string} text @param {boolean} [took] */
+export const withNone = (text, took) => (!took && needsSkipNone(text) ? `${text}\n${SKIP_NONE}` : text);
+
+/** The rejection of an export or a skill that a replay does not hold. @param {string} line */
+export const closedLine = (line) => `# ${line} (closes what a replay does not hold; not replayed)`;
+
 /**
  * One entry of the session script as the committed copy writes it, or null when the copy leaves it out.
  * @param {ScriptEntry} entry
  * @returns {string | null}
  */
-export function committedLine({ line, by, error, stopped, step, answered, ofFailed }) {
+export function committedLine({ line, by, error, stopped, step, answered, ofFailed, took, closed }) {
   // The counters a failed act started from go with it: kept, they would be the next act's.
   if (ofFailed) return null;
   const note = /^#\s*/.exec(line)?.[0] ?? '';
@@ -62,7 +69,8 @@ export function committedLine({ line, by, error, stopped, step, answered, ofFail
   // Only a comment's words are cut at any slash: an act's name may hold one (restore v1/final), and it replays.
   const named = NAMES_FILES.has(cmd);
   if (note) return named ? `# ${shortFileStep(line.slice(note.length))}` : shortPaths(line);
-  if (step === 'file') return `# ${named ? shortFileStep(line) : shortWhy(line)} (a project file step, not replayed)`;
+  if (step === 'file') return withNone(`# ${named ? shortFileStep(line) : shortWhy(line)} (a project file step, not replayed)`, took);
+  if (closed) return closedLine(shortWhy(line));
   if (named) return shortPaths(line);
   if (cmd === 'ask') return askWithoutText(line);
   if (cmd === 'answer' && answered) {

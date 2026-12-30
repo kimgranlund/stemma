@@ -61,6 +61,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `redrawLetter.js` | What a redraw would do to one letter, worked out on a font alone (docs/design/chat-commands.md, "An MCP client proposes a redraw"). |
 | `redrawRecord.js` | What a proposal of a redraw keeps, in memory and in its saved record (heldRedraw.js has the rule an accept holds it to). |
 | `referenceTools.js` | The session's reference tool: draw from a reference image (docs/design/reference-images.md, issue #270). |
+| `replayNumbers.js` | The $p numbers of a saved script in a replay (#1296; docs/design/foundation-gaps.md, "An export that waits keeps its number in a replay"). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
 | `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
