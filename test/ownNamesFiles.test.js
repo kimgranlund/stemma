@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
+import { setup } from './support/files.js';
 import { parsePlist } from '../src/formats/plist.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
-import { richFont, LIGHT } from './support/problemKinds.js';
+import { richFont } from './support/problemKinds.js';
 
 const ROOT = 'StemmaTest.stemma/';
 const text = (/** @type {any} */ fs, /** @type {string} */ p) => new TextDecoder().decode(fs.files.get(p));
@@ -65,45 +66,55 @@ for (const NAME of NAMES) test(`an entry called ${NAME} in any dictionary of a p
       if (changed.length) wrong.push(`${name}: another prototype at ${changed}`);
       try { assert.deepEqual(plain(font), was); } catch (e) { wrong.push(`${name}: another font: ${String(/** @type {any} */ (e).message).slice(0, 600)}`); }
       await saveProject(disk, font);
-      const isKept = text(disk, p).includes(key), isSaid = report.problems.some((/** @type {any} */ x) => x.problem.includes(NAME));
-      if (isKept || isSaid) continue;
-      // Where a save keeps no entry it does not know, this name is no other.
+      const isSaid = report.problems.some((/** @type {any} */ x) => x.problem.includes(NAME));
+      if (isSaid) continue;
+      // The file as a save writes it with an ordinary name there, but for the order of the lines: kept with its value, or left out where a save keeps no entry it does not know.
       const other = await withKey(ORDINARY);
       await saveProject(other.at, other.font);
-      if (text(other.at, p).includes(ORDINARY)) wrong.push(`${name}: neither kept nor said`);
+      const lines = (/** @type {any} */ at) => text(at, p).replaceAll(key, ORDINARY).split('\n').sort();
+      try { assert.deepEqual(lines(disk), lines(other.at)); } catch { wrong.push(`${name}: neither kept nor said`); }
     }
   }
   assert.deepEqual(wrong, []);
   assert.ok(tried > 90, `${tried} tried`);
 });
 
-const LISTS = ['glyphs', 'glyphs.wght500', 'glyphs.com.stemma.smart.1'].map((folder) => `${ROOT}${LIGHT}${folder}`);
 const ROW = `${KEY}<string>odd.glif</string>`, ODD = '<?xml version="1.0"?>\n<glyph name="__proto__" format="2"><!-- mine --><advance width="7"/></glyph>\n';
 
-test('a glyph called __proto__ in a UFO is left out with one line at every open, and its files and rows stay over two saves (#1277)', async () => {
-  const fs = createMemoryFS();
-  await saveProject(fs, fullFont());
-  for (const dir of LISTS) {
-    fs.files.set(`${dir}/odd.glif`, new TextEncoder().encode(ODD));
-    fs.files.set(`${dir}/contents.plist`, new TextEncoder().encode(text(fs, `${dir}/contents.plist`).replace('<dict>', `<dict>${ROW}`)));
-  }
-  for (let i = 0; i < 3; i++) {
-    const { font, report } = await loadProject(fs);
-    assert.deepEqual([Object.keys(font.glyphs), Object.getPrototypeOf(font.glyphs) === Object.prototype], [['n', 'o', 'v', 'nn', ...(i === 2 ? ['odd'] : [])], true]);
-    const said = report.problems.filter((/** @type {any} */ p) => /__proto__|odd\.glif/.test(JSON.stringify(p)));
+test('a glyph called __proto__ in a UFO is left out with one line at every open, and its files, rows and place in the order stay over every save (#1277)', async () => {
+  const first = setup({ font: fullFont() });
+  await first.run('save');
+  const fs = first.rootFS, whole = (/** @type {string} */ end) => String([...fs.files.keys()].find((p) => p.endsWith(end)));
+  const lists = ['glyphs', 'glyphs.wght500', 'glyphs.com.stemma.smart.1'].map((folder) => whole(`-Light.ufo/${folder}/contents.plist`)), libs = ['Light', 'Medium', 'Bold'].map((m) => whole(`-${m}.ufo/lib.plist`));
+  const change = (/** @type {string} */ p, /** @type {string} */ from, /** @type {string} */ to) => { assert.ok(text(fs, p).includes(from), p); fs.files.set(p, new TextEncoder().encode(text(fs, p).replace(from, to))); };
+  for (const p of lists) { fs.files.set(p.replace('contents.plist', 'odd.glif'), new TextEncoder().encode(ODD)); change(p, '<dict>', `<dict>${ROW}`); }
+  for (const p of libs) change(p, '<string>o</string>', '<string>o</string><string>__proto__</string>');
+  const edits = [
+    [],
+    [{ op: 'setWidth', glyph: 'n', args: { width: 640 } }],
+    [{ op: 'createGlyph', args: { glyph: 'odd' } }], // would take the file's name
+    [{ op: 'deleteGlyph', args: { glyph: 'odd' } }],
+    [{ op: 'deleteGlyph', args: { glyph: 'nn' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }], // the only one with a smart and an intermediate layer
+    [],
+  ];
+  for (const steps of edits) {
+    const s = setup({ font: fullFont(), rootFS: fs });
+    const opened = await s.run(`open "${(await s.run('projects'))[0].name}"`);
+    assert.ok(!Object.keys(s.session.font.glyphs).includes('__proto__') && Object.getPrototypeOf(s.session.font.glyphs) === Object.prototype);
+    const said = opened.problems.filter((/** @type {any} */ p) => /__proto__|odd\.glif/.test(JSON.stringify(p)));
     assert.equal(said.length, 1, JSON.stringify(said));
+    assert.match(said[0].file, /-Light\.ufo\/glyphs\/contents\.plist$/);
     assert.match(said[0].problem, /^lists a glyph called __proto__, as 2 other lists do\. Stemma cannot hold a glyph of that name, so it was left out\. To use it, give it another name/);
-    assert.deepEqual([said[0].altered, said[0].places.map((/** @type {any} */ p) => p.file).sort()], [undefined, LISTS.map((dir) => `${dir.slice(ROOT.length)}/contents.plist`).sort()]);
-    // A new glyph that would take the file's name gets another.
-    if (i === 1) font.glyphs.odd = { ...structuredClone(font.glyphs.o), name: 'odd', id: 'g-odd' };
-    if (i === 2) delete font.glyphs.odd;
-    const r = await saveProject(fs, font);
-    assert.ok(!r.removed.some((/** @type {string} */ p) => LISTS.includes(p.replace(/\/odd\.glif$/, ''))), String(r.removed));
-    for (const dir of LISTS) {
-      assert.equal(text(fs, `${dir}/odd.glif`), ODD);
-      assert.match(text(fs, `${dir}/contents.plist`), /<key>__proto__<\/key>\s*<string>odd\.glif<\/string>/);
+    assert.equal((await s.run('triage')).problems, 0, 'a save would lose nothing');
+    if (steps.length) { const r = s.session.tools.edit(steps, { why: 'x' }); assert.ok(r.applied, JSON.stringify(r)); }
+    const saved = await s.run('save');
+    assert.equal(saved.kept, undefined, saved.notice);
+    for (const p of lists) {
+      assert.equal(text(fs, p.replace('contents.plist', 'odd.glif')), ODD);
+      assert.match(text(fs, p), /<key>__proto__<\/key>\s*<string>odd\.glif<\/string>/);
     }
-    assert.ok(![...fs.files.keys()].some((p) => p.includes('/originals/') && p.endsWith('odd.glif')));
+    for (const p of libs) assert.match(text(fs, p), /<string>o<\/string>\s*<string>__proto__<\/string>/);
+    assert.ok(![...fs.files.keys()].some((p) => p.includes('/originals/')), 'nothing is lost, so no original is kept');
   }
 });
 
@@ -115,11 +126,17 @@ test('a .glyphs file with the name in its kerning, its groups and its glyphs ope
   assert.equal(JSON.stringify(at('/kerning.plist')), '{"__proto__":{"o":-20,"__proto__":-30},"n":{"__proto__":-5}}');
   assert.deepEqual(at('/groups.plist'), { 'public.kern1.__proto__': ['n'] });
   assert.deepEqual([...tree], [...plainly.tree]);
-  assert.deepEqual([report.unreadable.map((/** @type {any} */ p) => p.problem), plainly.report.unreadable], [['has a glyph called __proto__. Stemma cannot hold a glyph of that name, so it was left out. To use it, give it another name in the app that made the .glyphs file, and open the file again'], []]);
+  assert.deepEqual([report.unreadable.map((/** @type {any} */ p) => [p.altered, p.problem]), plainly.report.unreadable], [[[true, 'has a glyph called __proto__. Stemma cannot hold a glyph of that name, so it was left out. To use it, give it another name in the app that made the .glyphs file, and open the file again']], []]);
 });
 
 test('a smart part whose axis is called constructor has a place only on the layers that give it one (#1277)', () => {
   const layers = (/** @type {string} */ axis) => `{glyphname = part; partsSettings = ({name = ${axis}; bottomValue = 0; topValue = 100;}); layers = ({layerId = m1; width = 500;}, {layerId = s; associatedMasterId = m1; width = 500; partSelection = {};}, {layerId = u; associatedMasterId = m1; width = 500; partSelection = {${axis} = 2;};});}`;
   const read = (/** @type {string} */ axis) => [...readGlyphs(`{.formatVersion = 3; familyName = T; fontMaster = ({id = m1; name = Regular;}); unitsPerEm = 1000; glyphs = (${layers(axis)});}`).tree].map(([p, x]) => [p, String(x).replaceAll(axis, 'Axis')]);
   assert.deepEqual(read('constructor'), read('Height'));
+});
+
+test('a .glyphs file of format 2 with an entry called __proto__ says that it was not imported, as of any other name (#1277)', () => {
+  const said = (/** @type {string} */ name) => JSON.stringify(readGlyphs(`{familyName = T; ${name} = {a = 1;}; fontMaster = ({id = m1; weightValue = 90;}); unitsPerEm = 1000; glyphs = ({glyphname = n; layers = ({layerId = m1; width = 500;});});}`).report.notImported).replace(name, 'X');
+  assert.equal(said('__proto__'), said('banana'));
+  assert.match(said('banana'), /font X/);
 });

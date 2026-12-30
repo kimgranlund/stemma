@@ -185,12 +185,12 @@ function styleNameOf(m) {
  * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
- * unreadRows gives a folder's rows for a glyph the font cannot hold, which stay in its list. mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
+ * unreadRows gives a folder's rows for a glyph the font cannot hold, which stay in its list; orderWith puts it in a UFO's glyph order, and smartUnread counts the smart layers that stay for it. mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
  * layerFolders gives the folders a UFO on disk lists for a layer's name; isFolderTaken says whether one is there that is not Stemma's.
  * @param {Font} font @param {string} dir
- * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, unreadRows?: (folder: string) => [string, string][], mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
+ * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, unreadRows?: (folder: string) => [string, string][], orderWith?: (ufo: string, order: string[]) => string[], smartUnread?: (ufo: string) => number, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], unreadRows = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], unreadRows = () => [], orderWith = (_ufo, order) => order, smartUnread = () => 0, mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
   const files = new Map();
   const listOf = (/** @type {string} */ folder, /** @type {Record<string, string>} */ c) => writePlist(sortKeys(Object.fromEntries([...Object.entries(c), ...unreadRows(folder)])));
   const family = safeName(font.familyName, 'Font');
@@ -207,13 +207,13 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     for (const k of METRIC_KEYS) if (m.metrics?.[k] != null) info[k] = m.metrics[k];
     if (m.zones) Object.assign(info, zonesToBlues(m));
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
-    const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
+    const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': orderWith(ufo, order), [MASTER_ID_KEY]: m.id };
     files.set(join(ufo, 'lib.plist'), writePlist(sortKeys(lib)));
     // Kerning lives on the master (src/core/kerning.js); a master with none writes no file, and a save takes away the one it had.
     if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
     if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
-    const smartCount = smartLayersOf(font, m);
+    const smartCount = Math.max(smartLayersOf(font, m), smartUnread(ufo));
     // Another program's layer can have the folder a smart layer would get, so that one takes the next name free (#1013). It is found again by its name.
     const ims = /** @type {Intermediate[]} */ (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
     // An old checkpoint can have a row for the drawing among them (#965).

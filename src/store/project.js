@@ -620,7 +620,7 @@ async function fontFiles(font, { fs, root, existing, disk, now, isOurs, glif }) 
   if (!settled) for (const p of await fs.children(sourcesDir)) if (!p.endsWith('/') || await holdsFile(fs, join(sourcesDir, p.slice(0, -1)))) inSources.add(p.replace(/\/$/, '').toLowerCase());
   const ufoDirs = ufoDirsOf(font, (dir) => inSources.has(dir.toLowerCase()));
   const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk, isOurs });
-  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, unreadRows: onDisk.unreadRows, mayKeepName: onDisk.mayKeepName, layerFolders: onDisk.layerFolders, isFolderTaken: onDisk.isFolderTaken });
+  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, unreadRows: onDisk.unreadRows, orderWith: onDisk.orderWith, smartUnread: onDisk.smartUnread, mayKeepName: onDisk.mayKeepName, layerFolders: onDisk.layerFolders, isFolderTaken: onDisk.isFolderTaken });
   const manifest = manifestOf(font.project?.manifest ?? {}, font, relative(root, designspace), now);
   files.set(join(root, 'stemma.json'), json(manifest));
   const { fontSettings, agentSettings, treatments } = settingsFiles(font);
