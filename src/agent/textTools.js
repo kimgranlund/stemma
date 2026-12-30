@@ -51,7 +51,7 @@ export function textTools(shared) {
           const rows = Object.entries(m.kerning ?? {});
           perMaster[m.name] = {
             rightGroup: (first.get(g) ?? []).map(groupName), leftGroup: (second.get(g) ?? []).map(groupName),
-            exceptions: rows.filter(([l, row]) => l === g || (row && g in row)).reduce((n, [l, row]) => n + (l === g ? Object.keys(row).length : 1), 0),
+            exceptions: rows.filter(([l, row]) => l === g || (row && Object.hasOwn(row, g))).reduce((n, [l, row]) => n + (l === g ? Object.keys(row).length : 1), 0),
           };
         }
         return { glyph: g, note, perMaster };

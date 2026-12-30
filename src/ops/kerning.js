@@ -11,8 +11,8 @@
 // touches differ, it stops and lists them instead of changing some masters only.
 // The session reports every glyph pair whose value an edit changes, per master.
 
-import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems } from '../core/kerning.js';
-import { masterById, glyphNamed, isSharedRow } from '../core/model.js';
+import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems, pairValue } from '../core/kerning.js';
+import { masterById, glyphNamed, ownIn, putOwn, rowOf } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -69,8 +69,8 @@ export function register(registry) {
       const changed = new Map();
       const before = /** @type {Record<string, any>} */ ({});
       for (const m of ms) {
-        before[m.name] = m.kerning?.[l]?.[r] ?? null;
-        changed.set(m.id, { ...m, kerning: { ...(m.kerning ?? {}), [l]: { ...(m.kerning?.[l] ?? {}), [r]: value } } });
+        before[m.name] = pairValue(m.kerning, l, r) ?? null;
+        changed.set(m.id, { ...m, kerning: { ...(m.kerning ?? {}), [l]: { ...ownIn(m.kerning, l), [r]: value } } });
         const { first: m1, second: m2 } = kerningMembership(m.groups);
         for (const [g, map, s] of [[l, m1, 'right'], [r, m2, 'left']]) {
           if (!isGroupKey(g) && map.get(g)?.length > 1) ctx.warn('ambiguousGroup', `${g} is in more than one ${s} kerning group in ${m.name} (${map.get(g).map(groupName).join(', ')}); give it one with setKerningGroup`);
@@ -102,7 +102,7 @@ export function register(registry) {
       const changed = new Map();
       const deleted = [];
       for (const m of ms) {
-        if (m.kerning?.[l]?.[r] === undefined) continue;
+        if (pairValue(m.kerning, l, r) === undefined) continue;
         const { [r]: _gone, ...row } = m.kerning[l];
         const kerning = { ...m.kerning };
         if (Object.keys(row).length) kerning[l] = row; else delete kerning[l];
@@ -147,10 +147,8 @@ export function register(registry) {
           for (const [l, row] of Object.entries(src.kerning)) for (const [r, v] of Object.entries(/** @type {Record<string, number>} */ (row))) {
             // A pair on a group this master does not have would never apply here.
             if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
-            if (keep && kerning[l]?.[r] !== undefined) continue;
-            // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
-            if (isSharedRow(kerning, l)) return ctx.fail(`${src.name} has kerning under the name ${l}, which Stemma cannot copy. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then copy the kerning`, l);
-            (kerning[l] ??= {})[r] = scale(v);
+            if (keep && pairValue(kerning, l, r) !== undefined) continue;
+            putOwn(rowOf(kerning, l), r, scale(v));
             n++;
           }
           changed.set(m.id, { ...m, kerning });
@@ -198,7 +196,8 @@ export function register(registry) {
         const groups = m.groups ?? {};
         /** @type {Record<string, Record<string, number>>} */
         const kerning = Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }]));
-        const live = (/** @type {string} */ k) => (isGroupKey(k) ? (groups[k]?.length ?? 0) > 0 : !!glyphNamed(font, k));
+        // A font here never has a glyph called __proto__, though its file can, so that it is missing does not say that its pairs are left over (#1277).
+        const live = (/** @type {string} */ k) => (isGroupKey(k) ? (groups[k]?.length ?? 0) > 0 : k === '__proto__' || !!glyphNamed(font, k));
         const drop = (/** @type {string} */ l, /** @type {string} */ r) => { delete kerning[l][r]; if (!Object.keys(kerning[l]).length) delete kerning[l]; };
         const records = () => Object.entries(kerning).flatMap(([l, row]) => Object.keys(row).map((r) => [l, r])).sort((a, b) => (a[0] + ' ' + a[1]).localeCompare(b[0] + ' ' + b[1]));
         let removed = 0, moved = 0, redundant = 0;
@@ -216,7 +215,7 @@ export function register(registry) {
           const same = (/** @type {(number | null)[]} */ x, /** @type {(number | null)[]} */ y) => x.every((v, i) => v === y[i]);
           for (const [l, r] of records()) {
             if (isGroupKey(l) && isGroupKey(r)) continue;
-            const raw = kerning[l]?.[r];
+            const raw = pairValue(kerning, l, r);
             if (raw === undefined) continue;
             const v = raw + 0;
             const pairs = covered(l, r), before = values(pairs);
@@ -231,14 +230,13 @@ export function register(registry) {
             if (same(values(pairs), before)) { redundant++; continue; }
             // Move it there when the pairs it covered keep their values and no other pair loses a value a record
             // gave it; pairs with no record take the value, which is what Compress is for.
-            if ((nl !== l || nr !== r) && !isSharedRow(kerning, nl) && kerning[nl]?.[nr] === undefined) {
-              (kerning[nl] ??= {})[nr] = v;
+            if ((nl !== l || nr !== r) && pairValue(kerning, nl, nr) === undefined) {
+              putOwn(rowOf(kerning, nl), nr, v);
               const after = values(others);
               if (same(values(pairs), before) && after.every((/** @type {number | null} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
-            if (isSharedRow(kerning, l)) return ctx.fail(`the kerning of ${l} in ${m.name} cannot be put back under that name, so nothing is compressed. Rename the glyph first, or leave out compress`, l);
-            (kerning[l] ??= {})[r] = v;
+            putOwn(rowOf(kerning, l), r, v);
           }
         }
         if (removed || moved || redundant) changed.set(m.id, { ...m, kerning });

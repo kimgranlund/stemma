@@ -837,7 +837,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       // stopped: the edit would have written over a change the agent had not been told of, so it never ran (src/agent/unseen.js).
       const stopped = err?.name === 'UnseenChange';
       // Marked with its caller, as a typed line that failed is: a replay as the designer would run what this caller was refused (#1281).
-      record(session, name, cli, { by, before, held: by !== 'person', error: content, sharedName: err?.sharedName, ...(stopped ? { stopped } : {}) });
+      record(session, name, cli, { by, before, held: by !== 'person', error: content, ...(stopped ? { stopped } : {}) });
       return { isError: true, content, cli, ...(stopped ? { stopped } : {}) };
     }
   }
@@ -858,7 +858,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     if (problem) throw new Error(problem);
     const cli = callLine(session, name, input);
     const before = session.scriptBegin?.();
-    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, name, cli, { by: 'person', before, error: String(err?.message ?? err), sharedName: err?.sharedName }); throw err; };
+    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, name, cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
     let result;
     try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
     // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.

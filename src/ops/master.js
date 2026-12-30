@@ -10,11 +10,11 @@
 // before (src/core/designspace.js) and fails with no change when it makes a new
 // fault; a fault the font already had does not stop it, so each can be mended apart.
 
-import { clone, makeLayer, defaultMasterOf, isSharedRow } from '../core/model.js';
+import { clone, makeLayer, defaultMasterOf, putOwn, rowOf } from '../core/model.js';
 import { recordWithCopy, recordWithout } from '../core/skeleton.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
 import { mastersAt, blendLayers, meetings, sourcesAt, wayOf, waysDiffer } from '../core/interpolate.js';
-import { kerningMembership, isGroupKey } from '../core/kerning.js';
+import { kerningMembership, isGroupKey, pairValue } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
 import { links, Tally, masterOfStyle, copiedInfo } from './linkNames.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -110,7 +110,7 @@ function effectiveKern(/** @type {any} */ m, /** @type {string} */ l, /** @type 
   const { first: m1, second: m2 } = kerningMembership(m.groups ?? {});
   const g1 = isGroupKey(l) ? null : m1.get(l)?.[0] ?? null, g2 = isGroupKey(r) ? null : m2.get(r)?.[0] ?? null;
   const k = m.kerning ?? {};
-  for (const [a, b] of [[l, r], [l, g2], [g1, r], [g1, g2]]) if (a != null && b != null && k[a]?.[b] !== undefined) return Number(k[a][b]);
+  for (const [a, b] of [[l, r], [l, g2], [g1, r], [g1, g2]]) { const v = a != null && b != null ? pairValue(k, a, b) : undefined; if (v !== undefined) return Number(v); }
   return 0;
 }
 
@@ -227,10 +227,7 @@ function blendAt(font, location, from, id, ctx) {
     /** @type {Record<string, Record<string, number>>} */
     const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning ?? {})) for (const r of Object.keys(row)) {
-      // An older script made another font of such a row, in what a later step read too: it stops here (#1276).
-      if (isSharedRow(k, l)) return ctx.fail(`${m.name} has kerning under the name ${l}, which Stemma cannot blend. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then add the master`, l);
-      k[l] ??= {};
-      k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
+      if (pairValue(k, l, r) === undefined) putOwn(rowOf(k, l), r, roundOut(mix((x) => effectiveKern(x, l, r))));
     }
     kerning = k;
   }

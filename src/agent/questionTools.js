@@ -4,6 +4,7 @@
 import { parseAddress, masterById, findPoint, resolveTarget, layerInView, glyphNamed } from '../core/model.js';
 import { landsChanges, refuseDesignersStep } from './commitTools.js';
 import { warnedText } from './acceptWarnings.js';
+import { actOf, keepNames } from './apartNames.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function questionTools(shared) {
@@ -31,6 +32,8 @@ export function questionTools(shared) {
    * @param {string} id @param {string[]} others
    */
   function mustLand(id, others) {
+    // Asked first, also where the script is from before: a stop comes before the others are rejected.
+    keepNames(actOf(shared), s.proposals.get(id)?.steps ?? [], s.font);
     if (shared.whoNow().replay && !shared.script.answerChangesNothing()) return;
     const open = [...s.proposals];
     for (const v of others) s.proposals.delete(v);

@@ -2,7 +2,8 @@
 // font as it is and lands its difference, never the font it was made on (#972, docs/design/undo-authors.md).
 
 import { registry } from '../kernel/index.js';
-import { KERN1, groupName, isGroupKey } from '../core/kerning.js';
+import { KERN1, groupName, isGroupKey, pairValue } from '../core/kerning.js';
+import { ownIn } from '../core/model.js';
 import { PROJECT_FIELDS, applyFields, fieldHash, fieldLabel } from '../core/projectFields.js';
 
 /** Whether a step sets kerning to what it was shown with. Scaling and tidying change what is there, whatever it is, so they lose nothing. @param {any} st */
@@ -20,7 +21,7 @@ export function nameLeft(steps, results, name, id) {
     const { renamed, deleted } = results[i];
     if (st.op === 'deleteGlyph' && deleted.includes(at)) return null;
     if (st.op === 'restoreGlyphs' && id && Object.hasOwn(st.args.glyphs, at)) at = Object.keys(st.args.glyphs).find((n) => st.args.glyphs[n]?.id === id) ?? at;
-    at = renamed?.[at] ?? at;
+    at = ownIn(renamed, at) ?? at;
   }
   return at;
 }
@@ -40,7 +41,7 @@ function merge(at, was, edit, now, clash) {
   if (sameField(now, was) || sameField(now, edit)) return edit;
   // The system spec and one derived style's recipe are each one value.
   if (![was, edit, now].every(plain) || at[0] === 'system' || (at[0] === 'derivedStyles' && at.length > 1)) { clash(at); return now; }
-  const out = keysOf(now, edit).map((k) => [k, merge([...at, k], was?.[k], edit?.[k], now?.[k], clash)]).filter(([, v]) => v !== undefined);
+  const out = keysOf(now, edit).map((k) => [k, merge([...at, k], ownIn(was, k), ownIn(edit, k), ownIn(now, k), clash)]).filter(([, v]) => v !== undefined);
   return out.length || (edit && now) ? Object.fromEntries(out) : undefined;
 }
 
@@ -85,9 +86,9 @@ export function keepLater(p, now, ran, named) {
     const kerning = whole ? merge([], k0, k1, k2, unlike) : k1, groups = whole ? mergeGroups(g0, g1, g2) : g1;
     // A pair changed since that is not what it was made, or that has a group with no glyph left in it.
     const empty = (/** @type {string} */ k) => isGroupKey(k) && g2?.[k]?.length && !groups?.[k]?.length;
-    for (const a of keysOf(k0, k2)) for (const b of keysOf(k0?.[a], k2?.[a])) {
-      const v = k2?.[a]?.[b];
-      if (v !== k0?.[a]?.[b] && (kerning?.[a]?.[b] !== v || (v !== undefined && (empty(a) || empty(b))))) unlike([a, b]);
+    for (const a of keysOf(k0, k2)) for (const b of keysOf(ownIn(k0, a), ownIn(k2, a))) {
+      const v = pairValue(k2, a, b);
+      if (v !== pairValue(k0, a, b) && (pairValue(kerning, a, b) !== v || (v !== undefined && (empty(a) || empty(b))))) unlike([a, b]);
     }
     const inGroups = (/** @type {any} */ groups, /** @type {string} */ glyph, /** @type {boolean} */ first) => Object.keys(groups ?? {}).filter((k) => k.startsWith(KERN1) === first && groups[k].includes(glyph)).sort().join('\n');
     for (const glyph of new Set([g0, g2].flatMap((g) => Object.values(g ?? {}).flat()))) for (const first of [true, false]) {

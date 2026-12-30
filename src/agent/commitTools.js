@@ -7,7 +7,7 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { spacingOfShown } from './redrawRecord.js';
 import { readField, fieldChanges, fieldLabel, labelledFields, changesSkeleton } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
-import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer, newlyBrokenComponents } from '../core/model.js';
+import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer, newlyBrokenComponents, ownIn } from '../core/model.js';
 import { POLICY, callerLabel, decide } from '../core/policy.js';
 import { UnseenChange, nameList } from './unseen.js';
 import { turnStepCount } from './turnSteps.js';
@@ -23,7 +23,7 @@ import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
 import { blendOf } from './blendWay.js';
-import { keepApart, keepEntry, stopsReplay } from './apartNames.js';
+import { actOf, keepNames, stopsReplay } from './apartNames.js';
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { RunBlend } from '../core/compose.js' */
 
@@ -102,7 +102,7 @@ function mapProjectNames(st, to) {
  * Whether a name stood for no glyph when the edit was proposed, and is one's now that had another then: what is saved under it is not that one's.
  * @param {{ argGlyphIds?: Record<string, string> }} p @param {ReadonlyMap<string, { now: string }>} renamedSince @param {string} name
  */
-const nobodys = (p, renamedSince, name) => !p.argGlyphIds?.[name] && [...renamedSince.values()].some(({ now }) => now === name);
+const nobodys = (p, renamedSince, name) => !ownIn(p.argGlyphIds, name) && [...renamedSince.values()].some(({ now }) => now === name);
 
 /**
  * The ids of the glyphs that steps name in their arguments, by name, for glyphs that exist: a
@@ -176,7 +176,7 @@ function followSteps(p, font, renamedSince, gone, wanted, failed) {
   /** Whether a glyph the proposal did not show there has the name now. @param {string} name */
   const held = (name) => { const id = glyphIdOf(font, name); return !!id && id !== p.before[name]?.id; };
   /** The name the later steps leave a glyph under. @param {string} name @returns {string} */
-  const last = (name) => p.naming.slice(fontStep).reduce((n, { renamed }) => renamed[n] ?? n, name);
+  const last = (name) => p.naming.slice(fontStep).reduce((n, { renamed }) => ownIn(renamed, n) ?? n, name);
   let fontStep = 0, onto = p.defaultGlyph; // the glyph a step that names none runs on, as runStepsOnFont has it
   const steps = p.steps.flatMap((st) => {
     const fontOp = registry.get(st.op).scope === 'font', { created, renamed } = fontOp ? p.naming[fontStep++] : { created: [], renamed: {} };
@@ -658,8 +658,8 @@ export function commitTools(shared) {
         const open = [...s.proposals.keys()];
         throw new Error(`No open proposal ${id ?? ''}`.trim() + (open.length ? `. Open proposals: ${open.join(', ')}.` : '. Nothing is open: make one with edit or apply and propose: true.'));
       }
-      // A proposal saved with the project came with no line of this script, so its accept is the first that holds the entry.
-      if (!reject && !trial) keepEntry({ replay, script: shared.script }, p.steps ?? []);
+      // A proposal saved with the project came with no line of this script, so its accept is the first that holds the name. A try asks too: it comes before what the act rejects.
+      if (!reject) keepNames(actOf(shared, replay), p.steps ?? [], s.font);
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
       const group = (p.groups ?? []).find((x) => x.whole);
       if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
@@ -835,7 +835,7 @@ export function commitTools(shared) {
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r), whole = steps.some((st) => st.op === 'restoreProject');
-          const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
+          const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => ownIn(renamed, k) ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
           /** @type {Map<string, string>} */
           const cameFrom = new Map(); // by the name a kerned glyph gets: the name it has
@@ -849,7 +849,7 @@ export function commitTools(shared) {
               cameFrom.set(to, name);
               return to;
             }
-            const id = when === 'now' ? glyphIdOf(s.font, name) : p.before[name]?.id ?? p.argGlyphIds?.[name], now = id ? nameNow(s.font, id, name) : name;
+            const id = when === 'now' ? glyphIdOf(s.font, name) : p.before[name]?.id ?? ownIn(p.argGlyphIds, name), now = id ? nameNow(s.font, id, name) : name;
             if (!now || (gone.has(name) && !glyphNamed(s.font, name)) || (when === 'was' && nobodys(p, renamedSince, name))) return null;
             return (id && whole ? nameNow(r.font, id, now) : landsAs(now)) ?? null;
           }).args);
@@ -916,7 +916,6 @@ export function commitTools(shared) {
             else if (parts.length) throw takes();
           }
         } catch (/** @type {any} */ err) {
-          keepApart({ replay, script: shared.script }, [err.sharedName]);
           if (err.forIds) throw err;
           if (err.back) throw refuseBack(err.back, err.clashes);
           if (err.own) throw staleFields(err.own, err.parts);

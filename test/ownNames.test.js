@@ -7,12 +7,14 @@ import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { runToolLine, runCommand } from '../src/agent/cli.js';
-import { replayScript, scriptHeader, readScriptHeader, APART_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, scriptHeader, readScriptHeader, ANSWER_MARK, APART_MARK, APART_FORMAT, KERN_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 import { clone, settingsOf } from '../src/core/model.js';
 import { decide } from '../src/core/policy.js';
 import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { explainPair } from '../src/core/kerning.js';
+import { OperationError } from '../src/core/registry.js';
 
 const tools = createModelTools(registry);
 const NAMES = ['constructor', 'toString', 'hasOwnProperty'];
@@ -240,40 +242,73 @@ test('a copy of the model and a scaling keep an entry under a name every object 
   }
 });
 
-/** A blend over such kerning, and a copy of it. @type {{ op: string, args: any }[]} */
-const OVER = [
-  { op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } },
-  { op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } },
+/** Names every object has, in the three ways a table can lose one: what it inherits is a function, or the setter for its kind. */
+const ODD = ['constructor', 'toString', '__proto__'];
+const MID = { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' };
+const COPY = { factor: 1, from: 'Light', masters: ['Bold'] };
+/** What each operation on the kerning gives, from the two masters' kerning and groups, both JSON text with N for the name. @type {[string, any, string, string, string][]} */
+const OPS = [
+  ['a blend', { op: 'addMaster', args: MID }, '{"N":{"o":-20},"n":{"N":-8,"o":-10}}', '{}', '{}'],
+  ['a blend over the row alone', { op: 'addMaster', args: MID }, '{"N":{"o":-20},"n":{"N":-8}}', '{"N":{"v":-4},"n":{"o":-6}}', '{}'],
+  ['a blend by groups', { op: 'addMaster', args: MID }, '{"public.kern1.G":{"N":-20}}', '{"n":{"N":-8}}', '{"public.kern1.G":["n","N"]}'],
+  ['a copy', { op: 'transformKerning', args: COPY }, '{"N":{"o":-20},"n":{"N":-8,"o":-10}}', '{}', '{}'],
+  ['a copy over the row alone', { op: 'transformKerning', args: COPY }, '{"N":{"o":-20},"n":{"N":-8}}', '{"N":{"v":-4},"n":{"o":-6}}', '{}'],
+  ['a copy that keeps', { op: 'transformKerning', args: { ...COPY, keep: true } }, '{"N":{"o":-20,"v":-3},"n":{"N":-8,"o":-10}}', '{"N":{"v":-4},"n":{"o":-6}}', '{}'],
+  ['a copy that keeps the pair there', { op: 'transformKerning', args: { ...COPY, keep: true } }, '{"n":{"N":-8}}', '{"n":{"N":-2}}', '{}'],
+  ['Compress, the pair stays', { op: 'tidyKerning', args: { compress: true, masters: 'all' } }, '{"N":{"n":-20,"v":-3},"v":{"N":-5}}', '{"N":{"v":-4}}', '{"public.kern2.B":["n","o"]}'],
+  ['Compress, second in a group', { op: 'tidyKerning', args: { compress: true, masters: 'all' } }, '{"o":{"N":-20}}', '{"o":{"n":-1}}', '{"public.kern2.B":["N"]}'],
+  ['Compress, first in a group', { op: 'tidyKerning', args: { compress: true, masters: 'all' } }, '{"N":{"o":-20}}', '{}', '{"public.kern1.B":["N"]}'],
+  ['Compress, second by a group beside another', { op: 'tidyKerning', args: { compress: true, masters: 'all' } }, '{"n":{"N":-20},"public.kern1.G":{"v":-1}}', '{}', '{"public.kern1.G":["n"]}'],
+  ['Compress, in a group alone', { op: 'tidyKerning', args: { compress: true, masters: 'all' } }, '{"n":{"o":-20}}', '{}', '{"public.kern1.G":["n"],"public.kern2.O":["o","N"]}'],
+  ['a pair set', { op: 'setKerningPair', args: { first: 'n', second: 'o', value: -3 } }, '{"N":{"o":-20},"n":{"N":-8}}', '{}', '{}'],
+  ['a pair deleted', { op: 'deleteKerningPair', args: { first: 'n', second: 'v' } }, '{"N":{"o":-20},"n":{"N":-8,"v":-1}}', '{"n":{"v":-1}}', '{}'],
+  ['a glyph deleted', { op: 'deleteGlyph', args: { glyph: 'v' } }, '{"N":{"o":-20,"v":-2},"n":{"v":-9,"N":-4}}', '{"v":{"N":-1}}', '{}'],
+  ['a glyph renamed', { op: 'renameGlyph', args: { glyph: 'v', to: 'w' } }, '{"N":{"o":-20},"w":{"N":-2},"n":{"v":-9,"N":-4}}', '{"w":{"o":-1}}', '{}'],
+  ['glyphs renamed', { op: 'renameGlyphs', args: { glyphs: ['v'], find: 'v', replace: 'w' } }, '{"N":{"o":-20},"w":{"N":-2},"n":{"v":-9,"N":-4}}', '{"w":{"o":-1}}', '{}'],
 ];
+/** The sample font with a glyph of that name, but for __proto__, which none can have, and that kerning. @param {string} name @param {string[]} kerning @param {string} groups @param {boolean} [hasGlyph] */
+const oddFont = (name, kerning, groups, hasGlyph = name !== '__proto__') => {
+  const font = /** @type {any} */ (createSampleFont()), as = (/** @type {string} */ text) => JSON.parse(text.replaceAll('"N"', JSON.stringify(name)));
+  if (hasGlyph) font.glyphs[name] = { ...structuredClone(font.glyphs.n), name, id: 'gx' };
+  for (const [i, m] of font.masters.entries()) { m.groups = as(groups); m.kerning = as(kerning[i]); }
+  return font;
+};
+/** @param {any} font */
+const kerningOf = (font) => JSON.stringify(font.masters.map((/** @type {any} */ m) => [m.kerning, m.groups]));
 
-test('kerning under a name every object has stops a blend and a copy with a word, and both run once it is tidied away', () => {
-  for (const step of OVER) for (const name of ['constructor', 'toString', '__proto__']) {
-    const font = kerned(name);
-    if (step.op === 'transformKerning') font.masters[1].kerning = {};
-    try {
-      assert.throws(() => registry.apply(font, step), new RegExp(`Light has kerning under the name ${name}, which Stemma cannot (blend|copy)\\. Rename the glyph, or, where the font has no such glyph, run tidyKerning on all masters, then`), step.op);
-      assert.deepEqual(spoiled(), [], step.op);
-      const tidied = registry.apply(font, { op: 'tidyKerning', args: { masters: 'all' } }).font;
-      assert.deepEqual(registry.apply(tidied, step).font.masters.at(-1).kerning, { n: { o: -10 } }, step.op);
-    } finally { cleanUp(); }
-  }
-});
-
-test('Compress stops with a word where it would lose a pair of a glyph with such a name, and moves it to its group where it has one', () => {
-  const font = (/** @type {Record<string, string[]>} */ groups) => {
-    const f = /** @type {any} */ (createSampleFont());
-    f.glyphs.constructor = { ...structuredClone(f.glyphs.n), name: 'constructor', id: 'gx' };
-    for (const m of f.masters) { m.groups = groups; m.kerning = { constructor: { n: -20 } }; }
-    return f;
-  };
-  const tidy = (/** @type {any} */ f, compress = true) => registry.apply(f, { op: 'tidyKerning', args: { compress, masters: 'all' } }).font.masters[0].kerning;
+test('each operation keeps kerning under a name every object has as it keeps it under any other (#1277)', () => {
   try {
-    assert.throws(() => tidy(font({ 'public.kern2.B': ['n', 'o'] })), /the kerning of constructor in Light cannot be put back under that name, so nothing is compressed\. Rename the glyph first/);
-    assert.deepEqual(spoiled(), []);
-    assert.deepEqual(tidy(font({ 'public.kern1.C': ['constructor'], 'public.kern2.B': ['n'] })), { 'public.kern1.C': { n: -20 } });
-    assert.deepEqual(tidy(font({}), false), { constructor: { n: -20 } });
+    for (const [what, step, light, bold, groups] of OPS) for (const name of ODD) {
+      const run = (/** @type {string} */ as) => { const r = registry.apply(oddFont(as, [light, bold], groups, name !== '__proto__' || (step.op === 'tidyKerning' && as === 'odd')), step); return [kerningOf(r.font), JSON.stringify(r.warnings)]; };
+      assert.deepEqual(run(name), run('odd').map((text) => text.replaceAll('odd', name)), `${what}: ${name}`);
+      assert.deepEqual(spoiled(), [], `${what}: ${name}`);
+    }
+    // What a few of them give, written out.
+    const gives = (/** @type {any} */ step, /** @type {string[]} */ kerning, groups = '{}', name = '__proto__') => registry.apply(oddFont(name, kerning, groups), step).font.masters.map((/** @type {any} */ m) => JSON.stringify(m.kerning));
+    assert.equal(gives(OPS[0][1], ['{"N":{"o":-20},"n":{"N":-8}}', '{}']).at(-1), '{"__proto__":{"o":-10},"n":{"__proto__":-4}}');
+    assert.equal(gives(OPS[3][1], ['{"N":{"o":-20},"n":{"N":-8}}', '{}'])[1], '{"__proto__":{"o":-20},"n":{"__proto__":-8}}');
+    assert.equal(gives({ op: 'tidyKerning', args: { compress: true, masters: 'all' } }, ['{"o":{"N":-20}}', '{}'], '{"public.kern2.B":["N"]}', 'constructor')[0], '{"o":{"public.kern2.B":-20}}');
+    // Tidy takes out what is left over from no glyph, but not from __proto__, which a file can have a glyph for.
+    assert.equal(gives({ op: 'tidyKerning', args: { masters: 'all' } }, ['{"N":{"o":-20,"gone":-1},"gone":{"N":-1},"n":{"N":-8}}', '{}'])[0], '{"__proto__":{"o":-20},"n":{"__proto__":-8}}');
     assert.deepEqual(spoiled(), []);
   } finally { cleanUp(); }
+});
+
+test('a glyph called constructor takes on the kerning under its new name, and only a pair that is there is deleted (#1277)', () => {
+  const run = (/** @type {string} */ name, /** @type {any} */ step) => registry.apply(oddFont(name, ['{"w":{"o":-20}}', '{}'], '{}'), step).font.masters[0].kerning;
+  for (const name of ['odd', 'constructor', 'toString']) {
+    assert.deepEqual(run(name, { op: 'renameGlyph', args: { glyph: name, to: 'w' } }), { w: { o: -20 } }, name);
+    assert.deepEqual(run(name, { op: 'renameGlyphs', args: { glyphs: [name], find: name, replace: 'w' } }), { w: { o: -20 } }, name);
+  }
+  for (const second of ['odd', ...ODD]) assert.throws(() => registry.apply(oddFont('odd', ['{"n":{"o":-20}}', '{}'], '{}'), { op: 'deleteKerningPair', args: { first: 'n', second } }), OperationError, second);
+});
+
+test('the value of a pair is the master\'s own, never what every object shares (#1277)', () => {
+  for (const second of [...ODD, 'name', 'length']) for (const first of ['n', ...ODD]) {
+    const { value } = explainPair({ n: { v: -2 } }, {}, first, second);
+    assert.equal(value, explainPair({ n: { v: -2 } }, {}, 'n', 'odd').value, `${first} ${second}`);
+    assert.equal(explainPair(JSON.parse(`{"${first}":{"${second}":-7}}`), {}, first, second).value, -7, `${first} ${second}`);
+  }
 });
 
 test('the review threshold and the counts of an act are read from the font and the act alone', () => {
@@ -374,13 +409,14 @@ test('a script says which line gathered values for a glyph with such a name, and
       await runCommand(s, kern);
       const text = String((await s.scriptFile())?.text);
       assert.equal(text.split(APART_MARK).length - 1, isMarked ? 1 : 0, text);
-      assert.equal(readScriptHeader(text)?.format === NEWEST_FORMAT, isMarked, line);
+      // The pair set after it names the glyph, so the file has the newer mark as well, which only the newest format may.
+      assert.deepEqual([readScriptHeader(text)?.format, text.split(KERN_MARK).length - 1], [NEWEST_FORMAT, 1], line);
+      assert.equal(readScriptHeader(scriptHeader({ registry, lines: text.split('\n').filter((l) => l !== KERN_MARK) }))?.format === APART_FORMAT, isMarked, line);
       const same = await replay(text);
       assert.deepEqual([same.failures, same.s.font], [[], s.font], line);
       // Replayed, it is written down again as it was: the mark goes with its own line alone.
       assert.equal(String((await same.s.scriptFile())?.text).split(APART_MARK).length - 1, isMarked ? 1 : 0, line);
       if (isMarked) {
-        assert.match(text, /^# stemma-script 13\n/);
         // The mark is for the act after it, not for a later one.
         const act = text.split(`${APART_MARK}\n`)[1].split('\n').find((l) => l && !l.startsWith('#'));
         const twice = await replay(text.replace(`${act}\n`, `${act}\n${act}\n`));
@@ -399,24 +435,32 @@ test('a script says which line gathered values for a glyph with such a name, and
   }
 });
 
+/** A replay on a font like that one. @param {any} font @param {string} text */
+const replayOn = async (font, text) => {
+  const s = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+  return { ...(await replayScript(text, { registry, run: (l, o) => runCommand(s, l, o) })), s };
+};
+const marksIn = (/** @type {string} */ text, mark = KERN_MARK) => text.split(`${mark}\n`).length - 1;
+
 test('a line whose JSON gives an entry called __proto__ has the mark, and an older script stops there (#1277)', async () => {
   const first = createSession({ font: createSampleFont(), glyph: 'n' });
-  const start = () => createSession({ font: structuredClone(first.font), glyph: 'n' });
   const masters = (/** @type {string} */ name) => `[${first.font.masters.map((/** @type {any} */ m) => JSON.stringify({ ...m, kerning: { n: { o: -10 } } }).replace('"kerning":{', `"kerning":{"${name}":{"o":-20},`)).join(',')}]`;
   const more = ['edit transformKerning factor=2 masters=["Light"] -- Scale', 'edit addMaster name=Mid location.wght=500 copy=outlines from=Light -- Mid'];
-  const replay = async (/** @type {string} */ text) => { const s = start(); return { ...(await replayScript(text, { registry, run: (l, o) => runCommand(s, l, o) })), s }; };
-  for (const [name, isMarked] of /** @type {[string, boolean][]} */ ([['__proto__', true], ['constructor', false]])) {
-    const s = start();
+  for (const [name, marks] of /** @type {[string, number][]} */ ([['__proto__', 3], ['constructor', 3], ['odd', 0]])) {
+    const s = createSession({ font: structuredClone(first.font), glyph: 'n' });
     await runCommand(s, `edit restoreProject masters=${masters(name)} -- Back`);
     for (const line of more) await runCommand(s, line);
     assert.equal(JSON.stringify(s.font.masters[0].kerning), `{"${name}":{"o":-40},"n":{"o":-20}}`);
-    const text = String((await s.scriptFile())?.text), same = await replay(text);
-    assert.equal(text.split(`${APART_MARK}\n`).length - 1, isMarked ? 1 : 0, text);
+    const text = String((await s.scriptFile())?.text), same = await replayOn(first.font, text);
+    assert.equal(marksIn(text), marks, text);
     assert.deepEqual(same.failures, []);
     assert.equal(JSON.stringify(same.s.font), JSON.stringify(s.font));
-    const older = await replay(text.replace(`${APART_MARK}\n`, ''));
-    assert.equal(older.failures.length, isMarked ? 1 : 0);
-    if (isMarked) { assert.match(older.failures[0], /this line holds an entry called __proto__, and the Stemma that saved this script lost such an entry/); assert.equal(older.s.font.masters.length, 2); assert.equal(older.s.state.proposals.size, 0, 'it stops before a proposal is made'); }
+    // Without it, and with the mark 0.4.1 reads in its place, which let it lose the row in the lines after.
+    for (const older of [text.replaceAll(`${KERN_MARK}\n`, ''), text.replaceAll(KERN_MARK, APART_MARK)]) {
+      const { failures, s: o } = await replayOn(first.font, older);
+      assert.equal(failures.length, marks ? 1 : 0);
+      if (marks) { assert.match(failures[0], new RegExp(`the name ${name}[^]*put the line "${KERN_MARK}" before`)); assert.equal(o.font.masters.length, 2); assert.equal(o.state.proposals.size, 0, 'it stops before a proposal is made'); }
+    }
   }
   assert.deepEqual(spoiled(), []);
 });
@@ -434,82 +478,178 @@ test('a gesture and the accept of a saved proposal have the mark too, and an old
       const s = await again();
       await s.run(line);
       await s.run('edit setWidth width=611 -- Wider');
-      const text = String((await s.session.scriptFile())?.text), at = text.indexOf(APART_MARK);
+      const text = String((await s.session.scriptFile())?.text), at = text.indexOf(KERN_MARK);
       assert.ok(at > 0 && text.slice(at).split('\n').find((l) => l && !l.startsWith('#'))?.startsWith(line.split(' ')[0]), text);
-      for (const isMarked of [true, false]) {
+      assert.equal(marksIn(text), 1, text);
+      for (const mark of [KERN_MARK, APART_MARK, null]) {
         const t = await again();
-        const { failures } = await replayScript([scriptHeader({ registry, used: ['attachTreatment'] }), ...(isMarked ? [APART_MARK] : []), line].join('\n'), { registry, run: (l, o) => runCommand(t.session, l, o) });
-        assert.equal(failures.length, isMarked ? 0 : 1, line);
-        if (!isMarked) assert.match(failures[0], /holds an entry called __proto__/);
+        const { failures } = await replayScript([scriptHeader({ registry, used: ['attachTreatment'] }), ...(mark ? [mark] : []), line].join('\n'), { registry, run: (l, o) => runCommand(t.session, l, o) });
+        assert.equal(failures.length, mark === KERN_MARK ? 0 : 1, line);
+        if (mark !== KERN_MARK) assert.match(failures[0], /the name __proto__/);
       }
     }
     assert.deepEqual(spoiled(), []);
   } finally { cleanUp(); }
 });
 
-test('an older script stops at a line that failed over such a name, and at an accept that ran its steps again over one (#1276)', async () => {
-  const font = /** @type {any} */ (createSampleFont());
-  font.glyphs.constructor = { ...structuredClone(font.glyphs.n), name: 'constructor', id: 'gx' };
-  for (const m of font.masters) { m.groups = { 'public.kern2.B': ['n', 'o'] }; m.kerning = { constructor: { n: -20 } }; }
-  const opened = createSession({ font, glyph: 'n' }).font;
-  const compress = 'tidyKerning compress=true masters=["m-bold"]';
-  /** What a replay of those lines says, with the font it leaves. @param {string[]} lines */
-  const replay = async (lines) => {
-    const s = /** @type {any} */ (createSession({ font: structuredClone(opened), glyph: 'n' }));
-    // What an older Stemma could propose: the steps of a Compress over the row, which this one cannot run.
-    const { proposal } = s.tools.edit([{ op: 'tidyKerning', args: { masters: 'all' } }], { why: 'Tidy', propose: true });
-    s.state.proposals.get(proposal).steps[0].args.compress = true;
-    s.tools.edit([{ op: 'setKerningPair', args: { first: 'v', second: 'n', value: -5 } }], { why: 'Kern', byPerson: true });
-    const { failures } = await replayScript([scriptHeader({ registry, lines }), ...lines, 'edit setWidth width=700 -- After it'].join('\n'), { registry, run: (l, o) => runCommand(s, l, o) });
-    return { failures, isAfter: s.font.glyphs.n.layers['m-light'].width === 700 };
-  };
+/** A glyph called constructor with kerning, in a group Compress works with, opened once so that every session has the same ids. */
+const opened = () => createSession({ font: oddFont('constructor', ['{"N":{"n":-20},"o":{"N":-3}}', '{}'], '{"public.kern2.B":["n","o"]}'), glyph: 'n' }).font;
+const LANDS = ['edit addMaster name=Mid location.wght=500 copy=interpolate -- Mid', 'edit transformKerning factor=1 from=Light masters=["Bold"] -- Copy', 'edit tidyKerning compress=true masters="all" -- Compress', 'edit deleteGlyph glyph=v -- Out', 'edit renameGlyph glyph=v to=w -- Name', 'edit renameGlyphs glyphs=["v"] find=v replace=w -- Names'];
+
+test('an act on a font with such a name says so in the script, and without the line a replay stops before it runs (#1277)', async () => {
+  const font = opened(), after = 'edit setWidth width=700 -- After it';
   try {
-    for (const line of [`# failed (person): edit ${compress} -- Compress`, `# failed (person): explain ${OVER[0].op} name=Mid location.wght=500 copy=interpolate`, 'accept $p1', '# failed (person): find constructor,v / all >> corner | measure turnAngle | measure nonsense']) {
-      const older = await replay([line]);
-      assert.deepEqual([older.failures.length, older.isAfter], [1, false], line);
-      assert.match(older.failures[0], new RegExp(`constructor[^]*put the line "${APART_MARK}" before`), line);
-      assert.equal(older.failures[0].split(APART_MARK).length, 2, line);
-      const now = await replay([APART_MARK, '# by agent', line]);
-      assert.deepEqual([now.failures, now.isAfter], [[], true], line);
+    for (const line of [...LANDS, 'explain addMaster name=Mid location.wght=500 copy=interpolate', 'edit addMaster name=Mid location.wght=500 copy=interpolate --plan']) {
+      const lands = line.startsWith('edit') && !line.endsWith('--plan');
+      const s = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+      await runCommand(s, line);
+      await runCommand(s, after);
+      const text = String((await s.scriptFile())?.text), same = await replayOn(font, text);
+      if (!line.endsWith('--plan')) assert.match(text, new RegExp(`${KERN_MARK}\n(#.*\n)*${line.split(' ').slice(0, 2).join(' ')}`), text);
+      assert.doesNotMatch(text, new RegExp(`${KERN_MARK}\n(#.*\n)*edit setWidth`), 'an act on one glyph has none');
+      assert.deepEqual([same.failures, same.s.font], [[], s.font], line);
+      if (line.endsWith('--plan')) continue;
+      assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+      assert.equal(marksIn(String((await same.s.scriptFile())?.text)), marksIn(text), line);
+      // As 0.4.0 and 0.4.1 wrote it, run.
+      for (const mark of [[], [APART_MARK], [KERN_MARK, '# a note']]) {
+        const older = await replayOn(font, ['# stemma-script 13', ...mark, line, after].join('\n'));
+        assert.equal(older.failures.length, 1, line);
+        assert.match(older.failures[0], new RegExp(`the name constructor[^]*put the line "${KERN_MARK}" before`), line);
+        assert.deepEqual([older.s.state.undoStack.length, older.s.state.proposals.size], [0, 0], line);
+      }
+      // As 0.4.1 wrote it, refused: it lands nothing now either, and the lines after it do.
+      const refused = await replayOn(font, ['# stemma-script 13', APART_MARK, `# failed (person): ${line}`, after].join('\n'));
+      assert.deepEqual([refused.failures, refused.s.state.undoStack.length], [[], 1], line);
+      // As 0.4.0 did, which may have written elsewhere before it failed.
+      const before = await replayOn(font, ['# stemma-script 12', `# failed (person): ${line}`, after].join('\n'));
+      assert.deepEqual([before.failures.length, before.s.state.undoStack.length], [1, 0], line);
+      assert.match(before.failures[0], new RegExp(`stopped on replay at the name constructor[^]*put the line "${APART_MARK}" before`), line);
+      assert.equal(lands, s.state.undoStack.length === 2, line);
     }
-    // An act saved as run that an operation refuses now stops with the mark too, so the replay does not say to add it.
-    for (const line of [`edit ${OVER[0].op} name=Mid location.wght=500 copy=interpolate -- Mid`, `edit ${compress} -- Compress`]) for (const before of [[], [APART_MARK]]) {
-      const run = await replay([...before, line]);
-      assert.deepEqual([run.failures.length, run.isAfter, run.failures[0].includes(APART_MARK)], [1, false, false], line);
-      assert.match(run.failures[0], /constructor/);
+    // The same acts in a font with no such name are written as they were.
+    const plain = createSession({ font: createSampleFont(), glyph: 'n' });
+    await runCommand(plain, LANDS[0]);
+    assert.equal(marksIn(String((await plain.scriptFile())?.text)), 0);
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('a name the steps bring themselves, one only in a group and one of __proto__ alone are found too (#1277)', async () => {
+  try {
+    const plain = createSession({ font: createSampleFont(), glyph: 'n' }).font;
+    const back = `[${plain.masters.map((/** @type {any} */ m) => JSON.stringify({ ...m, kerning: { n: { o: -10 } } }).replace('"o":-10', '"o":-10,"toString":-4')).join(',')}]`;
+    const both = `edit [{"op":"restoreProject","args":{"masters":${back}}},{"op":"addMaster","args":${JSON.stringify(MID)}}] -- Both`;
+    const s = createSession({ font: structuredClone(plain), glyph: 'n' });
+    await runCommand(s, both);
+    assert.deepEqual(s.font.masters.at(-1).kerning, { n: { o: -10, toString: -4 } });
+    assert.equal(marksIn(String((await s.scriptFile())?.text)), 1);
+    assert.equal((await replayOn(plain, `# stemma-script 13\n${both}`)).failures.length, 1);
+    for (const [name, kerning, groups] of [['constructor', '{"n":{"o":-1}}', '{"public.kern2.O":["o","N"]}'], ['__proto__', '{"n":{"N":-1}}', '{}'], ['__proto__', '{"N":{"n":-1}}', '{}']]) {
+      const { failures } = await replayOn(oddFont(name, [kerning, '{}'], groups, false), `# stemma-script 13\n${LANDS[2]}`);
+      assert.match(failures.join(), new RegExp(`the name ${name}`), kerning);
     }
-    // The mark is for the line after it, not for a failed one later.
-    const failed = `# failed (person): edit ${compress} -- Compress`, second = await replay([APART_MARK, failed, failed]);
-    assert.deepEqual([second.failures.length, second.isAfter], [1, false]);
-    const later = await replay([APART_MARK, 'find constructor,v / all >> corner | measure turnAngle', `# failed (person): edit ${compress} -- Compress`]);
-    assert.deepEqual([later.failures.length, later.isAfter], [1, false]);
-    // Live, each says so before its line.
-    const s = createSession({ font: structuredClone(opened), glyph: 'n' });
-    for (const line of [`edit ${OVER[0].op} name=Mid location.wght=500 copy=interpolate -- Mid`, `explain ${OVER[0].op} name=Mid location.wght=500 copy=interpolate`]) await assert.rejects(runCommand(s, line), /kerning under the name constructor/);
-    // So does a step the page runs and writes down itself.
-    assert.throws(() => s.recorded(`edit ${compress}`, () => s.tools.edit([{ op: 'tidyKerning', args: { compress: true, masters: ['m-bold'] } }], { why: 'Compress' })), /the kerning of constructor/);
-    // So does one that comes through the chat's door, an MCP client's or a pane's button.
-    const doors = async (/** @type {any} */ on, /** @type {any} */ step) => {
-      for (const by of /** @type {const} */ (['agent', 'mcp'])) assert.equal((await tools.dispatch(on, 'edit', { steps: [step], why: 'Door' }, { by })).isError, true, step.op);
-      assert.throws(() => tools.act(on, 'edit', { steps: [step], why: 'Pane' }), /kerning/);
-    };
-    await doors(s, OVER[0]);
-    await doors(s, { op: 'tidyKerning', args: { compress: true, masters: ['m-bold'] } });
-    // An act has to land before a script is saved.
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('a replayed answer stops before it rejects the other variants, and a plan by itself marks no act (#1277)', async () => {
+  const font = opened();
+  try {
+    for (const marks of [[KERN_MARK], [], [ANSWER_MARK]]) {
+      const s = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+      for (const line of [LANDS[3], LANDS[4]]) await runCommand(s, line.replace('edit', 'propose'));
+      s.tools.ask({ question: 'Which?', choices: ['Out', 'Name'], variants: ['$p1', '$p2'] });
+      const { failures } = await replayScript(['# stemma-script 13', ...marks, 'answer $q1 1'].join('\n'), { registry, run: (l, o) => runCommand(s, l, o) });
+      const isMarked = marks[0] === KERN_MARK;
+      assert.deepEqual([failures.length, s.state.proposals.size, s.state.undoStack.length], isMarked ? [0, 0, 1] : [1, 2, 0], marks.join());
+    }
+    const s = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+    s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'v' } }], { why: 'Out', plan: true });
     await runCommand(s, 'edit setWidth width=700 -- After it');
+    assert.equal(marksIn(String((await s.scriptFile())?.text)), 0);
+    // An explain that finds nothing to change runs its step all the same, and its own line says so.
+    const e = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+    await runCommand(e, 'explain tidyKerning');
+    await runCommand(e, 'edit setWidth width=700 -- After it');
+    const planned = String((await e.scriptFile())?.text);
+    assert.match(planned, new RegExp(`${KERN_MARK}\n(#.*\n)*explain tidyKerning`));
+    assert.deepEqual((await replayOn(font, planned)).failures, []);
+    // One that failed is a line of its own, and its replay has to fail there too.
+    await assert.rejects(runCommand(s, 'edit deleteGlyph glyph=nothing --plan'));
     const text = String((await s.scriptFile())?.text);
-    assert.deepEqual(['person', 'agent', 'mcp'].map((by) => text.split(`${APART_MARK}\n${by === 'person' ? '' : `# by ${by}\n`}# failed (${by}): `).length - 1), [5, 2, 2], text);
-    const again = createSession({ font: structuredClone(opened), glyph: 'n' });
-    const { failures } = await replayScript(text, { registry, run: (l, o) => runCommand(again, l, o) });
-    assert.deepEqual([failures, again.font], [[], s.font]);
-    // A copy says so too, where the master it copies to has no such row.
-    const bare = structuredClone(opened);
-    bare.masters[1].kerning = {};
-    const c = createSession({ font: bare, glyph: 'n' });
-    await doors(c, OVER[1]);
-    await runCommand(c, 'edit setWidth width=700 -- After it');
-    const copied = String((await c.scriptFile())?.text);
-    assert.equal(copied.split(new RegExp(`${APART_MARK}\n(?:# by \\w+\n)?# failed \\(`)).length - 1, 3, copied);
+    assert.match(text, new RegExp(`${KERN_MARK}\n# failed \\(person\\): edit deleteGlyph`));
+    assert.deepEqual((await replayOn(font, text)).failures, []);
+  } finally { cleanUp(); }
+});
+
+test('an act on the font is marked too where a master or an axis has such a name (#1277)', async () => {
+  for (const spoil of [(/** @type {any} */ f) => { f.masters[1].name = 'constructor'; }, (/** @type {any} */ f) => { f.designspace = { axes: [{ tag: 'wght', name: 'toString', minimum: 300, default: 300, maximum: 700, inner: '' }] }; }, (/** @type {any} */ f) => { f.masters[1].name = 'Heavy'; }]) {
+    const font = /** @type {any} */ (createSampleFont());
+    spoil(font);
+    const s = createSession({ font, glyph: 'n' });
+    await runCommand(s, 'edit deleteGlyph glyph=v -- Out');
+    assert.equal(marksIn(String((await s.scriptFile())?.text)), font.masters[1].name === 'Heavy' ? 0 : 1);
+  }
+});
+
+test('an accept that runs its steps again after the kerning changed lands what it lands for any other name (#1277)', async () => {
+  const back = JSON.stringify(createSampleFont().masters.map((/** @type {any} */ m) => ({ ...m, kerning: { n: { N: -4 }, N: { n: -20 } } })));
+  /** The font as it was, a proposal and a later change, with N for the name. */
+  const later = 'edit setKerningPair first=o second=v value=-5 -- Later';
+  const none = JSON.stringify(createSampleFont().masters.map((/** @type {any} */ m) => ({ ...m, kerning: { n: { o: -1 } } })));
+  const put = JSON.stringify([{ op: 'renameGlyph', args: { glyph: 'v', to: 'w' } }, { op: 'restoreGlyphs', args: { glyphs: { v: { ...createSampleFont().glyphs.v, id: 'gv' } } } }]);
+  const cases = [
+    ['propose setKerningPair first=v second=n value=-9 -- Pair', later],
+    [`propose restoreProject masters=${none} -- Out`, later],
+    [`propose ${put} -- Put back`, later],
+    [`propose restoreProject masters=${back} -- Back`, later],
+    [`propose restoreProject masters=${back} -- Back`, 'edit renameGlyph glyph=v to=w -- Later'],
+    ['propose [{"op":"renameGlyph","args":{"glyph":"v","to":"w"}},{"op":"setKerningPair","args":{"first":"w","second":"n","value":-9}}] -- Both', later],
+  ];
+  try {
+    // The name with a glyph of the font's, and with none, as a file can have it.
+    for (const [name, hasGlyph] of /** @type {[string, boolean][]} */ ([['constructor', true], ['constructor', false], ['toString', false], ['__proto__', false]])) for (const [proposal, change] of cases) {
+      const land = async (/** @type {string} */ as) => {
+        const { font } = createSession({ font: oddFont(as, ['{"N":{"n":-20},"o":{"N":-3},"v":{"n":-1}}', '{}'], '{"public.kern2.O":["o","N"]}', hasGlyph), glyph: 'n' });
+        const s = /** @type {any} */ (createSession({ font: structuredClone(font), glyph: 'n' }));
+        for (const line of [proposal.replaceAll('"N"', JSON.stringify(as)), change, 'accept $p1']) await runCommand(s, line);
+        const text = String((await s.scriptFile())?.text), same = await replayOn(font, text);
+        assert.deepEqual([same.failures, kerningOf(same.s.font)], [[], kerningOf(s.font)], proposal);
+        if (as !== 'odd') {
+          assert.match(text, new RegExp(`${KERN_MARK}\n(#.*\n)*accept`), text);
+          const at = text.lastIndexOf(KERN_MARK), older = await replayOn(font, text.slice(0, at) + text.slice(at).replace(`${KERN_MARK}\n`, ''));
+          assert.equal(older.failures.length, 1, proposal);
+          assert.match(older.failures[0], /^accept/);
+        }
+        return kerningOf(s.font);
+      };
+      assert.equal(await land(name), (await land('odd')).replaceAll('odd', name), `${name}: ${proposal}`);
+    }
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('a line that failed over a glyph with such a name stops an older script, but not with the mark (#1276)', async () => {
+  const font = opened(), failed = '# failed (person): find constructor,v / all >> corner | measure turnAngle | measure nonsense', after = 'edit setWidth width=700 -- After it';
+  const on = (/** @type {string[]} */ ...lines) => replayOn(font, [scriptHeader({ registry, lines }), ...lines, after].join('\n'));
+  try {
+    const older = await on(failed);
+    assert.deepEqual([older.failures.length, older.s.state.undoStack.length], [1, 0]);
+    assert.match(older.failures[0], new RegExp(`constructor[^]*put the line "${APART_MARK}" before`));
+    const now = await on(APART_MARK, '# by agent', failed);
+    assert.deepEqual([now.failures, now.s.state.undoStack.length], [[], 1]);
+    // The mark is for the line after it, not for a failed one later.
+    for (const before of [failed, 'find constructor,v / all >> corner | measure turnAngle']) assert.equal((await on(APART_MARK, before, failed)).failures.length, 1, before);
+    // Each door says so before its line, also where the act fails.
+    const s = createSession({ font: structuredClone(font), glyph: 'n' });
+    const step = { op: 'addMaster', args: { ...MID, location: { wght: 300 } } };
+    for (const by of /** @type {const} */ (['agent', 'mcp'])) assert.equal((await tools.dispatch(s, 'edit', { steps: [step], why: 'Door' }, { by })).isError, true);
+    assert.throws(() => tools.act(s, 'edit', { steps: [step], why: 'Pane' }));
+    await runCommand(s, after);
+    const text = String((await s.scriptFile())?.text);
+    assert.deepEqual(['person', 'agent', 'mcp'].map((by) => text.split(`${KERN_MARK}\n${by === 'person' ? '' : `# by ${by}\n`}# failed (${by}): `).length - 1), [1, 1, 1], text);
+    assert.deepEqual((await replayOn(font, text)).failures, []);
     assert.deepEqual(spoiled(), []);
   } finally { cleanUp(); }
 });

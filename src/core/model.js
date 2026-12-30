@@ -818,7 +818,7 @@ export function glyphNamed(font, name) {
 }
 
 /** Gives a table an entry of its own, whatever its name. @param {Record<string, unknown>} table @param {string} name @param {unknown} value */
-const putOwn = (table, name, value) => Object.defineProperty(table, name, { value, enumerable: true, configurable: true, writable: true });
+export const putOwn = (table, name, value) => Object.defineProperty(table, name, { value, enumerable: true, configurable: true, writable: true });
 
 /**
  * A table's own row of this name, made when there is none. For a table keyed by names a file can hold: (table[name] ??= {})[k] = v
@@ -832,11 +832,8 @@ export function rowOf(table, name) {
   return table[name];
 }
 
-/**
- * Whether a table has no row of its own for a name every object has, so that writing there would change what all objects share.
- * @param {Record<string, unknown>} table @param {string} name
- */
-export const isSharedRow = (table, name) => name in Object.prototype && !Object.hasOwn(table, name);
+/** A table's own entry of this name, never what every object shares (#1277). @template V @param {Record<string, V> | null | undefined} table @param {string} name @returns {V | undefined} */
+export const ownIn = (table, name) => (table && Object.hasOwn(table, name) ? table[name] : undefined);
 
 /** What a record has of its own, never what every object shares; null for anything but an object. @template T @param {T} o @returns {T | null} */
 const ownOf = (o) => (o && typeof o === 'object' ? Object.assign(Object.create(null), o) : null);

@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { inflateSync, crc32 } from 'node:zlib';
-import { NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { KERN_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -776,6 +776,14 @@ test('the shell reads the header of a script it is given or piped: a newer forma
       assert.equal(r.status, 0, r.stderr);
       assert.equal(!!r.results.at(-1).proposal, held, header);
     }
+  }
+  // The line that goes with the newest format is read here too: without it the act stops, over the word in its own arguments (#1277).
+  const odd = 'edit setKerningPair first=n second=constructor value=-5';
+  for (const mark of [`${KERN_MARK}\n`, '']) {
+    const r = spawnSync(process.execPath, [BIN, folder, '--json'], { input: `# stemma-script ${NEWEST_FORMAT}\n${mark}${odd} -- Kern\n`, encoding: 'utf8' });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout + r.stderr, /constructor/);
+    assert.equal((r.stdout + r.stderr).includes(`put the line \\"${KERN_MARK}\\" before`), !mark, r.stdout);
   }
   // The format is the script's alone: a line given with -e before it stays the shell's.
   await writeFile(file, `# stemma-script 1\n${merge}\n`);

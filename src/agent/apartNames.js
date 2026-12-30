@@ -1,37 +1,103 @@
-// What a line does with a glyph named like a word every JavaScript object has (constructor, __proto__). Until 29 December 2026 the tables a
-// line gathers its values in wrote such a glyph's on what all objects share, where a later line could read them, so no replay can give what
-// that made (#1276, docs/design/foundation-gaps.md).
+// What a line does with a name every JavaScript object has (constructor, __proto__), a glyph's, a kerning side's or an entry's. Until 29 December
+// 2026 the tables a line gathers its values in wrote such a glyph's on what all objects share, where a later line could read them, so no replay
+// can give what that made (#1276), and an operation on the font could leave its kerning out (#1277, docs/design/foundation-gaps.md).
 //
-//   keepApart(act, names)   before the values of those glyphs are gathered, or where an accept's own run of the steps failed over one
-//   keepEntry(act, steps)   before steps run whose arguments hold an entry called __proto__: until 29 December 2026 a later line lost it (#1277)
-//   stopsReplay(err)        throws such a stop on, where an error is otherwise taken for an answer
+//   keepApart(act, names)          before the values of those glyphs are gathered (APART_MARK)
+//   keepNames(act, steps, font)    before steps run on a font that holds such a name, or that hold one themselves (KERN_MARK)
+//   actOf(shared)                  the act that runs, or the one a scratch session was made for
+//   stopsReplay(err)               throws such a stop on, where an error is otherwise taken for an answer
 //
-// An error that such a name made has it as sharedName: also where the line failed when it was saved, a replay without the mark stops there
-// (scriptFile.js), since the line could have written elsewhere before it failed.
+// The stop has the name as sharedName. A replayed line that failed when it was saved, and has APART_MARK before it, fails by it again (scriptFile.js).
 
-/** @typedef {{ replay?: boolean, script: { keepsApart: () => boolean, noteApart: () => void } }} ApartNames */
+import { registry } from '../kernel/index.js';
+
+/** @import { Font } from '../core/types.js' */
+/** @typedef {{ replay?: boolean, script: { keepsApart: () => boolean, noteApart: () => void, keepsKern: () => boolean, noteKern: (quiet?: boolean) => void } }} ApartNames */
+
+/** The names, __proto__ among them. */
+const SHARED = Object.getOwnPropertyNames(Object.prototype);
+/** @param {unknown} name @returns {name is string} */
+const isShared = (name) => typeof name === 'string' && name in Object.prototype;
+
+/** @param {string} name @param {string} why @param {string} mark @returns {Error} */
+const stop = (name, why, mark) => Object.assign(new Error(`${why}, so the lines after it may not give the font they gave. To run them all the same, put the line "${mark}" before this one`), { sharedName: name });
+
+/**
+ * The act a call runs in: for a session made to try something in (explain, a tried accept), the one it was made for, whose script takes the mark.
+ * @param {{ actFrom?: ApartNames | null, whoNow: () => { replay?: boolean }, script: ApartNames['script'] }} shared @param {boolean} [replay] where the caller has it @returns {ApartNames}
+ */
+export const actOf = (shared, replay = !!shared.whoNow().replay) => shared.actFrom ?? { replay, script: shared.script };
 
 /**
  * Notes an act that gathers values for such a glyph, so that its script says so (APART_MARK), and stops a replayed one without the mark.
  * @param {ApartNames} act replay: the act is a replayed line's @param {Iterable<string | null | undefined>} names
  */
-export function keepApart(act, names) {
-  const name = [...names].find((n) => n != null && n in Object.prototype);
-  if (name != null) mark(act, name, `this line works on ${name}, and the Stemma that saved this script changed other values with it`);
-}
-
-/** @param {ApartNames} act @param {string} name @param {string} why */
-function mark({ replay, script }, name, why) {
-  if (replay && !script.keepsApart()) throw Object.assign(new Error(`${why}, so the lines after it may not give the font they gave. To run them all the same, put the line "# values are kept apart by glyph" before this one`), { sharedName: name });
+export function keepApart({ replay, script }, names) {
+  const name = [...names].find(isShared);
+  if (name === undefined) return;
+  if (replay && !script.keepsApart()) throw stop(name, `this line works on ${name}, and the Stemma that saved this script changed other values with it`, '# values are kept apart by glyph');
   script.noteApart();
 }
 
-/** Whether a value holds an entry called __proto__, however deep; only JSON can give one. @param {unknown} v @returns {boolean} */
-const holdsProto = (v) => v !== null && typeof v === 'object' && (Object.hasOwn(v, '__proto__') || Object.values(v).some(holdsProto));
+/** What each step's arguments hold, by the arguments: an accept tries the same steps again and again. @type {WeakMap<object, { name?: string, entry?: boolean }>} */
+const held = new WeakMap();
 
-/** The same for an act whose steps hold such an entry in their arguments. @param {ApartNames} act @param {readonly { args?: unknown }[]} steps */
-export function keepEntry(act, steps) {
-  if (steps.some((st) => holdsProto(st?.args))) mark(act, '__proto__', 'this line holds an entry called __proto__, and the Stemma that saved this script lost such an entry in the lines after it');
+/**
+ * The first such name in a step's arguments, however deep, as a key or as a whole word, and whether an entry is called __proto__.
+ * @param {unknown} v @returns {{ name?: string, entry?: boolean }}
+ */
+function namesIn(v) {
+  if (typeof v === 'string') return isShared(v) ? { name: v } : {};
+  if (v === null || typeof v !== 'object') return {};
+  /** @type {{ name?: string, entry?: boolean }} */
+  const out = {};
+  for (const [k, x] of Object.entries(v)) {
+    const { name, entry } = namesIn(x);
+    out.name ??= isShared(k) ? k : name;
+    if (entry || k === '__proto__') out.entry = true;
+  }
+  return out;
+}
+/** @param {object | undefined} args */
+function heldBy(args) {
+  if (!args) return {};
+  let is = held.get(args);
+  if (!is) held.set(args, is = namesIn(args));
+  return is;
+}
+
+/** What a kerning table or its groups hold, by the table, which no edit changes in place: one with 60,000 pairs is looked at once. @type {WeakMap<object, string | null>} */
+const tabled = new WeakMap();
+/** @template {object} T @param {T | null | undefined} table @param {(table: T) => string | undefined} find */
+function nameOf(table, find) {
+  if (!table) return undefined;
+  let name = tabled.get(table);
+  if (name === undefined) tabled.set(table, name = find(table) ?? null);
+  return name ?? undefined;
+}
+
+/** Such a name in the font: a glyph's, a side of a pair, one in a kerning group, a master's or an axis's. @param {Font} font @returns {string | undefined} */
+function nameInFont({ glyphs, masters, designspace }) {
+  for (const m of masters) {
+    const name = nameOf(m.kerning, (rows) => SHARED.find((n) => Object.hasOwn(rows, n) || Object.values(rows).some((row) => row && Object.hasOwn(row, n))))
+      ?? nameOf(m.groups, (groups) => Object.values(groups).flatMap((list) => list ?? []).find(isShared)) ?? [m.name].find(isShared);
+    if (name !== undefined) return name;
+  }
+  return SHARED.find((n) => Object.hasOwn(glyphs, n)) ?? (designspace?.axes ?? []).flatMap((/** @type {{ name?: string, tag?: string }} */ a) => [a.name, a.tag]).find(isShared);
+}
+
+/**
+ * Notes an act that works on the font where the font or the steps hold such a name, and one whose steps hold an entry called
+ * __proto__, whatever they work on; stops a replayed one without the mark. A mark too many only asks more of an older Stemma.
+ * @param {ApartNames} act @param {readonly { op: string, glyph?: string, args?: object }[]} steps @param {Font} font the font they run on
+ * @param {{ quiet?: boolean }} [opts] quiet: a plan, which writes no line but where it failed, and a replay must fail there too
+ */
+export function keepNames({ replay, script }, steps, font, { quiet = false } = {}) {
+  const onFont = steps.some((st) => registry.has(st?.op) && registry.get(st.op).scope === 'font'), args = steps.map((st) => heldBy(st?.args));
+  const name = onFont ? args.find((a) => a.name)?.name ?? nameInFont(font) : args.some((a) => a.entry) ? '__proto__' : undefined;
+  if (name === undefined) return;
+  if (replay && !script.keepsKern()) throw stop(name, `this line works on a font or holds steps with the name ${name}, and the Stemma that saved this script could lose kerning or an entry under it`, '# kerning is kept under every name');
+  script.noteKern(quiet);
 }
 
 /** Throws a stop of a replay on; any other error is left to the caller. @param {unknown} err */

@@ -6,7 +6,7 @@
 // one undo step each.
 
 import { createEffect, createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
-import { explainPair, groupName } from '../../core/kerning.js';
+import { explainPair, groupName, pairValue } from '../../core/kerning.js';
 import { glyphNameOf } from '../../core/ids.js';
 import { masterOfTarget } from '../../core/model.js';
 import { fieldValue, solidPanel, tpl } from './solid.js';
@@ -167,7 +167,7 @@ function Pane({ ui, session, head }) {
     const at = typedFor ?? { history: session.state.undoStack, master: list().id, text };
     typedFor = null;
     const kerning = at.text === text && at.history === session.state.undoStack ? session.font.masters.find((/** @type {any} */ m) => m.id === at.master)?.kerning : null;
-    return kerning?.[r.first]?.[r.second] === undefined ? null : at.master;
+    return pairValue(kerning, r.first, r.second) === undefined ? null : at.master;
   };
   // Rows are keyed by pair, so an edited row keeps its elements and focus, also when the value sort moves it: the
   // field never refocuses, so an edit left by a click elsewhere leaves focus where the click put it (the chat, the page). A

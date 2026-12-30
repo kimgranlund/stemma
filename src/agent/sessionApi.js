@@ -204,7 +204,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     lineEcho: (line) => toolLineEcho(line),
     /** Whether the input of a command call holds a lookup, whose words no message may repeat (modelTools.js). @param {any} input */
     holdsLookup: (input) => inputHoldsLookup(JSON.stringify(input) ?? ''),
-    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request', sharedName?: string }} [opts] */
+    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request' }} [opts] */
     recordLine: (line, opts) => {
       // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
       // goes before each, so the script says CI ran it and a replay runs it under CI's row again.
@@ -245,6 +245,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueBlend: () => script.queueBlend(),
     /** A replayed APART_MARK: the next act may gather values for a glyph with a name every object has (runCommand). */
     queueApart: () => script.queueApart(),
+    /** A replayed KERN_MARK: the next act may work on the font's kerning where a name every object has is in it (runCommand). */
+    queueKern: () => script.queueKern(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),
@@ -276,7 +278,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const before = script.begin();
       let r;
       // A surface refusal ran nothing, so it writes no line (src/surfaces/).
-      const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) script.record(line, { by: 'person', before, error: String(err?.message ?? err), sharedName: err?.sharedName }); throw err; };
+      const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) script.record(line, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
       try { r = fn(); } catch (err) { return failed(err); }
       if (r && typeof (/** @type {any} */ (r)).then === 'function') {
         return /** @type {any} */ (r).then((/** @type {any} */ v) => { script.record(line, { by: 'person', before }); return v; }, failed);

@@ -7,7 +7,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | File | What it is |
 |---|---|
 | `acceptWarnings.js` | What an accept that ran its steps again warns of (#1040): what the proposal did not show, glyph by glyph. |
-| `apartNames.js` | What a line does with a glyph named like a word every JavaScript object has (constructor, __proto__). |
+| `apartNames.js` | What a line does with a name every JavaScript object has (constructor, __proto__), a glyph's, a kerning side's or an entry's. |
 | `axisSplit.js` | Whether accepting part of a proposal would part a smart part's axis from the values that placements set on it (#1162): the axis renamed, deleted, made or given a smaller range in … |
 | `blendWay.js` | Which way the runs of an act blend a glyph between masters (docs/design/masters-and-axes.md, "Drawing a new layer as the font has it"): as the font has it, or for a replayed act … |
 | `canvasSide.js` | The canvas side of the session: what the canvas calls while the person edits (preview, commitSteps, selection, scenes, glyph and master in view). |

@@ -107,6 +107,7 @@ import { skillsFor } from '../skills/index.js';
  * @property {(by: CallerKind, how?: { acceptedBy?: CallerKind | null, turn?: number | null }) => { by: CallerKind, acceptedBy?: CallerKind, turn?: number }} stepAuthor
  * @property {ReturnType<typeof import('./unseen.js').createUnseen>} unseen
  * @property {(opts: Parameters<typeof import('./session.js').createSession>[0]) => import('./session.js').Session} scratch another session, to try something in
+ * @property {import('./apartNames.js').ApartNames | null} actFrom
  * @property {import('./blendWay.js').BlendFrom | null} blendFrom
  * @property {(prefix: '$c' | '$p' | '$q') => string} nextId
  * @property {(prefix: '$c' | '$p' | '$q') => void} dropId

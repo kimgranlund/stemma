@@ -4,7 +4,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { keepEntry } from './apartNames.js';
+import { actOf, keepNames } from './apartNames.js';
 import { seqFloorOf } from './seqFloor.js';
 import { blendOf } from './blendWay.js';
 import { bindingProblems } from '../core/bindings.js';
@@ -60,7 +60,7 @@ export function canvasSide(shared) {
       const g = currentGlyph();
       const onFont = steps.find((step) => registry.has(step?.op) && registry.get(step.op).scope === 'font');
       if (onFont) throw new Error(`gesture: ${onFont.op} works on the font, and a gesture on the glyph in view; run it with edit.`);
-      keepEntry({ replay: shared.whoNow().replay, script: shared.script }, steps);
+      keepNames(actOf(shared), steps, s.font);
       // Each step runs on the glyph in view, whatever glyph it names.
       const r = runStepsOnFont(registry, s.font, s.master, steps.map((step) => ({ ...step, glyph: s.glyph })), { allMasters, ...seqFloorOf(s, shared.script, shared.whoNow().replay), ...blendOf(shared) });
       shared.script.useOps(steps.map((step) => step.op));
