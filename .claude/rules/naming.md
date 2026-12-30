@@ -8,6 +8,7 @@ paths:
   - "README.md"
   - "docs/INTENT.md"
   - "docs/releases.md"
+  - "docs/reference/**"
   - "AGENTS.md"
   - "index.html"
   - "about.html"
@@ -28,7 +29,7 @@ A name says what a designer would say in Glyphs, says it the same way everywhere
 - **N7, minor.** Code ids are camelCase (ops, treatments, tools, arguments). Vocabulary concepts are stored as `scheme:kebab-id` (`treatment:ink-trap`) with their camelCase `code` (`inkTrap`) beside it; code uses the code name, stored data the id. *Check:* `validate-vocab` (`idProblems`). Names that become file names (skills, projects) are kebab-case.
 - **N8, minor.** A comment that lists names (tools, ops, files) lists all of them, or says it lists examples.
 - **N9, major.** A word the code and its docs use about themselves has one meaning, written in `docs/glossary.md` with its home. A designer word (layer, part, operation, treatment) keeps its designer sense in code too; a second sense takes another word (tier, chrome part, tool table), and the old phrase is listed as retired. Code keys that cannot change (`layer` in `module.json` and `PARTS`) are aliases of their row. *Check:* `terms` (one row per term, no word in two rows, a designer word homed at its scheme, no retired phrase in `src/`, `scripts/`, `test/`, `docs/`, `evals/`, `gateway/`, `bin/`, `.claude/rules/` or the root entry files).
-- **N10, major.** What people see names no other app: the site, the design guide, the app's labels, messages and vocabulary, `README.md`, `AGENTS.md`, `docs/INTENT.md` and the release notes. The format is a ".glyphs file". Design docs and code comments keep their sources. Good: "Import .glyphs file…". Bad: "as Glyphs does". *Check:* `other-apps`.
+- **N10, major.** What people see names no other app: the site, the design guide, the app's labels, messages and vocabulary, `README.md`, `AGENTS.md`, `docs/INTENT.md`, `docs/reference/` and the release notes. The format is a ".glyphs file". Design docs and code comments keep their sources. Good: "Import .glyphs file…". Bad: "as Glyphs does". *Check:* `other-apps`.
 - **N11, major.** What people see follows the voice in `docs/voice.md`, on the texts N10 covers: American spelling, and none of the words Stemma never uses. A message about a failure says what went wrong, what is kept and what to do next. Good: "color", "The file did not open." Bad: "colour", "seamless". *Check:* `voice` (the words never used, and spellings that are British alone; the texts whose spelling still waits are in its `SPELLING_WAITS`, each with the reason). The rest is review's.
 - A renamed public name (op, argument, tool) keeps the old name as an alias for one release, and each use returns a `renamed` warning naming the new spelling.
 - Unknown words are queued (`s.words.add`), never guessed.

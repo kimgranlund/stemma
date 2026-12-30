@@ -74,4 +74,16 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `ui-materials.md` | (spec) How the chrome parts are painted: the Flat material, line for more contrast, and the parts table. |
 | `undo-authors.md` | (spec) An undo step says who made it, an agent's answer is undone in one go, and the agent is stopped once before it overwrites an edit it has not been told about. |
 
+### `reference/`
+
+| File | What it is |
+|---|---|
+| `agent.md` | What the chat can do, the tools it uses, and the skills it follows. |
+| `code.md` | The parts of the code, what checks them, and how a change is tried in the browser. |
+| `files.md` | What a project keeps, which files Stemma opens, and which it exports. |
+| `glyphs.md` | How glyphs are made, drawn from a skeleton, and built from parts. |
+| `outside.md` | Stemma without the page: a shell, a check in a font’s repository, and an MCP server. |
+| `screen.md` | What is on the screen, the keys of the canvas, and how a problem is reported. |
+| `treatments.md` | The treatments that stay live on a drawing, and how a corner’s angle is counted. |
+
 <!-- end of generated part -->

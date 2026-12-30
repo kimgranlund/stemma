@@ -73,6 +73,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-lettering-colour.mjs` | Writes evals/images/lettering-colour.png: seven diagonal words of three monoline strokes, side by side, red and blue in turn on white, drawn as test/specimenTool.test.js draws … |
 | `make-lined-c.mjs` | Writes evals/images/lined-c.png: a C drawn as six even arcs that follow its form, for the eval case that rebuilds a letter from its lines with live flow lines (issue #549). |
 | `make-mark-names.py` | Writes src/vendor/glyphdata/nonspacing-marks.json from Glyphs' own GlyphData.xml, as glyphsLib ships it (see the README there). |
+| `make-readme-pictures.cjs` | Takes the README's four pictures again from the running app, one for each entry of `pictures` in src/ui/product.json. |
 | `make-share-card.cjs` | Draws src/ui/share-card.png, the picture a shared link shows, from src/ui/product.json and the logo of the design guide. |
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-tight-l.mjs` | Writes evals/images/tight-l.png: a monoline script l whose loop has a narrow eye (14 pixels inside a 20-pixel pen), with entry and exit strokes. |

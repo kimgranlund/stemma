@@ -739,17 +739,21 @@ const glossary = {
 
 /** Another type design or drawing app, by name. "Glyphs" is an everyday word here, the pane's among others, so it counts where it is most likely the app: it can stop a sentence on glyphs, such as "Glyphs 12 and 13 are selected", which then takes other words. */
 export const OTHER_APP = /\b(?:[Ff]ont[Ll]ab|[Rr]obo[Ff]ont|Fontra|[Ff]ont[Ff]orge|Fontographer|FontCreator|Fontself|Figma|Illustrator|Photoshop|InDesign|Inkscape|Affinity Designer)\b|(?<![\w.])Glyphs(?:[’'](?=\s)|[’']s\b|\.app\b| \d| (?:files?|font|app|handbook|brace|parameters?|metrics|does|calls|names|has|keeps|shows|gives|pairs)\b)|\b(?:[Aa]s|[Ll]ike) Glyphs\b|\b(?:imported from|exported from|model+ed on|made (?:in|with|by)|drawn in|opened in) Glyphs\b|\b(?:and|or|the) Glyphs (?:do|export|import)\b|\bin Glyphs(?=[,.;)]| and open)/;
-/** The pages and texts a person reads outside the app. */
+/** The pages and texts a person reads outside the app; the reference is every page of its folder. */
 const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
 /** Two phrases in the export tool's descriptions. What the model reads changes once, with a run (X10), and these go then. */
 const WITH_THE_RUN = 'src/tools/modelTools.js', RUN_TEXT = /glyphs \(Glyphs 3\)|fonts or Glyphs files/g;
+
+const REFERENCE = 'docs/reference';
+/** @param {string} root */
+const referencePages = (root) => (existsSync(join(root, REFERENCE)) ? readdirSync(join(root, REFERENCE)).filter((f) => f.endsWith('.md')).map((f) => `${REFERENCE}/${f}`) : []);
 
 /** What people see: the operations' summaries and the vocabulary, the strings of the app, the guide and the binary, and the pages. @param {string} root */
 async function visibleTexts(root) {
   const { ops, labels } = await glossary.input(root);
   return { labels: [...ops, ...labels],
     strings: readSources(root, ['src', 'design-system', 'bin']).filter((f) => !f.file.startsWith('src/vendor/')).flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: x.text }))),
-    pages: PUBLIC_TEXTS.flatMap((file) => readFileSync(join(root, file), 'utf8').split('\n').map((text, i) => ({ key: `text ${file}`, where: `${file}:${i + 1}`, text }))) };
+    pages: [...PUBLIC_TEXTS, ...referencePages(root)].flatMap((file) => readFileSync(join(root, file), 'utf8').split('\n').map((text, i) => ({ key: `text ${file}`, where: `${file}:${i + 1}`, text }))) };
 }
 
 const otherApps = {
