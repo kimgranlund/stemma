@@ -137,7 +137,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       .map((a) => /** @type {string} */ (a.id ?? a.path));
   }
 
-  const script = scriptRecorder(s, { masterName });
+  const script = scriptRecorder(s, { masterName, given: () => counters.$p, goTo: (n) => { counters.$p = n; } });
   const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint, useOps: script.useOps });
 
   /**

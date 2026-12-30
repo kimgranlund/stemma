@@ -21,6 +21,9 @@ import { TICKET_KINDS } from '../diag/tickets.js';
 import { refusal } from '../surfaces/index.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { callerLabel } from '../core/policy.js';
+
+/** The words that name an export's format, for what reads one in a saved script (src/agent/replayNumbers.js). */
+export const EXPORT_NAMES = Object.keys(EXPORT_FORMATS);
 /** @import { Schema } from '../core/schema.js' */
 /** @import { Registry } from '../core/registry.js' */
 

@@ -1,0 +1,524 @@
+{
+ "made": "Scripts Stemma 0.4.1 saved for these acts, with the width of n at the end (#1296). Not made by hand.",
+ "cases": {
+  "export by the agent": {
+   "acts": [
+    [
+     "agent",
+     "export otf"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:25622220b55df0bc1df450c530db6007a0188e8d0e81e21ea7f27bc51d054aca\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:25622220b55df0bc1df450c530db6007a0188e8d0e81e21ea7f27bc51d054aca\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "export by an MCP client": {
+   "acts": [
+    [
+     "mcp",
+     "export otf"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5159e11c35bc1af89bd474123d1f33ebe7eea747803d8ba97184ffbb0e42b923\nglyph n\nmaster Light\n# by mcp\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5159e11c35bc1af89bd474123d1f33ebe7eea747803d8ba97184ffbb0e42b923\nglyph n\nmaster Light\n# by mcp\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "export --propose by the person": {
+   "acts": [
+    [
+     "person",
+     "export otf --propose"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:54d8f915c88d85700aa4d6766c4a4fc96029b0da3f74395b7e30b6c790422a30\nglyph n\nmaster Light\n# export otf --propose (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:54d8f915c88d85700aa4d6766c4a4fc96029b0da3f74395b7e30b6c790422a30\nglyph n\nmaster Light\n# export otf --propose (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "skill by the agent": {
+   "acts": [
+    [
+     "agent",
+     "writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"}"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:861b9b24e99cec5bef1de4e50d772ca198d8b54f03d1e2eaae00b32c5b08428c\nglyph n\nmaster Light\n# writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"} (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:861b9b24e99cec5bef1de4e50d772ca198d8b54f03d1e2eaae00b32c5b08428c\nglyph n\nmaster Light\n# writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"} (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "skill by the person": {
+   "acts": [
+    [
+     "person",
+     "writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"}"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:93e5c583224e81af7fedb66eda40e6bbaafbeb9f58ddc5fcfd5102c24cfa8403\nglyph n\nmaster Light\n# writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"} (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:93e5c583224e81af7fedb66eda40e6bbaafbeb9f58ddc5fcfd5102c24cfa8403\nglyph n\nmaster Light\n# writeSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"} (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "project export": {
+   "acts": [
+    [
+     "agent",
+     "project export otf"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:3fb7561b90ec690a025e080ed41a9b511901498cdd1b5cfea2904bc24948e377\nglyph n\nmaster Light\n# by agent\n# project export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:3fb7561b90ec690a025e080ed41a9b511901498cdd1b5cfea2904bc24948e377\nglyph n\nmaster Light\n# by agent\n# project export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "restore that waits": {
+   "acts": [
+    [
+     "person",
+     "checkpoint cp"
+    ],
+    [
+     "person",
+     "edit setWidth width=333 --glyph v -- V"
+    ],
+    [
+     "mcp",
+     "restore cp"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p3"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 restoreGlyphs=9837b161 setWidth=d1773c62\n# from sha256:ed08df94048c9a4632e97434a9155b6a7bc5d69d75d480c8e6b1b3ba1cfcc565\nglyph n\nmaster Light\n# checkpoint cp (a project file step, not replayed)\nedit setWidth width=333 --glyph v -- V\n# by mcp\n# restore cp (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p3\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 restoreGlyphs=9837b161 setWidth=d1773c62\n# from sha256:ed08df94048c9a4632e97434a9155b6a7bc5d69d75d480c8e6b1b3ba1cfcc565\nglyph n\nmaster Light\n# checkpoint cp (a project file step, not replayed)\nedit setWidth width=333 --glyph v -- V\n# by mcp\n# restore cp (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p3\n"
+  },
+  "restore at once": {
+   "acts": [
+    [
+     "person",
+     "checkpoint cp"
+    ],
+    [
+     "person",
+     "edit setWidth width=333 --glyph v -- V"
+    ],
+    [
+     "person",
+     "restore cp"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p3"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 restoreGlyphs=9837b161 setWidth=d1773c62\n# from sha256:bed5b1a6c11ae98a53387abf98dec093879f3fc3f4c9e1fe088b5c073f46e5ea\nglyph n\nmaster Light\n# checkpoint cp (a project file step, not replayed)\nedit setWidth width=333 --glyph v -- V\n# restore cp (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p3\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 restoreGlyphs=9837b161 setWidth=d1773c62\n# from sha256:bed5b1a6c11ae98a53387abf98dec093879f3fc3f4c9e1fe088b5c073f46e5ea\nglyph n\nmaster Light\n# checkpoint cp (a project file step, not replayed)\nedit setWidth width=333 --glyph v -- V\n# restore cp (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p3\n"
+  },
+  "cut comment": {
+   "acts": [
+    [
+     "agent",
+     "export otf --only \"Semi/Light\""
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:ccba547ca33e03024a2a7468e4fb0a378f04374e8b31cac956b26fc25e28a560\nglyph n\nmaster Semi/Light\n# by agent\n# export otf --only \"Semi/Light\" (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:ccba547ca33e03024a2a7468e4fb0a378f04374e8b31cac956b26fc25e28a560\nglyph n\nmaster Semi/Light\n# by agent\n# export Light\" (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "--propose in the why": {
+   "acts": [
+    [
+     "person",
+     "export otf -- not with --propose this time"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5a689ea830398918c4b4fbfced083e2ef17da7adba0a71a7d4a0bf43b632b82c\nglyph n\nmaster Light\n# export otf -- not with --propose this time (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5a689ea830398918c4b4fbfced083e2ef17da7adba0a71a7d4a0bf43b632b82c\nglyph n\nmaster Light\n# export otf -- not with --propose this time (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "export accepted": {
+   "acts": [
+    [
+     "agent",
+     "export otf"
+    ],
+    [
+     "person",
+     "accept $p1"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:572420c84c636560eef6b8da3a3e48f481b3d74a6c5c2c6ced32f99af1ed7006\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\n# accept $p1 (writes outside the editor; not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:572420c84c636560eef6b8da3a3e48f481b3d74a6c5c2c6ced32f99af1ed7006\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\n# accept $p1 (writes outside the editor; not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "export rejected": {
+   "acts": [
+    [
+     "agent",
+     "export otf"
+    ],
+    [
+     "person",
+     "reject $p1"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:de58bc83b8bdbe00eb1daec43fbc4679a1e41e1977bf9ca6c7e032c59c1437e8\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\nreject $p1\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:de58bc83b8bdbe00eb1daec43fbc4679a1e41e1977bf9ca6c7e032c59c1437e8\nglyph n\nmaster Light\n# by agent\n# export otf (a project file step, not replayed)\nreject $p1\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "export at once": {
+   "acts": [
+    [
+     "person",
+     "export otf"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p1"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5b093bb2d43b3a8fd8c0371aecd8b536f1cb7ed2c02f4840b413b8f37982564b\nglyph n\nmaster Light\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:5b093bb2d43b3a8fd8c0371aecd8b536f1cb7ed2c02f4840b413b8f37982564b\nglyph n\nmaster Light\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n"
+  },
+  "export refused": {
+   "acts": [
+    [
+     "agent",
+     "export otf --only nosuch"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p1"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:9837484eee62a070130d95a726b7513053293123cfa114c8d784efd7c0cccfff\n# by agent\n# failed (agent): export otf --only nosuch\nglyph n\nmaster Light\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:9837484eee62a070130d95a726b7513053293123cfa114c8d784efd7c0cccfff\n# by agent\n# failed (agent) export\nglyph n\nmaster Light\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n"
+  },
+  "save and storage": {
+   "acts": [
+    [
+     "person",
+     "save"
+    ],
+    [
+     "person",
+     "storage"
+    ],
+    [
+     "person",
+     "checkpoint c1"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p1"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:ad889b1604bb3d6a46b216a004d05a6c9fe32a1a94598a92c082dced5cdf85d5\nglyph n\nmaster Light\n# save (a project file step, not replayed)\n# storage (a project file step, not replayed)\n# checkpoint c1 (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:ad889b1604bb3d6a46b216a004d05a6c9fe32a1a94598a92c082dced5cdf85d5\nglyph n\nmaster Light\n# save (a project file step, not replayed)\n# storage (a project file step, not replayed)\n# checkpoint c1 (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p1\n"
+  },
+  "pipeline that failed after its edit": {
+   "acts": [
+    [
+     "person",
+     "edit setWidth width=620 --glyph n | uses $nosuch -- P"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "person",
+     "accept $p2"
+    ]
+   ],
+   "width": 590,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:b96fe2e8500cc51e3b235876424d737c874d14774e2dba2f85aff6a8689ce9c0\n# failed (person): edit setWidth width=620 --glyph n | uses $nosuch -- P\nglyph n\nmaster Light\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:b96fe2e8500cc51e3b235876424d737c874d14774e2dba2f85aff6a8689ce9c0\n# failed (person) edit\nglyph n\nmaster Light\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\naccept $p2\n"
+  },
+  "reject of an export, typed": {
+   "acts": [
+    [
+     "mcp",
+     "export otf"
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "mcp",
+     "reject"
+    ],
+    [
+     "person",
+     "accept"
+    ]
+   ],
+   "width": 700,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:f6a594d80240afb8d71b46d46329130a20b740243e51018c80c1799266064185\nglyph n\nmaster Light\n# by mcp\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:f6a594d80240afb8d71b46d46329130a20b740243e51018c80c1799266064185\nglyph n\nmaster Light\n# by mcp\n# export otf (a project file step, not replayed)\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n"
+  },
+  "reject of an export, by the tool": {
+   "acts": [
+    [
+     "tool:mcp",
+     "project",
+     {
+      "action": "export",
+      "format": "otf"
+     }
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "tool:mcp",
+     "commit",
+     {
+      "reject": true
+     }
+    ],
+    [
+     "person",
+     "accept"
+    ]
+   ],
+   "width": 700,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:cd22ed875d2b6138d11803a28b2e1e929012ec1a5ec8ccce70c4c3d303094ea0\nglyph n\nmaster Light\nexport otf --propose\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:cd22ed875d2b6138d11803a28b2e1e929012ec1a5ec8ccce70c4c3d303094ea0\nglyph n\nmaster Light\nexport otf --propose\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n"
+  },
+  "reject of a skill, by the tool": {
+   "acts": [
+    [
+     "tool:mcp",
+     "writeSkill",
+     {
+      "action": "create",
+      "text": "---\nname: my-skill\ndescription: Use when a trap is asked for.\ntags: [treatment:ink-trap]\ntools: [find]\n---\n\n# X\n\nDo it.\n",
+      "why": "x"
+     }
+    ],
+    [
+     "agent",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "tool:mcp",
+     "commit",
+     {
+      "reject": true
+     }
+    ],
+    [
+     "person",
+     "accept"
+    ]
+   ],
+   "width": 700,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:2b1a502a009bae27fbbfc0223a356a62435dd7d6f5a96d3189afa13b71114ba3\nglyph n\nmaster Light\nwriteSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"}\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:2b1a502a009bae27fbbfc0223a356a62435dd7d6f5a96d3189afa13b71114ba3\nglyph n\nmaster Light\nwriteSkill {\"action\":\"create\",\"text\":\"---\\nname: my-skill\\ndescription: Use when a trap is asked for.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\n\\n# X\\n\\nDo it.\\n\",\"why\":\"x\"}\n# by agent\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n"
+  },
+  "reject among two callers": {
+   "acts": [
+    [
+     "mcp",
+     "edit setWidth width=590 --glyph n --propose -- A"
+    ],
+    [
+     "agent",
+     "edit setWidth width=700 --glyph n --propose -- B"
+    ],
+    [
+     "mcp",
+     "reject"
+    ],
+    [
+     "person",
+     "accept"
+    ]
+   ],
+   "width": 700,
+   "text": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:4fab62aa42df722d4008396bfd21f86cb89e212366660fb6f198b13d80e554a2\nglyph n\nmaster Light\n# by mcp\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n",
+   "committed": "# stemma-script 3\n# ops ff146ea5 setWidth=d1773c62\n# from sha256:4fab62aa42df722d4008396bfd21f86cb89e212366660fb6f198b13d80e554a2\nglyph n\nmaster Light\n# by mcp\nedit setWidth width=590 --glyph n --propose -- A\n# by agent\nedit setWidth width=700 --glyph n --propose -- B\nreject\naccept\n"
+  }
+ }
+}

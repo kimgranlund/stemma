@@ -116,7 +116,8 @@ test('a refused answer replays as it went, and one saved before the others staye
   assert.deepEqual([again.failures, widths(again.to)], [[], [720, 800]]);
   assert.equal((await again.to.scriptFile()).text.split(ANSWER_MARK).length, 2, 'the replay writes the line too');
   // Without the line the answer rejects $p2, so the second accept takes $p1: what 0.3.0 wrote gives the font it gave.
-  const old = await replay(text.replace(`${ANSWER_MARK}\n`, '').replace(`# stemma-script ${ANSWER_FORMAT}`, '# stemma-script 3'));
+  const unnamed = text.replace(/^accept \$p\d+$/gm, 'accept'); // as an accept with no number was written then
+  const old = await replay(unnamed.replace(`${ANSWER_MARK}\n`, '').replace(`# stemma-script ${ANSWER_FORMAT}`, '# stemma-script 3'));
   assert.deepEqual([old.failures, widths(old.to)], [[], [700, 800]]);
   // A click on the card writes the same, and nothing of it stays for the next act.
   const card = fresh();
@@ -130,9 +131,9 @@ test('a refused answer replays as it went, and one saved before the others staye
   const twice = await replay(['# stemma-script 3', 'propose setWidth width=700 --glyph o -- a', 'ask {"question":"Which?","variants":["$p1","$p1"]}', 'answer $q1 1'].join('\n'));
   assert.deepEqual([twice.failures, twice.to.state.proposals.size], [[], 0]);
   // The line is the next act's alone, an answer that lands writes none, and typed it is a comment.
-  assert.deepEqual(widths((await replay(text.replace(ANSWER_MARK, `${ANSWER_MARK}\n# a note`))).to), [700, 800]);
+  assert.deepEqual(widths((await replay(unnamed.replace(ANSWER_MARK, `${ANSWER_MARK}\n# a note`))).to), [700, 800]);
   // An act between the line and an answer spends it, so that answer rejects the others as it did.
-  assert.deepEqual(widths((await replay(text.replace(`${ANSWER_MARK}\n`, `${ANSWER_MARK}\nedit setWidth width=656 --glyph v -- Between\nundo\n`))).to), [700, 800]);
+  assert.deepEqual(widths((await replay(unnamed.replace(`${ANSWER_MARK}\n`, `${ANSWER_MARK}\nedit setWidth width=656 --glyph v -- Between\nundo\n`))).to), [700, 800]);
   const plain = fresh();
   for (const width of [700, 720]) await runCommand(plain, `propose setWidth width=${width} --glyph o -- ${width} wide`);
   await runCommand(plain, 'ask {"question":"How wide?","variants":["$p1","$p2"]}');

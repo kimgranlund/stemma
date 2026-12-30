@@ -247,6 +247,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueApart: () => script.queueApart(),
     /** A replayed KERN_MARK: the next act may work on the font's kerning where a name every object has is in it (runCommand). */
     queueKern: () => script.queueKern(),
+    /** What a replay knows of its $p numbers: a line whose number, or whose proposal, is in doubt stops it (runCommand; replayNumbers.js). */
+    replayNumbers: script.numbers,
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),

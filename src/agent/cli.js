@@ -1017,6 +1017,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   const req = text.match(/^#\s*request:\s*(.*)$/);
   if (req) { session.words?.note(req[1]); return null; }
   if (/^#\s*end of request$/.test(text)) { session.words?.note(null); return null; }
+  const numbers = session.replayNumbers;
   // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
@@ -1027,6 +1028,12 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // sent by a tool, it is a comment like any other.
   const seq = running.replay ? text.match(/^#\s*seq\s+(.*)$/) : null;
   if (seq) { session.queueSeq?.(seq[1]); return null; }
+  // "# skip $p1 to $p3": numbers that steps outside a replay took; a header says a saved script starts here.
+  if (running.replay) {
+    const format = text.match(/^#\s*stemma-script\s+(\d+)$/)?.[1];
+    if (format) numbers?.starts(Number(format));
+    if (numbers?.skip(text)) return null;
+  }
   // The next act's redraw kept the corrections of the letters it names; without the line a replayed one draws over them, as it did when it was saved.
   if (running.replay && isKeepMark(text)) { session.queueKeep?.(); return null; }
   // The same for a redraw that read all that is kept with its letters: without the line it reads what it did then.
@@ -1055,7 +1062,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (isHeldMark(text)) { session.queueHeld?.('agent', true); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
-  if (text.startsWith('#')) { session.takeHeld?.(); if (running.replay) session.dropMarks?.(); return null; }
+  if (text.startsWith('#')) { const by = session.takeHeld?.()?.by ?? null; if (running.replay) { session.dropMarks?.(); numbers?.comment(text, by); } return null; }
   // The mark can only tighten: it counts when the marked caller's row is at least as strict in every column
   // as the row of the caller running now, and is dropped otherwise, so the act stays the running caller's.
   // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
@@ -1063,10 +1070,15 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // answers, if it answers one, so a mark typed meanwhile takes no act out of the count.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
   const held = mark && noLooser(mark.by, running.by) ? { by: mark.by, turn: running.turn, hold: mark.hold || running.hold, replay: running.replay } : null;
+  const replayed = running.replay && !inner;
   try {
+    if (replayed) numbers?.before(text);
     // The line hands its caller on to what it starts. Set on the session until the line settles, two that overlap would
     // put it back in the wrong order, and the designer's next edits would be the agent's (#1113).
     return await runAct(session, text, record, held ?? running);
+  } catch (err) {
+    if (replayed) numbers?.failedAgain();
+    throw err;
   } finally {
     if (!inner) session.spendIds?.();
   }

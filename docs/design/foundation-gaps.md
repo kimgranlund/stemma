@@ -73,34 +73,35 @@ Lane: deep (#1296). Some steps take a `$p` number and are only a comment in the 
 6. A file this version writes with a `# skip` line is of format 15. 0.4.1 would read the line as a comment and accept another proposal, and refuses the file instead. Every other file keeps its format.
 
 **Every replay, of a new script or an older one.**
-1. **A replay in a session that has given numbers already** (a project opened with a proposal that waits, lines run before the script) stops at the first line that names a `$p`, since that number is another proposal there. It says to replay in a session that has given none, on a project with no proposal open. That message comes first where the script starts with a `# skip` line. A line with no number goes on, and so does one inside another act, such as a pipeline's own accept.
-2. **A `reject` with no number stops while an export or a skill waits, or while the open proposals are not all one caller's,** since an MCP client or a web page rejects its own and the line does not say who wrote it. Recorded on main: a client proposes A, the agent B, the client's `reject` takes A and the person accepts B; a replay rejects B and accepts A. Only an older script has such a line.
+1. **A replay in a session that has given numbers already** (a project opened with a proposal that waits, lines run before the script) stops at the first line that names a `$p` or the first `# skip` line, since that number is another proposal there. It says to replay in a session that has given none, on a project with no proposal open. That message comes first where the script starts with a `# skip` line. A line with no number goes on, and so does one inside another act, such as a pipeline's own accept.
+2. **A `reject` with no number stops while an export or a skill waits, or while two or more proposals are open,** since an MCP client or a web page rejects its own and the line does not say who wrote it. Recorded on main: a client proposes A, the agent B, the client's `reject` takes A and the person accepts B; a replay rejects B and accepts A. Only an older script has such a line.
 
 **Older scripts.** The text does not always say whether a comment took a number: the copy git keeps cuts `export otf --propose --only "Semi/Bold"` to `# export Bold"`. So nothing is worked out.
 1. A comment for a project file step leaves the numbers in doubt, unless it is one that takes none: `save`, `projects`, `storage`, `checkpoint`, `checkpoints`, `open`, `new`, `delete`, `writeSkill draft` or `check`, or an `export` that has a format, a flag or nothing after it, has `--propose` nowhere and no `# by agent`, `# by mcp` or `# by web` before it. A `# failed` comment that holds a pipeline leaves them in doubt where the reader does not run it again; it took a number if its edit ran before the stage that failed, and the comment can go if it did not.
-2. The replay then stops at the next line that names a `$p`. The message names the comment and the line. It says that the step took a number if it waited for an accept, or was a restore that changed something, and gives both ways on: `# skip $p1 to $p1` after the comment if it did, or the comment's new ending (4) if it did not. Several comments in doubt are named together, and one `# skip` line can cover them.
+2. The replay then stops at the next line that names a `$p`. The message names the comment and the line. It says that the step took a number if it waited for an accept, or was a restore that changed something, and gives both ways on: `# skip $p1 to $p1` after the comment if it did, or `# skip none` if it did not. Several comments in doubt are named together, and one `# skip` line can cover them.
 3. A line with no number is another question: which proposal it closed. After a comment in doubt a `reject` with none stops, and so does an `accept` or a `commit` with none after a `restore`, a `project` line or a cut one. A `# skip` line does not settle that. The message says to give the line its number, or, where the comment is an export or a skill and the line closed that, to make it a comment. After a `restore` it offers the number alone, and says that the replay then stops at that accept, since it cannot give what the restore brought back.
-4. A comment of a doubtful shape that took none is written from now on as `(a project file step that took no number, not replayed)`, which leaves no doubt.
+4. A comment that would be in doubt and took none has the line `# skip none` after it from now on. An older reader loses nothing by skipping that line, so it makes no new format.
 5. A doubt stays until it is settled, so in the binary, where a stop is a failed line and the rest runs, each later line that names a `$p` fails too. As today the exit code is 1 and `--save` is skipped.
 
-`runCommand` holds all of this, so `replayScript`, the binary's `--script` and a script piped in give the same answer.
+`src/agent/replayNumbers.js` holds the reading and `runCommand` asks it, so `replayScript`, the binary's `--script` and a script piped in give the same answer.
 
 **What stops now and replayed right before.** A script replayed in a project with the same proposals open as when it was recorded. An older one with a restore that changed nothing, or a direct export whose format the git copy cut, ahead of a line that names a number. A line with no number in the cases above, and an older whole copy with a failed pipeline that took none, read by the binary. Each stop says how to go on, but for a script that names a proposal opened with its project, which has to be replayed line by line.
 
 **Not covered.**
 - An older script that began with proposals opened again, and has nothing in doubt, says nothing of it. Neither does an older git copy whose `# failed (person) edit` was a pipeline that kept its number, nor a script from before 22 December 2026 with an agent's export, which had no `# by agent` then. Their numbers can still be wrong, as today.
 - An older file mended by hand keeps its header, so 0.4.1 reads it as before.
+- Two acts that overlap, where the one that ends last took its number first: the numbers are then as wrong in a replay as today. No case is known.
 - A restore is not replayed, as today. The accept of one that waited stops the replay.
 - An export asked for with the `project` tool is a line that is held again by a replay in a project, and stops a replay from the font alone, as today. The run records of the evals keep such lines too.
 - An edit keeps its number when its commit throws, but for a change its caller had not seen. No case is known. A new script covers it, and an older one says nothing.
 - A script with no header runs live, and its comments stay comments.
 
-**Check.** In `test/proposalIds.test.js`, each case with the one result it must give.
+**Check.** In `test/replayNumbers.test.js`, with the scripts 0.4.1 saved in `test/fixtures/replay-numbers-0.4.1.json`, each case with the one result it must give.
 
 | Script | Result |
 |---|---|
 | Recorded with 0.4.1 and kept as text: an export by the agent, one by a person with `--propose`, `writeSkill`, `project export`, a `restore` that waited, the cut comment, `--propose` in the why, each with two proposals and an accept by number | stops at the accept |
-| The same, mended as the message says | the font 0.4.1 had; for the restore, a stop at its accept |
+| The same, mended with a `# skip` line | the font 0.4.1 had; for the restore, a stop at its accept |
 | 0.4.1: a `restore` that waited, then `accept` with no number | stops there, and again with the number |
 | 0.4.1: an MCP client proposes, the agent proposes, the client's `reject`, the person's `accept` | stops at the `reject`; with its number, the font 0.4.1 had |
 | 0.4.1: a pipeline that failed after its edit, in the whole copy, through the binary | stops at the accept by number |

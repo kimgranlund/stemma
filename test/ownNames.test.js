@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { runToolLine, runCommand } from '../src/agent/cli.js';
-import { replayScript, scriptHeader, readScriptHeader, ANSWER_MARK, APART_MARK, APART_FORMAT, KERN_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, scriptHeader, readScriptHeader, ANSWER_MARK, APART_MARK, APART_FORMAT, KERN_MARK, KERN_FORMAT } from '../src/agent/scriptFile.js';
 import { clone, layerInView, settingsOf } from '../src/core/model.js';
 import { decide } from '../src/core/policy.js';
 import { setup } from './support/files.js';
@@ -532,7 +532,7 @@ test('a script says which line gathered values for a glyph with such a name, and
       const text = String((await s.scriptFile())?.text);
       assert.equal(text.split(APART_MARK).length - 1, isMarked ? 1 : 0, text);
       // The pair set after it names the glyph, so the file has the newer mark as well, which only the newest format may.
-      assert.deepEqual([readScriptHeader(text)?.format, text.split(KERN_MARK).length - 1], [NEWEST_FORMAT, 1], line);
+      assert.deepEqual([readScriptHeader(text)?.format, text.split(KERN_MARK).length - 1], [KERN_FORMAT, 1], line);
       assert.equal(readScriptHeader(scriptHeader({ registry, lines: text.split('\n').filter((l) => l !== KERN_MARK) }))?.format === APART_FORMAT, isMarked, line);
       const same = await replay(text);
       assert.deepEqual([same.failures, same.s.font], [[], s.font], line);
@@ -605,7 +605,10 @@ test('a gesture and the accept of a saved proposal have the mark too, and an old
       assert.equal(marksIn(text), 1, text);
       for (const mark of [KERN_MARK, APART_MARK, null]) {
         const t = await again();
-        const { failures } = await replayScript([scriptHeader({ registry, used: ['attachTreatment'] }), ...(mark ? [mark] : []), line].join('\n'), { registry, run: (l, o) => runCommand(t.session, l, o) });
+        const lines = [...(mark ? [mark] : []), line], run = (/** @type {string} */ l) => runCommand(t.session, l, { replay: true });
+        // Without a header: the project's own proposal is $p1 here, where a whole script stops at the number (#1296).
+        const failures = [];
+        for (const l of lines) await run(l).catch((/** @type {Error} */ err) => failures.push(err.message));
         assert.equal(failures.length, mark === KERN_MARK ? 0 : 1, line);
         if (mark !== KERN_MARK) assert.match(failures[0], /the name __proto__/);
       }
@@ -631,7 +634,7 @@ test('an act on a font with such a name says so in the script, and without the l
       assert.doesNotMatch(text, new RegExp(`${KERN_MARK}\n(#.*\n)*edit setWidth`), 'an act on one glyph has none');
       assert.deepEqual([same.failures, same.s.font], [[], s.font], line);
       if (line.endsWith('--plan')) continue;
-      assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+      assert.equal(readScriptHeader(text)?.format, KERN_FORMAT);
       assert.equal(marksIn(String((await same.s.scriptFile())?.text)), marksIn(text), line);
       // As 0.4.0 and 0.4.1 wrote it, run.
       for (const mark of [[], [APART_MARK], [KERN_MARK, '# a note']]) {

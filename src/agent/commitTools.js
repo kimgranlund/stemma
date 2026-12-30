@@ -649,6 +649,7 @@ export function commitTools(shared) {
         const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
         if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
         s.exports.delete(id);
+        shared.script.noteSettled(id, true);
         s.log.push({ tool: 'commit', proposal: id, rejected: true });
         emit('commit');
         return { rejected: id };
@@ -658,6 +659,7 @@ export function commitTools(shared) {
         const open = [...s.proposals.keys()];
         throw new Error(`No open proposal ${id ?? ''}`.trim() + (open.length ? `. Open proposals: ${open.join(', ')}.` : '. Nothing is open: make one with edit or apply and propose: true.'));
       }
+      if (!trial) shared.script.noteSettled(p.id);
       // A proposal saved with the project came with no line of this script, so its accept is the first that holds the name. A try asks too: it comes before what the act rejects.
       if (!reject) keepNames(actOf(shared, replay), p.steps ?? [], s.font);
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
