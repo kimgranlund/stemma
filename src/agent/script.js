@@ -188,7 +188,8 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
     begin() { return viewNow(); },
     /**
      * Write one act. before: what begin() returned before it ran (default: the view now). An act
-     * that failed is written as a comment, so the script stays honest and still replays.
+     * that failed is written as a comment, so the script stays honest and still replays. A line recorded with no
+     * before must take no $p number: one it took would count as taken ahead of it, and be skipped (replayNumbers.js).
      * @param {string | null | undefined} line
      * step: 'file' for an act on the project store (save, checkpoint, restore…), which the saved file
      * writes as a comment, since a replay has no store to act on.
