@@ -161,7 +161,7 @@ test('the chat stops a model that keeps asking for what the surface lacks, and a
   const m = (/** @type {string} */ id) => call(id, 'metrics', {});
   const surface = await run([m('a'), m('b'), m('c'), m('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
   assert.equal(surface.ok, false);
-  assert.match(surface.events.at(-1).message, /kept asking for something that cannot be done here\. No edits were made\. Ask for it in another way\.$/);
+  assert.match(surface.events.at(-1).message, /^Stopped: the agent kept asking for something that cannot be done here\. No edits were made\. Ask for it in another way\.$/);
   assert.match(JSON.stringify(surface.chat.messages.at(-1)), /asked 4 times in a row for tools this surface cannot run/);
   // A skill refusal in a round that also has a surface refusal still counts toward the skill's limit.
   // inspect is one the skill allows, so its refusal is the surface's; edit is the skill's.
@@ -171,7 +171,7 @@ test('the chat stops a model that keeps asking for what the surface lacks, and a
   ], { stopReason: 'tool_use' });
   const mixed = await run([call('s', 'skill', { name: 'outline-review' }), both('a'), both('b'), both('c'), both('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
   assert.equal(mixed.ok, false);
-  assert.match(mixed.events.at(-1).message, /kept asking for something the skill outline-review does not allow/);
+  assert.match(mixed.events.at(-1).message, /^Stopped: the agent kept asking for something the skill outline-review does not allow\. No edits were made\. Ask for it in a new message, without the skill\.$/);
 });
 
 // Last, because it adds an op to the shared registry for the rest of this file.

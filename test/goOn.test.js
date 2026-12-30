@@ -153,10 +153,42 @@ test('an answer with no words, and one that paused, are the last words of a summ
 
 test('a stop tells the person how much is done and waits, and the model which', async () => {
   const propose = (/** @type {string} */ why) => call('edit', { ...width(640), why, propose: true });
-  const { chat, events } = chatWith((_, n) => [call('edit', width(610)), propose('One'), propose('Two')][n], { limits: { maxRounds: 3, warnRounds: 0 } });
+  const { chat, events, session } = chatWith((_, n) => [call('edit', width(610)), propose('One'), propose('Two'), propose('Three')][n], { limits: { maxRounds: 3, warnRounds: 0 } });
   assert.equal(await chat.send('widen it'), false);
   assert.equal(events.at(-1).message, 'Stopped after 3 steps, the most for one message. 1 edit is in the font, and you can undo it. 2 proposals wait for your answer. Continue goes on from here.');
   assert.equal(texts(chat.messages.at(-1))[0], '(Stopped after 3 model calls without a final answer. 1 edit applied and kept in undo: Width 610.)');
+  // Only the new request's own proposals count, not the two that waited before it.
+  const later = chatWith((_, n) => [propose('Three')][n], { session, limits: { maxRounds: 1, warnRounds: 0 } });
+  assert.equal(await later.chat.send('and more'), false);
+  assert.match(later.events.at(-1).message, /for one message\. 1 proposal waits for your answer\. Continue goes on from here\.$/);
+});
+
+test('an answer that ends early says what it undid, redid and what the person accepted from it, and "no edits" only when the font is as it was', async () => {
+  const stop = () => Object.assign(new Error('x'), { name: 'AbortError' });
+  /** @param {any} session @param {any[]} script */
+  const ended = async (session, script) => { const c = chatWith((_, n) => (typeof script[n] === 'function' ? script[n]() : script[n]), { session }); assert.equal(await c.chat.send('do it'), false); return c.events.at(-1).message; };
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const now = () => session.font.glyphs.n.layers['m-light'].width;
+  session.tools.edit([{ op: 'setWidth', args: { width: 601 } }], { why: 'Mine' });
+  assert.equal(await ended(session, [call('history', { action: 'undo' }), stop]), 'Stopped. 1 earlier edit was undone. The chat does not keep this request.');
+  assert.equal(now(), 560);
+  assert.equal(await ended(session, [call('history', { action: 'redo' }), say('', 'refusal')]), 'The model declined this request. 1 earlier edit was redone. The chat does not keep this request; put it another way to try again.');
+  assert.equal(now(), 601);
+  const accept = () => { session.tools.commit([...session.state.proposals.keys()].at(-1), { byPerson: true }); return stop(); };
+  assert.equal(await ended(session, [call('edit', { ...width(640), propose: true }), accept]), 'Stopped. 1 edit is in the font, and you can undo it. The chat does not keep this request.');
+  assert.equal(now(), 640);
+  assert.equal(await ended(session, [call('history', { action: 'undo' }), call('history', { action: 'redo' }), stop]), 'Stopped. No edits were made. The chat does not keep this request.');
+});
+
+test('a press that ends early says that the request it went on with is kept', async () => {
+  const cut = () => call('edit', width(900), 'max_tokens');
+  const { chat, events } = chatWith((_, n) => [call('edit', width(610)), cut(), cut(), Object.assign(new Error('x'), { name: 'AbortError' }), say('', 'refusal'), say('Done.')][n]);
+  assert.equal(await chat.send('make it'), false);
+  for (const said of ['Stopped.', 'The model declined this request.']) {
+    assert.equal(await chat.send(GO_ON, { goOn: true }), false);
+    assert.equal(events.at(-1).message, `${said} No more edits were made. The request it went on with is kept; Continue tries again.`);
+  }
+  assert.equal(await chat.send(GO_ON, { goOn: true }), true, 'and so it does');
 });
 
 test('an answer the person stops, and one that is declined, say what is in the font', async () => {
@@ -168,7 +200,7 @@ test('an answer the person stops, and one that is declined, say what is in the f
   assert.equal(away.events.at(-1).message, 'The line dropped. 1 edit is in the font, and you can undo it.', 'and so does one that fails on the way');
   const no = chatWith((_, n) => [call('edit', width(610)), say('', 'refusal')][n]);
   assert.equal(await no.chat.send('widen it'), false);
-  assert.match(no.events.at(-1).message, /^The model declined this request\. 1 edit is in the font, .* put it another way to try again\.$/);
+  assert.equal(no.events.at(-1).message, 'The model declined this request. 1 edit is in the font, and you can undo it. The chat does not keep this request; put it another way to try again.');
 });
 
 test('a press that fails leaves the history as it was, also after a refused reasoning block', async () => {

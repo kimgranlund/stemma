@@ -103,7 +103,7 @@ test('malformed tool input is dropped and the model is asked again, up to a limi
   assert.equal(ok.requests[1].length, 1, 'the malformed round is not in the history');
   const stuck = run([bad(), bad(), bad(), bad()]);
   assert.equal(await stuck.chat.send('do it'), false);
-  assert.match(stuck.events.at(-1).message, /^Stopped: the agent's commands could not be run, 3 times in a row\. No edits were made\. The chat does not keep this request;/);
+  assert.match(stuck.events.at(-1).message, /^Stopped: the agent's commands could not be run, 3 times in a row\. No edits were made\. The chat does not keep this request; send it again, or ask for a smaller step\.$/);
 });
 
 test('a tool error goes back to the model as is_error, which can fix its call', async () => {

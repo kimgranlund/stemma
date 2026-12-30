@@ -422,13 +422,21 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     };
     /** The labels of the edits this request made that are in the font now. @returns {string[]} */
     const made = () => (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
-    /** What a person reads of them, and of its proposals that wait, when the request ends early; the row under the answer undoes the edits. */
+    /**
+     * What a person reads when the request ends early: its edits in the font, with those the person accepted from its
+     * proposals meanwhile, the earlier edits it undid or redid, and its proposals that wait.
+     */
     const remains = () => {
-      const n = made().length, wait = turnNo == null ? 0 : [...session.state?.proposals?.values() ?? []].filter((p) => p.proposedIn === turnNo).length;
+      const steps = turnNo == null ? null : answerSteps(session.state ?? {}, turnNo);
+      const n = steps ? steps.own.length + steps.accepted.length : 0, moved = (/** @type {number} */ k, /** @type {string} */ how) => (k ? [`${k === 1 ? '1 earlier edit was' : `${k} earlier edits were`} ${how}.`] : []);
+      const wait = turnNo == null ? 0 : [...session.state?.proposals?.values() ?? []].filter((p) => p.proposedIn === turnNo).length;
       return [...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and you can undo ${n === 1 ? 'it' : 'them'}.`] : []),
+        ...moved(steps?.undid.length ?? 0, 'undone'), ...moved(steps?.redid.length ?? 0, 'redone'),
         ...(wait ? [`${wait === 1 ? '1 proposal waits' : `${wait} proposals wait`} for your answer.`] : [])].join(' ');
     };
-    const madeWords = () => remains() || 'No edits were made.';
+    const madeWords = () => remains() || (going ? 'No more edits were made.' : 'No edits were made.');
+    /** After an end the chat does not keep: a press leaves the stopped request as it was, so Continue still goes on with it. @param {string} next what to do with a request of one's own */
+    const notKept = (next) => (going ? 'The request it went on with is kept; Continue tries again.' : next);
     try {
       if (folded) emit({ type: 'step', label: 'Going on from a summary of this chat' });
       turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
@@ -454,7 +462,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
             'Stopped: the agent kept asking for something that cannot be done here.', 'Ask for it in another way.');
         }
         if (repairs > lim.maxRepairs) {
-          emit({ type: 'error', code: 'malformed', message: `Stopped: the agent's commands could not be run, ${repairs} times in a row. ${madeWords()} The chat does not keep this request; send it again, or ask for a smaller step.` });
+          emit({ type: 'error', code: 'malformed', message: `Stopped: the agent's commands could not be run, ${repairs} times in a row. ${madeWords()} ${notKept('The chat does not keep this request; send it again, or ask for a smaller step.')}` });
           return false;
         }
         const limits = serverLimits();
@@ -489,7 +497,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         // Check stop reasons before running any tool: a refusal or a cut-off can
         // leave a tool_use block with partial input.
         if (turn.stopReason === 'refusal') {
-          emit({ type: 'refusal', category: turn.stopDetails?.category ?? null, message: `The model declined this request. ${madeWords()} The chat does not keep the request; put it another way to try again.` });
+          emit({ type: 'refusal', category: turn.stopDetails?.category ?? null, message: `The model declined this request. ${madeWords()} ${notKept('The chat does not keep this request; put it another way to try again.')}` });
           return false;
         }
         if (turn.stopReason === 'max_tokens' && calls.length) {
@@ -538,7 +546,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         return true;
       }
     } catch (err) {
-      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: `Stopped. ${madeWords()} The chat does not keep this request.` });
+      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: `Stopped. ${madeWords()} ${notKept('The chat does not keep this request.')}` });
       else emit({ type: 'error', code: err instanceof StreamError ? (err.detail?.code === 'limit' ? 'quota' : err.detail?.code ?? 'stream') : 'failed', message: [String(err?.message ?? err).replace(/[^.!?…]$/, '$&.'), remains()].filter(Boolean).join(' '), stack: err?.stack });
       return false;
     } finally {
