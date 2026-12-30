@@ -659,7 +659,7 @@ export function commitTools(shared) {
         const open = [...s.proposals.keys()];
         throw new Error(`No open proposal ${id ?? ''}`.trim() + (open.length ? `. Open proposals: ${open.join(', ')}.` : '. Nothing is open: make one with edit or apply and propose: true.'));
       }
-      if (!trial) shared.script.noteSettled(p.id);
+      shared.script.noteSettled(p.id);
       // A proposal saved with the project came with no line of this script, so its accept is the first that holds the name. A try asks too: it comes before what the act rejects.
       if (!reject) keepNames(actOf(shared, replay), p.steps ?? [], s.font);
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');

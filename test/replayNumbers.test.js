@@ -68,6 +68,8 @@ test('a script of 0.4.1 with steps that took no number replays as it did', async
   for (const name of ['export at once', 'export refused', 'save and storage']) for (const copy of [OLD[name].text, OLD[name].committed]) {
     assert.deepEqual(await whole(copy, stored(createSampleFont())), { width: OLD[name].width, failures: [] }, name);
   }
+  // Before format 3 the line of an export that waited did not name an MCP client.
+  assert.match((await whole(OLD['export at once'].text.replace('# stemma-script 3', '# stemma-script 2'), createSession({ font: createSampleFont() }))).failures[0], /^accept \$p1 .*# export otf/);
   // In doubt, but it took none: "# skip none" says so, and it has to be true.
   const text = OLD['export at once'].text.replace('# export otf (', '# export nosuch (');
   assert.match((await whole(text, createSession({ font: createSampleFont() }))).failures[0], /in doubt|may be another proposal/);
@@ -80,6 +82,12 @@ test('a script of 0.4.1 stops at a reject with no number that may mean another p
     const r = await whole(text, stored(createSampleFont()));
     assert.match(r.failures[0], /^reject failed on replay: reject: the script does not say which proposal this closed/, name);
     assert.deepEqual(await whole(text.replace(/^reject$/m, own), stored(createSampleFont())), { width: was, failures: [] }, name);
+  }
+  // One edit is open: the comment alone, or the export the tool's line holds, is what the line may have meant.
+  const one = (/** @type {string} */ name) => OLD[name].text.replace(/^(?:# by agent\n)?edit setWidth width=700 .*\n/m, '');
+  for (const name of ['reject of an export, typed', 'reject of a skill, by the tool']) {
+    assert.equal(one(name).match(/^edit /gm)?.length, 1);
+    assert.match((await whole(one(name), stored(createSampleFont()))).failures[0], /^reject failed on replay: reject: the script does not say/, name);
   }
   // A "# skip" line settles the numbers, not which proposal the line closed.
   const skipped = after(OLD['reject of an export, typed'].text, '# skip $p1 to $p1');
@@ -110,9 +118,38 @@ test('the acts of every case, saved now, replay to the font they were saved with
       const r = await read(copy, open(fontFor(name)));
       assert.deepEqual([r.failures, r.width], [[], was], `${name}\n${copy}`);
     }
+    // A rejection of what the tool's own line holds in a replay is a line, so that the replay closes it too.
+    if (name.endsWith('by the tool')) for (const copy of [f.text, f.committed]) {
+      const again = stored(createSampleFont());
+      await whole(copy, again);
+      assert.equal(again.state.exports.size, 0, name);
+      assert.match(copy, /^reject \$p1$/m);
+    }
     // Only a file with such a line is one that an older Stemma refuses.
     assert.equal(readScriptHeader(f.text)?.format, /^# skip \$p/m.test(f.text) ? NEWEST_FORMAT : 3, name);
   }
+});
+
+test('a step that took no number says so where that would be in doubt, and the file stays one an older Stemma reads', async () => {
+  const two = OLD['export at once'].acts.slice(1);
+  for (const [first, doubt] of /** @type {[string, RegExp]} */ ([['project save', /^# project save \(a project.*\)\n# skip none$/m], ['edit setWidth width=nosuch --glyph n | uses n -- P', /^# failed \(person\): edit .*\n# skip none$/m]])) {
+    const f = await (await play(stored(createSampleFont()), [['person', first], ...two])).scriptFile();
+    assert.match(f.text, doubt);
+    assert.equal(readScriptHeader(f.text)?.format, 3);
+    for (const copy of [f.text, f.committed]) for (const read of [whole, byLine]) assert.deepEqual(await read(copy, createSession({ font: createSampleFont() })), { width: 590, failures: [] }, `${first}\n${copy}`);
+  }
+});
+
+test('the numbers start again with the script when another font opens', async () => {
+  const t = /** @type {Any} */ (setup({ font: createSampleFont() }));
+  await t.run('save');
+  const { acts, width: was } = OLD['export by the agent'];
+  await play(t.session, acts); // not saved, so none of its proposals opens again
+  await t.run(`open ${(await t.run('projects'))[0].id} --discard`);
+  const s = await play(t.session, acts);
+  const { text } = await s.scriptFile();
+  assert.deepEqual(text.match(/^# skip .*$/gm), ['# skip $p1 to $p1']);
+  assert.deepEqual(await whole(text, createSession({ font: createSampleFont() })), { width: was, failures: [] });
 });
 
 test('a session that began with a proposal opened again says so, and its script stops where other proposals are open', async () => {
