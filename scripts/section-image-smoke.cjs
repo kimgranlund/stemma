@@ -260,7 +260,7 @@ async function built() {
       for (const [id, face] of [['built', family], ['mono', 'Paper Mono'], ['own', "Kim's own"]]) {
         const p = Object.assign(document.createElement('p'), { id: `face-${id}` });
         p.setAttribute('style', `font: 20px "${face}", serif !important; margin: 0; white-space: nowrap; width: max-content; padding: 4px; background: #fff; color: #000`);
-        p.append('HOVH OVHO HVOH OHOV', Object.assign(document.createElement('i'), { style: 'display:inline-block;width:8px;height:8px;background:#e00000' }));
+        p.append(id === 'mono' ? 'fill(1) il.jt[1]' : 'HOVH OVHO HVOH OHOV', Object.assign(document.createElement('i'), { style: 'display:inline-block;width:8px;height:8px;background:#e00000' }));
         box.append(p);
       }
       document.querySelector('#chat [data-chat-log]').append(box);
@@ -275,7 +275,7 @@ async function built() {
     const face = await wrong(await lineOf('#face-built'), await page.locator('#face-built').screenshot());
     check(face < 0.2, `a font built here is drawn in its own letters (${(face * 100).toFixed(1)}% differs)`);
     const monoFace = await wrong(await lineOf('#face-mono'), await page.locator('#face-mono').screenshot(), 0, 2); // near: its letters end at a part of a pixel
-    check(monoFace < 0.2, `the editor's monospace is drawn in its own letters (${(monoFace * 100).toFixed(1)}% differs)`);
+    check(monoFace < (args.includes('--webkit') ? 0.2 : 0.1), `the editor's monospace is drawn in its own letters (${(monoFace * 100).toFixed(1)}% differs)`);
     // The person's message: a filled bubble, whose "You: " is there for a screen reader only. Its mean colour too, which tells the fill and the ink.
     const bubble = '#chat .msg.user >> nth=-1', [saidPicture, saidScreen] = [await lineOf(bubble), await page.locator(bubble).screenshot()], other = await wrong(saidPicture, saidScreen, 0, 2); // it starts at a part of a pixel
     const mean = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data, sum = [0, 0, 0]; for (let k = 0; k < d.length; k++) if (k % 4 < 3) sum[k % 4] += d[k]; return sum.map((v) => Math.round((400 * v) / d.length) / 100); }, png.toString('base64'));
