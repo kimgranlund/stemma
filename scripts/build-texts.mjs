@@ -13,7 +13,7 @@ import { ink, mark, paper } from '../design-system/identity.js';
 import { CARD, SIZE, cardProblem, esc } from './share-card.mjs';
 
 /** @typedef {{ title: string, description: string }} Head */
-/** @typedef {{ site: string, page: Head & { chatRecorded: string, chatLive: string }, card: { line: string, alt: string }, about: Head, guide: Head,
+/** @typedef {{ site: string, page: Head & { chatRecorded: string, chatLive: string }, card: { line: string, alt: string }, about: Head, guide: Head, pictures: Record<string, string>,
  *   intent: string, storage: string, package: string, license: string }} Product */
 
 const START = '<!-- The product\'s texts: change src/ui/product.json, then run node scripts/build-texts.mjs -->', END = '<!-- /texts -->';
@@ -57,7 +57,7 @@ export const PLACES = {
   'design-system/index.html': (p) => head(p.guide),
   'docs/INTENT.md': (p) => [p.intent, `**P-007. ${p.storage}**`],
   'AGENTS.md': (p) => [p.intent],
-  'README.md': (p) => [`${p.card.line}. ${p.page.description}`, p.license],
+  'README.md': (p) => [`${p.card.line}. ${p.page.description}`, p.license, ...Object.entries(p.pictures).map(([file, alt]) => `![${alt}](${file})`)],
   'package.json': (p) => [`"description": ${JSON.stringify(p.package)}`],
 };
 

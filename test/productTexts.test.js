@@ -4,11 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { MADE, PLACES, pageTexts, textProblems, withMark, withTexts } from '../scripts/build-texts.mjs';
 import { CARD, SIZE, cardProblem, signed } from '../scripts/share-card.mjs';
 import { buildPreview } from '../scripts/build-preview.mjs';
+import { CHECKS } from '../scripts/lint/checks.mjs';
 import { tempDir } from './support/tempDirs.js';
 
 const REPO = new URL('..', import.meta.url).pathname, read = (/** @type {string} */ p) => readFileSync(join(REPO, p));
@@ -86,7 +87,7 @@ test('each other place has its text once, and one that differs, is gone or is th
   const p = product, tags = (/** @type {any} */ t) => [`<title>${t.title}</title>`, `<meta name="description" content="${t.description}">`];
   assert.deepEqual(Object.fromEntries(Object.entries(PLACES).map(([name, texts]) => [name, texts(p)])), {
     'about.html': tags(p.about), 'design-system/index.html': tags(p.guide), 'docs/INTENT.md': [p.intent, `**P-007. ${p.storage}**`], 'AGENTS.md': [p.intent],
-    'README.md': [`${p.card.line}. ${p.page.description}`, p.license], 'package.json': [`"description": "${p.package}"`],
+    'README.md': [`${p.card.line}. ${p.page.description}`, p.license, ...Object.entries(p.pictures).map(([file, alt]) => `![${alt}](${file})`)], 'package.json': [`"description": "${p.package}"`],
   });
   for (const [name, texts] of Object.entries(PLACES)) for (const text of texts(product)) {
     for (const change of ['', `${text} ${text}`, text.toUpperCase()]) {
@@ -152,4 +153,25 @@ test('the supplied Paper Mono is the file its README names, with its license bes
   const dir = 'src/vendor/paper-mono/', sum = createHash('sha256').update(read(`${dir}PaperMono-wght.woff2`)).digest('hex');
   assert.ok(String(read(`${dir}README.md`)).includes(sum));
   for (const f of ['OFL.txt', 'LICENSE.txt']) assert.match(String(read(dir + f)), /SIL OPEN FONT LICENSE Version 1\.1/);
+});
+
+test('every link in the README and the reference leads to a file, and to a heading where it names one, and each page of the reference is in the README', () => {
+  const pages = readdirSync(join(REPO, 'docs/reference')).map((f) => `docs/reference/${f}`);
+  /** The headings of a page as GitHub names them; a line in a code block is none. @param {string} text */
+  const headings = (text) => [...text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N}\- ]/gu, '').replaceAll(' ', '-'));
+  /** @param {string} page @param {string} text @returns {string[]} */
+  const dead = (page, text) => [...text.matchAll(/\]\((?!https?:)([^)\s]*)\)/g)].map((m) => m[1]).filter((link) => {
+    const [path, heading] = link.split('#'), file = path ? join(dirname(page), path) : page;
+    return !existsSync(join(REPO, file)) || (heading !== undefined && !headings(file === page ? text : String(read(file))).includes(heading));
+  });
+  for (const page of ['README.md', ...pages]) assert.deepEqual(dead(page, String(read(page))), [], page);
+  assert.deepEqual(dead('README.md', '# Run it\n[a](#run-it) [b](#gone) [c](docs/gone.md) [d](docs/voice.md#gone) [e](https://x.y)'), ['#gone', 'docs/gone.md', 'docs/voice.md#gone']);
+  for (const page of pages) assert.ok(String(read('README.md')).includes(`](${page})`), page);
+});
+
+test('the checks of what people see read each page of the reference as they read the README', async () => {
+  for (const name of ['other-apps', 'voice']) {
+    const input = /** @type {any} */ (CHECKS).find((/** @type {any} */ c) => c.name === name).input, seen = new Set((await input(REPO)).pages.map((/** @type {any} */ x) => x.key));
+    for (const page of ['README.md', ...readdirSync(join(REPO, 'docs/reference')).map((f) => `docs/reference/${f}`)]) assert.ok(seen.has(`text ${page}`), `${name}: ${page}`);
+  }
 });
