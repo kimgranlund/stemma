@@ -10,6 +10,7 @@ Where each kind of knowledge is defined, so it is written once and linked from e
 | A rule for the code | its file in `.claude/rules/`; reasons and history in [docs/design/code-rubric.md](docs/design/code-rubric.md) |
 | A designer word (glyph, node, treatment) | its scheme in `src/vocab/schemes/`, checked by `scripts/validate-vocab.mjs` |
 | A word the code uses about itself | [docs/glossary.md](docs/glossary.md), checked by the `terms` lint check |
+| How Stemma speaks to people | [docs/voice.md](docs/voice.md), checked by the `voice` lint check |
 | A recipe for a folder's usual change | that folder's `INSTRUCTIONS.md` |
 | What is open | GitHub issues and pull requests |
 | What is worked on first, a builder's brief, and a release | [docs/design/delivery.md](docs/design/delivery.md) |

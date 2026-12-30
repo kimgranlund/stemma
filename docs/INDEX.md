@@ -29,6 +29,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `ink-traps.png` | An image shown in `README.md`. |
 | `releases.md` | What each version of Stemma brought, in a designer's words, the newest first. |
 | `screen.png` | An image shown in `README.md`. |
+| `voice.md` | One page for every text a person reads: labels, messages, the site, the README and the release notes. |
 
 ### `design/`
 
