@@ -13,8 +13,9 @@ import { modelView } from '../evals/modelView.mjs';
 import { SSEParser, Turn, echo } from '../src/agent/stream.js';
 
 const built = build(), { settings } = built, { limits } = settings;
-/** The Worker with limits of a day, which the committed settings have turned off. */
-const LIMITED = { ...built, settings: { ...settings, limits: { ...limits, callsPerDay: 100, callsPerVisitor: 20 } } };
+/** The Worker with other limits than the committed ones. @param {Record<string, any>} over */
+const withLimits = (over) => ({ ...built, settings: { ...settings, limits: { ...limits, ...over } } });
+const LIMITED = withLimits({ callsPerDay: 100, callsPerVisitor: 20 }), FREE = { callsPerDay: 'none', callsPerVisitor: 'none' };
 const SECRET = 'sk-stand-in-for-a-key', WORDS = 'my very private words', NOON = Date.parse('2026-12-28T12:00:00Z');
 /** Every header of an answer that was counted but for its type: nothing of the API's, and the visitor's own count alone. */
 const COUNTED = { 'access-control-allow-origin': settings.origin, vary: 'origin', 'cache-control': 'no-store', 'x-your-calls-today': '1' };
@@ -51,7 +52,7 @@ function setup({ over = built, env = {}, reply = () => new Response('event: ping
 test('the committed settings, and the marks and lengths that the price rests on', () => {
   assert.deepEqual(settings, {
     origin: 'https://kimgranlund.github.io', models: { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }, efforts: ['low', 'medium', 'high'], effort: 'medium',
-    limits: { callsPerDay: 'none', callsPerVisitor: 'none', requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
+    limits: { callsPerDay: 1000, callsPerVisitor: 'none', requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
   });
   assert.deepEqual(linesOf('gateway/public/wrangler.toml'), [
     'name = "stemma-public-chat"', 'main = "entry.mjs"', 'compatibility_date = "2026-12-01"', 'workers_dev = true', 'preview_urls = false', '[observability]', 'enabled = false',
@@ -183,13 +184,23 @@ test('the answer is the API\'s own stream, which the Worker does not read', asyn
 });
 
 test('with no limit of a day every call is counted and none refused, and either limit holds by itself', async () => {
-  const { ask, sent, storage } = setup(), all = await Promise.all(Array.from({ length: 130 }, (_, i) => ask(undefined, { ip: i < 110 ? '203.0.113.7' : '198.51.100.1' })));
+  const { ask, sent, storage } = setup({ over: withLimits(FREE) }), all = await Promise.all(Array.from({ length: 130 }, (_, i) => ask(undefined, { ip: i < 110 ? '203.0.113.7' : '198.51.100.1' })));
   assert.deepEqual([all.every((r) => r.status === 200), sent.length, storage.held.get('all')], [true, 130, 130]);
   assert.equal((await ask()).headers.get('x-your-calls-today'), '111');
   for (const [k, whose] of [['callsPerVisitor', 'visitor'], ['callsPerDay', 'day']]) {
-    const one = setup({ over: { ...built, settings: { ...settings, limits: { ...limits, [k]: 2 } } } });
+    const one = setup({ over: withLimits({ ...FREE, [k]: 2 }) });
     assert.deepEqual([(await one.ask()).status, (await one.ask()).status, (await (await one.ask()).json()).whose], [200, 200, whose]);
   }
+});
+
+test('with the committed settings the 1,001st call of a day is refused, and one visitor alone may make the thousand', async () => {
+  const { ask, sent, storage } = setup();
+  await ask();
+  for (const k of storage.held.keys()) if (k !== 'day') storage.held.set(k, 999);
+  const last = await ask(), before = [...storage.held];
+  assert.deepEqual([last.status, storage.held.get('all'), last.headers.get('x-your-calls-today')], [200, 1000, '1000']);
+  const over = await ask(undefined, { ip: '198.51.100.1' });
+  assert.deepEqual([over.status, sent.length, [...storage.held], await over.json()], [429, 2, before, { code: 'limit', whose: 'day', again: '2026-12-29T00:00:00.000Z', error: 'The visitors of this page have used all of today\'s answers in this chat.' }]);
 });
 
 test('with limits of a day, the 21st call of a visitor and the 101st of the day are refused, also when all arrive at once', async () => {
