@@ -10,13 +10,14 @@ const { join } = require('node:path');
 const root = join(__dirname, '..'), port = process.env.PICTURE_PORT ?? '5184', url = `http://127.0.0.1:${port}/`;
 const ROUNDER = 'edit setTension segments=["s10","s16"] tension=0.55 --glyph n --master Light --propose -- Rounder shoulder';
 
-/** How each picture is posed, and the part of the page it shows (the whole page when none is named); `height` is the window's. */
+/** How each picture is posed, and the part of the page it shows (the whole page when none is named); `height` is the window's.
+ * `says` is text the chat must show and `holds` what must be true of the page, or no picture is taken. */
 const POSES = {
   'docs/screen.png': { run: ['view --pane glyphs', ROUNDER], says: 'Rounder shoulder' },
   'docs/editor.png': { run: [ROUNDER], shows: '#canvas-wrap', says: 'Rounder shoulder', height: 560 },
-  'docs/ink-traps.png': { run: ['master Bold', 'glyph v', "apply inkTrap 'v / all >> corner[concave]' --depth 0.5stem --aperture 0.5stem"], shows: '#canvas-wrap', height: 560 },
+  'docs/ink-traps.png': { run: ['master Bold', 'glyph v', "apply inkTrap 'v / all >> corner[concave]' --depth 0.5stem --aperture 0.5stem"], holds: () => (window.stemma.session.font.glyphs.v.layers['m-bold'].treatments ?? []).length > 0, shows: '#canvas-wrap', height: 560 },
   // The recording first asks which half; the picture is the answer to that, and the point the agent then adds.
-  'docs/chat.png': { asks: ["add a point in the middle of the n's shoulder", 'a point on the right half of the outer shoulder'], shows: '#right-pane', height: 780 },
+  'docs/chat.png': { asks: ["add a point in the middle of the n's shoulder", 'a point on the right half of the outer shoulder'], says: 'I added a point halfway', shows: '#right-pane', height: 780 },
 };
 
 (async () => {
@@ -43,6 +44,7 @@ const POSES = {
           await page.waitForFunction((n) => document.querySelectorAll('#chat .msg.user').length === n && !document.getElementById('chat').classList.contains('busy'), i + 1);
         }
         if (pose.says) await page.waitForSelector(`#chat :text("${pose.says}")`);
+        if (pose.holds && !await page.evaluate(pose.holds)) throw new Error(`${file}: the page does not show what the picture is of`);
         await page.click('#fit');
         await page.mouse.move(0, 0);
         await page.evaluate(async () => { await document.fonts.ready; /** @type {HTMLElement} */ (document.activeElement)?.blur(); });

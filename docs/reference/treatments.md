@@ -27,4 +27,5 @@ CLI: `apply inkTrap $c1 --depth 0.5stem --shape round`, `apply ink traps`, `appl
 - Serifs and rounded endings go on square endings; flared, round and angled endings are not found.
 - A corner component fits a corner with two straight sides. A head component is placed at its own size.
 - The Cuts pane lists inside corners. Round corners and chamfers on outside corners are placed from the chat or the command line.
-- Offset, roughen, simplify and cap components are names Stemma knows but cannot apply; it says so when asked.
+- Round corners are drawn as circular arcs, and a chamfer takes one length for both sides.
+- Offset, roughen, simplify and cap components are names Stemma knows but cannot apply as live treatments; it says so when asked. `edit offsetPaths` changes the drawing itself.

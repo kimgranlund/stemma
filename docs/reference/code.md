@@ -19,7 +19,7 @@ npm run eval:agent -- --model claude-sonnet-5-6 --max-cost 5 --spend-log FILE --
                                        # with --cases evals/agent-hard.json: 12 multi-step requests, built to separate effort levels
 npm run check      # all of the above that need no key
 npm run kb-coverage   # which operations link to stemma-prototype's sourced ontology, both ways
-node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder (see Drive it from outside)
+node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder (see docs/reference/outside.md)
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright, runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms. It then repeats the drag with Letter in both halves of the split and checks the median frame there too, and that both stages match after the release (about 2.9 ms on 13 December). CI runs it with `scripts/perf-smoke.cjs` (open and export limits) on every pull request, in a separate `timing` job that is not yet required: `npm run smoke:timing` starts the server and runs both.

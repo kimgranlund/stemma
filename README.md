@@ -2,7 +2,7 @@
 
 A co-pilot for type designers. You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. A type design editor in the browser.
 
-[Try it in the browser](https://kimgranlund.github.io/stemma/). There is nothing to install. Fonts are kept in the browser's private file system. When you use the chat, your messages and what the agent reads of the font go to Claude, a model of Anthropic's.
+[Try it in the browser](https://kimgranlund.github.io/stemma/). There is nothing to install. Fonts are kept in the browser's private file system. When you use the chat, your messages and what the agent reads of the font go to Anthropic, whose model Claude answers; on the page above they go by way of Cloudflare.
 
 ![Stemma: the glyphs on the left, the letter n on the canvas, the chat with a suggested change on the right](docs/screen.png)
 
@@ -12,7 +12,7 @@ A co-pilot for type designers. You draw, and it helps: ask it to measure, to fin
 - **Ask.** Say what you want in the chat. A small, clear change is made at once, and one press takes it back. A large or open-ended one waits as a proposal, drawn over the letter, until you say yes.
 - **Shape with treatments.** Ink traps, serifs, round corners and line fills stay live: change the drawing, and they follow. Bake them in when you are done.
 - **Space and kern.** Set sidebearings, link them between glyphs, and kern in pairs or in groups.
-- **Open and export.** Open a UFO, a designspace, a .glyphs file or a built font. Export static and variable fonts, web fonts and the sources.
+- **Open and export.** Open a UFO, a designspace, a .glyphs file or a built .otf font. Export static and variable fonts, web fonts and the sources.
 
 | | |
 |---|---|
