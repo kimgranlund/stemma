@@ -20,7 +20,7 @@ Ask the chat for a whole alphabet and it gets there in steps. And Stemma now spe
 
 - **A replayed script keeps to the proposals it was saved with.** After an export, a skill or a restore that waited for you, a replay could accept another proposal than the one you did, and said nothing (#1296).
 - **A command that was refused stays refused in a replay.** An MCP client's accept that Stemma had refused could go through when the script was replayed (#1281).
-- **A kerning row, a group, an axis or a master with a name such as `constructor` or `__proto__` is kept** when a font is opened, edited and saved. It was lost, or written in the wrong place (#1277). What an earlier version lost does not come back by itself: open the font from its original file again. A glyph called `__proto__` cannot be in a font here: it is left out and named, and its file stays.
+- **A kerning row, a group, an axis or a master with a name such as `constructor` or `__proto__` is kept** when a font is opened, edited and saved. It was lost, or written in the wrong place (#1277). What an earlier version lost does not come back by itself: if you opened the font from a file of your own, open that file again. A glyph called `__proto__` cannot be in a font here: it is left out and named, and its file stays.
 - **Enter that confirms a word in Japanese, Chinese or Korean no longer sends the message.** Tried with an imitated key in Chromium, not yet with a real input method (#1311).
 - **An argument is given whole or in parts, not both.** A line such as `ids=n2,h5 ids.length=1` ran and did something else than it said. It is refused now (#1277).
 
@@ -30,14 +30,16 @@ Ask the chat for a whole alphabet and it gets there in steps. And Stemma now spe
 - Where the drawing area is narrower than about 300 px, in a small window or a split, a master's name of six letters such as Medium ends in an ellipsis in the tool bar. The tooltip has it whole (#1317).
 - **An earlier version does not read** a saved script that worked on a font with a name such as `constructor` in it, or that holds an export, a skill or a restore that waited.
 - **An older saved script can stop where it went on before:** at a proposal whose number is in doubt, at an argument given twice, and in a font with such a name. It says why, and in most cases which line to change.
-- A proposal saved in a font that has a master with a name such as `constructor` is not opened again. It stays on disk, and Stemma asks you to make the change again.
+- A proposal that an earlier version saved in a font that has a master with a name such as `constructor` is not opened again. It stays on disk, and Stemma asks you to make the change again.
 
 ### Known to be wrong
 
 What 0.4.1 lists still holds, but for the lines on #1281 and #1277. Also:
 
 - An export leaves out ligature, caret and cursive anchors and does not say so (#1304).
-- With names such as `constructor` and `__proto__`, little is left (#1277). In a UFO that holds a glyph called `__proto__`, a save can drop its place in the order, or its row in a smart layer's list. And where files copied by hand hold a master `constructor` beside one called `constructor**`, an older setting can go to the other one, with nothing said.
+- With names such as `constructor` and `__proto__`, a few rare cases are left (#1277):
+  - In a UFO that holds a glyph called `__proto__`: where the order names it twice, a save keeps the first place alone, and where another glyph is listed with the same file, an edit or deletion of that glyph changes the file. In both cases `originals/` keeps the file as it was. Where a smart layer's folder ends in `_` because of another program's layer that was since removed, a save can drop that layer's list with the row.
+  - Where files copied by hand hold masters with the ids `constructor` and `constructor**`, an older setting, a drawn letter's record, an instance's link or a restored checkpoint's layers can go to the other master, with nothing said.
 - Three kinds of older script can still accept another proposal in a replay with nothing said (#1296).
 - The line after a request that ends early can say that the agent made no edit though it did (#1306).
 - On the public page, the message about the day's limit can stand where the month's is used up (#1308).
