@@ -14,7 +14,7 @@
   accent-color: var(--accent);
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
   /* Chromium on Linux gives a supplied font whole pixels per letter without this, 7 for 6.67, and narrow labels are cut
-     (font_platform_data.cc, QuerySystemRenderStyle, read 30 December 2026). A button and a field set it back. */
+     (measured in Chromium 160; font_platform_data.cc, QuerySystemRenderStyle, main, read 30 December 2026). A button and a field set it back. */
   text-rendering: geometricPrecision;
   color: var(--ink);
   background: var(--bg);
