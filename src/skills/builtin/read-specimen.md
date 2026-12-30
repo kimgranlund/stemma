@@ -2,7 +2,7 @@
 name: read-specimen
 description: Search and compare approved glyph references, or read a specimen page into panels, example glyphs, traits and rubric scores.
 tags: [specimen:reference-record, specimen:specimen-panel, specimen:trait, specimen:rubric-category, specimen:line-fill, specimen:detached-part, specimen:terminal-shape]
-triggers: ["specimen", "type specimen", "behance", "foundry page", "score this typeface", "what makes this typeface", "analyse this font page", "read this page"]
+triggers: ["specimen", "type specimen", "behance", "foundry page", "score this typeface", "what makes this typeface", "analyze this font page", "analyse this font page", "read this page"]
 tools: [lookupReference, reference, measure, inspect, edit, check, ask, words]
 ops: [addEllipse]
 ---

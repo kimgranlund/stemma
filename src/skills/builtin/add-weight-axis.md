@@ -18,7 +18,7 @@ lighter.
    exist, say so and only add what is missing.
 2. Ask for the range and the second master if the request does not say (`ask`). Recommend: the current master as
    Regular at 400 and a Bold at 700, or a Light at 300 when the current master is already heavy. Say which you assumed.
-3. One `edit`, labelled with the why, in this order:
+3. One `edit`, labeled with the why, in this order:
    - `addAxis` `{tag: "wght", minimum, default: 400, maximum}` (skip if the axis exists; `setAxis` to widen it);
    - `setMaster` `{master, location: {wght: 400}}` for the current master, if it is not there already;
    - `addMaster` `{name: "Bold", location: {wght: 700}, from: <current>, copy: "outlines"}`: same point ids, so the

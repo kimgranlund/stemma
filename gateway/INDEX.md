@@ -10,7 +10,7 @@ The local model gateway: holds the API key, adds the model, the system prompt an
 | `gateway.mjs` | The model gateway: the only part of Stemma that holds the API key. |
 | `requestCheck.mjs` | What the page may send, and the request the API gets for it: the checks on a conversation and the one function that makes the body. |
 | `send.mjs` | The one client for the Messages API: the runtime's own fetch, raw HTTP, no SDK (the repo takes no runtime dependencies without Kim's approval). |
-| `system.md` | You are the agent in Stemma, a type design editor. |
+| `system.md` | You are Stemma, the agent: a co-pilot for type designers, in a type design editor. |
 | `upstream.mjs` | Where the local gateway finds the API key, and what it reads of a recorded answer. |
 
 ### `public/`

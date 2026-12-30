@@ -462,11 +462,18 @@ export function capProblem(values, live, fixed) {
   return null;
 }
 
+/**
+ * The models the API lets take a declined request over (platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/fallback-models,
+ * checked 30 December 2026: "Claude Sonnet 5.6 | claude-sonnet-5-5, claude-sonnet-5"). Only the model the runs are on is listed.
+ * @type {Record<string, string[]>}
+ */
+export const TAKES_OVER = { 'claude-sonnet-5-6': ['claude-sonnet-5-5', 'claude-sonnet-5'] };
+
 /** The cap for live runs on a model: what one call can cost at most, from the gateway's config and the prices above. */
 export async function capOn(cap, log, start, model) {
   if (!Object.hasOwn(PRICES, model)) throw new Error(`--max-cost: no price for ${model}, so its cost cannot be capped`);
-  const cfg = loadConfig(), all = Object.values(PRICES);
-  // A model that costs more can take the call over, so a call is held at the dearest prices here.
+  const cfg = loadConfig(), all = (Object.hasOwn(TAKES_OVER, model) ? [model, ...TAKES_OVER[model]] : Object.keys(PRICES)).map((id) => PRICES[id]);
+  // A model that costs more can take the call over, so a call is held at the dearest prices of those that can, or of all where the list does not say.
   const p = createGateway(cfg).body([], { model }).fallbacks ? { output: Math.max(...all.map((x) => x.output)), cacheWrite: Math.max(...all.map((x) => x.cacheWrite)) } : PRICES[model];
   const fixedBytes = Buffer.byteLength(cfg.system + JSON.stringify(createModelTools(registry).definitions()));
   return createSpend({

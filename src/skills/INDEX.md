@@ -17,7 +17,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 |---|---|
 | `add-ligatures.md` | Add ligatures such as fi and fl from components, named so the export writes standard ones into liga and the rest into dlig. |
 | `add-weight-axis.md` | Turn a one-master font into a weight family - a wght axis, a second master at the far end with the same point ids, named instances between, and a compatibility check. |
-| `case-punctuation.md` | Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names. |
+| `case-punctuation.md` | Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to center on the capitals - and turn on the case feature written from those names. |
 | `change-contrast.md` | Thin the horizontals or thicken the stems without touching the other direction, toward high contrast or toward monoline, in one master or every master if asked. |
 | `compare-masters.md` | A read-only scrub of the designspace - every glyph checked for compatibility and at each instance and axis end, flagging collapsing counters and paths that flip. |
 | `draw-companion.md` | Propose an original outline for the blank glyph in view from an attached image of other characters in the same style. |

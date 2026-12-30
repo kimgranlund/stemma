@@ -66,7 +66,7 @@ node count is the corner count, and make edges that should match match.
 2. **Landmarks.** `reference trace` with `{ apply: false }` returns each outline's role, bounds, corners and
    extremes in font units without drawing anything. Read the stems' edges, the x-height and overshoot, where
    arches and bowls meet stems, and where terminals end. These are numbers to build from, not nodes to keep.
-3. **Skeleton.** Write the letter as a `draw` skeleton: centre lines, with `smooth` nodes at extremes and `o`
+3. **Skeleton.** Write the letter as a `draw` skeleton: center lines, with `smooth` nodes at extremes and `o`
    handles, one width per stroke (or `widths` along it for contrast and tapers), caps for the terminals. Use
    one number for every stem that should match, one for every thin, and the overshoot from the landmarks.
    Start from the built-in skeleton when the letter has one (`draw` with no glyph lists them) and change its

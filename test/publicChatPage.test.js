@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
-import { connectPublicChat, refusalWords, isOver, NO_IMAGES, NO_PICTURE, TOO_LONG } from '../src/agent/publicChat.js';
+import { connectPublicChat, refusalWords, isOver, NO_IMAGES, NO_PICTURE, TAKES_NO_PICTURES, TOO_LONG } from '../src/agent/publicChat.js';
 import { createImageDraft } from '../src/agent/images.js';
 import { buildPreview } from '../scripts/build-preview.mjs';
 import { checkDrift, TITLE } from '../scripts/public-chat-drift.mjs';
@@ -91,6 +91,18 @@ test('no picture reaches the Worker: not from the box, nor from a tool', async (
   draft.add({ hash: 'a' }); draft.close(NO_IMAGES);
   assert.equal(draft.size, 0);
   assert.throws(() => draft.add({ hash: 'b' }), { message: NO_IMAGES });
+});
+
+test('the agent on the public page is told once that the chat takes no pictures, ahead of the skills that start from one', async () => {
+  const on = served(), { chat } = pageChat(on);
+  await chat.send('What can you do?');
+  await chat.send('And then?');
+  const texts = on.asked[1].messages.flatMap((/** @type {any} */ m) => (typeof m.content === 'string' ? [m.content] : m.content.map((/** @type {any} */ b) => b.text)));
+  assert.equal(texts.filter((/** @type {string} */ t) => t === TAKES_NO_PICTURES).length, 1);
+  assert.match(texts[texts.indexOf(TAKES_NO_PICTURES) + 1], /^<skills set=/);
+  const local = pageChat(on, { serverLimits: () => null });
+  await local.chat.send('What can you do?');
+  assert.doesNotMatch(JSON.stringify(local.chat.messages), /takes no pictures/);
 });
 
 test('a chat over the Worker\'s size is not sent: a new message is refused, and a request under way stops and is kept', async () => {
