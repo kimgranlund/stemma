@@ -19,7 +19,7 @@ export const FILES = ['config.json', 'entry.mjs', 'usage.mjs', 'worker.mjs', 'wr
 /** @returns {import('./worker.mjs').Built} */
 export function build() {
   const cfg = loadConfig(), settings = JSON.parse(readFileSync(at('config.json'), 'utf8'));
-  if (!settingsHold(settings, cfg)) throw new Error('gateway/public/config.json: a setting is missing, misspelt or no whole number above 0, or names a model or an effort that gateway/config.json does not');
+  if (!settingsHold(settings, cfg)) throw new Error('gateway/public/config.json: a setting is missing, misspelt or no whole number above 0, names a model or an effort that gateway/config.json does not, or holds an address that is no plain origin');
   const ids = Object.values(settings.models);
   // Without the beta for fallbacks, which the Worker takes out of every call.
   const gateway = {
