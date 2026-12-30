@@ -157,7 +157,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Two lines fit the sticky header's existing height. Keep the count together beside the list switch. */
 .glyph-heading { display: flex; flex-wrap: wrap; column-gap: var(--inset); min-inline-size: 0; line-height: var(--line-ui); }
 /* Chromium on Linux gives a supplied font whole pixels per letter, 7 for Paper Mono's 6.67 (measured 30 December 2026,
-   Chromium 160), so the longest count borrows 1 px of the gap after it in the narrowest pane. */
+   Chromium 160), so the count borrows 1 px of the gap after it: the longest one just fits the narrowest pane. */
 .glyph-heading .pane-count { font-size: var(--text-ui); margin-inline-end: calc(-1 * var(--border)); }
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
@@ -1073,7 +1073,8 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] { gap: var(--focus-w); }
 .axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
-/* The tools' longest name needs more room than a master's: Measure, whole with its focus ring at 7 px a letter. */
+/* Measure stands whole with its focus ring at 7 px a letter. The masters give the room: a name of six letters ends in
+   an ellipsis in a scene below about 300 px, where it fitted before. */
 .axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--composite-edge)); }
 .axis-bar[data-compact] #tool-palette { min-inline-size: calc(2 * var(--control-h) + var(--gap-fields)); }
 .axis-bar[data-compact] .segmented button { padding-inline: var(--control-pad); }
