@@ -274,7 +274,7 @@ async function built() {
     const redAt = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; for (let x = 0; x < i.width; x++) for (let y = 0; y < i.height; y++) { const k = 4 * (y * i.width + x); if (d[k] > 180 && d[k + 1] < 60 && d[k + 2] < 60) return x; } return -1; }, png.toString('base64'));
     const face = await wrong(await lineOf('#face-built'), await page.locator('#face-built').screenshot());
     check(face < 0.2, `a font built here is drawn in its own letters (${(face * 100).toFixed(1)}% differs)`);
-    const monoFace = await wrong(await lineOf('#face-mono'), await page.locator('#face-mono').screenshot());
+    const monoFace = await wrong(await lineOf('#face-mono'), await page.locator('#face-mono').screenshot(), 0, 2); // near: its letters end at a part of a pixel
     check(monoFace < 0.2, `the editor's monospace is drawn in its own letters (${(monoFace * 100).toFixed(1)}% differs)`);
     // The person's message: a filled bubble, whose "You: " is there for a screen reader only. Its mean colour too, which tells the fill and the ink.
     const bubble = '#chat .msg.user >> nth=-1', [saidPicture, saidScreen] = [await lineOf(bubble), await page.locator(bubble).screenshot()], other = await wrong(saidPicture, saidScreen, 0, 2); // it starts at a part of a pixel
