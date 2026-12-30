@@ -101,7 +101,7 @@ function walk(s, v, path, errors) {
     for (const key of s.required ?? []) if (v[key] === undefined) fail(`${path}.${key} is required`, `${path}.${key}`);
     for (const [key, sub] of Object.entries(s.properties ?? {})) if (v[key] !== undefined) walk(sub, v[key], `${path}.${key}`, errors);
     if (s.additionalProperties === false) {
-      for (const key of Object.keys(v)) if (!(key in (s.properties ?? {}))) fail(`${path}.${key} is not a known argument (known: ${Object.keys(s.properties ?? {}).join(', ')})`, `${path}.${key}`);
+      for (const key of Object.keys(v)) if (!Object.hasOwn(s.properties ?? {}, key)) fail(`${path}.${key} is not a known argument (known: ${Object.keys(s.properties ?? {}).join(', ')})`, `${path}.${key}`);
     }
   }
 }

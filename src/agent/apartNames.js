@@ -76,7 +76,7 @@ function nameOf(table, find) {
   return name ?? undefined;
 }
 
-/** Such a name in the font: a glyph's, a side of a pair, one in a kerning group, a master's or its id, an axis's or the id of an intermediate layer. @param {Font} font @returns {string | undefined} */
+/** Such a name in the font: a glyph's, a side of a pair, the key or a member of a group, a master's or its id, an axis's or the id of an intermediate layer. @param {Font} font @returns {string | undefined} */
 function nameInFont({ glyphs, masters, designspace }) {
   for (const m of masters) {
     const name = nameOf(m.kerning, (rows) => SHARED.find((n) => Object.hasOwn(rows, n) || Object.values(rows).some((row) => row && Object.hasOwn(row, n))))

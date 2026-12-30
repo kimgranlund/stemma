@@ -87,7 +87,7 @@ import { wordsOf, isFlag, unquote, takeOption, hideQuoted, LINE_END } from '../c
 import { asksDesigner, changesNothing } from './commitTools.js';
 import { IMAGE_LIMITS } from './images.js';
 import { inspectionInView } from '../core/inspection.js';
-import { isInkAddress, masterOfTarget, glyphNamed, targetSpelling } from '../core/model.js';
+import { isInkAddress, masterOfTarget, glyphNamed, targetSpelling, putOwn } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
 
 export { COMMANDS };
@@ -121,7 +121,8 @@ function listAfter(cmd, read, i) {
 /**
  * Parse "key=value key.sub=value" pairs, with comma lists for array arguments. A name every object has (__proto__, constructor) is no
  * argument: its part would be written on what all objects share, where a line's word could name its own caller (SD3). A part may
- * have such a name, as a master can (x.valueOf=3), but for __proto__, which no object keeps as a part of its own.
+ * have such a name, as a master can (x.valueOf=3, x.__proto__=3), and is kept as the argument's own. An argument is given whole
+ * or in parts: a list or a null takes no part, and a value after a part would drop it.
  * @param {string} op @param {string[]} tokens
  */
 export function parseArgs(op, tokens) {
@@ -129,20 +130,28 @@ export function parseArgs(op, tokens) {
   const props = def.args.properties ?? {};
   /** @type {Record<string, unknown>} */
   const args = {};
+  /** The first part each argument was given. @type {Map<string, string>} */
+  const parted = new Map();
   for (const tok of tokens) {
     const eq = tok.indexOf('=');
     if (eq < 0) throw new Error(`${op}: expected key=value, got "${tok}". Arguments: ${Object.keys(props).join(', ')}`);
     const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
     const [head, ...rest] = key.split('.'), part = rest.join('.');
     if (head in Object.prototype) throw new Error(`${op}: ${head} is not a known argument. Arguments: ${Object.keys(props).join(', ')}`);
-    if (part === '__proto__') throw new Error(`${op}: __proto__ cannot name a part of ${head}`);
     let value = coerce(raw);
     if (props[registry.argName(op, head)]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
+    const twice = (/** @type {string} */ given) => new Error(`${op}: ${head} is given a value of its own and ${given}; give only one of the two`);
     if (rest.length) {
-      args[head] ??= {};
-      if (typeof args[head] !== 'object') throw new Error(`${op}: ${head} is given a value of its own and ${key}; give only one of the two`);
-      /** @type {Record<string, unknown>} */ (args[head])[part] = value;
-    } else args[head] = value;
+      if (!Object.hasOwn(args, head)) args[head] = {};
+      const whole = args[head];
+      if (typeof whole !== 'object' || whole === null || Array.isArray(whole)) throw twice(key);
+      putOwn(/** @type {Record<string, unknown>} */ (whole), part, value);
+      if (!parted.has(head)) parted.set(head, key);
+    } else {
+      const given = parted.get(head);
+      if (given) throw twice(given);
+      args[head] = value;
+    }
   }
   return args;
 }
@@ -537,8 +546,8 @@ export const COMMAND_TABLE = {
       if (tok === '--preview') opts.preview = true;
       else if (tok === '--glyph') opts.glyph = valueAfter('tune', read, i++);
       else if (tok === '--clear') clear = listAfter('tune', read, i++);
-      else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = paramOf(toks[++i]); }
-      else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
+      else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); putOwn(set, tok.slice(2), paramOf(toks[++i])); }
+      else if (/^\w+=/.test(tok)) putOwn(set, tok.slice(0, tok.indexOf('=')), coerce(tok.slice(tok.indexOf('=') + 1)));
       else refs.push(...readList(read[i]));
     }
     return t.tune(refs, { ...opts, set, clear });

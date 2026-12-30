@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
-import { runToolLine, runCommand } from '../src/agent/cli.js';
+import { runToolLine, runCommand, parseArgs } from '../src/agent/cli.js';
 import { replayScript, scriptHeader, readScriptHeader, ANSWER_MARK, APART_MARK, APART_FORMAT, KERN_MARK, KERN_FORMAT } from '../src/agent/scriptFile.js';
 import { clone, layerInView, settingsOf } from '../src/core/model.js';
 import { decide } from '../src/core/policy.js';
@@ -19,6 +19,7 @@ import { richFont } from './support/problemKinds.js';
 import { infoModel } from '../src/ui/infoModel.js';
 import { measureLayer } from '../src/measure/index.js';
 import { OperationError } from '../src/core/registry.js';
+import { summarize, parseSelector } from '../src/select/selector.js';
 import { valuesElsewhere } from '../src/store/triagePlaces.js';
 
 const tools = createModelTools(registry);
@@ -190,11 +191,82 @@ test('no argument of a line is written on what all objects share, so a line cann
   }
 });
 
-test('a part of an argument that has a value of its own, or a part no object may have, is refused in plain words', async () => {
-  const run = (/** @type {string} */ words) => runToolLine(createSession({ font: createSampleFont(), glyph: 'n' }), `edit setMetricsKey glyph=o side=left ${words} -- Borrow`);
-  await assert.rejects(run('key=H key.factor=0.5'), /setMetricsKey: key is given a value of its own and key\.factor; give only one of the two/);
-  await assert.rejects(run('key.glyph=n key.__proto__=0.5'), /setMetricsKey: __proto__ cannot name a part of key/);
-  assert.equal((await run('key.glyph=n key.factor=0.5')).applied, true);
+test('an argument is given whole or in parts, and a line that gives both is refused in either order (#1277)', () => {
+  /** @type {[string, string[], string][]} */
+  const both = [['deleteNodes', ['ids=n2,h5', 'ids.length=1'], 'ids.length'], ['deleteNodes', ['ids=n2,h5', 'ids.length=zz'], 'ids.length'], ['deleteNodes', ['ids=n2', 'ids.x=1'], 'ids.x'], ['deleteNodes', ['ids.x=1', 'ids=n2'], 'ids.x'], ['deleteNodes', ['ids=n2', 'ids.0=n9'], 'ids.0'],
+    ['setMetricsKey', ['key=null', 'key.glyph=o'], 'key.glyph'], ['setMetricsKey', ['key=H', 'key.factor=0.5'], 'key.factor'], ['setMetricsKey', ['key.glyph=o', 'key.factor=0.5', 'key=H'], 'key.glyph'], ['setMetricsKey', ['key.factor=0.5', 'key={"glyph":"o"}'], 'key.factor']];
+  for (const [op, words, part] of both) assert.throws(() => parseArgs(op, words), { message: `${op}: ${part.split('.')[0]} is given a value of its own and ${part}; give only one of the two` }, words.join(' '));
+  // Parts beside parts, a part beside JSON it adds to, and a value given again are as they were.
+  assert.deepEqual(parseArgs('setMetricsKey', ['key.glyph=o', 'key.factor=0.5']), { key: { glyph: 'o', factor: 0.5 } });
+  assert.deepEqual(parseArgs('setMetricsKey', ['key={"glyph":"o"}', 'key.factor=0.5']), { key: { glyph: 'o', factor: 0.5 } });
+  assert.deepEqual(parseArgs('setWidth', ['width=5', 'width=6']), { width: 6 });
+});
+
+test('a part or a parameter called after what every object has is refused where any unknown one is, and taken where any is (#1277)', async () => {
+  try {
+    const refusal = async (/** @type {string[]} */ ...lines) => {
+      const s = createSession({ font: createSampleFont(), glyph: 'n' });
+      for (const line of lines.slice(0, -1)) await runToolLine(s, line);
+      const was = s.font;
+      const said = await runToolLine(s, lines.at(-1) ?? '').then(() => 'ran', (err) => String(err.message));
+      assert.equal(s.font, was);
+      return said;
+    };
+    const key = (/** @type {string} */ name) => refusal(`edit setMetricsKey glyph=o side=left key.glyph=n key.${name}=5 -- Borrow`);
+    const tune = (/** @type {string} */ words) => refusal('apply roundCorner "n / all >> outside corner" --radius 10 -- Round', `tune t1 ${words}`);
+    assert.match(await key('banana'), /args\.key\.banana is not a known argument \(known: glyph, side, factor, offset\)/);
+    assert.match(await tune('--banana 3'), /roundCorner has no param banana/);
+    for (const name of [...NAMES, '__proto__']) {
+      assert.equal(await key(name), (await key('banana')).replaceAll('banana', name));
+      for (const words of [`--${name} 3`, `${name}=3`]) assert.equal(await tune(words), (await tune('--banana 3')).replaceAll('banana', name), words);
+    }
+    // A master can have such a name, so a width for each master takes it, and a replay gives the same.
+    for (const name of ['Heavy', ...NAMES, '__proto__']) {
+      const font = createSampleFont();
+      font.masters[1].name = name;
+      const s = createSession({ font, glyph: 'n' });
+      await runCommand(s, `edit addStroke points=[[100,0],[100,500]] width.Light=80 width.${name}=110 --glyph o -- Stem`);
+      const wide = (/** @type {any} */ x) => ['m-light', 'm-bold'].map((m) => { const xs = x.font.glyphs.o.layers[m].paths.at(-1).points.map((/** @type {{ x: number }} */ p) => p.x); return Math.max(...xs) - Math.min(...xs); });
+      assert.deepEqual(wide(s), [80, 110], name);
+      const { s: again, failures } = await replayOn(font, String((await s.scriptFile())?.text));
+      assert.deepEqual([failures, wide(again)], [[], [80, 110]], name);
+    }
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
+});
+
+test('an older script stops at a line that gave an argument twice, and gives its font with the words taken out (#1277)', async () => {
+  const font = createSampleFont();
+  const head = scriptHeader({ registry }).replace(/^# stemma-script \d+/, '# stemma-script 13');
+  /** @type {[string, RegExp, string][]} */
+  const lines = [
+    ['edit deleteNodes ids=n2,n3 ids.length=1 --glyph n -- D', /ids is given a value of its own and ids\.length/, 'edit deleteNodes ids=n2 --glyph n -- D'],
+    ['edit setMetricsKey glyph=v side=left key.glyph=n key.constructor=5 -- K', /holds steps with the name constructor/, 'edit setMetricsKey glyph=v side=left key.glyph=n -- K'],
+  ];
+  // The line of format 14, which that stop asks for, leads to the one that names the argument.
+  assert.match((await replayOn(font, `${scriptHeader({ registry })}\n${KERN_MARK}\n${lines[1][0]}\n`)).failures[0], /args\.key\.constructor is not a known argument/);
+  for (const [line, says, mended] of lines) {
+    const { failures } = await replayOn(font, `${head}\n${line}\n`);
+    assert.equal(failures.length, 1, line);
+    assert.match(failures[0], says);
+    assert.deepEqual((await replayOn(font, `${head}\n${mended}\n`)).failures, []);
+  }
+});
+
+test('a find counts a glyph with a name every object has as any other (#1277)', () => {
+  const font = createSampleFont(), sel = parseSelector('* / all >> node');
+  for (const name of [...NAMES, '__proto__']) {
+    const r = summarize(font, sel, [{ glyph: name, master: 'm-light', ids: ['n2'] }, { glyph: name, master: 'm-bold', ids: ['n2', 'n3'] }]);
+    assert.deepEqual([r.glyphCount, Object.entries(r.byGlyph), r.sameInAllMasters], [1, [[name, 3]], false], name);
+  }
+});
+
+test('an export in a format that does not exist names the format and those there are (#1277)', async () => {
+  for (const format of ['banana', ...NAMES, '__proto__']) for (const by of /** @type {const} */ (['person', 'agent'])) {
+    const { session: s } = setup();
+    await assert.rejects(runCommand(s, `export ${format}`, { by }), { message: `export: unknown format "${format}". Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable, variable-otf.` });
+    assert.equal(s.state.exports.size, 0);
+  }
 });
 
 test('project with a word every object has answers as it does to any unknown word', async () => {

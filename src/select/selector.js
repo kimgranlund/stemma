@@ -730,9 +730,9 @@ export function summarize(font, sel, perLayer) {
     for (const id of junctions) ids.push(`${glyph}/${mName}/${INK_PATH}/${id}`);
     junctionCount += junctions.length;
     const local = [...drawn, ...junctions];
-    if (local.length) byGlyph[glyph] = (Object.hasOwn(byGlyph, glyph) ? byGlyph[glyph] : 0) + local.length;
+    if (local.length) putOwn(byGlyph, glyph, (ownIn(byGlyph, glyph) ?? 0) + local.length);
     putOwn(byMaster, mName, (ownIn(byMaster, mName) ?? 0) + local.length);
-    if (!Object.hasOwn(sets, glyph)) sets[glyph] = [];
+    if (!Object.hasOwn(sets, glyph)) putOwn(sets, glyph, []);
     sets[glyph].push(local.slice().sort().join(','));
   }
   const sameInAllMasters = Object.values(sets).every((s) => s.every((x) => x === s[0]));
