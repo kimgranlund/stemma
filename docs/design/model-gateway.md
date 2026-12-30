@@ -202,7 +202,7 @@ All reasoning goes with the old history, since it cannot move to another one ([p
 - Going on past 20 calls without a press. That limit is Kim's, and each call costs money.
 - Telling the agent to plan the work first. That changes its instructions, which waits for the one agreed run.
 
-**How it is checked.** With a stand-in for the API, in `test/goOn.test.js` and `test/chat.test.js`: a cut answer first and after edits, two cuts in a row, a full chat, Continue with a skill, with pictures, after a failure and after a refused reasoning block, a hand edit in the last round before a stop, an open proposal, the review count, the caps, and a whole alphabet over several requests with each sent request put through the Worker's own check. The page in `test/publicChatPage.test.js` and `scripts/public-chat-smoke.cjs`. No run with a real model stands behind the words of the note and the summary.
+**How it is checked.** With a stand-in for the API, in `test/goOn.test.js` and `test/chat.test.js`: a cut answer first and after edits, two cuts in a row, a full chat, Continue with a skill, with pictures, after a failure and after a refused reasoning block, a hand edit in the last round before a stop, an open proposal, the review count, the caps, and a whole alphabet over several requests with each sent request put through the Worker's own check. The page in `test/publicChatPage.test.js` and `scripts/public-chat-smoke.cjs`. With a real model Continue was tried once, on the live page on 30 December 2026: Sonnet 5.6 drew A to Z and a to z in two weights in 9 calls, 29 of the letters as proposals; the chat was full after 6 calls, and one press of Continue finished the request. A cut answer and the stop at 20 calls have not been seen with a real model.
 
 ## Decisions
 

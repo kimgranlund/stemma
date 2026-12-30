@@ -2,6 +2,54 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.5.0, 30 December 2026
+
+Ask the chat for a whole alphabet and it gets there in steps. And Stemma now speaks with one voice, in the app, in the chat and on its pages.
+
+### New
+
+- **A long request in the chat goes in steps.** "Make the full typeface" was cut off in the middle, and nothing was kept. Now an answer that gets too long is asked for again in smaller parts, and what is drawn stays in the font. After 20 calls the chat waits, and **Continue** goes on from a summary of what is done (#1290).
+- **The agent speaks plainly, at your level.** It explains a term to someone new to type design and uses the trade's words with someone who knows them. It says what happened and what to do next, and offers a bug report where Stemma is at fault. A large job comes in finished parts (#1313).
+- **A request that ends early says so in a line:** what is in the font, what waits for your answer, and what to do (#1307).
+- **The public page's chat has 1,000 calls a day,** for all visitors together. Once they are used up it says when it is back, and so it does when the month's limit is reached (#1301, #1309). In 0.4.1 it said only "The model could not answer."
+- **A shorter README,** and the reference in pages of its own (#1305).
+- **What the agent suggests is called a proposal** everywhere, and the tab that lists them is **Proposals** (#1315).
+- **The editor's numbers and commands are set in Paper Mono,** which comes with Stemma. Until now only a computer with the face installed showed it (#1317).
+
+### Mended
+
+- **A replayed script keeps to the proposals it was saved with.** After an export, a skill or a restore that waited for you, a replay could accept another proposal than the one you did, and said nothing (#1296).
+- **A command that was refused stays refused in a replay.** An MCP client's accept that Stemma had refused could go through when the script was replayed (#1281).
+- **A kerning row, a group, an axis or a master with a name such as `constructor` or `__proto__` is kept** when a font is opened, edited and saved. It was lost, or written in the wrong place (#1277). What an earlier version lost does not come back by itself: if you opened the font from a file of your own, open that file again. A glyph called `__proto__` cannot be in a font here: it is left out and named, and its file stays.
+- **Enter that confirms a word in Japanese, Chinese or Korean no longer sends the message.** Tried with an imitated key in Chromium, not yet with a real input method (#1311).
+- **An argument is given whole or in parts, not both.** A line such as `ids=n2,h5 ids.length=1` ran and did something else than it said. It is refused now (#1277).
+
+### What else is different
+
+- What people read is in American spelling: color, center, license. The design guide too.
+- Where the drawing area is narrower than about 300 px, in a small window or a split, a master's name of six letters such as Medium ends in an ellipsis in the tool bar. The tooltip has it whole (#1317).
+- **An earlier version does not read** a saved script that worked on a font with a name such as `constructor` in it, or that holds an export, a skill or a restore that waited.
+- **An older saved script can stop where it went on before:** at a proposal whose number is in doubt, at an argument given twice, and in a font with such a name. It says why, and in most cases which line to change.
+- A proposal that an earlier version saved in a font that has a master with a name such as `constructor` is not opened again. It stays on disk, and Stemma asks you to make the change again.
+
+### Known to be wrong
+
+What 0.4.1 lists still holds, but for the lines on #1281 and #1277. Also:
+
+- An export leaves out ligature, caret and cursive anchors and does not say so (#1304).
+- With names such as `constructor` and `__proto__`, a few rare cases are left (#1277):
+  - In a UFO that holds a glyph called `__proto__`: where the order names it twice, a save keeps the first place alone, and where another glyph is listed with the same file, an edit or deletion of that glyph changes the file. In both cases `originals/` keeps the file as it was. Where a smart layer's folder ends in `_` because of another program's layer that was since removed, a save can drop that layer's list with the row.
+  - Where files copied by hand hold masters with the ids `constructor` and `constructor**`, an older setting, a drawn letter's record, an instance's link or a restored checkpoint's layers can go to the other master, with nothing said.
+- Three kinds of older script can still accept another proposal in a replay with nothing said (#1296).
+- The line after a request that ends early can say that the agent made no edit though it did (#1306).
+- On the public page, the message about the day's limit can stand where the month's is used up (#1308).
+- The agent's answers can still hold a British spelling, and so does one of its built-in skills (#1312).
+- A screen reader may read an answer of the chat in pieces, a reload loses the conversation, and nothing leads back to its newest line (#1319).
+
+### Not tried
+
+As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself, and in Firefox all but saving, exporting, the exported web fonts and opening the public page's chat. The agent's new instructions were tried on Claude Sonnet 5.6 alone, with 26 requests. One request for a whole alphabet, A to Z and a to z in two weights, was tried on the public page: the chat filled up, one press of **Continue** finished it, and 29 letters came as proposals. An answer cut off partway, and a request that uses up its 20 calls, were tried in tests alone.
+
 ## 0.4.1, 29 December 2026
 
 Take this one if the chat's agent or another client works on your fonts. A command one of them writes could pass itself off as yours. Its edits then landed without your accept, it could throw away changes you had not saved, and it could export a file without asking. That is closed.
