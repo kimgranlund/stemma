@@ -70,7 +70,7 @@ function readChunks(bytes) {
   if (interlace) throw new Error('interlaced PNG is not read; save it without interlacing');
   if (depth === 16) throw new Error('16-bit PNG is not read; save it as 8-bit');
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colour];
-  if (!channels) throw new Error(`PNG colour type ${colour} is not valid`);
+  if (!channels) throw new Error(`PNG color type ${colour} is not valid`);
   const joined = new Uint8Array(idat.reduce((s, d) => s + d.length, 0));
   let o = 0;
   for (const d of idat) { joined.set(d, o); o += d.length; }

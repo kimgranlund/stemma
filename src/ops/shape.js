@@ -124,7 +124,7 @@ export function register(registry) {
     args: {
       type: 'object',
       properties: {
-        points: { type: 'array', minItems: 2, items: { type: 'array' }, description: 'The skeleton (the stroke\'s centre line); x and y may be one per master' },
+        points: { type: 'array', minItems: 2, items: { type: 'array' }, description: 'The skeleton (the stroke\'s center line); x and y may be one per master' },
         closed: { type: 'boolean' },
         width: perMasterNumber,
         widths: { type: 'array', items: perMasterNumber, description: 'One width per skeleton node; handles do not count' },

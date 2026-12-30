@@ -264,7 +264,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     const label = labelOfGlyphsColor(g.color), rgba = markColorOfRgba(g.color);
     if (label != null) glyphLib['public.markColor'] = LABEL_COLORS[label];
     else if (rgba) glyphLib['public.markColor'] = rgba;
-    else if (g.color !== undefined) skip('glyph color that is neither a label nor an RGBA colour');
+    else if (g.color !== undefined) skip('glyph color that is neither a label nor an RGBA color');
     if (g.note) glyphLib[NOTE] = String(g.note);
     // Glyphs 3 tags (glyphsLib classes.py GSGlyph) -> com.stemma.tags.
     const tags = [g.tags ?? []].flat().map(String).filter(Boolean);
@@ -303,7 +303,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
         held(braces, key).glifs.set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread, owner));
         continue;
       }
-      if (layer.associatedMasterId || !masterIds.has(lid)) { skip('other layers (alternates, colour layers)'); continue; }
+      if (layer.associatedMasterId || !masterIds.has(lid)) { skip('other layers (alternates, color layers)'); continue; }
       if (!masterLayers.has(name)) masterLayers.set(name, new Map());
       held(masterLayers, name).set(lid, layer);
       for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k) && !k.startsWith('_')) skip(`layer ${k}`); // _rules: added by preflightBrackets

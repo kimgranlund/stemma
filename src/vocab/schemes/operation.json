@@ -828,7 +828,7 @@
     {
       "id": "operation:set-glyph-properties", "code": "setGlyphProperties",
       "prefLabel": "set glyph properties",
-      "definition": "Set a glyph's colour label (0-11), tags or note.",
+      "definition": "Set a glyph's color label (0-11), tags or note.",
       "namespace": "glyph",
       "effects": {
         "structural": false,
@@ -1339,7 +1339,7 @@
     {
       "id": "operation:add-missing-anchors", "code": "addMissingAnchors",
       "prefLabel": "add missing anchors",
-      "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centred on the ink. Anchors already there keep their place.",
+      "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centered on the ink. Anchors already there keep their place.",
       "namespace": "anchor",
       "effects": {
         "structural": true,

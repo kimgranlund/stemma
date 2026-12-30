@@ -168,7 +168,7 @@ export function register(registry) {
   registry.define({
     name: 'addMissingAnchors',
     namespace: 'anchor',
-    summary: 'Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centred on the ink. Anchors already there keep their place.',
+    summary: 'Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centered on the ink. Anchors already there keep their place.',
     args: { type: 'object', properties: {}, additionalProperties: false },
     effects: { structural: true, idempotent: true },
     masters: 'all',

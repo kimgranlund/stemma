@@ -637,7 +637,7 @@ test('intermediates: flow strands on an intermediate layer of the first master m
   const more = start(bar('Light', [[0, 0], [40, 0], [100, 0], [100, 400], [0, 400]]));
   const r = /** @type {any} */ (await runCommand(more, 'apply fillLines b --count 2 --weight 6'));
   assert.equal(r.applied, false);
-  assert.match(r.skipped[0].reason, /^Light~i1: the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there, so its strands cannot run between the same ends; make the layers compatible first$/);
+  assert.match(r.skipped[0].reason, /^Light~i1: the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighboring corners there, so its strands cannot run between the same ends; make the layers compatible first$/);
   // A node more, last, on the left end of the masters' bar, moves no end: too heavy, it is told the weight first.
   const wall = start(bar('Light', [[0, 0], [100, 0], [100, 400], [0, 400], [0, 200]]));
   assert.equal((await runCommand(wall, 'apply fillLines b --count 2 --weight 6')).applied, true);
@@ -677,7 +677,7 @@ test('intermediates: a flow refusal on an intermediate layer says when its nodes
   };
   const note = /\(the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order\)$/;
   // The second bar's end nodes are no longer at its corners, the first bar's are: the second bar's nodes are named, so each stroke is judged by its own.
-  assert.match((await refusal(start([box(0, 100, 400), [[500, 0], [540, 0], [600, 0], [600, 400], [500, 400]]]), '--weight 6'))[0], /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there/);
+  assert.match((await refusal(start([box(0, 100, 400), [[500, 0], [540, 0], [600, 0], [600, 400], [500, 400]]]), '--weight 6'))[0], /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighboring corners there/);
   // The same nodes, starting at another one: the ends stay, and the weight leads with the order named after it.
   const moved = start([box(0, 100, 400), box(500, 100, 250)]);
   second(moved, (points) => [...points.slice(1), points[0]]);
@@ -769,13 +769,13 @@ test('intermediates: a flow end is judged at the corner within reach of its node
     assert.match(/** @type {string} */ (reason(square, rounded(400, 60, 13, 13), (points) => firstNodes(split(points)), 40)), note, 'rounded 13 against a square, its arcs split: the weight leads');
   }
   // The limit: corners 15 by 15 are too round to be read as corners, so against 6 by 6 the outline leads.
-  assert.match(/** @type {string} */ (reason(masters, rounded(400, 60, 15, 15), moved, 40)), /are not neighbouring corners there/);
+  assert.match(/** @type {string} */ (reason(masters, rounded(400, 60, 15, 15), moved, 40)), /are not neighboring corners there/);
   // An end node 40 from the nearest corner is at no corner, though that corner neighbours its partner's: refused, the outline leads.
   const off = (/** @type {any[]} */ points) => [[0, 0, 'n2'], [60, 0, 'n3'], [100, 0, 'n4'], [100, 400, 'n6'], [0, 400, 'n5']].map(([x, y, id]) => ({ id, x, y, kind: 'node', nodeType: 'corner' }));
-  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), off, 40)), /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there/);
+  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), off, 40)), /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighboring corners there/);
   // The same with the piece from it to the corner a curve: a peak on the node that ends the run is the next node's, not its.
   const offCurve = (/** @type {any[]} */ points) => { const p = off(points); return [p[0], p[1], { id: 'hc1', x: 75, y: 0, kind: 'handle' }, { id: 'hc2', x: 90, y: 0, kind: 'handle' }, ...p.slice(2)]; };
-  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), offCurve, 40)), /are not neighbouring corners there/);
+  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), offCurve, 40)), /are not neighboring corners there/);
   // An end 6 wide, under the reach of a corner, with a node more on a wall: its two nodes share one corner.
   assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(400, 6), more, 6)), /use a lighter weight or fewer strands in the glyph \(the nodes of Light~i1/);
 });

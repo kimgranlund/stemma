@@ -780,16 +780,12 @@ const NEVER = /\b(?:seamless\w*|powerful\w*|revolutionary|intelligent\w*|magic(?
 const BRITISH = /(?<![#\w]|--)(?:(?:multi|re|un|dis)?colour\w*|grey\w*|(?:off-?|re)?centre[sd]?|(?:re)?centring|licence[sd]?|behaviours?|neighbour\w*|(?:un)?favour\w*|(?:un)?flavour\w*|honour\w*|cancell(?:ed|ing)|(?:un|re)?labell(?:ed|ing)|(?:un|re)?modell(?:ed|ing)|travell\w+|catalogue[sd]?|judgements?|artefacts?|misspelt|spelt|learnt|whilst|(?:kilo|milli|centi)?metres?|fibres?|theatres?|defence|offence|ageing|programmes?|(?:un|re|de)?(?:normal|optim|organ|recogn|minim|maxim|initial|custom|emphas|summar|general|visual|special|standard|synchron|apolog|random|categor|symbol|equal|final|harmon|priorit|real|raster|vector)is(?:e[sdr]?|ing|ation)|analys(?:e[d]?|ing))\b/i;
 /** Texts whose spelling waits, by the start of their key, each with its reason; one goes from this list with the change that mends it. */
 const SPELLING_WAITS = [
-  ['src/', 'the interface with Codex, the rest with the vocabulary in a change of its own (X9)'],
+  ['src/ui/', 'the interface, with Codex'],
+  ['src/canvas/', 'the same'],
   ['design-system/', 'the guide, with Codex'],
-  ['op ', "an operation's summary, which the vocabulary repeats"],
-  ['scheme ', 'the vocabulary, a shared contract (X9)'],
-  ['concept ', 'the same'],
   ['index.html', 'the editor, with Codex'],
   ['docs/INTENT.md', "a principle's wording is Kim's to change"],
 ];
-/** What the agent reads waits for nothing: a word mended there later asks for a new run (X10). */
-const AGENT_READS = ['src/skills/', 'src/tools/'];
 /** The words of a line without what no reader sees: code in backticks, link targets, and the attributes that hold names. */
 const spokenWords = (/** @type {string} */ text) => text.replace(/`[^`\n]*`/g, ' ').replace(/\]\([^)\s]*\)/g, '] ').replace(/https?:\/\/\S+/g, ' ')
   .replace(/\s(?:class|id|href|src|for|name|value|aria-(?:labelledby|describedby|controls)|data-[\w-]+)=(?:"[^"]*"|'[^']*'|…)/g, ' ');
@@ -799,20 +795,20 @@ const voice = {
   criteria: 'N11',
   input: visibleTexts,
   scan: ({ labels = [], strings = [], pages = [] }) => [...labels, ...strings, ...pages].flatMap((x) => {
-    const place = x.key.replace(/^text /, ''), waits = !AGENT_READS.some((at) => place.startsWith(at)) && SPELLING_WAITS.some(([at]) => place.startsWith(at));
+    const place = x.key.replace(/^text /, ''), waits = SPELLING_WAITS.some(([at]) => place.startsWith(at));
     const text = spokenWords(x.text), never = text.match(NEVER)?.[0], british = waits ? null : text.match(BRITISH)?.[0], at = x.where ?? x.key;
     return [...(never ? [{ key: x.key, message: `${at}: "${never}" is a word Stemma never uses; say what it does (docs/voice.md)` }] : []),
       ...(british ? [{ key: x.key, message: `${at}: "${british}" is British spelling; what people read is American (docs/voice.md)` }] : [])];
   }),
   bad: {
-    labels: [{ key: 'op x', text: 'Magically mend the outline.' }, { key: 'op fine', text: 'Set the colour label; its spelling waits.' }],
+    labels: [{ key: 'op x', text: 'Magically mend the outline.' }, { key: 'op y', text: "Set a glyph's colour label." }, { key: 'concept treatment:x', text: "Cuts along the stroke's centre line." }],
     strings: proseStrings("// a powerful comment is fine\nshow('A seamless join of two strokes');\nconst id = 'magic';\nshow('Neighbours of the glyph wait');\n").map((x) => ({ key: x.text.startsWith('A seam') ? 'text src/ui/x.js' : 'text src/ui/fine.js', text: x.text })),
     pages: [['A powerful editor'], ['AI-powered drawing'], ['the damned node'], ['Set the colour'], ['Grey lines'], ['the centre line'], ['off-centre'], ['its neighbouring nodes'], ['a labelled step'], ['Your judgement'], ['It recognises a stem'], ['[UI colours](docs/ui-colors.md)'], ['two-colour'], ['an unmodelled value'], ['CFF-flavoured'], ['a world class editor'],
-      ['its favourite nodes', 'text src/skills/builtin/x.md'], ['a labelled handle', 'text src/tools/x.js'],
+      ['its favourite nodes', 'text src/skills/builtin/x.md'], ['a labelled handle', 'text src/tools/x.js'], ['not neighbouring corners', 'text src/core/x.js'], ['a grey canvas', 'text src/canvas/x.js'],
       ['a color, gray, the center, a neighbor, labeled, towards, two analyses; var(--colour) and `--colour` in [a page](docs/colour.md); <a class="colour" href="#colour" aria-labelledby="t">Type</a>', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
   },
   exact: true,
-  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15', 'text src/skills/builtin/x.md', 'text src/tools/x.js'],
+  expect: ['op x', 'op y', 'concept treatment:x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15', 'text src/skills/builtin/x.md', 'text src/tools/x.js', 'text src/core/x.js'],
 };
 
 /** Object keys written as `name:` in code (comments left out), as glossary entries. */

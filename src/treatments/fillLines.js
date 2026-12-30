@@ -56,7 +56,7 @@ export const fillLines = {
       weight: { description: "Line weight: 6, '0.08stem', '0.6%em', or { Light: 5, Bold: 8 }" },
       inset: { description: "Gap left at the outline and the counter, for concentric and flow: 0, '0.05stem', or per master" },
       angle: { type: 'number', minimum: 0, maximum: 180, description: 'For hatch: the lines\' direction in degrees, counterclockwise from horizontal' },
-      step: { description: "For hatch: line centre to centre, at right angles to the lines: 14, '0.2stem', or per master" },
+      step: { description: "For hatch: line center to center, at right angles to the lines: 14, '0.2stem', or per master" },
     },
     additionalProperties: false,
   },
@@ -264,7 +264,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const ids = new Set(own.points.map((/** @type {any} */ p) => p.id));
     if (caps.caps.flat().some((/** @type {string} */ id) => !ids.has(id))) return `${name} does not have the end nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
     if (nodesOf(own) === nodesOf(ref)) return why;
-    if (!endsStay(stroke, caps, upm / 100)) return `the nodes of ${name} are not the first master's in number or order, and the stroke's end nodes in ${where} are not neighbouring corners there, so its strands cannot run between the same ends; make the layers compatible first`;
+    if (!endsStay(stroke, caps, upm / 100)) return `the nodes of ${name} are not the first master's in number or order, and the stroke's end nodes in ${where} are not neighboring corners there, so its strands cannot run between the same ends; make the layers compatible first`;
     return `${why} (the nodes of ${name} are not the first master's in number or order)`;
   };
   for (const part of parts) {
@@ -669,7 +669,7 @@ function spokesOf(part) {
     const c = inner ? inner[i] : /** @type {{ at: Vec }} */ (deep).at;
     // A spoke may touch the outline only at its own ends.
     if (walls.some((w) => crosses(lerp(o, c, 1e-3), lerp(o, c, counter ? 1 - 1e-3 : 1), w))) {
-      return { reason: counter ? 'the counter is too far off centre for straight lines across the stroke' : 'the shape has a waist or a hollow, so rings cannot go round its deepest point' };
+      return { reason: counter ? 'the counter is too far off center for straight lines across the stroke' : 'the shape has a waist or a hollow, so rings cannot go round its deepest point' };
     }
     const a = new Float64Array(SAMPLES), b = new Float64Array(SAMPLES);
     for (let k = 0; k < SAMPLES; k++) {

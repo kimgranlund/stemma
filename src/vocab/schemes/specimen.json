@@ -11,13 +11,13 @@
    "altLabel": [
     "specimen record"
    ],
-   "definition": "Everything Stemma knows about one reference: its source and licence notes, its panels and glyphs with their measures, its distinctive traits and its rubric scores, each marked measured, judged or stated."
+   "definition": "Everything Stemma knows about one reference: its source and license notes, its panels and glyphs with their measures, its distinctive traits and its rubric scores, each marked measured, judged or stated."
   },
   {
    "id": "specimen:specimen-panel",
    "code": "specimenPanel",
    "prefLabel": "specimen panel",
-   "definition": "A rectangle of a specimen page on its own flat colour that shows one thing, such as a character set or a close-up."
+   "definition": "A rectangle of a specimen page on its own flat color that shows one thing, such as a character set or a close-up."
   },
   {
    "id": "specimen:panel-kind",
@@ -422,7 +422,7 @@
    "id": "specimen:spacing-rhythm",
    "code": "spacingRhythm",
    "prefLabel": "spacing rhythm",
-   "definition": "How evenly the glyphs of a set line are spaced: the gap between neighbours over the stem width.",
+   "definition": "How evenly the glyphs of a set line are spaced: the gap between neighbors over the stem width.",
    "broader": [
     "specimen:rubric-category"
    ],

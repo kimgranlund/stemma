@@ -68,7 +68,7 @@ export function compareMasks(ref, drawn, width, height, win, tf, { maxDifference
 }
 
 const PALETTE = /** @type {[number, number, number][]} */ ([[255, 255, 255], [64, 64, 64], [47, 111, 255], [229, 56, 59], [190, 190, 190]]);
-export const DIFF_LEGEND = 'dark grey: shared ink; blue: ink only the reference has (missing from the outline); red: ink only the outline has (extra); grey line: the baseline';
+export const DIFF_LEGEND = 'dark gray: shared ink; blue: ink only the reference has (missing from the outline); red: ink only the outline has (extra); gray line: the baseline';
 
 /**
  * The diff image of a pixel box as PNG bytes, fitted to longEdge pixels.

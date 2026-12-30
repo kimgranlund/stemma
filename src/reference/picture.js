@@ -41,7 +41,7 @@ const MOST_ENLARGED = 28;
 const PAPER = 255, GUIDE = 208, GAP = 150;
 const SHARED = [64, 64, 64], ONLY_BEFORE = [47, 111, 255], ONLY_AFTER = [229, 56, 59];
 /** What the third panel's colours mean. */
-export const CHANGE_LEGEND = 'dark grey: ink in both; blue: ink only before (removed); red: ink only after (added)';
+export const CHANGE_LEGEND = 'dark gray: ink in both; blue: ink only before (removed); red: ink only after (added)';
 
 /**
  * @typedef {{ width: number, height: number, unitsPerPixel: number, left: number, top: number }} PictureFrame

@@ -171,6 +171,6 @@ test('a .glyphs colour that is neither a label nor RGBA is listed as not importe
   const src = await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url), 'utf8');
   assert.equal(src.split('\ncolor = 10;').length, 2, 'the fixture has one glyph with label 10');
   const { tree, report } = readGlyphs(src.replace('\ncolor = 10;', '\ncolor = (1,2);'), { fileName: 'odd.glyphs' });
-  assert.equal(report.notImported?.['glyph color that is neither a label nor an RGBA colour'], 1);
+  assert.equal(report.notImported?.['glyph color that is neither a label nor an RGBA color'], 1);
   assert.ok(![...tree].some(([p, t]) => /glyphs\/a\.sc\.glif$/.test(p) && String(t).includes('markColor')), 'no mark colour is written');
 });
