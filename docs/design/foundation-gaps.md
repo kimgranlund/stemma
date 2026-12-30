@@ -105,25 +105,30 @@ Lane: deep (#1277). A font's file may use `__proto__` or `constructor` as a kern
 |---|---|---|
 | `addMaster copy=interpolate` | refused (#1276) | the pair is missing from the new master, with nothing said |
 | `transformKerning from=…`, into a master without the row or pair | refused (#1276) | `__proto__` is missing, and with `keep=true` `constructor` too |
-| `tidyKerning compress=true` | refused (#1276) where the pair stays | the pair stays, but is not moved to its group as another name's is |
-| `deleteGlyph` of any glyph with a pair, and `renameGlyph` where kerning stands under the new name | a row `__proto__` is gone, with nothing said | kept |
-| `renameGlyph` of a glyph called `constructor` with no kerning, to a name that has some | that kerning is gone, where another glyph takes it on | the same |
-| `explainPair` (the kerning panel, `kerning n constructor`) | right | not a number, where the row has no such pair |
+| `tidyKerning compress=true` | refused (#1276) where the pair stays | the pair stays, but is not moved to its group as another name's is, also where the name is only in a group |
+| `tidyKerning` | every pair of `__proto__` is deleted, though a UFO can still have the glyph | the same |
+| `deleteGlyph` of any glyph with a pair; `renameGlyph` and `renameGlyphs` where kerning stands under the new name | a row `__proto__` is gone, with nothing said | kept |
+| `renameGlyph` and `renameGlyphs` of a glyph called `constructor` with no kerning, to a name that has some | that kerning is gone, where another glyph takes it on | the same |
+| `deleteKerningPair` where there is no such pair | refused, as another name is | says that it deleted one |
+| an accept that runs its steps again after the kerning changed | rows named by the engine's own text, in every master, or a refusal in those words | the same |
+| `explainPair` (the kerning panel, `kerning n constructor`) | right, but for a second glyph called `name` or `length` | not a number, where the row has no such pair |
 
-1. Each reads and writes an entry of the table's own: one function in `src/core/kerning.js` gives a pair's own value, and `explainPair`, `inPairs`, `effectiveKern`, the copy and Compress ask it; rows are made with `rowOf`, and `deleteFromKerning` builds its table with `Object.fromEntries`. The three refusals go, with their advice to run `tidyKerning`, which deletes the rows. `src/core/kerning.js` changes in the same pull request, since Compress reads through `explainPair` and would change without its mark otherwise.
-2. A saved script. Five operations give another font than they did: all in the table but `explainPair`, which only reads. An act with one of them says `# kerning is kept under every name` before it where a master's kerning has a side, or the act's own arguments hold a word, that every object has. The mark makes the file format 14, since 0.4.1 reads 13 and would leave the pair out. The check is in `src/agent/apartNames.js` and looks at the font and the steps before they run, beside `keepEntry`: at an edit, a gesture, an accept, and a plan or a try, which only a failed act is marked for. So no operation has to say it, and nothing in `src/core/` but the kerning changes.
-3. What a replay does with such an act:
+1. Each reads and writes an entry of the table's own. One function in `src/core/kerning.js` gives a pair's own value, for `explainPair`, `inPairs`, `effectiveKern`, the copy, Compress, `deleteKerningPair` and the panels; rows are made with `rowOf` and a pair is put with `putOwn` (`src/core/model.js`, exported for it); `deleteFromKerning` builds its table with `Object.fromEntries`; an accept looks a renamed glyph up with `Object.hasOwn`. The three refusals go, with their advice to run `tidyKerning`. `tidyKerning` keeps the pairs of `__proto__`: a font here never has that glyph, so that it is missing says nothing about the designer's file. `src/core/` changes in the same pull request, since Compress reads through `explainPair` and would change without its mark otherwise (X9 warns, and the pull request says so).
+2. A saved script says `# kerning is kept under every name` before an act that runs an operation on the font, or accepts a proposal, where a name every object has is a glyph's, a side of a pair or in a kerning group, or is a word or a key at any depth of the act's steps. So no list of operations has to be kept: `scope: 'font'` is what the registry says of each. It takes in the acts whose steps hold an entry called `__proto__`, whatever they work on, which had `# values are kept apart by glyph` since the first part and in no release: 0.4.1 runs an act with that line and loses the entry in the ones after it. The mark makes the file format 14, which 0.4.1 refuses.
+3. The check is in `src/agent/apartNames.js` in place of `keepEntry`. It looks at the font and the steps before they run: at an edit, a plan, a gesture, and an accept, its tries among them, so that a replayed `answer` stops before it rejects the other variants. An `explain` works in a session of its own, which gets the act it belongs to as it gets the way to blend: that act's script takes the mark, and whether it is a replay counts.
+4. What a replay does with such an act:
 
 | The saved line | What it did then | What a replay does |
 |---|---|---|
 | run, with the new mark | kept the row and the pair | the same |
-| run, no mark (any version before) | lost a pair or a row, or wrote on what all objects share | stops before it runs, and names the line to add |
-| run, with `# values are kept apart by glyph` alone (0.4.1 and after) | lost a pair, in an act marked for another reason | stops in the same way |
-| failed, with that mark (0.4.1's refusal) | nothing | fails again, by the stop, so the acts after it land as they did |
-| failed, with no mark (0.4.0 and before) | could write on what all objects share before it failed | stops, as it does today |
-| `accept`, `explain` | as the act they run | the same rows; an `accept` of a proposal saved with the project stops without the mark, though it may only land what was shown |
+| run, no mark (any version before) | could lose a pair or a row, or write on what all objects share | stops before it runs, and names the line to add |
+| run, with `# values are kept apart by glyph` alone (0.4.1 and after) | could lose a pair, in an act marked for another reason | stops in the same way |
+| failed, with that mark (0.4.1's refusal), `explain` among them | nothing | fails again, by the stop, so the acts after it land as they did |
+| failed, with no mark (0.4.0 and before) | could write on what all objects share before it failed | stops, and names the older line, with which it fails as it did |
 
-4. Fixtures: the target master has neither the row nor the pair; each operation with each of `constructor` and `__proto__` on each side gives what it gives for a name no object has, by name exchanged; nothing is written on what all objects share. Each row of the second table is a test. The assertion of `test/ownNames.test.js` that an act with the older mark is refused turns into the third row's.
+An act stops also where it would have given the same font: a new master by `copy=outlines`, a scale in place, a deleted glyph in a font whose pairs name `constructor`, or an accept that only lands what was shown. Which acts those are is not kept apart, since such a font is rare, the stop changes nothing, and it says what to do.
+
+5. Fixtures: the target master with neither row nor pair, and with the row alone; `keep=true` with the pair there; each operation of the first table with each of `constructor`, `toString` and `__proto__` on each side and in a group alone gives what it gives for a name no object has, but for `tidyKerning` and `__proto__`; an accept run again after a change of the kerning; an edit whose first step brings the name; nothing is written on what all objects share. Each row of the second table is a test, from the text a 0.4.1 wrote, with `explain` and `answer`; so are both saved copies of the script. The assertion of `test/ownNames.test.js` that an act with the older mark is refused turns into the third row's.
 
 **Fourth part: the messages** that show the engine's words, and a master and an axis with such a name.
 
