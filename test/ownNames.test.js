@@ -8,7 +8,7 @@ import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { runToolLine, runCommand } from '../src/agent/cli.js';
 import { replayScript, scriptHeader, readScriptHeader, APART_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
-import { settingsOf } from '../src/core/model.js';
+import { clone, settingsOf } from '../src/core/model.js';
 import { decide } from '../src/core/policy.js';
 import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
@@ -221,6 +221,22 @@ const kerned = (name) => {
   for (const m of font.masters) { m.groups = {}; m.kerning = JSON.parse(`{"${name}":{"reviewThreshold":100000,"keys":5},"n":{"o":-10}}`); }
   return font;
 };
+test('a copy of the model and a scaling keep an entry under a name every object has, as an entry of its own', () => {
+  for (const name of ['constructor', '__proto__']) {
+    const text = `{"a":[{"${name}":{"o":-20,"${name}":5}}],"${name}":["n"]}`, from = JSON.parse(text), copy = clone(from);
+    assert.equal(JSON.stringify(copy), text);
+    assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+    assert.notEqual(Object.getOwnPropertyDescriptor(copy, name)?.value, Object.getOwnPropertyDescriptor(from, name)?.value, 'a copy, not the same list');
+    const font = kerned(name), text2 = JSON.stringify(font.masters[0].kerning);
+    font.masters[0].kerning = JSON.parse(`{"${name}":{"o":-20,"${name}":5},"n":{"${name}":-10}}`);
+    const { kerning } = registry.apply(font, { op: 'transformKerning', args: { factor: 2, masters: ['Light'] } }).font.masters[0];
+    assert.equal(JSON.stringify(kerning), `{"${name}":{"o":-40,"${name}":10},"n":{"${name}":-20}}`);
+    assert.equal(Object.getPrototypeOf(kerning), Object.prototype);
+    assert.equal(JSON.stringify(font.masters[1].kerning), text2, 'the other master is as it was');
+    assert.deepEqual(spoiled(), []);
+  }
+});
+
 /** A blend over such kerning, and a copy of it. @type {{ op: string, args: any }[]} */
 const OVER = [
   { op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } },
