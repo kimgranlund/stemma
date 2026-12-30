@@ -757,7 +757,7 @@ export function register(registry) {
   registry.define({
     name: 'offsetPaths',
     namespace: 'path',
-    summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), corners mitred, same points so masters stay compatible. horizontal and vertical give stems and horizontals their own distance (horizontal 20 vertical 0 for a condensed master, horizontal 0 vertical -10 for contrast). Derive a Bold by running it in the Bold master only.',
+    summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), corners mitered, same points so masters stay compatible. horizontal and vertical give stems and horizontals their own distance (horizontal 20 vertical 0 for a condensed master, horizontal 0 vertical -10 for contrast). Derive a Bold by running it in the Bold master only.',
     args: {
       type: 'object',
       properties: {

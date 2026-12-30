@@ -20,7 +20,7 @@ import { refusal } from '../surfaces/index.js';
 /** The surface capability the tool cannot run without. */
 const NEEDS = Object.freeze(['render:png']);
 
-const DESCRIPTION = `A picture of one glyph in one master, as a PNG image: black ink on white, as the font draws it (live treatments and components drawn in), with grey lines for the baseline, the x-height, the cap height and the two sides of the advance width. With a proposal it shows three panels, left to right: the glyph before, after, and the difference (${CHANGE_LEGEND}); the glyph may be one the proposal changes or one built from a glyph it changes. With pixels, and a glyph or a text, it shows the letters as they come out at that many pixels per em, each pixel enlarged, in plain grey with no hinting. The text beside the image says how pixels map to font units. Use it to look at a shape or to judge a proposal before the designer accepts it. Effect: read-only.`;
+const DESCRIPTION = `A picture of one glyph in one master, as a PNG image: black ink on white, as the font draws it (live treatments and components drawn in), with gray lines for the baseline, the x-height, the cap height and the two sides of the advance width. With a proposal it shows three panels, left to right: the glyph before, after, and the difference (${CHANGE_LEGEND}); the glyph may be one the proposal changes or one built from a glyph it changes. With pixels, and a glyph or a text, it shows the letters as they come out at that many pixels per em, each pixel enlarged, in plain gray with no hinting. The text beside the image says how pixels map to font units. Use it to look at a shape or to judge a proposal before the designer accepts it. Effect: read-only.`;
 
 const INPUT_SCHEMA = Object.freeze({
   type: 'object',

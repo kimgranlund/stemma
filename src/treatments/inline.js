@@ -62,7 +62,7 @@ const BLENDED_WALL = 0.5; // the part of a wall the channel keeps between two ma
 export const inline = {
   id: 'inline',
   label: 'Inline',
-  summary: 'Cut one channel of the paper colour along each stroke\'s centre line, through its junctions; the outline stays.',
+  summary: 'Cut one channel of the paper color along each stroke\'s center line, through its junctions; the outline stays.',
   appliesTo: 'shapes (the whole glyph or one path)',
   targetKind: 'shape',
   params: {
@@ -70,7 +70,7 @@ export const inline = {
     properties: {
       width: { description: "The channel's width: 12, '0.15stem', '1.2%em', or { Light: 6, Bold: 14 }" },
       end: { type: 'string', enum: ['stop', 'through'], description: 'stop short of a terminal (the default), or run through it' },
-      offset: { description: 'Sideways from the centre line: left of a stroke read left to right or bottom to top, outward on a ring' },
+      offset: { description: 'Sideways from the center line: left of a stroke read left to right or bottom to top, outward on a ring' },
       endWall: { description: 'Ink left at a stopped end; by default as thick as the side walls there' },
     },
     additionalProperties: false,

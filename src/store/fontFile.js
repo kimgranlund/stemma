@@ -29,7 +29,7 @@ import { drain } from '../core/slices.js';
 import { ulidRun } from '../core/ids.js';
 
 /** What a table not read here holds, for the report. */
-const TABLE_WORDS = { GPOS: 'kerning and mark positioning', GSUB: 'glyph substitution features', GDEF: 'glyph classes', BASE: 'baselines', VORG: 'vertical origins', vhea: 'vertical metrics', vmtx: 'vertical metrics', STAT: 'style attributes', DSIG: 'a digital signature', meta: 'metadata', COLR: 'colour layers', CPAL: 'colour palettes', 'SVG ': 'SVG colour glyphs', sbix: 'bitmap glyphs', gasp: 'rasterizer hints' };
+const TABLE_WORDS = { GPOS: 'kerning and mark positioning', GSUB: 'glyph substitution features', GDEF: 'glyph classes', BASE: 'baselines', VORG: 'vertical origins', vhea: 'vertical metrics', vmtx: 'vertical metrics', STAT: 'style attributes', DSIG: 'a digital signature', meta: 'metadata', COLR: 'color layers', CPAL: 'color palettes', 'SVG ': 'SVG color glyphs', sbix: 'bitmap glyphs', gasp: 'rasterizer hints' };
 
 /**
  * The UFO's files as text, .glif files included: { tree, report }.

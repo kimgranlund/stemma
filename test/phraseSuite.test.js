@@ -105,7 +105,8 @@ const accepted = {
   // 25 December 2026: a scope note was added to each (how to tell it from its neighbours); every answer still holds.
   'specimen:ball-terminal': 'sha256:c55ef5947b4e6a32f0442cefa10e81fe84ab39a73208df6c5ed8e7595752c920',
   'specimen:observed-inline': 'sha256:84501a3c0a44c80f0d88e0e8dc8338dc851610589d1076a890544d94d20dd565',
-  'treatment:inline': 'sha256:d323f1b3608b53fe8d4eee489268f58dcf9c29c46fea6633669eaef34fa9d71b',
+  // 30 December 2026: its definition took American spelling (color, center) and nothing else since the note above; every answer still holds.
+  'treatment:inline': 'sha256:edffaed0d5df3c76c348ed3704f66f7d124f305d3c2eccff1c82fd157418d983',
 };
 
 test('the concepts edition 1 names still mean the same in the vocabulary of today', () => {

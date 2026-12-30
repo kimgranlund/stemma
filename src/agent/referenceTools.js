@@ -525,10 +525,10 @@ export function referenceTools(shared) {
     if (!att) throw new Error(`reference specimen: no image sha256:${hash} in this chat or this project. Send it in the chat first.`);
     const id = input.id ?? `specimen-${hash.slice(0, 8)}`;
     const project = records(), prior = project.get(id);
-    if (prior && input.replace !== true) throw new Error(`reference specimen: ${id} is already a record, with its labels and judgements; label it, pick another id, or pass replace: true to read it again from scratch`);
+    if (prior && input.replace !== true) throw new Error(`reference specimen: ${id} is already a record, with its labels and judgments; label it, pick another id, or pass replace: true to read it again from scratch`);
     const today = new Date().toISOString().slice(0, 10);
     const given = input.source ?? {};
-    const source = { url: null, title: id, captured: today, how: 'image sent in the chat', licence: 'not stated', ...(given.url ? {} : { note: 'source not given; ask the person for the page address, designer and licence' }), ...given };
+    const source = { url: null, title: id, captured: today, how: 'image sent in the chat', licence: 'not stated', ...(given.url ? {} : { note: 'source not given; ask the person for the page address, designer and license' }), ...given };
     const img = await decodeImage(att.bytes);
     const rec = ingestSpecimen(img, { id, source, hash: `sha256:${hash}` });
     // A lettering composition is a setting, but its shapes are what there is to label: shown too, after detail panels.

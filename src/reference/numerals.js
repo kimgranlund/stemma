@@ -97,7 +97,7 @@ export async function extractNumerals(record, { images, decode, sourceId, releas
   }
   if (originals.length !== page.images.length) throw new Error('images needs the original bytes for every page');
   for (const [i, bytes] of originals.entries()) {
-    if (await digestOf(bytes) !== page.images[i].hash) throw new Error(`images[${i}].hash changed; ingest the new capture before labelling`);
+    if (await digestOf(bytes) !== page.images[i].hash) throw new Error(`images[${i}].hash changed; ingest the new capture before labeling`);
   }
   const observations = [];
   /** @type {Flag[]} */

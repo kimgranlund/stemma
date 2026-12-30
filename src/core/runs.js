@@ -70,7 +70,7 @@ function extractRuns(layer, selection) {
     if (runs.some((r) => r.closed && r.path === path.id)) continue;
     return { error: p.kind === 'handle'
       ? `${p.id} is a handle without its segment; select both nodes of a segment to copy it`
-      : `${p.id} is a node with no selected segment next to it; select a neighbouring node too, or the whole path` };
+      : `${p.id} is a node with no selected segment next to it; select a neighboring node too, or the whole path` };
   }
   return { runs };
 }
@@ -133,7 +133,7 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0, view } = {
     if (odd) { left.push(`the anchor ${name} was not copied, as ${odd.label} has ${all(odd).length ? 'more than one' : 'none'} of that name`); continue; }
     steps.push({ op: 'addAnchor', args: { name, x: each((at) => /** @type {{ x: number }} */ (own(at)).x + dx), y: each((at) => /** @type {{ y: number }} */ (own(at)).y + dy) } });
   }
-  if (!steps.length) return { error: left.join('; ') || 'nothing to copy: select whole paths, two or more neighbouring nodes, or anchors' };
+  if (!steps.length) return { error: left.join('; ') || 'nothing to copy: select whole paths, two or more neighboring nodes, or anchors' };
   return { steps, left };
 }
 

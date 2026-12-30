@@ -428,7 +428,7 @@ export function register(registry) {
     name: 'setGlyphProperties',
     namespace: 'glyph',
     scope: 'font',
-    summary: "Set a glyph's colour label (0-11), tags or note.",
+    summary: "Set a glyph's color label (0-11), tags or note.",
     args: {
       type: 'object',
       properties: {

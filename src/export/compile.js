@@ -275,7 +275,7 @@ const AUTOHINT_TTF = 'autohint adds CFF hints, so it is for export otf only; Tru
  * @param {number} count
  */
 function cidNote(count) {
-  return `${count.toLocaleString('en-US')} glyphs: more glyph names than a CFF-flavoured .otf can hold (about 64,600, a few less for the font's own names), so the .otf is CID-keyed and carries no glyph names. Drawing, shaping and character mapping are unchanged; other editors show the glyphs as cid00001 and so on, and a sample compare matches characters by the cmap without comparing glyph names, so a /name is not found in it. A .ttf keeps its names up to 65,278 custom names.`;
+  return `${count.toLocaleString('en-US')} glyphs: more glyph names than a CFF-flavored .otf can hold (about 64,600, a few less for the font's own names), so the .otf is CID-keyed and carries no glyph names. Drawing, shaping and character mapping are unchanged; other editors show the glyphs as cid00001 and so on, and a sample compare matches characters by the cmap without comparing glyph names, so a /name is not found in it. A .ttf keeps its names up to 65,278 custom names.`;
 }
 
 function fontBBox(glyphs) {

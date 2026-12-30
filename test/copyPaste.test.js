@@ -240,7 +240,7 @@ test('an anchor that a source lacks and a component are said', () => {
     u.pick(...u.points(), 'c1');
     assert.equal(u.press('c'), 'Copied 1 run from s (1 closed, 0 open); the selected component was not copied');
     u.pick('c1');
-    assert.equal(u.press('c'), 'Copy: nothing to copy: select whole paths, two or more neighbouring nodes, or anchors');
+    assert.equal(u.press('c'), 'Copy: nothing to copy: select whole paths, two or more neighboring nodes, or anchors');
   } finally { u.dispose(); }
 });
 

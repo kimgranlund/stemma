@@ -75,7 +75,7 @@ export function* readFontSteps(bytes) {
 /** @param {Uint8Array} bytes */
 function* readFont(bytes) {
   const { flavor, tables } = readSfnt(bytes);
-  if (flavor !== 'OTTO') throw new Error('This font has TrueType outlines (.ttf); Stemma opens CFF-flavoured .otf fonts so far.');
+  if (flavor !== 'OTTO') throw new Error('This font has TrueType outlines (.ttf); Stemma opens CFF-flavored .otf fonts so far.');
   for (const tag of ['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'CFF ']) if (!tables.has(tag)) throw new Error(`This font has no ${tag.trim()} table, so it cannot be opened.`);
   const view = (tag) => { const b = tables.get(tag); return b ? new DataView(b.buffer, b.byteOffset, b.byteLength) : null; };
 

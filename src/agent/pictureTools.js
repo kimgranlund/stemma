@@ -121,7 +121,7 @@ export function pictureTools(shared) {
       // One panel's grid, so a pixel can be read as a font unit and back; every panel has the same one.
       panel: { width: f.width, height: f.height, gap: picture.gap, unitsPerPixel: round(f.unitsPerPixel), left: round(f.left, 1), top: round(f.top, 1) },
       advanceWidth: proposal && widths.length === 2 && widths[0] !== widths[1] ? { before: widths[0], after: widths[1] } : widths[0],
-      shows: `black: ink; grey lines: baseline, x-height, cap height, x = 0 and the advance width. Pixel (c, r) of a panel is font unit (left + c × unitsPerPixel, top − r × unitsPerPixel).${proposal ? ` Difference: ${CHANGE_LEGEND}.` : ''}`,
+      shows: `black: ink; gray lines: baseline, x-height, cap height, x = 0 and the advance width. Pixel (c, r) of a panel is font unit (left + c × unitsPerPixel, top − r × unitsPerPixel).${proposal ? ` Difference: ${CHANGE_LEGEND}.` : ''}`,
       ...(notes.length ? { note: notes.join(' ') } : {}),
     } };
   }
@@ -179,7 +179,7 @@ export function pictureTools(shared) {
       image: { width: drawn.width, height: drawn.height, type: 'image/png' },
       drawn: { width: pixel.width, height: pixel.height, enlarged, unitsPerPixel: round(pixel.unitsPerPixel), baseline: pixel.baseline },
       glyphs: word.map(({ glyph, x }) => ({ glyph, x: column(x) })),
-      shows: `The size as it is, ${pixel.width} × ${pixel.height} pixels, each drawn as a square of ${enlarged}. A pixel is darker the more of it ink covers. x is where a glyph starts, in small pixels from the left edge; the baseline is ${pixel.baseline} small pixels from the top. Positions are not rounded to pixels, so one letter can look different in two places. This is Stemma's own plain grey rendering, with no hinting, so a screen can show it differently.${text === undefined ? '' : ' The word is set from left to right, with kerning and contextual alternates; marks are not attached to their letters.'}`,
+      shows: `The size as it is, ${pixel.width} × ${pixel.height} pixels, each drawn as a square of ${enlarged}. A pixel is darker the more of it ink covers. x is where a glyph starts, in small pixels from the left edge; the baseline is ${pixel.baseline} small pixels from the top. Positions are not rounded to pixels, so one letter can look different in two places. This is Stemma's own plain gray rendering, with no hinting, so a screen can show it differently.${text === undefined ? '' : ' The word is set from left to right, with kerning and contextual alternates; marks are not attached to their letters.'}`,
       ...(inked ? {} : { note: `Nothing is filled: ${alone ?? 'the word'} has no closed path in ${master.name}.` }),
     } };
   }

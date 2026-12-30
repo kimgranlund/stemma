@@ -17,7 +17,7 @@ import { registry } from '../kernel/index.js';
 /** Not a person's: the number the next id takes, and of a layer also whose it is. */
 const OWN = new Set(['id', 'seq', 'idEpoch']), LAYER_OWN = new Set([...OWN, 'glyph', 'masterId']);
 /** @type {Record<string, string>} what a glyph's fields and a layer's are called; any other is one of its settings */
-const WORDS = { name: 'name', unicodes: 'code points', width: 'width', paths: 'drawing', components: 'components', anchors: 'anchors', treatments: 'treatments', alternates: 'alternates', metricsKeys: 'spacing links', backgroundImage: 'background image', tags: 'tags', note: 'note', label: 'colour label', skeleton: 'drawing', anatomy: 'stroke tags' };
+const WORDS = { name: 'name', unicodes: 'code points', width: 'width', paths: 'drawing', components: 'components', anchors: 'anchors', treatments: 'treatments', alternates: 'alternates', metricsKeys: 'spacing links', backgroundImage: 'background image', tags: 'tags', note: 'note', label: 'color label', skeleton: 'drawing', anatomy: 'stroke tags' };
 const LAYERS = new Set(['layers', 'intermediates', 'smartLayers']);
 /** @type {Record<string, string>} what layers that the designer added are called */
 const ADDED = { intermediates: 'intermediate layers', smartLayers: 'part layers' };

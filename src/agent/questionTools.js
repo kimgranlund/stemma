@@ -77,7 +77,7 @@ export function questionTools(shared) {
       if (vs.length && !landsChanges(who)) {
         const others = vs.filter((v) => s.proposals.get(v).by !== who);
         if (others.length) throw new Error(`ask: ${others.join(', ')} ${others.length === 1 ? 'is' : 'are'} not a proposal you made; offer only your own as variants.`);
-        if (choices != null) throw new Error('ask: leave choices out when you give variants; each is labelled with its proposal\'s why.');
+        if (choices != null) throw new Error('ask: leave choices out when you give variants; each is labeled with its proposal\'s why.');
       }
       // A script from before this was refused goes on as it did.
       if (new Set(vs).size < vs.length && !shared.whoNow().replay) throw new Error(`ask: ${vs.find((v, i) => vs.indexOf(v) < i)} is given twice; each variant is a proposal of its own.`);
