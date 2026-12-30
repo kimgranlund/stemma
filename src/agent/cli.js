@@ -144,7 +144,9 @@ export function parseArgs(op, tokens) {
     if (rest.length) {
       if (!Object.hasOwn(args, head)) args[head] = {};
       const whole = args[head];
-      if (typeof whole !== 'object' || whole === null || Array.isArray(whole)) throw twice(key);
+      // An older Stemma let a part change the list, so the words ask for the list and not for the part to go (#1277).
+      if (Array.isArray(whole)) throw new Error(`${op}: ${head} is given a list, and ${key} would change it; write the list as it should be`);
+      if (typeof whole !== 'object' || whole === null) throw twice(key);
       putOwn(/** @type {Record<string, unknown>} */ (whole), part, value);
       if (!parted.has(head)) parted.set(head, key);
     } else {
@@ -260,7 +262,7 @@ export function parseApply(rest) {
       [key, value] = [tok.slice(0, tok.indexOf('=')), tok.slice(tok.indexOf('=') + 1)];
     } else { target.push(tok); continue; }
     if (value === undefined) throw new Error(`apply: --${key} needs a value`);
-    (APPLY_OPTIONS.has(key) ? options : params)[key] = key === 'why' ? value : paramOf(value);
+    putOwn(APPLY_OPTIONS.has(key) ? options : params, key, key === 'why' ? value : paramOf(value));
   }
   if (why && options.why === undefined) options.why = why;
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];

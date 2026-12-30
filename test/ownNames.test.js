@@ -193,9 +193,10 @@ test('no argument of a line is written on what all objects share, so a line cann
 
 test('an argument is given whole or in parts, and a line that gives both is refused in either order (#1277)', () => {
   /** @type {[string, string[], string][]} */
-  const both = [['deleteNodes', ['ids=n2,h5', 'ids.length=1'], 'ids.length'], ['deleteNodes', ['ids=n2,h5', 'ids.length=zz'], 'ids.length'], ['deleteNodes', ['ids=n2', 'ids.x=1'], 'ids.x'], ['deleteNodes', ['ids.x=1', 'ids=n2'], 'ids.x'], ['deleteNodes', ['ids=n2', 'ids.0=n9'], 'ids.0'],
+  const both = [['deleteNodes', ['ids.x=1', 'ids=n2'], 'ids.x'],
     ['setMetricsKey', ['key=null', 'key.glyph=o'], 'key.glyph'], ['setMetricsKey', ['key=H', 'key.factor=0.5'], 'key.factor'], ['setMetricsKey', ['key.glyph=o', 'key.factor=0.5', 'key=H'], 'key.glyph'], ['setMetricsKey', ['key.factor=0.5', 'key={"glyph":"o"}'], 'key.factor']];
   for (const [op, words, part] of both) assert.throws(() => parseArgs(op, words), { message: `${op}: ${part.split('.')[0]} is given a value of its own and ${part}; give only one of the two` }, words.join(' '));
+  for (const part of ['ids.length=1', 'ids.length=zz', 'ids.x=1', 'ids.0=n9']) assert.throws(() => parseArgs('deleteNodes', ['ids=n2,h5', part]), { message: `deleteNodes: ids is given a list, and ${part.split('=')[0]} would change it; write the list as it should be` });
   // Parts beside parts, a part beside JSON it adds to, and a value given again are as they were.
   assert.deepEqual(parseArgs('setMetricsKey', ['key.glyph=o', 'key.factor=0.5']), { key: { glyph: 'o', factor: 0.5 } });
   assert.deepEqual(parseArgs('setMetricsKey', ['key={"glyph":"o"}', 'key.factor=0.5']), { key: { glyph: 'o', factor: 0.5 } });
@@ -213,10 +214,15 @@ test('a part or a parameter called after what every object has is refused where 
       return said;
     };
     const key = (/** @type {string} */ name) => refusal(`edit setMetricsKey glyph=o side=left key.glyph=n key.${name}=5 -- Borrow`);
+    const apply = (/** @type {string} */ words) => refusal(`apply roundCorner "n / all >> outside corner" --radius 10 ${words} -- Round`);
     const tune = (/** @type {string} */ words) => refusal('apply roundCorner "n / all >> outside corner" --radius 10 -- Round', `tune t1 ${words}`);
     assert.match(await key('banana'), /args\.key\.banana is not a known argument \(known: glyph, side, factor, offset\)/);
     assert.match(await tune('--banana 3'), /roundCorner has no param banana/);
+    assert.match(await apply('--banana 3'), /banana/);
+    assert.match(await tune('--clear banana'), /banana/);
     for (const name of [...NAMES, '__proto__']) {
+      assert.equal(await apply(`--${name} 3`), (await apply('--banana 3')).replaceAll('banana', name));
+      assert.equal(await tune(`--clear ${name}`), (await tune('--clear banana')).replaceAll('banana', name));
       assert.equal(await key(name), (await key('banana')).replaceAll('banana', name));
       for (const words of [`--${name} 3`, `${name}=3`]) assert.equal(await tune(words), (await tune('--banana 3')).replaceAll('banana', name), words);
     }
@@ -235,21 +241,30 @@ test('a part or a parameter called after what every object has is refused where 
   } finally { cleanUp(); }
 });
 
-test('an older script stops at a line that gave an argument twice, and gives its font with the words taken out (#1277)', async () => {
+test('an older script stops at a line that gave an argument twice, and gives its font with the line written as it ran (#1277)', async () => {
   const font = createSampleFont();
   const head = scriptHeader({ registry }).replace(/^# stemma-script \d+/, '# stemma-script 13');
-  /** @type {[string, RegExp, string][]} */
+  const pointsOf = (/** @type {any} */ s, /** @type {string} */ g) => s.font.glyphs[g].layers['m-light'].paths.at(-1).points.map((/** @type {any} */ p) => `${p.id} ${p.x} ${p.y}`);
+  const was = createSession({ font, glyph: 'n' });
+  /** What 0.4.1 ran, what the stop says, the line written as it ran, and what 0.4.1 left. @type {[string, RegExp, string, (s: any) => void][]} */
   const lines = [
-    ['edit deleteNodes ids=n2,n3 ids.length=1 --glyph n -- D', /ids is given a value of its own and ids\.length/, 'edit deleteNodes ids=n2 --glyph n -- D'],
-    ['edit setMetricsKey glyph=v side=left key.glyph=n key.constructor=5 -- K', /holds steps with the name constructor/, 'edit setMetricsKey glyph=v side=left key.glyph=n -- K'],
+    ['edit deleteNodes ids=n2,n3 ids.length=1 --glyph n -- D', /ids is given a list, and ids\.length would change it; write the list/, 'edit deleteNodes ids=n2 --glyph n -- D', (s) => assert.deepEqual(['n2', 'n3'].map((id) => pointsOf(s, 'n').some((/** @type {string} */ p) => p.startsWith(`${id} `))), [false, true])],
+    ['edit moveNodes ids=n2,n3 ids.1=n4 dx=10 dy=0 --glyph n -- M', /ids is given a list, and ids\.1 would change it/, 'edit moveNodes ids=n2,n4 dx=10 dy=0 --glyph n -- M', (s) => {
+      const [from, to] = [pointsOf(was, 'n'), pointsOf(s, 'n')];
+      assert.deepEqual(from.filter((/** @type {string} */ p, /** @type {number} */ i) => p !== to[i]).map((/** @type {string} */ p) => p.split(' ')[0]).filter((/** @type {string} */ id) => id.startsWith('n')), ['n2', 'n4']);
+    }],
+    ['edit addStroke points=[[100,0],[100,500]] points.1=[300,500] width=80 --glyph o -- S', /points is given a list, and points\.1 would change it/, 'edit addStroke points=[[100,0],[300,500]] width=80 --glyph o -- S', (s) => assert.ok(pointsOf(s, 'o').some((/** @type {string} */ p) => Number(p.split(' ')[1]) > 250))],
+    ['edit setMetricsKey glyph=v side=left key.glyph=n key.constructor=5 -- K', /holds steps with the name constructor/, 'edit setMetricsKey glyph=v side=left key.glyph=n -- K', (s) => assert.deepEqual(s.font.glyphs.v.metricsKeys, { left: { glyph: s.font.glyphs.n.id, side: 'left' } })],
   ];
-  // The line of format 14, which that stop asks for, leads to the one that names the argument.
-  assert.match((await replayOn(font, `${scriptHeader({ registry })}\n${KERN_MARK}\n${lines[1][0]}\n`)).failures[0], /args\.key\.constructor is not a known argument/);
-  for (const [line, says, mended] of lines) {
+  // The line of format 14, which the last stop asks for, leads to the one that names the argument.
+  assert.match((await replayOn(font, `${scriptHeader({ registry })}\n${KERN_MARK}\n${lines[3][0]}\n`)).failures[0], /args\.key\.constructor is not a known argument/);
+  for (const [line, says, mended, left] of lines) {
     const { failures } = await replayOn(font, `${head}\n${line}\n`);
     assert.equal(failures.length, 1, line);
     assert.match(failures[0], says);
-    assert.deepEqual((await replayOn(font, `${head}\n${mended}\n`)).failures, []);
+    const after = await replayOn(font, `${head}\n${mended}\n`);
+    assert.deepEqual(after.failures, []);
+    left(after.s);
   }
 });
 
