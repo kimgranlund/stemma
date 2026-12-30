@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
+import { unlistedGlyphFiles } from '../src/store/glyphFiles.js';
 import { setup } from './support/files.js';
 import { parsePlist } from '../src/formats/plist.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
-import { richFont } from './support/problemKinds.js';
+import { PLIST, richFont, withLayer } from './support/problemKinds.js';
 
 const ROOT = 'StemmaTest.stemma/';
 const text = (/** @type {any} */ fs, /** @type {string} */ p) => new TextDecoder().decode(fs.files.get(p));
@@ -89,16 +90,19 @@ test('a glyph called __proto__ in a UFO is left out with one line at every open,
   const change = (/** @type {string} */ p, /** @type {string} */ from, /** @type {string} */ to) => { assert.ok(text(fs, p).includes(from), p); fs.files.set(p, new TextEncoder().encode(text(fs, p).replace(from, to))); };
   for (const p of lists) { fs.files.set(p.replace('contents.plist', 'odd.glif'), new TextEncoder().encode(ODD)); change(p, '<dict>', `<dict>${ROW}`); }
   for (const p of libs) change(p, '<string>o</string>', '<string>o</string><string>__proto__</string>');
+  /** Each edit, and the glyph the name then comes after. @type {[any[], string][]} */
   const edits = [
-    [],
-    [{ op: 'setWidth', glyph: 'n', args: { width: 640 } }],
-    [{ op: 'createGlyph', args: { glyph: 'odd' } }], // would take the file's name
-    [{ op: 'deleteGlyph', args: { glyph: 'odd' } }],
-    [{ op: 'deleteGlyph', args: { glyph: 'nn' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }], // the only one with a smart and an intermediate layer
-    [],
+    [[], 'o'],
+    [[{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], 'o'],
+    [[{ op: 'createGlyph', args: { glyph: 'odd' } }], 'o'], // would take the file's name
+    [[{ op: 'deleteGlyph', args: { glyph: 'odd' } }], 'o'],
+    [[{ op: 'renameGlyph', args: { glyph: 'o', to: 'oo' } }], 'oo'],
+    [[{ op: 'renameGlyph', args: { glyph: 'v', to: 'w' } }], 'oo'],
+    [[{ op: 'deleteGlyph', args: { glyph: 'nn' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }], 'oo'], // the only one with a smart and an intermediate layer
+    [[], 'oo'],
   ];
-  for (const steps of edits) {
-    const s = setup({ font: fullFont(), rootFS: fs });
+  for (const [steps, after] of edits) {
+    const s = setup({ font: fullFont(), rootFS: fs, remember: true });
     const opened = await s.run(`open "${(await s.run('projects'))[0].name}"`);
     assert.ok(!Object.keys(s.session.font.glyphs).includes('__proto__') && Object.getPrototypeOf(s.session.font.glyphs) === Object.prototype);
     const said = opened.problems.filter((/** @type {any} */ p) => /__proto__|odd\.glif/.test(JSON.stringify(p)));
@@ -113,9 +117,36 @@ test('a glyph called __proto__ in a UFO is left out with one line at every open,
       assert.equal(text(fs, p.replace('contents.plist', 'odd.glif')), ODD);
       assert.match(text(fs, p), /<key>__proto__<\/key>\s*<string>odd\.glif<\/string>/);
     }
-    for (const p of libs) assert.match(text(fs, p), /<string>o<\/string>\s*<string>__proto__<\/string>/);
+    for (const p of libs) { const order = parsePlist(text(fs, p))['public.glyphOrder']; assert.deepEqual([order.filter((/** @type {string} */ n) => n === '__proto__').length, order[order.indexOf('__proto__') - 1]], [1, after]); }
     assert.ok(![...fs.files.keys()].some((p) => p.includes('/originals/')), 'nothing is lost, so no original is kept');
   }
+});
+
+test('a smart layer kept for a glyph called __proto__ is the one its list is in, whatever the number in its name (#1277)', async () => {
+  const first = setup({ font: richFont() });
+  await first.run('save');
+  const fs = first.rootFS, dir = String([...fs.files.keys()].find((p) => p.endsWith('-Bold.ufo/metainfo.plist'))).replace('metainfo.plist', '');
+  const name = 'com.stemma.smart.5000000000', layers = () => parsePlist(text(fs, `${dir}layercontents.plist`)).map((/** @type {string[]} */ row) => row[0]);
+  fs.files.set(`${dir}layercontents.plist`, new TextEncoder().encode(withLayer(text(fs, `${dir}layercontents.plist`), name)));
+  fs.files.set(`${dir}glyphs.${name}/contents.plist`, new TextEncoder().encode(PLIST(ROW)));
+  fs.files.set(`${dir}glyphs.${name}/odd.glif`, new TextEncoder().encode(ODD));
+  const was = layers();
+  for (const width of [610, 620]) {
+    const s = setup({ font: richFont(), rootFS: fs });
+    await s.run(`open "${(await s.run('projects'))[0].name}"`);
+    s.session.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width } }], { why: 'x' });
+    assert.equal((await s.run('save')).kept, undefined);
+    assert.deepEqual(layers(), was);
+    assert.match(text(fs, `${dir}glyphs.${name}/contents.plist`), /__proto__/);
+  }
+});
+
+test('the line for a glyph called __proto__ names each list, a master\'s own first (#1277)', () => {
+  const file = (/** @type {string} */ folder) => `sources/A.ufo/${folder}/contents.plist`;
+  const [said, ...more] = unlistedGlyphFiles(new Map([file('glyphs.mid'), file('glyphs')].flatMap((p) => [[p, PLIST(ROW)], [p.replace('contents.plist', 'odd.glif'), ODD]])), { masters: ['sources/A.ufo'], layers: ['sources/A.ufo/glyphs.mid'] });
+  assert.deepEqual(more, []);
+  assert.match(said.problem, /^lists a glyph called __proto__, as 1 other list does\. /);
+  assert.deepEqual([said.file, said.places], [file('glyphs'), ['glyphs', 'glyphs.mid'].map((f) => ({ kind: 'left-out', file: file(f), at: ['__proto__'], was: 'odd.glif' }))]);
 });
 
 test('a .glyphs file with the name in its kerning, its groups and its glyphs opens: the first two are kept, the glyph is said (#1277)', () => {

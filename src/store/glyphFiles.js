@@ -142,15 +142,16 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     },
     /** This folder's row for the glyph that is not read, for the list a save writes. @param {string} dir @returns {[string, string][]} */
     unreadRows: (dir) => [...listingOf(contents.get(dir))].filter(([name]) => name === UNREAD_NAME),
-    /** The order a save writes, with the glyph that is not read after the glyph it came after. @param {string} ufo @param {string[]} order @returns {string[]} */
+    /** The order a save writes, with the glyph that is not read before the one it came before, or after those it came after when that one is gone. @param {string} ufo @param {string[]} order @returns {string[]} */
     orderWith(ufo, order) {
       const old = unreadOrders.get(ufo);
       if (!old) return order;
-      const before = new Set(old.slice(0, old.indexOf(UNREAD_NAME))), at = order.findLastIndex((name) => before.has(name)) + 1;
+      const was = old.indexOf(UNREAD_NAME), before = new Set(old.slice(0, was)), next = order.indexOf(old[was + 1]);
+      const at = next >= 0 ? next : order.findLastIndex((name) => before.has(name)) + 1;
       return [...order.slice(0, at), UNREAD_NAME, ...order.slice(at)];
     },
-    /** How many smart layers this UFO keeps for the glyph that is not read, whatever the font has. @param {string} ufo */
-    smartUnread: (ufo) => Math.max(0, ...(layers.get(ufo) ?? []).filter((row) => looksSmart(row) && listsUnread(join(ufo, row[1]))).map(([name]) => Number(/\d+$/.exec(name)?.[0] ?? 0))),
+    /** This UFO's smart layers that list the glyph that is not read, [name, folder] each: they stay, whatever the font has. @param {string} ufo */
+    smartUnread: (ufo) => (layers.get(ufo) ?? []).filter((row) => looksSmart(row) && listsUnread(join(ufo, row[1]))),
     /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
     takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
     /**

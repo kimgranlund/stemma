@@ -185,12 +185,12 @@ function styleNameOf(m) {
  * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
- * unreadRows gives a folder's rows for a glyph the font cannot hold, which stay in its list; orderWith puts it in a UFO's glyph order, and smartUnread counts the smart layers that stay for it. mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
+ * unreadRows gives a folder's rows for a glyph the font cannot hold, which stay in its list; orderWith puts it in a UFO's glyph order, and smartUnread gives the smart layers that stay for it. mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
  * layerFolders gives the folders a UFO on disk lists for a layer's name; isFolderTaken says whether one is there that is not Stemma's.
  * @param {Font} font @param {string} dir
- * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, unreadRows?: (folder: string) => [string, string][], orderWith?: (ufo: string, order: string[]) => string[], smartUnread?: (ufo: string) => number, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
+ * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, unreadRows?: (folder: string) => [string, string][], orderWith?: (ufo: string, order: string[]) => string[], smartUnread?: (ufo: string) => string[][], mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], unreadRows = () => [], orderWith = (_ufo, order) => order, smartUnread = () => 0, mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], unreadRows = () => [], orderWith = (_ufo, order) => order, smartUnread = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
   const files = new Map();
   const listOf = (/** @type {string} */ folder, /** @type {Record<string, string>} */ c) => writePlist(sortKeys(Object.fromEntries([...Object.entries(c), ...unreadRows(folder)])));
   const family = safeName(font.familyName, 'Font');
@@ -213,7 +213,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
     if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
-    const smartCount = Math.max(smartLayersOf(font, m), smartUnread(ufo));
+    const smartCount = smartLayersOf(font, m);
     // Another program's layer can have the folder a smart layer would get, so that one takes the next name free (#1013). It is found again by its name.
     const ims = /** @type {Intermediate[]} */ (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
     // An old checkpoint can have a row for the drawing among them (#965).
@@ -236,6 +236,9 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
       usedFolders.add(own.toLowerCase());
       folders.set(im, own);
     }
+    // As found, not by the number in their name, which a file can make as high as it likes.
+    const keptLayers = smartUnread(ufo).filter(([name, folder]) => !smartLayers.some(([n]) => n === name) && !usedFolders.has(folder.toLowerCase()));
+    for (const [, folder] of keptLayers) { usedFolders.add(folder.toLowerCase()); files.set(join(ufo, folder, 'contents.plist'), listOf(join(ufo, folder), {})); }
     const imLayers = ims.map((im) => {
       let folder = folders.get(im);
       if (folder == null) {
@@ -245,7 +248,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
       }
       return [im.name, folder];
     });
-    const layers = [[m.ufo?.defaultLayer ?? DEFAULT_NAME, DEFAULT_FOLDER], ...smartLayers, ...imLayers, ...beside];
+    const layers = [[m.ufo?.defaultLayer ?? DEFAULT_NAME, DEFAULT_FOLDER], ...smartLayers, ...keptLayers, ...imLayers, ...beside];
     files.set(join(ufo, 'layercontents.plist'), writePlist(inListOrder(layers, m.ufo?.layerOrder)));
     ims.forEach((im, i) => {
       const folder = imLayers[i][1];
