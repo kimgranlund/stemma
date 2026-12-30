@@ -101,8 +101,7 @@ export function groupPanel({ id, label, icon, title, railGroup, layout, subpanes
         try {
           stops.set(sub.id, sub.mount(body, { ...ctx, head }) ?? null);
         } catch (err) {
-          console.error(`panel ${sub.id}: mount failed`, err);
-          body.textContent = didNotOpen(sub.label);
+          body.textContent = didNotOpen(sub.label, err);
           head?.setCount(''); if (head) head.actions.textContent = '';
         }
       };

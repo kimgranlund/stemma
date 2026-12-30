@@ -122,8 +122,7 @@ export function mountSamplesPopover({ session, ui, root = document }) {
       stop = typeof stops === 'function' ? stops : null;
       focusFirst();
     } catch (err) {
-      console.error('samples: mount failed', err);
-      body.textContent = didNotOpen('Samples');
+      body.textContent = didNotOpen('Samples', err);
     }
   }, { signal });
   // Samples belong to the Proof scene: when no half shows Proof any more (the agent's view, the CLI's scene, a key),

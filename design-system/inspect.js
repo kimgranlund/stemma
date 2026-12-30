@@ -30,14 +30,14 @@ export const controls = {
     states: [['edited', 'After move', 'Undo reverses one move of the outer point.'], ['empty', 'Empty history', 'The icon looks the same when no edit remains.']],
   },
   apply: {
-    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder in proposals',
+    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder in proposals decisions',
     purpose: 'Compare the proposed glyphs before applying an edit. Apply here and Accept in Proposals commit the same proposal.',
     keys: 'Tab through Apply, Reject and In Proposals. Enter or Space activates the focused action.',
     source: 'ui/decisionCards.js', role: '--solid-face', part: '[data-act=accept]', states: widths,
     note: 'Chat uses the reading size. Compare how In Proposals wraps as the pane narrows.',
   },
   accept: {
-    name: 'Accept', host: 'Proposals', terms: 'apply proposal decision reject button raise shoulder',
+    name: 'Accept', host: 'Proposals', terms: 'apply proposal decisions reject button raise shoulder',
     purpose: 'Proposals lists pending edits without the glyph thumbnails. Accept here and Apply in Chat have the same effect.',
     keys: 'Tab between Accept and Reject. This guide returns to the chat card after a decision. The editor keeps Proposals open.',
     source: 'ui/proposalsPanel.js', role: '--solid-face', part: '[data-accept]', states: widths,

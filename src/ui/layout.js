@@ -250,8 +250,7 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       stop = p.mount(bodies[name], { ...panelContext, storage, subpane, onSubpane, head, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
     } catch (err) {
       // One broken panel must not stop the app or every reload that restores it.
-      console.error(`panel ${name}: mount failed`, err);
-      bodies[name].textContent = didNotOpen(p.label);
+      bodies[name].textContent = didNotOpen(p.label, err);
       heads[name].count.textContent = ''; heads[name].actions.textContent = '';
       return;
     }

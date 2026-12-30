@@ -63,6 +63,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `designspaceNumbers.test.js` | What stands in for a number of a designspace that is none, and what is kept (src/store/designspaceNumbers.js, #917). |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `dialogUndo.test.js` | The history of a dialog's text field (src/ui/dialogUndo.js, issue #1132): what one step is, in each order the browsers send their events. |
+| `didNotOpen.test.js` | What a pane that could not be drawn says, and that the Problems list hears of it (src/ui/didNotOpen.js). |
 | `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |

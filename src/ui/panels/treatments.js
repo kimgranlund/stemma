@@ -87,7 +87,7 @@ export default {
       if (stopped) return;
       el.textContent = '';
       dispose = render(() => Panel(html.define({ For, Show })), el);
-    }, (err) => { console.error('panel treatments: mount failed', err); if (!stopped) el.textContent = didNotOpen('Cuts'); });
+    }, (err) => { if (!stopped) el.textContent = didNotOpen('Cuts', err); });
     return () => { stopped = true; dispose?.(); };
 
     /** @param {any} tpl */

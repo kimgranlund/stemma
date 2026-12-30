@@ -120,7 +120,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   function drawChips() {
     const open = tracker.open;
     const shrunk = open.filter((id) => tracker.view(id).size === 'link');
-    chips.innerHTML = shrunk.length ? `<button type="button" class="chip" title="Show the newest open decision">${open.length} open</button>` : '';
+    chips.innerHTML = shrunk.length ? `<button type="button" class="chip" title="Show the newest open proposal">${open.length} open</button>` : '';
     const b = chips.querySelector('button');
     if (b) b.onclick = () => {
       const id = shrunk.at(-1);

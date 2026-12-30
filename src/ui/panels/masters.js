@@ -293,7 +293,7 @@ export default {
     let stop = null, stopped = false;
     import('../../vendor/solid/html/html.js')
       .then(({ default: html }) => { if (!stopped) stop = mountPanel(html, el, ctx); })
-      .catch((err) => { console.error('panel masters: mount failed', err); if (!stopped) el.textContent = didNotOpen('Masters'); });
+      .catch((err) => { if (!stopped) el.textContent = didNotOpen('Masters', err); });
     return () => { stopped = true; stop?.(); };
   },
 };

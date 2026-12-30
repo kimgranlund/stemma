@@ -216,7 +216,7 @@ const ideas = [
   ['Proofing', 'size-ladder', 'Proof at pixel sizes', 'Render a compiled word at successive text sizes with positive and reversed contrast.', 'Compare dropout, counters and raster density across platforms at the same pixels per em.', 'waterfall size ppem hinting retina grayscale antialiasing'],
   ['Proofing', 'script-proof', 'Check script and language shaping', 'Pair a language sample with a shaping trace, reading direction and active features.', 'Step through substitutions, joining forms, mark stacks and cursive attachment. Flag missing coverage separately.', 'Arabic RTL Indic CJK vertical language shaping OpenType GPOS GSUB'],
   ['Proofing', 'polarity', 'Reverse light and dark', 'Invert the ink and paper for the same run at the same size.', 'Look for disappearing fine lines and changes in apparent weight. Keep the application theme independent.', 'invert reverse negative contrast dark light'],
-  ['Production', 'color-layers', 'Check color layers and palettes', 'Inspect layer order, clipping, palette variants, gradients and fallback outlines.', 'Preview each palette on light and dark backgrounds before packaging.', 'color COLR CPAL SVG sbix bitmap palette'],
+  ['Production', 'colour-layers', 'Check color layers and palettes', 'Inspect layer order, clipping, palette variants, gradients and fallback outlines.', 'Preview each palette on light and dark backgrounds before packaging.', 'color COLR CPAL SVG sbix bitmap palette'],
 ];
 export const proposedEntries = ideas.map(([group, id, name, action, look, terms]) => ({
   id, group, name, action, look, terms, where: 'Proposed ' + group.toLowerCase() + ' view', status: 'Proposed',

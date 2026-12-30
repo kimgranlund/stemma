@@ -39,7 +39,7 @@ export const outlineEntries = [
     id: 'stroke-outline', group: 'Drawing', name: 'Expand a stroke', status: 'Command',
     where: 'Cmd-K → edit addStroke',
     action: 'Try edit addStroke points=[[80,0],[80,700]] width=70 cap=round. Use widths for contrast along a stroke and join for miter, bevel or round joins.',
-    look: 'The centreline expands into editable outlines. A closed skeleton produces both an outside path and a counter.',
+    look: 'The centerline expands into editable outlines. A closed skeleton produces both an outside path and a counter.',
     terms: 'variable width brush weight skeleton caps contrast', source: 'src/ops/shape.js',
   },
   {
@@ -145,7 +145,7 @@ export const outlineEntries = [
     where: 'Canvas → Select → Cmd-Shift-O → Proposals',
     action: 'Select at least two whole closed contours. Press Cmd-Shift-O to propose their union in every master. Review the resulting shapes and warnings before accepting.',
     look: 'Interior seams disappear. Cmd-K → Union in this master only can leave masters with incompatible paths.',
-    terms: 'boolean merge unite removeOverlap combine intersections', source: 'src/canvas/selectTool.js',
+    terms: 'boolean merge unite removeOverlap combine intersections decisions', source: 'src/canvas/selectTool.js',
   },
   {
     id: 'boolean-tools', group: 'Paths', name: 'Subtract, intersect and exclude', status: 'Proposed',
@@ -250,6 +250,6 @@ export const outlineEntries = [
     where: 'Cmd-K → apply inline',
     action: 'Run apply inline n on a solid n, then inspect the channel through its joins and tune the treatment in Cuts.',
     look: 'A paper-colored channel follows the center of each stroke through junctions while the outer contour stays in place.',
-    terms: 'hollow engraved negative space channel skeleton centreline treatment', source: 'src/treatments/inline.js',
+    terms: 'hollow engraved negative space channel skeleton centerline treatment', source: 'src/treatments/inline.js',
   },
 ];
