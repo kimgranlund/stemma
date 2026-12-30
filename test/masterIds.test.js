@@ -209,6 +209,7 @@ test('the rule: two stars, and **2 for one beside a master that has them already
 test('each part of a drawn letter can name a master the font lacks, and an id stays where the new one is nobody\'s (#1277)', () => {
   const said = (/** @type {object} */ skeleton) => lostMasters({ defaultMaster: 'm', masters: [{ id: 'm', name: 'M' }], glyphs: { H: { name: 'H', skeleton } } }, undefined, 'T.designspace').flatMap((p) => p.places?.map((x) => x.at.at(-1)));
   assert.deepEqual([said({ values: { [NEW]: {}, m: {}, gone: {} } }), said({ drawn: { [OLD]: 'h' } }), said({ copied: [`${NEW}2`, 'm'] }), said({ values: { m: {} } })], [[NEW], [OLD], [`${NEW}2`], []]);
+  assert.doesNotMatch(lostMasters({ defaultMaster: 'm', masters: [{ id: 'm', name: 'M' }], glyphs: {} }, { inst1: OLD }, 'T.designspace')[0].fix ?? '', /settings/);
   assert.deepEqual([ownIdOf(ownMasterId, ['m'])(OLD), ownIdOf(ownMasterId, [NEW])(OLD)], [OLD, NEW]);
 });
 
