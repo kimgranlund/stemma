@@ -10,7 +10,7 @@ ops: [createGlyph, addComponent, setWidth, setFeaturesFromNames]
 
 Typesetters expect two choices: tabular figures (every figure one width, so columns line up) or proportional ones,
 and lining figures (cap height) or oldstyle ones (x-height, with 3 4 5 7 9 descending and 6 8 ascending). Stemma
-names the variants by suffix, as Glyphs does: `.tf` tabular lining, `.osf` oldstyle, `.tosf` tabular oldstyle, `.lf`
+names the variants by suffix: `.tf` tabular lining, `.osf` oldstyle, `.tosf` tabular oldstyle, `.lf`
 proportional lining. Other sets go by suffix too: `.numr` and `.dnom` (fractions), `.sups` (superiors) and `.sc`
 (small caps, the features smcp and c2sc). At export, `setFeaturesFromNames` writes tnum, pnum, onum and lnum from those names.
 
@@ -20,7 +20,7 @@ proportional lining. Other sets go by suffix too: `.numr` and `.dnom` (fractions
    defaults are tabular already (one width) or proportional.
 2. Tabular: the width W is the widest figure's advance in each master, or one the designer gives. For each figure,
    one `edit` with `createGlyph {glyph: "one.tf"}`, `addComponent {base: "one", x: {<master>: (W - w) / 2, ...}}`
-   (w is that figure's width in each master, so the figure sits centred) and `setWidth {width: W}` per master.
+   (w is that figure's width in each master, so the figure sits centered) and `setWidth {width: W}` per master.
    Ten glyphs is one direct edit.
 3. Oldstyle only if the designer asks: create zero.osf to nine.osf the same way, as components of the lining figures,
    and say plainly that they are placeholders to draw, since oldstyle figures have their own shapes.

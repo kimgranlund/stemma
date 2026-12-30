@@ -12,7 +12,7 @@ Both are live treatments: they follow the letter while it is edited, and the sol
 
 ## Which one
 
-- **`inline`** cuts one channel of paper colour along the middle of each stroke. An outline drawn round a letter is
+- **`inline`** cuts one channel of paper color along the middle of each stroke. An outline drawn round a letter is
   not an inline.
 - **`fillLines`** replaces the solid ink with lines:
   - `flow` (the default) runs lines along each stroke, through joins and round counters;

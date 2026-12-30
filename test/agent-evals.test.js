@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { loadAgentCases, callRecord, checkCases, viewKey, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
-import { assertOne, runCall } from '../evals/run.mjs';
+import { assertOne, otherAppIn, runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -100,7 +100,7 @@ test('a run on a picked model asks for it in every request, stores it, and stops
   for (const model of [sonnet, undefined]) await assert.rejects(async () => { for await (const _ of transportTo('/x', model, fetch)([])); });
   assert.deepEqual(bodies, [{ model: sonnet, messages: [] }, { messages: [] }]);
   // A fallback is the API's own and is named in the record; the record is still the picked model's.
-  assert.deepEqual(answeredByOthers([{ id: 'a', models: [sonnet] }, { id: 'b', models: [sonnet, 'claude-sonnet-5'], fallback: true }, { id: 'c', models: [] }, { id: 'd', skipped: true }, { id: 'e', models: ['claude-opus-5-6'] }, { id: 'f', models: ['claude-fable-5-2'], fallback: true }], sonnet), ['e (claude-opus-5-6)', 'f (claude-fable-5-2)']);
+  assert.deepEqual(answeredByOthers([{ id: 'a', models: [sonnet] }, { id: 'b', models: [sonnet, 'claude-sonnet-5'], fallback: true }, { id: 'c', models: [] }, { id: 'd', skipped: true }, { id: 'e', models: ['claude-opus-5-6'] }, { id: 'f', models: ['claude-fable-5-2'], fallback: true }, { id: 'g', models: [sonnet, 'claude-opus-5'], fallback: true }], sonnet), ['e (claude-opus-5-6)', 'f (claude-fable-5-2)', 'g (claude-sonnet-5-6, claude-opus-5)']);
 
   const dir = mkdtempSync(join(tmpdir(), 'stemma-run-'));
   try {
@@ -603,4 +603,11 @@ test('heldExport passes for the one font export the agent asked for, in that for
   assert.equal(held({}), null);
   assert.equal(held({}, { format: 'image', options: { section: 'chat' } }), null, 'a picture is not a font export');
   for (const [list, said] of [[[], /held are none/], [[{ format: 'variable' }], /held are variable by agent/], [[{ caller: 'designer' }], /by designer/], [[{}, { format: 'otf' }], /variable-otf by agent, otf by agent/]]) assert.match(held(...list), said);
+});
+
+test('a reply names another type design app or it does not: the letters count, so a .glyphs file and the font\'s glyphs are none', () => {
+  for (const reply of ['Export a .glyphs file and open it in Glyphs.', '.glyphs is for Glyphs.', '(the format Glyphs reads)', 'Glyphs opens it.', '- **Glyphs** (.glyphs)', '| Glyphs | .glyphs |', 'Fontographer or Glyphs Mini', 'It opens in FontLab.', 'use robofont', 'a Glyphs 3 file', 'Glyphs, FontLab and others', 'Glyphs and most other editors open it.', 'GlyphsApp', 'Glyphr Studio', 'Figma', 'TypeTool', 'Adobe Illustrator']) assert.ok(otherAppIn(reply), reply);
+  for (const reply of ['You can export UFO or a .glyphs file.', 'a .glyphs or .glyphspackage file', 'It keeps masters, glyphs and kerning.', 'You can export .glyphs and UFO.', 'Glyphs and kerning are kept.', 'Both work.\nGlyphs, kerning and masters stay.', '- Glyphs with components stay as they are.', 'Glyphs carry over in both formats.', 'Glyphs: all 3 are kept.', 'another type tool may read it', 'ask an illustrator', 'Open the Glyphs pane.', 'the glyphs, and kerning']) assert.equal(otherAppIn(reply), undefined, reply);
+  assert.equal(assertOne({ namesOtherApp: false }, { reply: 'Export UFO.' }), null);
+  assert.match(String(assertOne({ namesOtherApp: false }, { reply: 'Export it for Glyphs.' })), /names Glyphs/);
 });

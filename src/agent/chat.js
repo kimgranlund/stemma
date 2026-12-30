@@ -48,7 +48,7 @@ import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabe
 import { boundBlock, stripThinkingFrom } from './history.js';
 import { answerSteps } from './turnSteps.js';
 import { NO_MEMORY, cutNote, remember, summaryBlocks } from './goOn.js';
-import { NO_IMAGES, NO_PICTURE, TOO_LONG, isOver } from './publicChat.js';
+import { NO_IMAGES, NO_PICTURE, TAKES_NO_PICTURES, TOO_LONG, isOver } from './publicChat.js';
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
@@ -299,7 +299,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       if (m.role !== 'user' || !Array.isArray(m.content)) continue;
       for (const c of m.content) if (c.type === 'text' && c.text?.startsWith('<skills set="')) last = c.text;
     }
-    return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
+    const listed = last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
+    return listed.length && serverLimits() ? [{ type: 'text', text: TAKES_NO_PICTURES }, ...listed] : listed;
   }
 
   /**

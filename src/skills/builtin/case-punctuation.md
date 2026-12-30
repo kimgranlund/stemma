@@ -1,6 +1,6 @@
 ---
 name: case-punctuation
-description: Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names.
+description: Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to center on the capitals - and turn on the case feature written from those names.
 tags: [glyph-category:punctuation-category, case:upper-case, model:open-type-feature]
 triggers: ["case sensitive", "case-sensitive forms", "brackets for caps", "raise the hyphen", "all caps punctuation", "case feature"]
 tools: [context, metrics, kerning, edit, check]

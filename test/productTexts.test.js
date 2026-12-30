@@ -169,9 +169,9 @@ test('every link in the README and the reference leads to a file, and to a headi
   for (const page of pages) assert.ok(String(read('README.md')).includes(`](${page})`), page);
 });
 
-test('the checks of what people see read each page of the reference as they read the README', async () => {
+test('the checks of what people see read each page of the reference as they read the README, and what the agent is given to read', async () => {
   for (const name of ['other-apps', 'voice']) {
     const input = /** @type {any} */ (CHECKS).find((/** @type {any} */ c) => c.name === name).input, seen = new Set((await input(REPO)).pages.map((/** @type {any} */ x) => x.key));
-    for (const page of ['README.md', ...readdirSync(join(REPO, 'docs/reference')).map((f) => `docs/reference/${f}`)]) assert.ok(seen.has(`text ${page}`), `${name}: ${page}`);
+    for (const page of ['README.md', ...readdirSync(join(REPO, 'docs/reference')).map((f) => `docs/reference/${f}`), 'gateway/system.md', 'src/skills/builtin/figure-sets.md']) assert.ok(seen.has(`text ${page}`), `${name}: ${page}`);
   }
 });

@@ -741,28 +741,26 @@ const glossary = {
 export const OTHER_APP = /\b(?:[Ff]ont[Ll]ab|[Rr]obo[Ff]ont|Fontra|[Ff]ont[Ff]orge|Fontographer|FontCreator|Fontself|Figma|Illustrator|Photoshop|InDesign|Inkscape|Affinity Designer)\b|(?<![\w.])Glyphs(?:[’'](?=\s)|[’']s\b|\.app\b| \d| (?:files?|font|app|handbook|brace|parameters?|metrics|does|calls|names|has|keeps|shows|gives|pairs)\b)|\b(?:[Aa]s|[Ll]ike) Glyphs\b|\b(?:imported from|exported from|model+ed on|made (?:in|with|by)|drawn in|opened in) Glyphs\b|\b(?:and|or|the) Glyphs (?:do|export|import)\b|\bin Glyphs(?=[,.;)]| and open)/;
 /** The pages and texts a person reads outside the app; the reference is every page of its folder. */
 const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
-/** Two phrases in the export tool's descriptions. What the model reads changes once, with a run (X10), and these go then. */
-const WITH_THE_RUN = 'src/tools/modelTools.js', RUN_TEXT = /glyphs \(Glyphs 3\)|fonts or Glyphs files/g;
 
 const REFERENCE = 'docs/reference';
 /** @param {string} root */
 const referencePages = (root) => (existsSync(join(root, REFERENCE)) ? readdirSync(join(root, REFERENCE)).filter((f) => f.endsWith('.md')).map((f) => `${REFERENCE}/${f}`) : []);
+
+/** What the agent reads before it speaks: it repeats the words it is given. */
+const agentTexts = (/** @type {string} */ root) => ['gateway/system.md', ...readdirSync(join(root, 'src/skills/builtin')).filter((f) => f.endsWith('.md')).map((f) => `src/skills/builtin/${f}`)];
 
 /** What people see: the operations' summaries and the vocabulary, the strings of the app, the guide and the binary, and the pages. @param {string} root */
 async function visibleTexts(root) {
   const { ops, labels } = await glossary.input(root);
   return { labels: [...ops, ...labels],
     strings: readSources(root, ['src', 'design-system', 'bin']).filter((f) => !f.file.startsWith('src/vendor/')).flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: x.text }))),
-    pages: [...PUBLIC_TEXTS, ...referencePages(root)].flatMap((file) => readFileSync(join(root, file), 'utf8').split('\n').map((text, i) => ({ key: `text ${file}`, where: `${file}:${i + 1}`, text }))) };
+    pages: [...PUBLIC_TEXTS, ...referencePages(root), ...agentTexts(root)].flatMap((file) => readFileSync(join(root, file), 'utf8').split('\n').map((text, i) => ({ key: `text ${file}`, where: `${file}:${i + 1}`, text }))) };
 }
 
 const otherApps = {
   name: 'other-apps',
   criteria: 'N10',
-  input: async (root) => {
-    const seen = await visibleTexts(root);
-    return { ...seen, strings: seen.strings.map((x) => (x.key === `text ${WITH_THE_RUN}` ? { ...x, text: x.text.replace(RUN_TEXT, '') } : x)) };
-  },
+  input: visibleTexts,
   scan: ({ labels = [], strings = [], pages = [] }) => [...labels, ...strings, ...pages].filter((x) => OTHER_APP.test(x.text))
     .map((x) => ({ key: x.key, message: `${x.where ?? x.key}: "${x.text.match(OTHER_APP)?.[0]}" names another app; say what Stemma does, and ".glyphs file" for the format` })),
   bad: {
@@ -782,7 +780,7 @@ const NEVER = /\b(?:seamless\w*|powerful\w*|revolutionary|intelligent\w*|magic(?
 const BRITISH = /(?<![#\w]|--)(?:(?:multi|re|un|dis)?colour\w*|grey\w*|(?:off-?|re)?centre[sd]?|(?:re)?centring|licence[sd]?|behaviours?|neighbour\w*|(?:un)?favour\w*|(?:un)?flavour\w*|honour\w*|cancell(?:ed|ing)|(?:un|re)?labell(?:ed|ing)|(?:un|re)?modell(?:ed|ing)|travell\w+|catalogue[sd]?|judgements?|artefacts?|misspelt|spelt|learnt|whilst|(?:kilo|milli|centi)?metres?|fibres?|theatres?|defence|offence|ageing|programmes?|(?:un|re|de)?(?:normal|optim|organ|recogn|minim|maxim|initial|custom|emphas|summar|general|visual|special|standard|synchron|apolog|random|categor|symbol|equal|final|harmon|priorit|real|raster|vector)is(?:e[sdr]?|ing|ation)|analys(?:e[d]?|ing))\b/i;
 /** Texts whose spelling waits, by the start of their key, each with its reason; one goes from this list with the change that mends it. */
 const SPELLING_WAITS = [
-  ['src/', 'the interface with Codex, what the agent reads with one run (X10), the rest with the vocabulary in a change of its own (X9)'],
+  ['src/', 'the interface with Codex, the rest with the vocabulary in a change of its own (X9)'],
   ['design-system/', 'the guide, with Codex'],
   ['op ', "an operation's summary, which the vocabulary repeats"],
   ['scheme ', 'the vocabulary, a shared contract (X9)'],
@@ -790,6 +788,8 @@ const SPELLING_WAITS = [
   ['index.html', 'the editor, with Codex'],
   ['docs/INTENT.md', "a principle's wording is Kim's to change"],
 ];
+/** What the agent reads waits for nothing: a word mended there later asks for a new run (X10). */
+const AGENT_READS = ['src/skills/', 'src/tools/'];
 /** The words of a line without what no reader sees: code in backticks, link targets, and the attributes that hold names. */
 const spokenWords = (/** @type {string} */ text) => text.replace(/`[^`\n]*`/g, ' ').replace(/\]\([^)\s]*\)/g, '] ').replace(/https?:\/\/\S+/g, ' ')
   .replace(/\s(?:class|id|href|src|for|name|value|aria-(?:labelledby|describedby|controls)|data-[\w-]+)=(?:"[^"]*"|'[^']*'|…)/g, ' ');
@@ -799,7 +799,7 @@ const voice = {
   criteria: 'N11',
   input: visibleTexts,
   scan: ({ labels = [], strings = [], pages = [] }) => [...labels, ...strings, ...pages].flatMap((x) => {
-    const waits = SPELLING_WAITS.some(([at]) => x.key.replace(/^text /, '').startsWith(at));
+    const place = x.key.replace(/^text /, ''), waits = !AGENT_READS.some((at) => place.startsWith(at)) && SPELLING_WAITS.some(([at]) => place.startsWith(at));
     const text = spokenWords(x.text), never = text.match(NEVER)?.[0], british = waits ? null : text.match(BRITISH)?.[0], at = x.where ?? x.key;
     return [...(never ? [{ key: x.key, message: `${at}: "${never}" is a word Stemma never uses; say what it does (docs/voice.md)` }] : []),
       ...(british ? [{ key: x.key, message: `${at}: "${british}" is British spelling; what people read is American (docs/voice.md)` }] : [])];
@@ -808,10 +808,11 @@ const voice = {
     labels: [{ key: 'op x', text: 'Magically mend the outline.' }, { key: 'op fine', text: 'Set the colour label; its spelling waits.' }],
     strings: proseStrings("// a powerful comment is fine\nshow('A seamless join of two strokes');\nconst id = 'magic';\nshow('Neighbours of the glyph wait');\n").map((x) => ({ key: x.text.startsWith('A seam') ? 'text src/ui/x.js' : 'text src/ui/fine.js', text: x.text })),
     pages: [['A powerful editor'], ['AI-powered drawing'], ['the damned node'], ['Set the colour'], ['Grey lines'], ['the centre line'], ['off-centre'], ['its neighbouring nodes'], ['a labelled step'], ['Your judgement'], ['It recognises a stem'], ['[UI colours](docs/ui-colors.md)'], ['two-colour'], ['an unmodelled value'], ['CFF-flavoured'], ['a world class editor'],
+      ['its favourite nodes', 'text src/skills/builtin/x.md'], ['a labelled handle', 'text src/tools/x.js'],
       ['a color, gray, the center, a neighbor, labeled, towards, two analyses; var(--colour) and `--colour` in [a page](docs/colour.md); <a class="colour" href="#colour" aria-labelledby="t">Type</a>', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
   },
   exact: true,
-  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15'],
+  expect: ['op x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15', 'text src/skills/builtin/x.md', 'text src/tools/x.js'],
 };
 
 /** Object keys written as `name:` in code (comments left out), as glossary entries. */

@@ -73,7 +73,7 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. view: the screen around the canvas (scene, split, open left pane, right tab, canvas tool, modes on); describe("ui") says what each part shows. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbors, null at a space, line break or missing character), the selection, named result sets and open proposals. view: the screen around the canvas (scene, split, open left pane, right tab, canvas tool, modes on); describe("ui") says what each part shows. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',
@@ -162,7 +162,7 @@ function specs(registry) {
     {
       name: 'edit',
       effect: 'edits',
-      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless the request changes more than 20 glyphs in all, or they use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
+      description: 'Run L0 operations as one undo step labeled with why. Edits apply directly unless the request changes more than 20 glyphs in all, or they use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
       input_schema: {
         type: 'object',
         properties: {
@@ -306,10 +306,10 @@ function specs(registry) {
         properties: {
           action: { enum: ['save', 'copy', 'list', 'open', 'new', 'storage', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
-          format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace, UFOs), glyphs (Glyphs 3), glyphspackage (its folder, zipped), otf (CFF), ttf (TrueType), variable (one variable TrueType font) or variable-otf (with CFF2 curves; not all apps draw it).' },
+          format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace, UFOs), glyphs (.glyphs), glyphspackage (its folder, zipped), otf (CFF), ttf (TrueType), variable (one variable TrueType font) or variable-otf (with CFF2 curves; not all apps draw it).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold"). export variable: build only this one of the variable fonts the designspace describes, by name.'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
-          omitSkipped: { type: 'boolean', description: 'export of fonts or Glyphs files: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
+          omitSkipped: { type: 'boolean', description: 'export of fonts or .glyphs files: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('copy, new: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
           master: str('new: the first master\'s name (default Regular).'),
           unitsPerEm: { type: 'integer', description: 'new: units per em (default 1000).' },
@@ -571,7 +571,7 @@ function specs(registry) {
     {
       name: 'reference',
       effect: 'changes the font',
-      description: 'Draw from a reference image the chat holds, in seven actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). score: type quality first, then style facet by facet against the image. specimen: read a specimen page into a reference record (panels, glyphs, traits, rubric scores) with panel crops. label: your judgement on a record. Load the draw-from-reference or read-specimen skill first.',
+      description: 'Draw from a reference image the chat holds, in seven actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). score: type quality first, then style facet by facet against the image. specimen: read a specimen page into a reference record (panels, glyphs, traits, rubric scores) with panel crops. label: your judgment on a record. Load the draw-from-reference or read-specimen skill first.',
       input_schema: {
         type: 'object',
         properties: {
@@ -593,7 +593,7 @@ function specs(registry) {
           invert: { type: 'boolean', description: 'Light marks on dark paper (detected when not given).' },
           why: str('The undo label.'),
           id: str('specimen, label: the record id, kebab-case.'),
-          source: { type: 'object', description: 'specimen: url, title, designer, foundry, licence.' },
+          source: { type: 'object', description: 'specimen: url, title, designer, foundry, `licence`.' },
           labels: { type: 'object', description: 'label: glyph id to character.' },
           kinds: { type: 'object', description: 'label: panel id to panel kind.' },
           judged: { type: 'array', items: { type: 'object' }, description: 'label: { category, set, position, grade, confidence, evidence, note }.' },
@@ -617,7 +617,7 @@ function specs(registry) {
           scene: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table'] },
           split: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table', 'off'], description: 'The scene beside the canvas (letter, line or masters makes a second editing canvas on the same glyph), or off.' },
           focus: { type: 'string', enum: ['main', 'split'], description: 'Which half the scene field changes.' },
-          line: str('The text line the Line scene shows ("/name" spells a glyph by name); empty goes back to the glyph and its neighbours.'),
+          line: str('The text line the Line scene shows ("/name" spells a glyph by name); empty goes back to the glyph and its neighbors.'),
           at: { type: 'integer', minimum: 0, description: 'Which occurrence of the line is edited, counted from 0 (the second V of AVAV is 3).' },
           proofText: str('The Proof text; empty goes back to the glyphs in view.'),
           glyph: str('The glyph in view, by name.'),

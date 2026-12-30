@@ -8,7 +8,7 @@ tools: [context, draw, anatomy, check, edit]
 # Draw a letter
 
 `draw` measures the font first (straight, round and diagonal stems, thin strokes, x-height, cap height, ascender,
-overshoot and sidebearings, per master), then compiles a skeleton of centre lines into strokes, as one undo step.
+overshoot and sidebearings, per master), then compiles a skeleton of center lines into strokes, as one undo step.
 
 ## Steps
 
@@ -37,7 +37,7 @@ is one outline, with one more for each counter.
 
 - n gives h, m, u and r. o gives c, e, d, b, p and q. H gives I, L, E, F and T. O gives C, G, Q and D.
 - s, g, a and k need shapes of their own. S takes its endings from C and its weight from O.
-- In b, d, p and q, take the `bowl` part and start it at the stem's centre line, so the two overlap. The bowl
+- In b, d, p and q, take the `bowl` part and start it at the stem's center line, so the two overlap. The bowl
   opens to the right: for d and q write the b or p and give each part `flip: "mirror"`. A bowl that only
   touches the stem makes the join too heavy. A whole `round` over the stem is clean only while its round stroke is no
   wider than the stem; in a Bold it is often wider and shows as a lump on the stem.

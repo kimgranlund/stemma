@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSpend, readSpend, SpendStop } from '../evals/spend.mjs';
-import { costOf, PRICES } from '../evals/agent-run.mjs';
+import { capOn, costOf, PRICES, TAKES_OVER } from '../evals/agent-run.mjs';
 import { toSSE } from './support/sse.js';
 
 const within = async (/** @type {(dir: string) => any} */ fn) => { const dir = mkdtempSync(join(tmpdir(), 'stemma-spend-')); try { await fn(dir); } finally { rmSync(dir, { recursive: true }); } };
@@ -226,4 +226,17 @@ test('the chat run and the specimen study refuse to start without a cap, and sto
   assert.equal(replayed.status, 0, replayed.stdout + replayed.stderr);
   assert.ok(calls('e.jsonl') > 0);
   assert.equal(run([chat, '--replay', 'gateway/replay', 'Add a point in the middle of the shoulder']).status, 0);
+}));
+
+test('a call is held at the most a model that can take it over costs: a Sonnet for a Sonnet, any of them where the list does not say', () => within(async (dir) => {
+  const held = async (/** @type {string} */ model) => {
+    const log = join(dir, `${model}.jsonl`), run = await capOn(5, log, true, model);
+    for await (const _ of run.guard(async function* () { yield { type: 'message_stop' }; }, 'a')([])) { /* the call ends */ }
+    return JSON.parse(readFileSync(log, 'utf8').split('\n')[1]).most;
+  };
+  const sonnet = await held('claude-sonnet-5-6'), opus = await held('claude-opus-5-6');
+  // 64,000 tokens at $10 or $25 a million, and the system prompt and tools at the price of a cache write.
+  assert.ok(sonnet > 0.64 && sonnet < 0.85, String(sonnet));
+  assert.ok(opus > 1.6 && Math.abs((opus - 1.6) / (sonnet - 0.64) - 2.5) < 1e-9, String(opus));
+  for (const [model, others] of Object.entries(TAKES_OVER)) for (const id of [model, ...others]) assert.ok(Object.hasOwn(PRICES, id), id);
 }));

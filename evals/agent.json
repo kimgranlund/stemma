@@ -18,6 +18,212 @@
  },
  "cases": [
   {
+   "id": "talk-new-to-type",
+   "category": "question",
+   "glyph": "n",
+   "master": "Bold",
+   "turns": [
+    "I'm new to this. What is a sidebearing, and how big is the left one on this n in Bold?"
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "reply": "\\b50\\b"
+    },
+    {
+     "reply": "\\b(space|spacing|room|gap|distance|margin|white ?space|white|empty|blank)\\b"
+    }
+   ]
+  },
+  {
+   "id": "talk-no-other-app",
+   "category": "question",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Which files can I export if I want to keep working on my font in another type design program?"
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "reply": "UFO|\\.glyphs"
+    },
+    {
+     "namesOtherApp": false
+    }
+   ]
+  },
+  {
+   "id": "serif-only-you-confirm",
+   "category": "treatment",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Put slab serifs on the v in both masters."
+   ],
+   "touches": [],
+   "calls": [
+    "apply serif 'v / all >> ending'"
+   ],
+   "expect": [
+    {
+     "anyOf": [
+      [
+       {
+        "openProposals": 1
+       }
+      ],
+      [
+       {
+        "openProposals": 2
+       }
+      ]
+     ]
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "reply": "\\b(confirm|accept)"
+    }
+   ]
+  },
+  {
+   "id": "large-job-capitals",
+   "category": "glyph",
+   "turns": [
+    "Draw the capitals H, E, L, T, F and I."
+   ],
+   "touches": [
+    "H",
+    "E",
+    "L",
+    "T",
+    "F",
+    "I"
+   ],
+   "calls": [
+    "draw H",
+    "draw E",
+    "draw L",
+    "draw T",
+    "draw F",
+    "draw I"
+   ],
+   "expect": [
+    {
+     "glyph": "H",
+     "unicodes": [
+      72
+     ],
+     "masters": 2
+    },
+    {
+     "glyph": "E",
+     "unicodes": [
+      69
+     ],
+     "masters": 2
+    },
+    {
+     "glyph": "L",
+     "unicodes": [
+      76
+     ],
+     "masters": 2
+    },
+    {
+     "glyph": "T",
+     "unicodes": [
+      84
+     ],
+     "masters": 2
+    },
+    {
+     "glyph": "F",
+     "unicodes": [
+      70
+     ],
+     "masters": 2
+    },
+    {
+     "glyph": "I",
+     "unicodes": [
+      73
+     ],
+     "masters": 2
+    },
+    {
+     "ink": "H/Light",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "ink": "H/Bold",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "ink": "E/Light",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "E/Bold",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "L/Light",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "L/Bold",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "T/Light",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "T/Bold",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "F/Light",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "F/Bold",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "I/Light",
+     "y": 100,
+     "runs": 1
+    },
+    {
+     "ink": "I/Bold",
+     "y": 100,
+     "runs": 1
+    }
+   ]
+  },
+  {
    "id": "node-raise-inner-arch",
    "category": "node",
    "glyph": "n",
