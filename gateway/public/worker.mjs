@@ -162,7 +162,7 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
       const res = await open(call, key, { version: gateway.anthropicVersion, betas: gateway.betas, retries: 0, connectTimeoutMs: gateway.connectTimeoutMs, signal: request.signal, fetchImpl });
       return new Response(res.body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', ...counted, ...cors } });
     } catch (err) {
-      // The API's own words can hold the visitor's, so only the status is told and logged, and which block to drop.
+      // The API's own words can hold the visitor's, so only the status is logged, and only which block to drop or when access resumes is told.
       const status = err instanceof UpstreamError ? err.status : null, bound = boundBlock(err);
       const headers = { 'cache-control': 'no-store', ...counted, ...cors };
       if (request.signal?.aborted) return new Response(null, { status: 499, headers });

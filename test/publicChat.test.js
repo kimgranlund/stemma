@@ -292,6 +292,10 @@ test('a month that is used up is told apart from any other refusal, with the day
     ['You have reached your specified API usage limits.', '2026-07-31T23:59:59.900Z', '2026-08-01T00:00:00.000Z'],
     [own.replace('01-01', '13-45'), '2026-12-31T12:00:00.000Z', '2027-01-01T00:00:00.000Z'],
   ])) assert.equal((await (await setup({ reply: says(400, 'invalid_request_error', said), now: () => Date.parse(when) }).ask()).json()).again, again, said);
+  // A month that ends while the API answers: the month of the call counts.
+  let at = Date.parse('2026-12-31T23:59:59.900Z');
+  const late = setup({ reply: says(400, 'invalid_request_error', 'You have reached your specified API usage limits.'), now: () => { const was = at; at = Date.parse('2027-01-01T00:00:00.100Z'); return was; } });
+  assert.equal((await (await late.ask()).json()).again, '2027-01-01T00:00:00.000Z');
   // The words inside another refusal, and a refusal that only begins alike, are no month.
   for (const [status, type, message] of /** @type {[number, string, string][]} */ ([
     [400, 'invalid_request_error', `messages.0: ${own}`], [400, 'invalid_request_error', `messages.0: The API answered 400: invalid_request_error: ${own}`], [429, 'rate_limit_error', 'You have reached your rate limit.'], [500, 'api_error', own],
