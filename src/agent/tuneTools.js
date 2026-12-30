@@ -95,7 +95,7 @@ export function tuneTools(shared) {
       if (!list.length) throw new Error('tune: name the treatments to change, such as tune t1 --depth 40 (cuts lists them)');
       // With nothing to set or clear, tune only reports: the current values, per master.
       const inspect = !Object.keys(set).length && !clear.length;
-      const both = clear.filter((k) => k in set);
+      const both = clear.filter((k) => Object.hasOwn(set, k));
       if (both.length) throw new Error(`tune: ${both.join(', ')} is both set and cleared`);
       const byGlyph = new Map();
       for (const ref of list) {
