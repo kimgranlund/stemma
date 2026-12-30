@@ -10,6 +10,6 @@
 
 **Settled decisions** ([docs/INDEX.md](../docs/INDEX.md)): none held here.
 
-**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../docs/design/code-rubric.md) 2026-12-24, 2026-12-28, 2026-12-30; [ui-components.md](../docs/design/ui-components.md) 2026-12-22, 2026-12-26, 2026-12-28.
+**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../docs/design/code-rubric.md) 2026-12-24, 2026-12-28, 2026-12-30; [ui-components.md](../docs/design/ui-components.md) 2026-12-22, 2026-12-26, 2026-12-28, 2026-12-30.
 
 <!-- end of generated part -->

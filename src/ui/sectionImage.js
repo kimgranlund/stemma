@@ -59,14 +59,18 @@ function pixelsOf(img) {
 /** What a font is written as in CSS, less its letter spacing. @param {CSSStyleDeclaration} cs */
 const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
 
-/** The faces loaded from bytes that these fonts name, as rules: an image has none of the page's own (a built font's, in Samples). @param {string[]} fonts */
+/** The editor's own monospace face (src/vendor/paper-mono/README.md), which a picture carries as src/app.css names it. */
+const MONO = new URL('../vendor/paper-mono/PaperMono-wght.woff2', import.meta.url).href;
+
+/** The page's own faces that these fonts name, as rules, since an image has none of them: the editor's monospace, and those loaded from bytes (a built font's, in Samples). @param {string[]} fonts */
 async function facesIn(fonts) {
   const names = new Set(fonts.flatMap((f) => [...f.matchAll(/stemma-build-\w+/g)].map((m) => m[0])));
   const rules = await Promise.all([...names].map(async (name) => {
     const bytes = faceBytes(name);
     return bytes ? `@font-face{font-family:"${name}";src:url("${await readAsData(new Blob([/** @type {BlobPart} */ (bytes)], { type: 'font/otf' }))}")}` : '';
   }));
-  return rules.join('');
+  const mono = fonts.some((f) => f.includes('Paper Mono')) ? `@font-face{font-family:"Paper Mono";font-weight:100 800;src:url("${await dataOf(MONO)}")}` : '';
+  return mono + rules.join('');
 }
 
 /**
@@ -200,7 +204,7 @@ async function prepared(el, whole) {
   const box = el.getBoundingClientRect(), width = Math.ceil(box.width), height = Math.ceil(whole ? Math.max(el.scrollHeight, box.height) : box.height);
   const { root, rules, fonts } = copyOf(el, { whole }), faces = await facesIn([...fonts.keys()]);
   await Promise.all([...fonts].map(async ([font, { copies, said }]) => {
-    const by = await closer(font, said, faces);
+    const by = await closer(font, said, /Paper Mono|stemma-build-/.test(font) ? faces : ''); // the files go only where one is drawn
     if (by) for (const k of copies) styled(k, `letter-spacing:${(parseFloat(/(?:^|;)letter-spacing:([^;]*)/.exec(k.getAttribute('style') ?? '')?.[1] ?? '') || 0) + by}px`);
   }));
   const all = [root, ...root.querySelectorAll('*')], styles = all.map((e) => e.getAttribute('style') ?? '');

@@ -29,8 +29,8 @@
   font-variant-numeric: tabular-nums;
 }
 .geo-text { fill: var(--ink); }
-.geo-dim { font: 7px ui-monospace, monospace; fill: var(--ink); }
-.geo-diagram > div { margin-block: var(--gap-fields); font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
+.geo-dim { font: 7px var(--ui-mono); fill: var(--ink); }
+.geo-diagram > div { margin-block: var(--gap-fields); font: var(--text-code)/var(--line-code) var(--ui-mono); }
 .geo-diagram p, .geo-help { color: var(--muted); margin-bottom: var(--gap-fields); }
 #geometry .geo-help { margin-block: var(--gap-groups) var(--page-inset); }
 .geo-window {

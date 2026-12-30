@@ -36,8 +36,15 @@ async function built() {
     page.on('request', (r) => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin) elsewhere.push(r.url()); });
     await page.goto(url);
     await page.waitForFunction(() => window.stemma?.session);
+    // The editor's monospace is the file supplied with it: on a Mac with Paper Mono installed, document.fonts holds none without the page's rule (measured 30 December 2026, Chromium and WebKit).
+    const mono = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const faces = [...document.fonts].filter((f) => f.family.replaceAll('"', '') === 'Paper Mono');
+      return { faces: faces.map((f) => f.status), tab: getComputedStyle(document.querySelector('#tab-chat')).fontFamily, code: getComputedStyle(document.querySelector('.chat-start code')).fontFamily };
+    });
+    check(mono.faces.join() === 'loaded' && [mono.tab, mono.code].every((f) => /^"?Paper Mono"?,/.test(f)), `the editor's monospace is the supplied Paper Mono (${JSON.stringify(mono)})`);
     // A font of the system: WebKit draws none the person installed in an SVG image, so there the letters would differ (sectionImage.js, closer).
-    await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
+    await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"], [style*="Paper Mono"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
     for (const text of ['/check', '/metrics', '/status', '/check', '/metrics']) {
       await page.getByLabel('Message the agent').fill(text);
       await page.keyboard.press('Enter');
@@ -250,10 +257,10 @@ async function built() {
       const { family } = await createBinaryFaceSlot().load(bytes, 'sha256:0123456789abcdef0123');
       document.fonts.add(await new FontFace("Kim's own", bytes).load());
       const box = Object.assign(document.createElement('div'), { id: 'faces' });
-      for (const [id, face] of [['built', family], ['own', "Kim's own"]]) {
+      for (const [id, face] of [['built', family], ['mono', 'Paper Mono'], ['own', "Kim's own"]]) {
         const p = Object.assign(document.createElement('p'), { id: `face-${id}` });
         p.setAttribute('style', `font: 20px "${face}", serif !important; margin: 0; white-space: nowrap; width: max-content; padding: 4px; background: #fff; color: #000`);
-        p.append('HOVH OVHO HVOH OHOV', Object.assign(document.createElement('i'), { style: 'display:inline-block;width:8px;height:8px;background:#e00000' }));
+        p.append(id === 'mono' ? 'fill(1) il.jt[1]' : 'HOVH OVHO HVOH OHOV', Object.assign(document.createElement('i'), { style: 'display:inline-block;width:8px;height:8px;background:#e00000' }));
         box.append(p);
       }
       document.querySelector('#chat [data-chat-log]').append(box);
@@ -267,6 +274,8 @@ async function built() {
     const redAt = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; for (let x = 0; x < i.width; x++) for (let y = 0; y < i.height; y++) { const k = 4 * (y * i.width + x); if (d[k] > 180 && d[k + 1] < 60 && d[k + 2] < 60) return x; } return -1; }, png.toString('base64'));
     const face = await wrong(await lineOf('#face-built'), await page.locator('#face-built').screenshot());
     check(face < 0.2, `a font built here is drawn in its own letters (${(face * 100).toFixed(1)}% differs)`);
+    const monoFace = await wrong(await lineOf('#face-mono'), await page.locator('#face-mono').screenshot(), 0, 2); // near: its letters end at a part of a pixel
+    check(monoFace < (args.includes('--webkit') ? 0.2 : 0.1), `the editor's monospace is drawn in its own letters (${(monoFace * 100).toFixed(1)}% differs)`);
     // The person's message: a filled bubble, whose "You: " is there for a screen reader only. Its mean colour too, which tells the fill and the ink.
     const bubble = '#chat .msg.user >> nth=-1', [saidPicture, saidScreen] = [await lineOf(bubble), await page.locator(bubble).screenshot()], other = await wrong(saidPicture, saidScreen, 0, 2); // it starts at a part of a pixel
     const mean = (png) => page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data, sum = [0, 0, 0]; for (let k = 0; k < d.length; k++) if (k % 4 < 3) sum[k % 4] += d[k]; return sum.map((v) => Math.round((400 * v) / d.length) / 100); }, png.toString('base64'));

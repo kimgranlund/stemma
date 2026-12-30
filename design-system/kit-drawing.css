@@ -16,7 +16,7 @@
 .kit-mark-tools label { gap: var(--inset); }
 .kit-glyphs output, .kit-marks output {
   text-align: center;
-  font: var(--text-code)/var(--line-code) ui-monospace, monospace;
+  font: var(--text-code)/var(--line-code) var(--ui-mono);
   overflow-wrap: anywhere;
 }
 .kit-glyph-window {

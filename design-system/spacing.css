@@ -24,7 +24,7 @@
 .sp-pair header, .sp-edit, .sp-label, .sp-line { padding: var(--gap-fields) var(--panel-inset); }
 .sp-pair header { flex-wrap: wrap; }
 .sp-pair h3 { margin-right: auto; line-height: 1.3; }
-.sp-pair h3 span { margin-inline-end: var(--inset); font: var(--text-code) ui-monospace, monospace; color: var(--muted); }
+.sp-pair h3 span { margin-inline-end: var(--inset); font: var(--text-code) var(--ui-mono); color: var(--muted); }
 .sp-pair header > span { color: var(--muted); }
 .sp-edit { padding-top: 0; justify-content: space-between; }
 .sp-panel { flex: 1; max-width: 276px; min-width: 0; }

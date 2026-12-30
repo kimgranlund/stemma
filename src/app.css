@@ -2,6 +2,9 @@
    earlier one whatever their specificity, so icons come before the parts that size them, and forced colours come last. */
 @layer base, controls, icons, layout, panes, chat, canvas, menus, scenes, panels, forced;
 @layer base {
+/* The editor's own monospace face, supplied with it (src/vendor/paper-mono/README.md): one variable file.
+   index.html asks for it early; until it is here the computer's own monospace face stands in. */
+@font-face { font-family: "Paper Mono"; src: url(vendor/paper-mono/PaperMono-wght.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 :root {
   /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into
      src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
@@ -153,7 +156,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-count { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Two lines fit the sticky header's existing height. Keep the count together beside the list switch. */
 .glyph-heading { display: flex; flex-wrap: wrap; column-gap: var(--inset); min-inline-size: 0; line-height: var(--line-ui); }
-.glyph-heading .pane-count { font-size: var(--text-ui); }
+/* Chromium on Linux gives a supplied font whole pixels per letter, 7 for Paper Mono's 6.67 (measured 30 December 2026,
+   Chromium 160), so the count borrows 1 px of the gap after it: the longest one just fits the narrowest pane. */
+.glyph-heading .pane-count { font-size: var(--text-ui); margin-inline-end: calc(-1 * var(--border)); }
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
@@ -327,7 +332,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 [data-agent-mark="running"] .row-name { box-shadow: 0 0 0 var(--focus-w) var(--agent); transition-duration: 0s; }
 .pane-row > [data-agent-mark] > .row-name { flex: 0 1 auto; margin-inline-end: auto; } /* the ring is round the name, not the space after it */
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
-.glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
+.glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--inset) 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
 /* The code point asks for the whole line, so it wraps to a second one, which is cut: a narrow pane drops it whole rather
    than the name. From a 200 px pane (a list of 163 px) it stands beside the name, in every row at once. */
@@ -338,7 +343,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The width is a number here because not every browser reads a custom property in a size query. The draft allows it (CSS
    Conditional 5, section 6.1, https://www.w3.org/TR/css-conditional-5/#size-container, checked 22 December 2026) and
    Firefox 157 matches such a query, but Chromium 160 and WebKit 27.2 never do (tried the same day). */
-@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
+@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell { padding-inline-end: var(--text-edge); } .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* What the cell draws is not what the font draws there (cellNote in src/ui/glyphCells.js). */
 .cell-note { position: absolute; inset-block-start: var(--composite-edge); inset-inline-end: var(--composite-edge); color: var(--warn); }
@@ -446,14 +451,14 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; -webkit-user-select: none; user-select: none; } /* its labels are drawing, not text: a selection dragged here from a pane ends at the pane */
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: var(--text-ui); line-height: var(--line-ui); }
-.out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; }
+.out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) var(--ui-mono); }
 .out:empty { display: none; }
 /* The step log stays at its newest line with no script: a column-reverse box starts scrolled to its end. The wrapper's
    auto margin takes any free space below it, so a few lines sit at the top (docs/design/opening-compiled-fonts.md, 16 December 2026). */
 #log { display: flex; flex-direction: column-reverse; }
 #log > .log-lines { margin-block-end: auto; }
 #log:has(> .log-lines:empty) { display: none; }
-#cli-input { width: 100%; min-block-size: var(--control-h); padding: var(--control-pad) var(--field-pad); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
+#cli-input { width: 100%; min-block-size: var(--control-h); padding: var(--control-pad) var(--field-pad); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: var(--ui-mono); font-size: var(--text-code); }
 /* Find: the command and Run on one line, a find's matches as a row per glyph, then the output and the examples as rows. */
 .cli-form { display: flex; gap: var(--gap-grouped); }
 .cli-form #cli-input { flex: 1; min-inline-size: 0; }
@@ -513,7 +518,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @keyframes working-dot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; } }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
-:is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+:is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) var(--ui-mono); color: var(--muted); }
 /* The person's own lines: a solid bubble at the right, as wide as its words need. The border is seen in forced colours only, where the fill goes. */
 .msg.user { position: relative; align-self: flex-end; max-inline-size: 85%; background: var(--solid-face); color: var(--on-solid); border: var(--border) solid transparent; }
 /* Who is speaking, for assistive tech: on screen the side and the colour say it. */
@@ -522,7 +527,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* What went with the message stays under it, at the right. */
 .msg.sent { align-self: flex-end; max-inline-size: 85%; }
 .msg.sent.images { justify-content: flex-end; }
-.msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
+.msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .trace-step.long .trace-line { cursor: pointer; }
 /* The agent trace (chatPanel.js): a summary line that folds the steps; each step shows its status by shape
@@ -573,7 +578,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .msg.assistant li + li { margin-top: var(--composite-edge); }
 .msg.assistant li:has(> input) { list-style: none; }
 .msg.assistant li > input { margin: 0 var(--composite-edge) 0 calc(-1 * var(--slot)); vertical-align: middle; }
-:is(.msg.assistant, .decision, .proposal) kbd { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--inset); border: var(--border) solid var(--line-strong); border-radius: var(--radius-inner); }
+:is(.msg.assistant, .decision, .proposal) kbd { font: var(--text-code)/var(--line-code) var(--ui-mono); padding: 0 var(--inset); border: var(--border) solid var(--line-strong); border-radius: var(--radius-inner); }
 .msg.assistant :is(sub, sup) { line-height: 0; }
 .msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); }
 .msg.assistant pre code { background: none; padding: 0; color: inherit; }
@@ -624,7 +629,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .note-mark circle { fill: var(--agent); }
 .note-mark text { fill: var(--bg); font-size: var(--text-ui); text-anchor: middle; font-weight: 600; }
 .skill-text { margin-top: var(--inset); }
-.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); font: var(--text-code)/var(--line-code) var(--ui-mono); white-space: pre-wrap; }
 .open-chips { display: flex; gap: var(--gap-hosted); margin-top: var(--inset); }
 .open-chips:empty { display: none; }
 .chip { min-block-size: var(--control-h-inline); border-radius: calc(var(--control-h-inline) / 2); padding: 0 var(--field-pad); font-size: var(--text-ui); line-height: var(--line-ui); border-color: var(--accent); color: var(--accent-text); }
@@ -803,7 +808,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .anchor path { fill: var(--anchor); stroke: var(--anchor); stroke-width: 1.2; }
 .anchor.attach path { fill: var(--panel); }
 .anchor.selected path { fill: var(--selection); stroke: var(--selection); }
-.recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
+.recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) var(--ui-mono); }
 }
 @layer menus {
 /* A recipe is a row: a ready one picks the preview under the list; a blocked one is marked and says why under it. */
@@ -901,11 +906,11 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .problem { border-bottom: var(--border) solid var(--line); padding: var(--inset) 0; }
 .problem-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: var(--gap-grouped); align-items: baseline; width: 100%; text-align: start; border: 0; background: none; padding: var(--inset) 0; border-radius: var(--radius-row); }
 .problem-row:disabled { cursor: default; opacity: 1; }
-.problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-.problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
+.problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); font-variant-numeric: tabular-nums; }
+.problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) var(--ui-mono); border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
 .problem.error .message { color: var(--alert-text); }
 .problem-row .repeats { color: var(--muted); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
-.problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) var(--ui-mono); white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .problem .link-btn { margin-left: var(--composite-edge); }
 #problems-hidden { padding: 0 var(--panel-inset); }
 /* Put the diagnostic on its own line so long paths get the full width. */
@@ -1068,7 +1073,11 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] { gap: var(--focus-w); }
 .axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
-.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
+/* Measure stands whole with its focus ring at 7 px a letter. The masters give the room: a name of six letters ends in
+   an ellipsis in a scene below about 300 px, where it fitted before. */
+.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--composite-edge)); }
+.axis-bar[data-compact] #tool-palette { min-inline-size: calc(2 * var(--control-h) + var(--gap-fields)); }
+.axis-bar[data-compact] .segmented button { padding-inline: var(--control-pad); }
 /* Keep the top controls free. The non-editing scenes scroll above the label and shared tools. */
 .scene-area:has(> .axis-bar) {
   --bar-clearance: calc(var(--text-edge) + var(--control-h) + 2 * var(--frame-pad) + var(--inset));

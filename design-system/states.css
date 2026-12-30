@@ -23,7 +23,7 @@
   justify-content: center;
   gap: var(--text-edge);
 }
-.state-steps span { font: var(--text-code) ui-monospace, monospace; color: var(--muted); }
+.state-steps span { font: var(--text-code) var(--ui-mono); color: var(--muted); }
 .state-steps [aria-pressed=true] { color: var(--accent-text); border-color: currentColor; font-weight: 600; }
 .state-steps [aria-pressed=true] span { color: inherit; }
 .state-proofs, .state-cells {

@@ -23,7 +23,7 @@
 .identity-art img:last-child { width: min(100%, 17rem); }
 #identity > div:last-child { container-type: inline-size; }
 .identity-sizes { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: var(--gap-fields); padding: var(--gap-groups); }
-.identity-sizes > div { justify-content: center; font-family: ui-monospace, monospace; gap: var(--gap-grouped); }
+.identity-sizes > div { justify-content: center; font-family: var(--ui-mono); gap: var(--gap-grouped); }
 .identity-sizes button { background: transparent; border: 0; border-radius: var(--radius-card); padding: 0; width: 44px; height: 44px; display: grid; place-items: center; }
 .identity-sizes button:is(:focus-visible,:hover) { outline: 2px solid #161815; outline-offset: -2px; }
 .identity-sizes .compact-logo { width: 72px; }

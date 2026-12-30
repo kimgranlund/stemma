@@ -10,7 +10,7 @@ import { KEY_PATTERN } from '../scripts/build-preview.mjs';
 
 export const runtime = [
   'index.html', 'guide.js', 'guide.css', 'identity.js', 'identity.css', 'cell.js', 'specimens.js', 'review.js',
-  'type-tools.js', 'type-tools.css', 'tool-catalog.js', 'tool-studies.js',
+  'type-tools.js', 'type-tools.css', 'spelling.js', 'tool-catalog.js', 'tool-studies.js',
   'font-entries.js', 'outline-entries.js', 'balance-entries.js',
   'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
   'geometry.js', 'geometry.css', 'surfaces.js', 'surfaces.css', 'ownership.js', 'ownership.css',
@@ -28,7 +28,7 @@ export const runtime = [
   'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
 ];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 export function snapshot(site) {
   const files = new Map();
