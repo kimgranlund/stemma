@@ -13,7 +13,9 @@ import { jsonElements } from '../formats/jsonElements.js';
 import { isNumberText } from '../formats/plist.js';
 import { elements, parseXML } from '../formats/xml.js';
 import { ID_RE, LIB, TRANSFORM_DEFAULTS, TRANSFORM_KEYS, isNodeType } from './glif.js';
+import { isOwnFor } from './masterIds.js';
 import { storedId } from './storedIds.js';
+import { DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { hexCodePoint } from './unreadable.js';
 
 /** @typedef {import('../formats/jsonElements.js').Element} Element */
@@ -122,8 +124,10 @@ function dropNotContent(path, was, is) {
 // Names a font saved before project format 2 spells as code names (storedIds.js): the keys of the treatment
 // defaults, and a string inside these two lib entries.
 const KEYS = 'the keys';
+/** What holds ids of masters, some of which an open changes (masterIds.js). */
+const MASTERS = 'the masters';
 /** @type {Record<string, string>} */
-const SCHEMES = { [LIB.treatments]: 'treatment', [LIB.anatomy]: 'anatomy', [LIB.glyphLocation]: 'the axes', [LIB.componentValues]: 'the axes' };
+const SCHEMES = { [LIB.treatments]: 'treatment', [LIB.anatomy]: 'anatomy', [LIB.glyphLocation]: 'the axes', [LIB.componentValues]: 'the axes', [LIB.skeleton]: MASTERS, [DESIGNSPACE_LIB_KEY]: MASTERS, 'com.stemma.masterId': MASTERS, system: MASTERS };
 
 /** A setting on a smart part's one axis, where the axis is called $real: Stemma wrote it as a bare number before 27 December 2026, and as a dictionary since. @param {Element | undefined} el */
 function settingOf(el) {
@@ -162,7 +166,7 @@ function sameText(el, other, scheme) {
   if (a === b) return true;
   if (isNumber(el)) return sameNumber(a, b);
   if (el.name === 'data') return a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
-  if (el.name === 'string') return scheme !== '' && storedId(scheme, a) === b;
+  if (el.name === 'string') return (scheme === MASTERS && isOwnFor(a, b)) || (scheme !== '' && storedId(scheme, a) === b);
   return !TEXTS.has(el.name) && a.trim() === b.trim();
 }
 
@@ -284,10 +288,11 @@ function createWalk(root) {
     let none = true;
     // A key written twice: a reader takes the last one, so an earlier value is compared with that.
     for (const [key, value, name] of entries) {
-      const [is, itsName] = values.get(spelled(key)) ?? [], here = out && [.../** @type {string[]} */ (at), key];
+      const now = scheme === MASTERS && !values.has(key) ? [...values.keys()].find((k) => isOwnFor(key, k) && !entries.some(([own]) => own === k)) : undefined;
+      const [is, itsName] = values.get(now ?? spelled(key)) ?? [], here = out && [.../** @type {string[]} */ (at), key];
       // What a key holds beside its text, which has been compared: a comment, say.
       if (!lose(besideText(name), besideText(itsName), here && [...here, 'key'], out, '')) none = false;
-      if (!lose(value, is, here, out, SCHEMES[key] ?? (scheme === KEYS ? '' : scheme))) none = false;
+      if (!lose(value, is, here, out, (Object.hasOwn(SCHEMES, key) ? SCHEMES[key] : undefined) ?? (scheme === KEYS ? '' : scheme))) none = false;
       if (!out && !none) return false;
     }
     return loseList(rest, theirs?.rest ?? [], (i) => [.../** @type {string[]} */ (at), rest[i].name.replace('#', ''), 'place', String(i + 1)], () => undefined, out, scheme) && none;

@@ -56,6 +56,7 @@ import { inGlyph } from '../fileFaults.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY } from '../ufo.js';
 import { SMART_LAYER } from '../ufoLayers.js';
+import { ownIdAmong } from '../masterIds.js';
 
 /** @import { GlyphsMaster, GlyphsDoc, GlyphsGlyph, GlyphsKerning, GlyphsLayer, GlyphsNumber, GlyphsParam, GlyphsShape } from './types.js' */
 /** @typedef {(what: string, k?: number) => void} Skip */
@@ -128,7 +129,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   const unread = (what, places, left = 'it was left out', layer = false, inGlyphs = layer) => {
     const said = places.map(({ was, said: v = was }) => (v.trim() === '' ? 'empty' : v)).join(' and '), [{ used }] = places;
     const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. ${inGlyphs && !layer ? 'Mend it in the app that made the .glyphs file and open the file again' : `Set it again${layer ? ' there' : ''}`}`;
-    unreadable.push({ file: fileName, problem, fix: inGlyphs ? 'Mend it in the app that made the .glyphs file and open the file again.' : 'Set it in Stemma, or mend it in the app that made the .glyphs file and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
+    unreadable.push({ file: fileName, problem, fix: inGlyphs ? 'Mend it in the app that made the .glyphs file and open the file again.' : 'Set it in Stemma, or mend it in the app that made the .glyphs file and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place, ...(place.master === undefined ? {} : { master: ownIdAmong(given.fontMaster.map((m) => m.id))(place.master) }) })) });
   };
   /** @template {{ customParameters?: unknown }} T @param {T} obj @param {string} what @returns {T} */
   const listed = (obj, what) => { if (Array.isArray(obj.customParameters ?? [])) return obj; skip(`${what} custom parameters that are no list`); return { ...obj, customParameters: undefined }; };

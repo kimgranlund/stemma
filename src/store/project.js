@@ -31,6 +31,7 @@ import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
+import { lostMasters, ownSystem } from './masterIds.js';
 import { join, dirname, basename, normalize, relative, safeName, sameBytes, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { VERSION } from '../core/version.js';
@@ -192,7 +193,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
   const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p) && !isOriginals(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
-  const { font, report: r, idsIn } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
+  const { font, report: r, idsIn, ownId, links } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
@@ -209,7 +210,8 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     // The code names left out: the same treatment is there by its id.
     const twice = Object.keys(storedDefaults).filter((k) => !k.includes(':') && Object.keys(storedDefaults).some((o) => o !== k && o.includes(':') && codeName('treatment', o) === codeName('treatment', k)));
     if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.', altered: true, places: twice.map((k) => ({ kind: 'listed-twice', file: 'settings/treatments.json', at: [k] })) });
-    font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
+    const kept = (await read('settings/font.json')) ?? {};
+    font.settings = { font: { ...kept, ...(kept.system ? { system: ownSystem(kept.system, ownId) } : {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
       skills.push({ path: p.slice(root ? root.length + 1 : 0), text: toText(await fs.read(p)) ?? '' });
@@ -221,6 +223,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
   }
 
+  for (const p of lostMasters(font, links, dsPath)) report.problems.push(p);
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   const repeated = all.length ? firstOfEachFile(font, all, idsIn) : []; // the line about the file they share says the rest
   if (missing.length) {

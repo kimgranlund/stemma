@@ -422,6 +422,8 @@ export function register(registry) {
       const was = { ...font }, other = args.over && intermediatesChanged(font, args.over);
       if (other) return ctx.fail(`${other}. Restore the checkpoint again`);
       for (const m of args.masters) if (!m || typeof m.id !== 'string' || typeof m.name !== 'string') ctx.fail('restoreProject: every master needs an id and a name, such as { id: "m-light", name: "Light", location: { wght: 300 }, metrics: { xHeight: 500 } }; the restore command reads them from a checkpoint');
+      const shared = args.masters.find((/** @type {Master} */ m) => m.id in Object.prototype);
+      if (shared) return ctx.fail(`a master's id cannot be ${shared.id}, a word that every JavaScript object has. Restore the checkpoint again, and it gets another`);
       const keep = new Set(args.masters.map((/** @type {Master} */ m) => m.id));
       const had = new Set(font.masters.map((m) => m.id));
       // Glyphs are touched only when the master set changes, so a restore of the family name alone

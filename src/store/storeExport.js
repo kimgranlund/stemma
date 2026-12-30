@@ -24,6 +24,7 @@ import { exportTargets } from '../export/sources.js';
 import { derivedTargets, drawnItalicWord, italicFilePart } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 import { postscriptName } from '../core/styleMap.js';
+import { ownIdAmong } from './masterIds.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { ProjectFS } from './project.js' */
 
@@ -217,7 +218,8 @@ export async function compareSavedSample(fs, { text, bytes, targetId = null, act
   const { font } = await loadProject(saved);
   const { targets: own } = exportTargets(font);
   const targets = [...own, ...derivedTargets(font, own).targets];
-  let target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+  const wanted = targetId ?? defaultMasterOf(font).id;
+  let target = targets.find((t) => t.id === wanted) ?? targets.find((t) => t.id === ownIdAmong(font.masters.map((m) => m.id))(wanted)); // a receipt keeps the id of its day
   let note = null;
   // A build of a derived italic whose recipe was cleared or turned off since: its upright is the nearest source.
   const upright = !target && targetId?.startsWith('derived:') ? targets.find((t) => t.id === targetId.slice(8)) : null;

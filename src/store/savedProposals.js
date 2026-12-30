@@ -8,6 +8,7 @@ import { localizeNested } from '../core/compose.js';
 import { glyphNamed } from '../core/model.js';
 import { restoreOverChanged } from '../core/intermediateList.js';
 import { ulid } from '../core/ids.js';
+import { sharedIdInProposal } from './masterIds.js';
 import { FIELD_HASH, fieldHash } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
 import { isRename, keepingLinks } from '../core/styleMap.js';
@@ -111,6 +112,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
    */
   async function reopenEdit(rec, id) {
     if (rec.on !== undefined) checkProposedOn(rec.on);
+    const old = sharedIdInProposal(rec);
+    if (old) throw new Error(`it names a master by the id ${old}, which every JavaScript object has, and that master has another id now. Make the change again`);
     const other = Array.isArray(rec.steps) && restoreOverChanged(session.font, rec.steps);
     if (other) throw Object.assign(new Error(`${other}, so it was closed. Restore the checkpoint again`), { closed: true });
     const font = rec.on && fontProposedOn(inFontDigits(rec.on, session.font), session.font, asOpened, rec.fields);
