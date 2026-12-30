@@ -898,17 +898,47 @@ test('a saved export of a format that does not exist fails again in a replay, ov
   assert.deepEqual((await replayStored(text('otf'))).failures, ['export otf failed when it was saved but ran on replay'], 'one of a real format would run here');
 });
 
-test('an older script stops at a measure of such a word that gave nothing, and at a list of samples that failed, and says so (#1277)', async () => {
-  for (const name of ODD) {
-    const after = 'edit setWidth width=611 --glyph n -- After\n', head = `${scriptHeader({ registry })}\n`;
-    const a = await replayStored(`${head}measure ${name}\n${after}`);
-    assert.match(a.failures.join(), new RegExp(`^measure ${name} failed on replay: Unknown measure ${name}\\. Measures: `));
-    const b = await replayStored(`${head}sample save non non --group ${name}\n# failed (person): sample list\n${after}`);
-    assert.deepEqual(b.failures, ['sample list failed when it was saved but ran on replay']);
-    for (const { s } of [a, b]) assert.equal(s.font.glyphs.n.layers['m-light'].width, 560, 'the lines after it do not land');
-    const c = await replayStored(`${head}sample save non non --group ${name}\n${after}`);
-    assert.deepEqual([c.failures, c.s.font.glyphs.n.layers['m-light'].width], [[], 611], 'with the line taken out it goes on');
+/** A place between the masters for n, so it has an intermediate layer. */
+const BETWEEN = 'edit addIntermediate glyph=n master=Light location.wght=500 -- Between';
+/** Edits that name a master or a layer the font lacks. */
+const AT_NONE = ['edit setWidth width=600 --master Light~WORD -- X', 'edit insertNode segment=s7 at.arc=0.5 --master WORD -- X', 'edit insertNode segment=s7 at.arc=0.5 --master Light~WORD -- X', 'edit insertNodeAtExtremum segment=s7 --master WORD -- X', 'edit addStroke points=[[0,0],[100,0]] width.Light=80 width.Bold=120 --master WORD -- X'];
+
+test('an edit at such a word that is no master or layer of the font does what it does at any other, with an intermediate layer and without (#1277)', async () => {
+  /** What a line does, and what it leaves of n. @param {string} line @param {string} word @param {boolean} between */
+  const does = async (line, word, between) => {
+    const { session: s } = await setup({ font: structuredClone(ANSWERING) });
+    if (between) await runCommand(s, BETWEEN);
+    let said = 'ran';
+    try { await runCommand(s, line.replaceAll('WORD', word)); } catch (err) { said = /** @type {Error} */ (err).message.replaceAll(word, 'banana'); }
+    const { layers, intermediates } = s.font.glyphs.n;
+    return [said, ...[layers, intermediates ?? {}].map((t) => Object.entries(t).map(([, l]) => [l.width, l.paths.length, l.paths.map((/** @type {any} */ q) => q.points.length)]))];
+  };
+  for (const between of [false, true]) for (const line of AT_NONE) {
+    const plain = await does(line, 'banana', between);
+    assert.equal(plain[0] === 'ran', line !== AT_NONE[0], `${line}: ${plain[0]}`);
+    for (const name of ODD) assert.deepEqual(await does(line, name, between), plain, `${line}: ${name}, ${between}`);
   }
+  assert.deepEqual(spoiled(), []);
+});
+
+test('an older script stops at a line over such a word that ran and is refused now, or failed and runs now, and names it (#1277)', async () => {
+  const after = 'edit setWidth width=611 --glyph n -- After\n', head = `${scriptHeader({ registry })}\n`;
+  for (const name of ODD) {
+    // What went before, the line, and whether 0.4.1 saved it as one that failed.
+    /** @type {[string[], string, boolean][]} */
+    const lines = [[[], `measure ${name}`, false], [[`sample save non non --group ${name}`], 'sample list', true],
+      ...AT_NONE.map((l, i) => /** @type {[string[], string, boolean]} */ ([[BETWEEN], l.replaceAll('WORD', name), i > 0]))];
+    for (const [first, line, failed] of lines) {
+      const before = first.map((l) => `${l}\n`).join('');
+      const { failures, s } = await replayStored(`${head}${before}${failed ? '# failed (person): ' : ''}${line}\n${after}`);
+      assert.equal(failures.length, 1, line);
+      assert.ok(failures[0].startsWith(failed ? `${line} failed when it was saved but ran on replay` : `${line} failed on replay: `), failures[0]);
+      assert.equal(s.font.glyphs.n.layers['m-light'].width, 560, 'the lines after it do not land');
+      const without = await replayStored(`${head}${before}${after}`);
+      assert.deepEqual([without.failures, without.s.font.glyphs.n.layers['m-light'].width], [[], 611], 'with the line taken out it goes on');
+    }
+  }
+  assert.deepEqual(spoiled(), []);
 });
 
 test('a layer is found by the glyph\'s own masters and intermediate layers alone (#1277)', () => {

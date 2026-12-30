@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, rowOf, everyLayer } from './model.js';
+import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, ownIn, rowOf, everyLayer } from './model.js';
 import { glyphNameOf } from './ids.js';
 import { resolveBindings, liveGlyphs, carryGlyphLists, usersOfAll } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
@@ -241,7 +241,7 @@ export function forAllMasters(registry, opName) {
     // Some operations resolve their arguments once, in the master being edited
     // (insertNode turns an arc-length position into t), then run that same t everywhere;
     // an op that must agree across layers (addExtremes, #483) reads them all.
-    const primaryLayer = (primary != null ? targetLayer(glyph, primary) ?? glyph.layers[masterOfTarget(primary)] : undefined) ?? glyph.layers[ids[0]];
+    const primaryLayer = (primary != null ? targetLayer(glyph, primary) ?? ownIn(glyph.layers, masterOfTarget(primary)) : undefined) ?? glyph.layers[ids[0]];
     if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env, Object.fromEntries(targets.map((x) => [x.target, x.layer])));
     for (const { target: mid, layer } of targets.filter((x) => x.kind === 'master')) {
       try {
