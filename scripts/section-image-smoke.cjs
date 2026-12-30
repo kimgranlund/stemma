@@ -44,7 +44,7 @@ async function built() {
     });
     check(mono.faces.join() === 'loaded' && [mono.tab, mono.code].every((f) => /^"?Paper Mono"?,/.test(f)), `the editor's monospace is the supplied Paper Mono (${JSON.stringify(mono)})`);
     // A font of the system: WebKit draws none the person installed in an SVG image, so there the letters would differ (sectionImage.js, closer).
-    await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
+    await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"], [style*="Paper Mono"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
     for (const text of ['/check', '/metrics', '/status', '/check', '/metrics']) {
       await page.getByLabel('Message the agent').fill(text);
       await page.keyboard.press('Enter');
