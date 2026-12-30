@@ -118,7 +118,8 @@ export function readGlif(text, masterId) {
   const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value, at, was) => unreadable.push({ say: () => ({ what, at }), value, was })) : {};
 
   const glyphFields = {};
-  const extraLib = {};
+  /** @type {[string, unknown][]} */
+  const extraLib = []; // Object.fromEntries keeps a key __proto__ (#1277)
   let nodeTypes = {};
   let treatmentStack = null;
   let componentValues = null;
@@ -131,19 +132,19 @@ export function readGlif(text, masterId) {
     const v = !k.startsWith('com.stemma.') ? read : k === LIB.glyphLocation ? byAxis(read) : k === LIB.componentValues ? eachOf(read, byAxis) : plainNumbers(read);
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
     // One of Glyphs' twelve colour labels; any other mark colour stays in the lib as it was.
-    else if (k === 'public.markColor' && labelOfColor(v) != null) { glyphFields.label = labelOfColor(v); extraLib[k] = v; }
-    else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    else if (k === 'public.markColor' && labelOfColor(v) != null) { glyphFields.label = labelOfColor(v); extraLib.push([k, v]); }
+    else if (Object.hasOwn(GLYPH_KEYS, k)) glyphFields[GLYPH_KEYS[k]] = v;
     // A placement that is not well formed is kept as it was, as unknown lib data, and never drawn.
-    else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib[k] = v; }
+    else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib.push([k, v]); }
     else if (k === LIB.idEpoch && isSavedEpoch(v)) layerFields.idEpoch = v;
-    else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
+    else if (Object.hasOwn(LAYER_KEYS, k)) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;
     else if (k === LIB.nodeTypes) nodeTypes = v;
     // Anything but a list of ids is kept as it was, as unknown lib data.
     else if (k === LIB.bakedHatchPaths && Array.isArray(v) && v.every((id) => typeof id === 'string')) bakedHatch = v;
     else if (k === LIB.treatments) treatmentStack = v;
-    else extraLib[k] = v;
+    else extraLib.push([k, v]);
   }
 
   const layer = { glyph: name, masterId, width: number(advance?.attrs.width ?? '0', 0, () => ({ what: 'the width', at: ['advance', 'width'] })), paths: [], seq: 0 };
@@ -227,7 +228,7 @@ export function readGlif(text, masterId) {
   Object.assign(layer, layerFields);
   if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
-  if (Object.keys(extraLib).length) layer.lib = extraLib;
+  if (extraLib.length) layer.lib = Object.fromEntries(extraLib);
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
   return { name, unicodes, glyphFields, layer, assignedIds: pending.length, ...(unreadable.length ? { unreadable: unreadable.map(({ say, value, was, used }) => { const { what, at, on, id } = say(); return { what, value, used, at, was, on, id }; }) } : {}) };
 }

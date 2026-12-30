@@ -48,6 +48,7 @@ import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { stylemapNames, styleFlags } from '../../core/styleMap.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
+import { UNREAD_NAME } from '../glyphFiles.js';
 import { soundEntries, textOfNumber } from '../unreadable.js';
 import { INFO_TYPES } from '../fontInfoTypes.js';
 import { placeOfWrong, rightTypes, saidOfWrong } from '../plistTypes.js';
@@ -134,6 +135,10 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   /** @type {GlyphsDoc} */
   const src = withAxisNumbers({ ...listed(given, 'font'), fontMaster: given.fontMaster.map((m) => listed(m, 'master')), ...(given.instances ? { instances: given.instances.map((i) => listed(i, 'instance')) } : {}) }, unread, asUser);
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
+  if (src.glyphs?.some((g) => String(g.glyphname) === UNREAD_NAME)) {
+    src.glyphs = src.glyphs.filter((g) => String(g.glyphname) !== UNREAD_NAME);
+    unreadable.push({ file: fileName, problem: `has a glyph called ${UNREAD_NAME}. Stemma cannot hold a glyph of that name, so it was left out. To use it, give it another name in the app that made the .glyphs file, and open the file again`, fix: 'Rename it in the app that made the .glyphs file and open the file again.', altered: true, places: [{ kind: 'left-out', file: fileName, at: ['glyph', UNREAD_NAME] }] });
+  }
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);
   /** Font info without the values of another type than UFO has, such as fsType = 3 for a list, said by the parameter's name. @param {Record<string, unknown>} info @param {string} whose @param {string[]} at @param {string} [master] */
@@ -267,7 +272,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     const axes = (g.partsSettings ?? []).map((/** @type {{ name: string, bottomValue?: GlyphsNumber, topValue?: GlyphsNumber }} */ a) => ({ name: String(a.name), min: numberOrText(a.bottomValue), max: numberOrText(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
-    const location = (/** @type {Record<string, unknown> | undefined} */ sel) => Object.fromEntries(axes.filter((a) => sel?.[a.name] !== undefined).map((a) => [a.name, String(sel?.[a.name]) === '1' ? a.min : a.max]));
+    const location = (/** @type {Record<string, unknown> | undefined} */ sel) => Object.fromEntries(axes.filter((a) => sel && Object.hasOwn(sel, a.name) && sel[a.name] !== undefined).map((a) => [a.name, String(sel?.[a.name]) === '1' ? a.min : a.max]));
     glyphLibs.set(name, glyphLib);
     const zeroWidth = nonspacingMark(name, g, codePoints);
     const smartCount = new Map();
@@ -467,16 +472,13 @@ const commentIf = (/** @type {unknown} */ disabled, /** @type {string} */ code) 
 function convertKerning(k, master, unread) {
   if (!k) return null;
   const side = (/** @type {string} */ key, /** @type {boolean} */ first) => String(key).replace(first ? /^@MMK_L_/ : /^@MMK_R_/, first ? 'public.kern1.' : 'public.kern2.');
-  /** @type {Record<string, Record<string, number>>} */
-  const out = {};
-  for (const [a, row] of Object.entries(k)) {
+  // Object.fromEntries keeps a side called __proto__ (#1277).
+  return Object.fromEntries(Object.entries(k).map(([a, row]) => {
     /** @type {Record<string, number | UnreadNumber>} */
-    const r = {};
-    for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOrText(v);
+    const r = Object.fromEntries(Object.entries(row).map(([b, v]) => [side(b, false), numberOrText(v)]));
     // soundEntries takes out each number that could not be read.
-    out[side(a, true)] = /** @type {Record<string, number>} */ (soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, [{ at: ['kerning', master.id, side(a, true), b], was, said: v, master: master.id }])));
-  }
-  return out;
+    return [side(a, true), /** @type {Record<string, number>} */ (soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, [{ at: ['kerning', master.id, side(a, true), b], was, said: v, master: master.id }])))];
+  }));
 }
 
 /**

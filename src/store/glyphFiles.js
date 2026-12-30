@@ -3,7 +3,9 @@
 // does not list is somebody else's: a save leaves it as it is, and an open says it is there. So is a layer's folder that
 // its UFO's layercontents.plist does not list: which folder a new layer may take is decided here too (#935).
 //
-// Exports: glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says),
+// A glyph called __proto__ is not in the font: its file, its rows and its place in public.glyphOrder stay as they are (#1277).
+//
+// Exports: UNREAD_NAME, glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says),
 // layersOf (a listing's layers).
 
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
@@ -15,6 +17,9 @@ import { DEFAULT_FOLDER, looksSmart } from './ufoLayers.js';
 const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+_*$/;
 /** A smart layer's name, in a UFO folder of any name. */
 const SMART_NAME = /^com\.stemma\.smart\.\d+$/;
+
+/** The one glyph name no font here holds: it is no key of an object (docs/design/agent-tool-api.md, 19 December 2026). */
+export const UNREAD_NAME = '__proto__';
 
 /** contents.plist bytes -> what they list. The store never changes a bytes object in place, and a save keeps the one of a file it did not change. @type {WeakMap<Uint8Array, Map<string, string>>} */
 const listings = new WeakMap();
@@ -35,6 +40,11 @@ function listingOf(data) {
 /** The layers a UFO's layercontents.plist lists, [name, folder] each; none when it is missing or cannot be read. @param {Uint8Array | string | null | undefined} data @returns {string[][]} */
 export function layersOf(data) {
   try { return data ? layersListed(parsePlist(toText(data))) : []; } catch { return []; }
+}
+
+/** The glyph order a UFO's lib.plist gives; none when it cannot be read. @param {Uint8Array | string | null | undefined} data @returns {string[]} */
+function orderOf(data) {
+  try { const order = data ? parsePlist(toText(data))['public.glyphOrder'] : []; return Array.isArray(order) ? order : []; } catch { return []; }
 }
 
 /** For the files a save writes: the glyphs whose layer a .glif file is, by the contents.plist beside it. @param {Map<string, any>} files @returns {(path: string) => string[]} */
@@ -89,13 +99,20 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   /** @type {Map<string, string[][]>} */
   const layers = new Map();
   for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
+  const listsUnread = (/** @type {string} */ dir) => listingOf(contents.get(dir)).has(UNREAD_NAME);
+  /** For a UFO of a font with a glyph that is not read: the order its lib.plist gives. Read only then. @type {Map<string, string[]>} */
+  const unreadOrders = new Map();
+  if ([...contents.keys()].some(listsUnread)) for (const ufo of ufos) {
+    const p = join(ufo, 'lib.plist'), old = existing.has(p) ? orderOf(await bytesOf(p)) : [];
+    if (old.includes(UNREAD_NAME)) unreadOrders.set(ufo, old);
+  }
   /** A smart layer's folder that its UFO does not list was never read, so nothing in it is Stemma's (#935). @param {string} dir */
   const isUnlistedSmart = (dir) => SMART_FOLDER.test(dir) && !layers.get(dirname(dir))?.some(([, folder]) => folder === basename(dir));
   /** Whether this is a smart layer's folder: another program's layer can have one of that kind, and one of that name another folder (#1013). @param {string} dir */
   const isListedSmart = (dir) => SMART_FOLDER.test(dir) && !!layers.get(dirname(dir))?.some((row) => row[1] === basename(dir) && looksSmart(row));
   /** Every path, in lower case: made when a layer needs a new folder. @type {string[] | null} */
   let lowered = null;
-  const wasRead = (/** @type {string} */ name) => defaults.some((dir) => {
+  const wasRead = (/** @type {string} */ name) => name !== UNREAD_NAME && defaults.some((dir) => {
     const file = listingOf(contents.get(dir)).get(name);
     return file !== undefined && existing.has(join(dir, file));
   });
@@ -123,6 +140,18 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
       lowered ??= inSources.map((p) => p.toLowerCase());
       return lowered.some((p) => p === name || p.startsWith(`${name}/`)) && !isOurs(folder) && !isListedSmart(folder);
     },
+    /** This folder's row for the glyph that is not read, for the list a save writes. @param {string} dir @returns {[string, string][]} */
+    unreadRows: (dir) => [...listingOf(contents.get(dir))].filter(([name]) => name === UNREAD_NAME),
+    /** The order a save writes, with the glyph that is not read before the one it came before, or after those it came after when that one is gone. @param {string} ufo @param {string[]} order @returns {string[]} */
+    orderWith(ufo, order) {
+      const old = unreadOrders.get(ufo);
+      if (!old) return order;
+      const was = old.indexOf(UNREAD_NAME), before = new Set(old.slice(0, was)), next = order.indexOf(old[was + 1]);
+      const at = next >= 0 ? next : order.findLastIndex((name) => before.has(name)) + 1;
+      return [...order.slice(0, at), UNREAD_NAME, ...order.slice(at)];
+    },
+    /** This UFO's smart layers that list the glyph that is not read, [name, folder] each: they stay, whatever the font has. @param {string} ufo */
+    smartUnread: (ufo) => (layers.get(ufo) ?? []).filter((row) => looksSmart(row) && listsUnread(join(ufo, row[1]))),
     /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
     takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
     /**
@@ -166,9 +195,12 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
  */
 export function unlistedGlyphFiles(tree, { masters, layers }) {
   const problems = [];
+  /** @type {import('../core/problemIds.js').ProblemPlace[]} */
+  const unread = [];
   for (const [dir, files] of glifsByFolder(tree.keys())) {
     if (!masters.includes(dirname(dir)) || (basename(dir) !== DEFAULT_FOLDER && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
-    const listed = new Set(listingOf(tree.get(join(dir, 'contents.plist'))).values());
+    const listing = listingOf(tree.get(join(dir, 'contents.plist'))), listed = new Set(listing.values());
+    if (listing.has(UNREAD_NAME)) unread.push({ kind: 'left-out', file: join(dir, 'contents.plist'), at: [UNREAD_NAME], was: listing.get(UNREAD_NAME) });
     const extra = files.filter((file) => !listed.has(file));
     if (!extra.length) continue;
     const one = extra.length === 1, them = one ? 'it' : 'them';
@@ -181,6 +213,16 @@ export function unlistedGlyphFiles(tree, { masters, layers }) {
       problem: `${one ? 'is not listed in a contents.plist in its folder' : `holds ${extra.length} glyph files that no contents.plist in it lists`}, so Stemma does not read ${them}${one ? '' : `: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ` and ${extra.length - 5} more` : ''}`}. ${use}, or delete ${them}`,
       fix: 'A save leaves such a file as it is.',
       places: extra.map((file) => ({ kind: 'unlisted', file: join(dir, file), at: [] })),
+    });
+  }
+  if (unread.length) {
+    unread.sort((a, b) => Number(!a.file.endsWith(`/${DEFAULT_FOLDER}/contents.plist`)) - Number(!b.file.endsWith(`/${DEFAULT_FOLDER}/contents.plist`))); // a master's own list before a layer's
+    const more = unread.length - 1;
+    problems.push({
+      file: unread[0].file,
+      problem: `lists a glyph called ${UNREAD_NAME}${more ? `, as ${more} other list${more === 1 ? ' does' : 's do'}` : ''}. Stemma cannot hold a glyph of that name, so it was left out. To use it, give it another name in the app that made the file, and open the font again`,
+      fix: 'A save leaves its files and its lines in the lists as they are.',
+      places: unread,
     });
   }
   return problems;
