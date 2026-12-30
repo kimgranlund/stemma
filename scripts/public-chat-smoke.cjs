@@ -26,7 +26,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(body);
   });
   const origin = await listen(pages), built = build();
-  built.settings.origin = origin; // the deployed file has the public page's
+  built.settings.origins = [origin]; // the deployed file has the public page's
 
   const state = { stop: 'end_turn', over: null, slow: 0, answers: [], hang: false, ended: false }, bodies = [];
   const stream = (block, stop) => new Response([{ type: 'message_start', message: { id: 'm', role: 'assistant', content: [], model: 'claude-sonnet-5-6', usage: {} } },

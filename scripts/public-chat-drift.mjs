@@ -13,11 +13,11 @@ import { build } from '../gateway/public/build.mjs';
 export const TITLE = 'The public chat runs an older version than main';
 
 /**
- * @param {{ url: string, repo: string, token: string, fetchImpl?: typeof fetch, built?: { view: string, settings: { origin: string } } }} o
+ * @param {{ url: string, repo: string, token: string, fetchImpl?: typeof fetch, built?: { view: string, settings: { origins: string[] } } }} o
  * @returns {Promise<string>} what was found and done, in a line
  */
 export async function checkDrift({ url, repo, token, fetchImpl = globalThis.fetch, built = build() }) {
-  const res = await fetchImpl(url, { headers: { origin: built.settings.origin }, signal: AbortSignal.timeout(10_000) });
+  const res = await fetchImpl(url, { headers: { origin: built.settings.origins[0] }, signal: AbortSignal.timeout(10_000) });
   const { view } = await res.json();
   if (!/^[0-9a-f]{12}$/.test(String(view))) throw new Error(`The Worker answered ${res.status} and did not say what it runs.`);
   if (view === built.view) return `The Worker runs what main has (${view}).`;
