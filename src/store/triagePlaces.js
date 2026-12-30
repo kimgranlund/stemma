@@ -7,6 +7,7 @@
 
 import { glyphNameOf } from '../core/ids.js';
 import { pairValue } from '../core/kerning.js';
+import { ownIn, putOwn } from '../core/model.js';
 import { basename, dirname } from '../formats/filePaths.js';
 import { TRANSFORM_KEYS, TRANSFORM_DEFAULTS } from './glif.js';
 
@@ -335,12 +336,12 @@ export function valuesElsewhere(place, { font, glyph, layer }) {
     const other = glyph?.layers[m.id];
     /** @type {unknown} */
     let v;
-    if (isPair(place)) v = m.kerning?.[place.at[0]]?.[place.at[1]];
+    if (isPair(place)) v = ownIn(ownIn(m.kerning, place.at[0]), place.at[1]);
     else if (place.point !== undefined) { const path = pathOf(other, place.point); v = mine && path && samePoints(mine, path) ? numberOn(place, other) : undefined; }
     else if (place.anchor !== undefined) v = only(other?.anchors, place.anchor)?.name === anchor?.name ? numberOn(place, other) : undefined;
     else if (place.component !== undefined) v = only(other?.components, place.component)?.base === component?.base ? numberOn(place, other) : undefined;
     else v = numberOn(place, other);
-    if (typeof v === 'number') out[m.name] = v;
+    if (typeof v === 'number') putOwn(out, m.name, v);
   }
   return out;
 }

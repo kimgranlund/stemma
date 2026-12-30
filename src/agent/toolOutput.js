@@ -1,6 +1,8 @@
 // Shared text and number formatting for the session's tools: examples the teaching
 // errors quote, and how numbers and step lists print.
 
+import { putOwn } from '../core/model.js';
+
 /** An example of apply for each treatment. @type {Record<string, string>} */
 export const EXAMPLES = {
   inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
@@ -40,7 +42,7 @@ export function fmtLength(v) {
 export function kerningSummary(k, max = 60) {
   const masters = {};
   for (const [name, list] of Object.entries(k.masters)) {
-    masters[name] = list.slice(0, max).map((c) => `${c.pair.join(' ')}: ${c.before} → ${c.after}`);
+    putOwn(masters, name, list.slice(0, max).map((c) => `${c.pair.join(' ')}: ${c.before} → ${c.after}`));
     if (list.length > max) masters[name].push(`… and ${list.length - max} more`);
   }
   return { pairs: k.pairs, masters };

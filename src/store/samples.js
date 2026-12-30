@@ -19,6 +19,7 @@
 //
 // Saved in the project folder under proof/ (docs/design/stemma-project-folder.md).
 
+import { listOf } from '../core/model.js';
 import { textToGlyphs, textCharacters as characterList } from '../core/text.js';
 import { dictAtTop, isDict, isList, isText } from './plistTypes.js';
 
@@ -126,7 +127,7 @@ export function createSampleBook({ samples = [], builds = [] } = {}) {
     list: () => [...book.values()],
     groups() {
       const out = {};
-      for (const s of book.values()) (out[s.group ?? ''] ??= []).push(s.name);
+      for (const s of book.values()) listOf(out, s.group ?? '').push(s.name);
       return out;
     },
     get: find,

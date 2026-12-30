@@ -2,7 +2,7 @@
 // holds a proposal when the caller policy says so (src/core/policy.js) or the caller asks, and accept, which writes an accepted export or
 // saves an accepted skill. Split from files.js.
 
-import { settingsOf, defaultMasterOf, brokenComponents, componentClosure, targetLabel } from '../core/model.js';
+import { settingsOf, ownIn, defaultMasterOf, brokenComponents, componentClosure, targetLabel } from '../core/model.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, leftOutOf, fileNameClashes, skipExportGlyphs } from '../export/sources.js';
 import { plannedFiles, clashMessage } from '../export/compile.js';
@@ -100,7 +100,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
 
   /** @param {string} format */
   function summaryOf(format, options = {}) {
-    const f = formats[format];
+    const f = ownIn(formats, format);
     if (!f && format === 'woff2') throw new Error('export: unknown format "woff2". A web font is one of the font formats, packed: ask for export variable --woff2, or the same with otf, ttf or variable-otf.');
     if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}.`);
     const font = session.font;
@@ -217,10 +217,10 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, woff2 = false } = {}) {
     if (autohint && format !== 'otf') throw new Error(`export ${format}: --autohint adds CFF hints, so it is for export otf only; ${format === 'variable-otf' ? 'the stems it finds would have to be the same in every master of a variable font' : 'TrueType hinting is not built yet (issue #1199)'}.`);
-    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error(`export ${format} builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.`);
-    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error(`export ${format} --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export ${format} without --only.`);
-    const binary = formats[format]?.fonts || formats[format]?.variable;
-    if (woff2 && formats[format] && !binary) throw new Error(`export ${format}: --woff2 packs a font for a website, so it is for export otf, ttf, variable and variable-otf.`);
+    const known = ownIn(formats, format), binary = known?.fonts || known?.variable;
+    if (known?.variable && (masters || keepOverlaps)) throw new Error(`export ${format} builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.`);
+    if (known?.variable && only && variableFontPlan(session.font).single) throw new Error(`export ${format} --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export ${format} without --only.`);
+    if (woff2 && known && !binary) throw new Error(`export ${format}: --woff2 packs a font for a website, so it is for export otf, ttf, variable and variable-otf.`);
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}), ...(autohint ? { autohint: true } : {}), ...(woff2 ? { woff2: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
     const summary = exportSummary(format, options);
