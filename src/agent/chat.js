@@ -8,8 +8,8 @@
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
 // An error carries a code: stopped (the person pressed Stop), limit, malformed, cut (two answers in a row ran into their longest length), stream (the gateway or
-// the recording) or failed (anything else). On the public page it may also be size (the chat is full), quota (the day's
-// calls are used) or a code of the Worker's (gateway/public/worker.mjs). The Problems tab records all but stopped, size and quota.
+// the recording) or failed (anything else). On the public page it may also be size (the chat is full), quota (the calls of
+// the day or the month are used) or a code of the Worker's (gateway/public/worker.mjs). The Problems tab records all but stopped, size and quota.
 // complete has stopReason: max_tokens when the answer ran into its longest length, and more: true when there may be more to
 // do (that, or the agent was told that few calls were left), so the page offers to go on.
 // 'usage' comes once per model call: { model, stopReason, usage }.

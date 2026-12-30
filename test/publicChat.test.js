@@ -286,6 +286,12 @@ test('a month that is used up is told apart from any other refusal, with the day
     assert.deepEqual([res.status, await res.json(), sent.length, log], [429, month, 1, [`the API answered ${status}`]], message);
     assert.deepEqual(Object.fromEntries(res.headers), { ...COUNTED, 'content-type': 'application/json' });
   }
+  // The day is the API's own. Where it names none that is one, it is the first of the month after the day of the call.
+  for (const [said, when, again] of /** @type {[string, string, string][]} */ ([
+    [own.replace('2027-01-01 at 00:00', '2026-07-15 at 06:30'), '2026-07-01T00:00:00.050Z', '2026-07-15T06:30:00.000Z'],
+    ['You have reached your specified API usage limits.', '2026-07-31T23:59:59.900Z', '2026-08-01T00:00:00.000Z'],
+    [own.replace('01-01', '13-45'), '2026-12-31T12:00:00.000Z', '2027-01-01T00:00:00.000Z'],
+  ])) assert.equal((await (await setup({ reply: says(400, 'invalid_request_error', said), now: () => Date.parse(when) }).ask()).json()).again, again, said);
   // The words inside another refusal, and a refusal that only begins alike, are no month.
   for (const [status, type, message] of /** @type {[number, string, string][]} */ ([
     [400, 'invalid_request_error', `messages.0: ${own}`], [400, 'invalid_request_error', `messages.0: The API answered 400: invalid_request_error: ${own}`], [429, 'rate_limit_error', 'You have reached your rate limit.'], [500, 'api_error', own],
