@@ -46,7 +46,7 @@ import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { nameAxes } from './axisNames.js';
 import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
 import { designspaceLibProblems } from './designspaceLib.js';
-import { unlistedGlyphFiles } from './glyphFiles.js';
+import { UNREAD_NAME, unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
 import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadBackground, unreadSource } from './ufoLayers.js';
 import { DICT, INFO_TYPES, LIST, NUMBER, TEXT } from './fontInfoTypes.js';
@@ -185,13 +185,14 @@ function styleNameOf(m) {
  * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
- * mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
+ * unreadRows gives a folder's rows for a glyph the font cannot hold, which stay in its list. mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
  * layerFolders gives the folders a UFO on disk lists for a layer's name; isFolderTaken says whether one is there that is not Stemma's.
  * @param {Font} font @param {string} dir
- * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
+ * @param {{ glif?: MakeGlif, takenIn?: (folder: string) => Iterable<string>, unreadRows?: (folder: string) => [string, string][], mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], unreadRows = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
   const files = new Map();
+  const listOf = (/** @type {string} */ folder, /** @type {Record<string, string>} */ c) => writePlist(sortKeys(Object.fromEntries([...Object.entries(c), ...unreadRows(folder)])));
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
   const def = defaultMasterOf(font);
@@ -257,7 +258,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
         c[name] = glyphFileName(name, used);
         files.set(join(ufo, folder, c[name]), glif(font.glyphs[name], l, { isDefault: false }));
       }
-      files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
+      files.set(join(ufo, folder, 'contents.plist'), listOf(join(ufo, folder), c));
     });
     smartLayers.forEach(([, folder], i) => {
       const used = new Set(takenIn(join(ufo, folder)));
@@ -269,7 +270,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
         c[name] = glyphFileName(name, used);
         files.set(join(ufo, folder, c[name]), glif(font.glyphs[name], sl, { isDefault: false }));
       }
-      files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
+      files.set(join(ufo, folder, 'contents.plist'), listOf(join(ufo, folder), c));
     });
 
     // Keep the file names a glyph was read with, so a save does not rename files. Of glyphs that were listed with one
@@ -281,7 +282,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     const kept = new Set();
     for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name) && !kept.has(known[name]) && mayKeepName(join(ufo, 'glyphs'), known[name])) { contents[name] = known[name]; kept.add(known[name]); taken.add(known[name].toLowerCase()); }
     for (const name of order) if (font.glyphs[name].layers[m.id] && !Object.hasOwn(contents, name)) contents[name] = glyphFileName(name, taken);
-    files.set(join(ufo, 'glyphs/contents.plist'), writePlist(sortKeys(contents)));
+    files.set(join(ufo, 'glyphs/contents.plist'), listOf(join(ufo, 'glyphs'), contents));
     for (const name of order) {
       const g = font.glyphs[name], layer = g.layers[m.id];
       if (!layer) continue;
@@ -756,7 +757,7 @@ function contentsAt(tree, folder, report, parsed, master, faults) {
   if (faults?.has(path)) return Object.fromEntries([...tree.keys()].filter((p) => p.endsWith('.glif') && dirname(p) === folder).map((p) => [basename(p), basename(p)]));
   /** @type {import('./plistTypes.js').WrongType[]} */
   const wrong = [];
-  const listed = value === undefined ? {} : filesListed(value, wrong);
+  const { [UNREAD_NAME]: _, ...listed } = value === undefined ? {} : filesListed(value, wrong);
   if (wrong.length) report.problems.push(wrongTypeProblem(path, wrong, { master }));
   return listed;
 }

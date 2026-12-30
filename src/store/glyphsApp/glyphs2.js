@@ -120,12 +120,8 @@ export function upgradeGlyphs2(src) {
     properties.push(localised ? { key, values: [{ language: 'dflt', value: src[k] }] } : { key, value: src[k] });
   }
 
-  /** @type {Record<string, unknown>} */
-  const out = {};
-  for (const [k, v] of Object.entries(src)) {
-    if (['fontMaster', 'glyphs', 'kerning', 'vertKerning', 'features', 'customParameters', ...PROPERTIES.map((p) => p[0])].includes(k)) continue;
-    out[k] = v;
-  }
+  const elsewhere = ['fontMaster', 'glyphs', 'kerning', 'vertKerning', 'features', 'customParameters', ...PROPERTIES.map((p) => p[0])];
+  const out = Object.fromEntries(Object.entries(src).filter(([k]) => !elsewhere.includes(k)));
   return {
     ...out,
     '.formatVersion': '3',

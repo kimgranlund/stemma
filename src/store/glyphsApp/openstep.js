@@ -45,17 +45,17 @@ export function parseOpenStep(text) {
   }
   function dict() {
     i++;
-    /** @type {Record<string, OpenStepValue>} */
-    const out = {};
+    /** @type {[string, OpenStepValue][]} */
+    const out = []; // Object.fromEntries keeps a key __proto__ (#1277)
     for (;;) {
       skip();
-      if (text[i] === '}') { i++; return out; }
+      if (text[i] === '}') { i++; return Object.fromEntries(out); }
       const key = value();
       if (typeof key !== 'string') fail('a key must be a string');
       skip();
       if (text[i] !== '=') fail(`expected "=" after ${key}`);
       i++;
-      out[key] = value();
+      out.push([key, value()]);
       skip();
       if (text[i] === ';') i++;
       else if (text[i] !== '}') fail(`expected ";" after the value of ${key}`);

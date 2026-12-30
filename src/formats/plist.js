@@ -55,14 +55,15 @@ export function parsePlist(text, { keepText = false } = {}) {
 export function fromElement(el, { keepText = false } = {}) {
   switch (el.name) {
     case 'dict': {
-      const out = /** @type {Record<string, any>} */ ({});
+      /** @type {[string, any][]} */
+      const out = []; // Object.fromEntries keeps a key __proto__, which out[key] = value would not (#1277)
       const kids = elements(el);
       for (let k = 0; k < kids.length; k += 2) {
         if (kids[k].name !== 'key') throw errorAt(kids[k], `plist: expected <key> in <dict>, found <${kids[k].name}>`);
         if (!kids[k + 1]) throw errorAt(kids[k], `plist: key ${textOf(kids[k])} has no value`);
-        out[textOf(kids[k])] = fromElement(kids[k + 1], { keepText });
+        out.push([textOf(kids[k]), fromElement(kids[k + 1], { keepText })]);
       }
-      return out;
+      return Object.fromEntries(out);
     }
     case 'array': return elements(el).map((x) => fromElement(x, { keepText }));
     case 'string': return textOf(el);
