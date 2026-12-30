@@ -233,7 +233,8 @@ test('what an older file leaves for a master that no id tells is kept and said, 
   for (const line of ['system set stem=120 --master Bold', 'draw H -- H', 'edit setInstance instance=Linked linkedMaster=Bold -- Follow', 'save']) await first.run(line);
   await rootFS.write(bold, before);
   const again = await opened(rootFS);
-  assert.match(again.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), LOST);
+  assert.match(again.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), new RegExp(`${LOST.source}Light or Bold$`, 'm'));
+  assert.match(again.out.problems.map((/** @type {any} */ p) => p.fix).join('\n'), /until system\.masters\.constructor\*\*\* is taken out of settings\/font\.json\./);
   const lost = `${NEW}*`, { font } = again.session;
   assert.ok(font.settings.font.system.masters[lost] && font.glyphs.H.skeleton.values[lost], 'the files keep it');
   assert.ok((await again.run('triage')).listedOnly.some((/** @type {any} */ x) => x.kind === 'left-out' && x.count >= 3));
@@ -252,7 +253,7 @@ test('with one of two such masters deleted, an older file of the other is said, 
   await first.run('save');
   const withOld = (/** @type {RegExp} */ path) => createMemoryFS([...rootFS.files].map(([p, bytes]) => [p, path.test(p) ? was.get(p) ?? bytes : bytes]));
   const lib = await opened(withOld(/Bold\.ufo\/lib\.plist$/));
-  assert.match(lib.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), LOST);
+  assert.match(lib.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), new RegExp(`${LOST.source}Bold$`, 'm'));
   // The other one deleted: the older spec has a value for both ids, and Medium keeps its own.
   const fs = createMemoryFS([...was]), second = await opened(fs);
   for (const line of ['edit setInstance instance=A linkedMaster=null -- Free', 'edit deleteMaster master=Bold -- Gone', 'save']) await second.run(line);

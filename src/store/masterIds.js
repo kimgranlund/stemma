@@ -88,7 +88,7 @@ export function lostMasters(font, links, designspace) {
   const maybe = font.masters.filter((m) => isSharedId(m.id.replace(/\*\*2?\**$/, ''))).map((m) => m.name);
   return [{
     problem: `The files keep something for a master whose id no master has now: ${what.join(', ')}. Files from before and after a save stand beside each other${maybe.length ? `, and it may be meant for ${maybe.join(' or ')}` : ''}`,
-    fix: 'Put back files that were saved together and open the font again, or set the values, draw the letters and link the instances again.', places,
+    fix: 'Put back files that were saved together and open the font again, or set the values, draw the letters and link the instances again.' + (inSpec ? ` This is said at each open until ${places.filter((p) => p.file === 'settings/font.json').map((p) => p.at.join('.')).join(' and ')} is taken out of settings/font.json.` : ''), places,
   }];
 }
 
