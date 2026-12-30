@@ -9,6 +9,7 @@
 // A static instance then drops the bracket glyphs it no longer uses (glyphsLib
 // remove_unused_bracket_glyphs, run by fontmake on Glyphs sources); see src/export/sources.js.
 
+import { putOwn, rowOf } from '../../core/model.js';
 import { overlayFeatureVariations } from '../../export/featureVars.js';
 import { numberOrText } from './glyphs2.js';
 
@@ -263,5 +264,5 @@ export function expandKerning(parent, bracket, groups, kerning) {
       else if (b === parent) add.push([a, bracket, v]);
     }
   }
-  for (const [a, b, v] of add) (kerning[a] ??= {})[b] = v;
+  for (const [a, b, v] of add) putOwn(rowOf(kerning, a), b, v);
 }

@@ -12,7 +12,7 @@
 // The session reports every glyph pair whose value an edit changes, per master.
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems, pairValue } from '../core/kerning.js';
-import { masterById, glyphNamed, ownIn, putOwn, rowOf } from '../core/model.js';
+import { masterById, glyphNamed, listOf, ownIn, putOwn, rowOf } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -69,7 +69,7 @@ export function register(registry) {
       const changed = new Map();
       const before = /** @type {Record<string, any>} */ ({});
       for (const m of ms) {
-        before[m.name] = pairValue(m.kerning, l, r) ?? null;
+        putOwn(before, m.name, pairValue(m.kerning, l, r) ?? null);
         changed.set(m.id, { ...m, kerning: { ...(m.kerning ?? {}), [l]: { ...ownIn(m.kerning, l), [r]: value } } });
         const { first: m1, second: m2 } = kerningMembership(m.groups);
         for (const [g, map, s] of [[l, m1, 'right'], [r, m2, 'left']]) {
@@ -146,13 +146,13 @@ export function register(registry) {
           let n = 0;
           for (const [l, row] of Object.entries(src.kerning)) for (const [r, v] of Object.entries(/** @type {Record<string, number>} */ (row))) {
             // A pair on a group this master does not have would never apply here.
-            if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
+            if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { listOf(skipped, m.name).push(`${l} ${r}`); continue; }
             if (keep && pairValue(kerning, l, r) !== undefined) continue;
             putOwn(rowOf(kerning, l), r, scale(v));
             n++;
           }
           changed.set(m.id, { ...m, kerning });
-          pairs[m.name] = n;
+          putOwn(pairs, m.name, n);
         }
         if (!changed.size) return ctx.fail(`give masters other than ${src.name} to copy its kerning into`);
         for (const [name, list] of Object.entries(skipped)) ctx.warn('missingGroup', `${list.length} pair${list.length === 1 ? '' : 's'} not copied to ${name}, which lacks their kerning groups: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ', ...' : ''}`);
@@ -168,7 +168,7 @@ export function register(registry) {
         // Object.fromEntries keeps a row called __proto__, which kerning[l] = row would not (#1277).
         const kerning = Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, scale(v)]; }))]));
         changed.set(m.id, { ...m, kerning });
-        pairs[m.name] = n;
+        putOwn(pairs, m.name, n);
       }
       replaceMasters(font, changed);
       return { factor, pairs };
@@ -240,7 +240,7 @@ export function register(registry) {
           }
         }
         if (removed || moved || redundant) changed.set(m.id, { ...m, kerning });
-        report[m.name] = { removed, moved, redundant, ...(problems.length ? { problems } : {}) };
+        putOwn(report, m.name, { removed, moved, redundant, ...(problems.length ? { problems } : {}) });
       }
       replaceMasters(font, changed);
       return { masters: report };

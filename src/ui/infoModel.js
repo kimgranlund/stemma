@@ -2,7 +2,7 @@
 // DOM (src/ui/infoPanel.js draws it). The measures come in as an argument,
 // since ui/ may not import measure/ (src/ui/module.json); app.js passes measureLayer.
 
-import { findPoint, masterOfTarget, targetSpelling, layerMetrics } from '../core/model.js';
+import { findPoint, masterOfTarget, ownIn, targetSpelling, layerMetrics } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
 import { round2 } from '../core/geometry.js';
 
@@ -72,7 +72,7 @@ function smartRows(font, master, layer) {
     const part = font.glyphs[c.base];
     if (!isSmart(part)) continue;
     const at = layerLocation(part, part.layers[master] ?? {});
-    out.push({ id: c.id, base: c.base, axes: part.axes.map((a) => ({ name: a.name, min: a.min, max: a.max, value: c.values?.[a.name] ?? at[a.name], shown: round2(c.values?.[a.name] ?? at[a.name]) })) });
+    out.push({ id: c.id, base: c.base, axes: part.axes.map((a) => { const value = ownIn(c.values, a.name) ?? at[a.name]; return { name: a.name, min: a.min, max: a.max, value, shown: round2(value) }; }) });
   }
   return out;
 }

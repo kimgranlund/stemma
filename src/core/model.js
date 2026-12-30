@@ -832,6 +832,12 @@ export function rowOf(table, name) {
   return table[name];
 }
 
+/** The same for a table of lists: (table[name] ??= []).push(v) fails on what every object shares (#1277). @template V @param {Record<string, V[]>} table @param {string} name @returns {V[]} */
+export function listOf(table, name) {
+  if (!Object.hasOwn(table, name)) putOwn(table, name, []);
+  return table[name];
+}
+
 /** A table's own entry of this name, never what every object shares (#1277). @template V @param {Record<string, V> | null | undefined} table @param {string} name @returns {V | undefined} */
 export const ownIn = (table, name) => (table && Object.hasOwn(table, name) ? table[name] : undefined);
 

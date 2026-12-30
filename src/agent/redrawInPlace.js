@@ -18,7 +18,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { everyLayer, layerBounds, roundChangedLayers, settingsOf } from '../core/model.js';
+import { everyLayer, layerBounds, listOf, roundChangedLayers, settingsOf } from '../core/model.js';
 import { drawnOutlines } from '../core/skeleton.js';
 import { compileSkeleton } from '../draw/index.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
@@ -115,7 +115,7 @@ function checked(font, g, steps, blending) {
   if (!lost.length) return { steps };
   /** @type {Record<string, string[]>} */
   const treatments = {};
-  for (const t of lost) (treatments[t.mid] ??= []).push(t.id);
+  for (const t of lost) listOf(treatments, t.mid).push(t.id);
   return { lost: lost.map((t) => `${t.id} in ${t.master} (${t.reason})`).join(', '), treatments };
 }
 

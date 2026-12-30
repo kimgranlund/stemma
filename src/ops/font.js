@@ -4,7 +4,7 @@
 // no outline moves, so they are reviewed, undone, saved and checkpointed like any edit even when
 // no glyph changes. Every argument is a typed value; none is a property path.
 
-import { makeLayer } from '../core/model.js';
+import { listOf, makeLayer, ownIn } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { designAxesOf } from '../core/designspace.js';
 import { firstNames, intermediatesChanged, sameLoc } from '../core/intermediateList.js';
@@ -89,8 +89,8 @@ function fitIntermediates(font, designspace, ctx, redrawn = []) {
     if (!g.intermediates) continue;
     const kept = Object.entries(g.intermediates).filter(([iid, l]) => {
       const to = next.get(iid), from = was.get(iid);
-      if (!to || (l.masterId ?? from?.master) !== to.master) { (off[iid] ??= []).push(name); return false; }
-      if (from && !redrawn.includes(g.id) && !sameLoc(axes, from.location, to.location)) (moved[iid] ??= []).push(name);
+      if (!to || (l.masterId ?? from?.master) !== to.master) { listOf(off, iid).push(name); return false; }
+      if (from && !redrawn.includes(g.id) && !sameLoc(axes, from.location, to.location)) listOf(moved, iid).push(name);
       return true;
     });
     if (kept.length === Object.keys(g.intermediates).length) continue;
@@ -431,10 +431,10 @@ export function register(registry) {
         const glyphs = /** @type {Record<string, any>} */ ({});
         for (const [name, g] of Object.entries(font.glyphs)) {
           const layers = /** @type {Record<string, any>} */ ({});
-          for (const m of args.masters) layers[m.id] = g.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
+          for (const m of args.masters) layers[m.id] = ownIn(g.layers, m.id) ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
           const next = { ...g, layers };
           if (g.smartLayers) {
-            for (const mid of Object.keys(g.smartLayers)) if (!keep.has(mid)) (smartGone[mid] ??= []).push(name);
+            for (const mid of Object.keys(g.smartLayers)) if (!keep.has(mid)) listOf(smartGone, mid).push(name);
             next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).filter(([mid]) => keep.has(mid)));
           }
           glyphs[name] = next;

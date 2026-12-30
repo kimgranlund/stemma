@@ -47,6 +47,9 @@ const glyphs = (/** @type {State} */ { axes, v }) => /** @type {any} */ ({ p: { 
 /** An edit of an axis as a step; an edit of values is a step on the glyph, which the rule reads from the fonts. @param {Edit} edit */
 const step = ([op, a, x]) => ({ delete: [{ op: 'deleteGlyphAxis', args: { glyph: 'p', name: a } }], add: [{ op: 'addGlyphAxis', args: { glyph: 'p', name: a } }], range: [{ op: 'setGlyphAxis', args: { glyph: 'p', name: a } }], rename: [{ op: 'setGlyphAxis', args: { glyph: 'p', name: a, rename: x } }] }[op] ?? [{ op: 'setComponentValues', args: {} }]);
 
+/** A copy with the three names changed. @param {unknown} v */
+const odd = (v) => JSON.parse(JSON.stringify(v).replaceAll('"A"', '"constructor"').replaceAll('"B"', '"__proto__"').replaceAll('"C"', '"toString"'));
+
 test('of every run of three axis edits, exactly the accepts that part an axis from its values are refused (#1162)', () => {
   let sides = 0, refused = 0;
   /** @type {string[]} */
@@ -61,7 +64,10 @@ test('of every run of three axis edits, exactly the accepts that part an axis fr
         for (const [side, picked, harms] of /** @type {[string, any, boolean][]} */ ([['part', { p: whole.p }, partHarms(had, end)], ['host', { h: whole.h }, hostHarms(had, end)], ['neither', {}, false]])) {
           sides++;
           if (harms) refused++;
-          if (splitAxes(now, whole, picked, proposal).length > 0 !== harms) wrong.push(`${side}, h set on ${JSON.stringify(had)}: ${all.map((e) => e.join(' ')).join(', ')} is ${harms ? 'missed' : 'refused'}`);
+          const found = splitAxes(now, whole, picked, proposal);
+          // The same with the axes under names every object has (#1277), but for the longest runs.
+          if (all.length < 3) assert.equal(JSON.stringify(splitAxes(.../** @type {[any, any, any, any]} */ (odd([now, whole, picked, proposal])))), JSON.stringify(odd(found)));
+          if (found.length > 0 !== harms) wrong.push(`${side}, h set on ${JSON.stringify(had)}: ${all.map((e) => e.join(' ')).join(', ')} is ${harms ? 'missed' : 'refused'}`);
         }
         if (all.length < 3) walk(end, all);
       }

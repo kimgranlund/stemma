@@ -5,7 +5,7 @@
 // rest is read from the fonts.
 //
 //   splitAxes(font.glyphs, after, changes, proposal)  -> [{ host: 'h', part: '_part.stem', axis: 'height' }]
-import { everyLayer } from '../core/model.js';
+import { everyLayer, ownIn } from '../core/model.js';
 import { layerLocation } from '../core/smart.js';
 import { registry } from '../kernel/index.js';
 /** @import { Glyph } from '../core/types.js' */
@@ -105,15 +105,15 @@ export function splitAxes(now, after, changes, proposal) {
   for (const [key, { host, part: of, values }] of lands) {
     const was = had.get(key)?.values ?? {}, will = all.get(key)?.values ?? {}, names = origins.get(of);
     for (const axis of new Set([values, was, will].flatMap(Object.keys))) {
-      const [before, after] = [axesNow, axesAll].map((axes) => axes.get(of)?.get(axis)), value = values[axis];
+      const [before, after] = [axesNow, axesAll].map((axes) => axes.get(of)?.get(axis)), value = ownIn(values, axis);
       // Left past the end of a range made smaller, where the whole moves it in. One set past the end on purpose is allowed.
-      const left = picked.has(of) && value !== undefined && value !== will[axis] && past(value, after) && !past(value, before);
+      const left = picked.has(of) && value !== undefined && value !== ownIn(will, axis) && past(value, after) && !past(value, before);
       // The name is another axis's in the whole, or was no axis's, or is none's.
       const other = !before !== !after || (!!before && names?.has(axis) && names.get(axis) !== axis);
       // Where the axis lives on under another name, its value was cleared on purpose, or is told by that name.
       const cleared = value === undefined && [...names?.values() ?? []].includes(axis);
       // The axis is the whole's and a value is there that is not, or the axis is the font's and the value is not.
-      const mixed = other && (picked.has(of) ? value !== undefined && value !== will[axis] : value !== was[axis] && !cleared);
+      const mixed = other && (picked.has(of) ? value !== undefined && value !== ownIn(will, axis) : value !== ownIn(was, axis) && !cleared);
       if (left || mixed) out.set(JSON.stringify([host, of, axis]), { host, part: of, axis });
     }
   }

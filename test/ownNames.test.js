@@ -14,6 +14,10 @@ import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { explainPair } from '../src/core/kerning.js';
+import { layerLocation, sharedSmartPlace, smartBase, smartProblems } from '../src/core/smart.js';
+import { richFont } from './support/problemKinds.js';
+import { infoModel } from '../src/ui/infoModel.js';
+import { measureLayer } from '../src/measure/index.js';
 import { OperationError } from '../src/core/registry.js';
 
 const tools = createModelTools(registry);
@@ -301,6 +305,123 @@ test('a glyph called constructor takes on the kerning under its new name, and on
     assert.deepEqual(run(name, { op: 'renameGlyphs', args: { glyphs: [name], find: name, replace: 'w' } }), { w: { o: -20 } }, name);
   }
   for (const second of ['odd', ...ODD]) assert.throws(() => registry.apply(oddFont('odd', ['{"n":{"o":-20}}', '{}'], '{}'), { op: 'deleteKerningPair', args: { first: 'n', second } }), OperationError, second);
+});
+
+test('what an operation leaves out or reports is listed under a name every object has as under any other (#1277)', () => {
+  const same = (/** @type {string} */ what, /** @type {(name: string) => unknown} */ run) => {
+    for (const name of ODD) assert.equal(JSON.stringify(run(name)), JSON.stringify(run('odd')).replaceAll('odd', name), `${what}: ${name}`);
+  };
+  const mastered = (/** @type {string} */ name) => { const font = oddFont('v', ['{"public.kern1.q":{"o":-5},"n":{"o":-4},"gone":{"o":-1}}', '{"n":{"o":-6}}'], '{}'); font.masters[0].groups = { 'public.kern1.q': ['n'] }; font.masters[1].name = name; return font; };
+  const told = (/** @type {any} */ font, /** @type {any} */ step) => { const r = registry.apply(font, step); return [r.info, r.warnings, r.font.glyphs.n.smartLayers, r.font.glyphs.n.intermediates]; };
+  same('a pair', (name) => told(mastered(name), { op: 'setKerningPair', args: { first: 'n', second: 'o', value: -3, masters: 'all' } }));
+  same('a copy', (name) => told(mastered(name), { op: 'transformKerning', args: { factor: 1, from: 'Light', masters: [name] } }));
+  same('tidy', (name) => told(mastered(name), { op: 'tidyKerning', args: { masters: 'all' } }));
+  // Layers of a master or an intermediate that the font lacks.
+  const layered = (/** @type {string} */ name) => { const font = /** @type {any} */ (createSampleFont()), g = structuredClone(font.glyphs.n); g.intermediates = Object.fromEntries([[name, { ...structuredClone(g.layers[font.masters[0].id]), masterId: font.masters[0].id }]]); g.smartLayers = Object.fromEntries([[name, []]]); return { font, g }; };
+  same('a glyph restored', (name) => { const { font, g } = layered(name); return told(font, { op: 'restoreGlyphs', args: { glyphs: { n: g } } }); });
+  same('a project restored', (name) => { const { font, g } = layered(name); font.glyphs.n = g; return told(font, { op: 'restoreProject', args: { masters: [font.masters[0]], designspace: null } }); });
+  // An intermediate layer whose place a restore moves.
+  same('a place restored', (name) => {
+    const font = /** @type {any} */ (richFont()), im = font.designspace.intermediates[0], g = Object.values(font.glyphs).find((/** @type {any} */ x) => x.intermediates), l = /** @type {any} */ (g).intermediates[im.id];
+    im.id = name;
+    /** @type {any} */ (g).intermediates = Object.fromEntries([[name, l]]);
+    const designspace = structuredClone(font.designspace);
+    designspace.intermediates[0].location = { wght: 450 };
+    const r = told(font, { op: 'restoreProject', args: { masters: font.masters, designspace } });
+    assert.ok(JSON.stringify(r[1]).includes('intermediateMoved'));
+    return r;
+  });
+  assert.deepEqual(spoiled(), []);
+});
+
+test('a new master never gets an id that every table shares, and a layer that is not there is said to be missing (#1277)', () => {
+  const add = (/** @type {string} */ name, /** @type {any} */ more = {}) => registry.apply(createSampleFont(), { op: 'addMaster', args: { name, location: { wght: 500 }, ...more } }).font;
+  assert.deepEqual(['constructor', 'toString', 'Mid'].map((name) => { const m = /** @type {any} */ (add(name).masters.at(-1)); return [m.name, m.id]; }), [['constructor', 'constructor-1'], ['toString', 'toString-1'], ['Mid', 'Mid']]);
+  assert.throws(() => add('Mid', { id: 'constructor' }), /a master's id cannot be constructor; leave id out, and it gets one/);
+  // A font of an older version can have such an id, and a restored glyph can lack its layer.
+  const restore = (/** @type {string} */ id) => {
+    const font = JSON.parse(JSON.stringify(createSampleFont()).replaceAll('"m-bold"', JSON.stringify(id))), g = structuredClone(font.glyphs.n);
+    delete g.layers[id];
+    const none = structuredClone(font);
+    delete none.glyphs.n.layers[id];
+    return [font, none].map((f) => { const r = registry.apply(f, { op: 'restoreGlyphs', args: { glyphs: { n: g } } }); return [r.warnings, r.font.glyphs.n.layers]; });
+  };
+  assert.match(JSON.stringify(restore('odd')[1][0]), /left empty/);
+  assert.equal(JSON.stringify(restore('constructor')).replaceAll('constructor', 'odd'), JSON.stringify(restore('odd')));
+});
+
+test('a restored project gives a glyph without a layer an empty one, whatever the id of the master is (#1277)', () => {
+  const put = (/** @type {string} */ id) => {
+    const font = createSampleFont(), masters = [...font.masters, { ...structuredClone(font.masters[1]), id, name: 'Mid', location: { wght: 500 } }];
+    return JSON.stringify(registry.apply(font, { op: 'restoreProject', args: { masters } }).font.glyphs.n.layers);
+  };
+  assert.ok(put('odd').includes('"odd":{'));
+  assert.equal(put('constructor').replaceAll('constructor', 'odd'), put('odd'));
+});
+
+test('a part without smart layers in a master draws, is checked and gets one there, whatever the id of the master is (#1277)', () => {
+  const use = (/** @type {string} */ id) => {
+    const font = JSON.parse(JSON.stringify(richFont()).replaceAll('"m-bold"', JSON.stringify(id)));
+    const drawn = [smartBase(font, 'n', id, { Height: 50 }), smartProblems(font), sharedSmartPlace(font.glyphs.n, id)];
+    return JSON.stringify([drawn, registry.apply(font, { op: 'addSmartLayer', args: { glyph: 'n', location: { Height: 25 } } }).font.glyphs.n.smartLayers]);
+  };
+  assert.ok(use('odd').includes('"odd":[{'));
+  assert.equal(use('constructor').replaceAll('constructor', 'odd'), use('odd'));
+});
+
+test('a smart part draws and keeps its places on an axis that has a name every object has (#1277)', async () => {
+  const steps = (/** @type {string} */ name) => [
+    { op: 'setGlyphAxis', args: { glyph: 'n', name: 'Height', rename: name } },
+    { op: 'addGlyphAxis', args: { glyph: 'n', name: 'Wide', min: 0, max: 100 } },
+    { op: 'addSmartLayer', args: { glyph: 'n', location: { Wide: 0 } } },
+    { op: 'setSmartLayerLocation', args: { glyph: 'n', id: 's2', location: Object.fromEntries([[name, 40]]) } },
+    // Another between the two on this axis alone.
+    { op: 'addSmartLayer', args: { glyph: 'n', location: Object.fromEntries([[name, 50]]) } },
+    { op: 'setGlyphAxis', args: { glyph: 'n', name, max: 90 } },
+    { op: 'setGlyphAxis', args: { glyph: 'n', name: 'Wide', rename: 'Broad' } },
+  ];
+  const part = (/** @type {string} */ name) => {
+    let font = /** @type {any} */ (richFont());
+    for (const step of steps(name)) font = registry.apply(font, step).font;
+    for (const ls of Object.values(font.glyphs.n.smartLayers)) for (const l of /** @type {any[]} */ (ls)) for (const p of l.paths) for (const q of p.points) q.y /= 2;
+    const at = (/** @type {any} */ values) => { const l = /** @type {any} */ (smartBase(font, 'n', font.masters[0].id, values)); return [l.smartProblem, l.paths]; };
+    const drawn = [at({}), at(Object.fromEntries([[name, 45]])), at({ Broad: 20 }), at(Object.fromEntries([[name, 70]]))];
+    const removed = registry.apply(registry.apply(font, { op: 'deleteSmartLayer', args: { glyph: 'n', id: 's2' } }).font, { op: 'setGlyphAxis', args: { glyph: 'n', name, rename: 'Back' } }).font;
+    // A master layer with a place on the other axis alone sits at the top of this one.
+    font.glyphs.n.layers[font.masters[0].id].location = { Broad: 100 };
+    // So a new top of this axis writes no place for that layer, and none for a placement that has no value on it.
+    for (const l of Object.values(font.glyphs.nn.layers)) /** @type {any} */ (l).components[0].values = { Broad: 10 };
+    const lower = registry.apply(font, { op: 'setGlyphAxis', args: { glyph: 'n', name, max: 80 } });
+    const rows = infoModel({ font, glyph: 'nn', master: font.masters[0].id, layer: font.glyphs.nn.layers[font.masters[0].id], selection: [], measure: measureLayer }).smart;
+    return [lower.warnings, lower.font.glyphs.n.layers[font.masters[0].id].location, lower.font.glyphs.nn.layers[font.masters[0].id].components[0].values, rows, font.glyphs.n.axes, Object.values(font.glyphs.n.smartLayers).map((ls) => /** @type {any[]} */ (ls).map((l) => l.location)), drawn, removed.glyphs.n, layerLocation(font.glyphs.n, font.glyphs.n.layers[font.masters[0].id]), smartBase(font, 'n', font.masters[0].id, { Broad: 20 })];
+  };
+  const plain = part('odd');
+  assert.deepEqual([plain[0], plain[1], plain[2]], [[], { Broad: 100 }, { Broad: 10 }]);
+  assert.equal(/** @type {any} */ (plain[6])[1][0], undefined);
+  assert.deepEqual(/** @type {any} */ (plain[3])[0].axes.map((/** @type {any} */ a) => a.value), [90, 10]);
+  for (const name of ODD) assert.equal(JSON.stringify(part(name)), JSON.stringify(plain).replaceAll('"odd"', JSON.stringify(name)), name);
+  // A value on a placement.
+  const placed = (/** @type {string} */ name) => { const font = registry.apply(/** @type {any} */ (richFont()), steps(name)[0]).font, id = font.glyphs.nn.layers[font.masters[0].id].components[0].id; return JSON.stringify(registry.apply(font.glyphs.nn.layers[font.masters[0].id], { op: 'setComponentValues', args: { id, values: Object.fromEntries([[name, 30]]) } }, { font }).layer.components[0].values); };
+  for (const name of ODD) assert.equal(placed(name), `{"${name}":30}`);
+  // An id of a master or of an intermediate layer counts as well: what a restore leaves out is listed by it.
+  for (const id of ['m-light', 'i1']) {
+    const font = JSON.parse(JSON.stringify(richFont()).replaceAll(JSON.stringify(id), '"constructor"')), s = createSession({ font, glyph: 'o' });
+    await runCommand(s, 'edit deleteGlyph glyph=v -- The font');
+    assert.equal(marksIn(String((await /** @type {any} */ (s).scriptFile())?.text)), 1, id);
+  }
+  // Until now it drew as the master layer alone, so an older script stops at any act on such a font.
+  for (const [name, marks] of /** @type {[string, number][]} */ ([['constructor', 2], ['odd', 0]])) {
+    const { font } = createSession({ font: registry.apply(/** @type {any} */ (richFont()), steps(name)[0]).font, glyph: 'n' });
+    const s = createSession({ font: structuredClone(font), glyph: 'o' }), lines = ['edit setWidth width=700 --glyph o -- One glyph', 'edit deleteGlyph glyph=v -- The font'];
+    for (const line of lines) await runCommand(s, line);
+    const text = String((await /** @type {any} */ (s).scriptFile())?.text);
+    assert.equal(marksIn(text), marks, text);
+    const older = await replayOn(font, ['# stemma-script 13', lines[0]].join('\n'));
+    assert.deepEqual([older.failures.length, older.s.state.undoStack.length], marks ? [1, 0] : [0, 1], name);
+    const same13 = await replayOn(font, text);
+    assert.deepEqual([same13.failures, same13.s.font], [[], s.font]);
+  }
+  assert.deepEqual(spoiled(), []);
 });
 
 test('the value of a pair is the master\'s own, never what every object shares (#1277)', () => {
