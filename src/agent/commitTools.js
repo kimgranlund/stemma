@@ -23,7 +23,7 @@ import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
 import { blendOf } from './blendWay.js';
-import { keepApart, stopsReplay } from './apartNames.js';
+import { keepApart, keepEntry, stopsReplay } from './apartNames.js';
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { RunBlend } from '../core/compose.js' */
 
@@ -658,6 +658,8 @@ export function commitTools(shared) {
         const open = [...s.proposals.keys()];
         throw new Error(`No open proposal ${id ?? ''}`.trim() + (open.length ? `. Open proposals: ${open.join(', ')}.` : '. Nothing is open: make one with edit or apply and propose: true.'));
       }
+      // A proposal saved with the project came with no line of this script, so its accept is the first that holds the entry.
+      if (!reject && !trial) keepEntry({ replay, script: shared.script }, p.steps ?? []);
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
       const group = (p.groups ?? []).find((x) => x.whole);
       if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {

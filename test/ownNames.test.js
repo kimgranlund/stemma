@@ -227,6 +227,9 @@ test('a copy of the model and a scaling keep an entry under a name every object 
     assert.equal(JSON.stringify(copy), text);
     assert.equal(Object.getPrototypeOf(copy), Object.prototype);
     assert.notEqual(Object.getOwnPropertyDescriptor(copy, name)?.value, Object.getOwnPropertyDescriptor(from, name)?.value, 'a copy, not the same list');
+    const none = Object.defineProperty({}, name, { value: undefined, enumerable: true });
+    assert.equal(Object.getOwnPropertyDescriptor(clone(none), name)?.value, undefined);
+    assert.ok(Object.hasOwn(clone(none), name));
     const font = kerned(name), text2 = JSON.stringify(font.masters[0].kerning);
     font.masters[0].kerning = JSON.parse(`{"${name}":{"o":-20,"${name}":5},"n":{"${name}":-10}}`);
     const { kerning } = registry.apply(font, { op: 'transformKerning', args: { factor: 2, masters: ['Light'] } }).font.masters[0];
@@ -413,9 +416,35 @@ test('a line whose JSON gives an entry called __proto__ has the mark, and an old
     assert.equal(JSON.stringify(same.s.font), JSON.stringify(s.font));
     const older = await replay(text.replace(`${APART_MARK}\n`, ''));
     assert.equal(older.failures.length, isMarked ? 1 : 0);
-    if (isMarked) { assert.match(older.failures[0], /this line works on __proto__/); assert.equal(older.s.font.masters.length, 2); }
+    if (isMarked) { assert.match(older.failures[0], /this line holds an entry called __proto__, and the Stemma that saved this script lost such an entry/); assert.equal(older.s.font.masters.length, 2); }
   }
   assert.deepEqual(spoiled(), []);
+});
+
+test('a gesture and the accept of a saved proposal have the mark too, and an older script stops at them (#1277)', async () => {
+  const step = '[{"op":"attachTreatment","args":{"type":"chamfer","target":{"node":"n2"},"params":{"__proto__":7}}}]';
+  const files = setup({ font: createSampleFont() });
+  try {
+    await files.run('save');
+    await files.run(`edit ${step} --propose -- Trap`);
+    await files.run('save');
+    const name = JSON.stringify((await files.run('projects'))[0].name);
+    for (const line of [`gesture ${step} -- Trap`, 'accept $p1']) {
+      const again = async () => { const s = setup({ font: createSampleFont(), rootFS: files.rootFS }); await s.run(`open ${name}`); return s; };
+      const s = await again();
+      await s.run(line);
+      await s.run('edit setWidth width=611 -- Wider');
+      const text = String((await s.session.scriptFile())?.text), at = text.indexOf(APART_MARK);
+      assert.ok(at > 0 && text.slice(at).split('\n').find((l) => l && !l.startsWith('#'))?.startsWith(line.split(' ')[0]), text);
+      for (const isMarked of [true, false]) {
+        const t = await again();
+        const { failures } = await replayScript([scriptHeader({ registry, used: ['attachTreatment'] }), ...(isMarked ? [APART_MARK] : []), line].join('\n'), { registry, run: (l, o) => runCommand(t.session, l, o) });
+        assert.equal(failures.length, isMarked ? 0 : 1, line);
+        if (!isMarked) assert.match(failures[0], /holds an entry called __proto__/);
+      }
+    }
+    assert.deepEqual(spoiled(), []);
+  } finally { cleanUp(); }
 });
 
 test('an older script stops at a line that failed over such a name, and at an accept that ran its steps again over one (#1276)', async () => {
