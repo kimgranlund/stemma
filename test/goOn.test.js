@@ -177,6 +177,17 @@ test('an answer that ends early says what it undid, redid and what the person ac
   const accept = () => { session.tools.commit([...session.state.proposals.keys()].at(-1), { byPerson: true }); return stop(); };
   assert.equal(await ended(session, [call('edit', { ...width(640), propose: true }), accept]), 'Stopped. 1 edit is in the font, and you can undo it. The chat does not keep this request.');
   assert.equal(now(), 640);
+  // The note that closes the request for the model names its own edits alone, as before, also when the person accepted one meanwhile.
+  const accepted = () => { session.tools.commit([...session.state.proposals.keys()].at(-1), { byPerson: true }); return call('find', { selector: 'node' }); };
+  const full = chatWith((_, n) => (n ? accepted() : call('edit', { ...width(650), propose: true })), { session, limits: { maxRounds: 2, warnRounds: 0 } });
+  assert.equal(await full.chat.send('do it'), false);
+  assert.equal(now(), 650);
+  assert.match(full.events.at(-1).message, /for one message\. 1 edit is in the font, and you can undo it\. Continue/);
+  assert.equal(texts(full.chat.messages.at(-1))[0], '(Stopped after 2 model calls without a final answer. No edits were applied.)');
+  // Two of the person's steps taken back in one answer.
+  session.tools.edit([{ op: 'setWidth', args: { width: 660 } }], { why: 'Mine' });
+  session.tools.edit([{ op: 'setWidth', args: { width: 670 } }], { why: 'Mine too' });
+  assert.match(await ended(session, [call('history', { action: 'undo' }), call('history', { action: 'undo' }), stop]), /^Stopped\. 2 earlier edits were undone\. /);
   assert.equal(await ended(session, [call('history', { action: 'undo' }), call('history', { action: 'redo' }), stop]), 'Stopped. No edits were made. The chat does not keep this request.');
 });
 
@@ -189,6 +200,16 @@ test('a press that ends early says that the request it went on with is kept', as
     assert.equal(events.at(-1).message, `${said} No more edits were made. The request it went on with is kept; Continue tries again.`);
   }
   assert.equal(await chat.send(GO_ON, { goOn: true }), true, 'and so it does');
+  // Its own edit is named, commands that cannot be run read the same, and a press that a limit stops is kept as any stop is.
+  const bad = () => turnEvents([{ type: 'tool_use', id: `t${ids++}`, name: 'edit', input: {} }], { stopReason: 'tool_use' }).map((e) => (e.type === 'content_block_delta' ? { ...e, delta: { type: 'input_json_delta', partial_json: '{oops' } } : e));
+  const more = chatWith((_, n) => [cut(), cut(), call('edit', width(620)), Object.assign(new Error('x'), { name: 'AbortError' }), bad(), bad(), bad(), bad(), cut(), cut()][n]);
+  assert.equal(await more.chat.send('make it'), false);
+  /** @type {string[]} */
+  const said = [];
+  for (let i = 0; i < 3; i++) { assert.equal(await more.chat.send(GO_ON, { goOn: true }), false); said.push(more.events.at(-1).message); }
+  assert.deepEqual(said, ['Stopped. 1 edit is in the font, and you can undo it. The request it went on with is kept; Continue tries again.',
+    "Stopped: the agent's commands could not be run, 3 times in a row. No more edits were made. The request it went on with is kept; Continue tries again.",
+    'Stopped: the answer was too long to finish, twice in a row. No more edits were made. Continue goes on from here.']);
 });
 
 test('an answer the person stops, and one that is declined, say what is in the font', async () => {
