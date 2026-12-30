@@ -122,6 +122,10 @@ test('a limit is told with the hour, in the words for one visitor or for all', a
   const at = (/** @type {Date} */ d) => d.toISOString().slice(11, 16), again = '2026-12-29T00:00:00.000Z';
   assert.equal(refusalWords({ code: 'limit', whose: 'visitor', again }, at), 'You have used today’s questions here. The chat is back at 00:00. Your message is kept, and drawing and commands still work.');
   assert.equal(refusalWords({ code: 'limit', whose: 'day', again }, at), 'The chat has reached its limit for today, for all visitors. It is back at 00:00. Your message is kept, and drawing and commands still work.');
+  assert.equal(refusalWords({ code: 'limit', whose: 'month', again: '2027-01-01T00:00:00.000Z' }, at, (d) => d.toISOString().slice(0, 10)), 'The chat has reached its limit for this month, for all visitors. It is back on 2027-01-01 at 00:00. Your message is kept, and drawing and commands still work.');
+  const used = pageChat(served({ reply: () => new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.' } }), { status: 400 }) }));
+  assert.equal(await used.chat.send('hello'), false);
+  assert.deepEqual([used.error().code, /^The chat has reached its limit for this month, for all visitors\. It is back on .*\d.* at .*\d.*\. Your message is kept/.test(used.error().message)], ['quota', true], used.error().message);
   const busy = 'The model is busy. Try again in a minute.', kept = 'Your message is kept, and drawing and commands still work.';
   assert.deepEqual(['upstream', 'count', 'failed'].map((code) => refusalWords({ code, error: busy })), Array(3).fill(`${busy} ${kept}`));
   assert.equal(refusalWords({ code: 'bound', error: 'x' }), undefined, 'the chat mends that one itself');

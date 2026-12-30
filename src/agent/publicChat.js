@@ -33,15 +33,16 @@ export async function connectPublicChat(url, { fetchImpl = globalThis.fetch, wai
 
 /**
  * The visitor's words for a refusal of the Worker's, or undefined for one whose own sentence will do.
- * @param {Refusal | null | undefined} detail @param {(at: Date) => string} [hour]
+ * @param {Refusal | null | undefined} detail @param {(at: Date) => string} [hour] @param {(at: Date) => string} [date]
  */
-export function refusalWords(detail, hour = (at) => at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) {
+export function refusalWords(detail, hour = (at) => at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), date = (at) => at.toLocaleDateString([], { month: 'long', day: 'numeric' })) {
   if (detail?.code === 'size') return TOO_LONG;
-  // The Worker says what went wrong, and when to try again where it knows: a month used up looks to it like any other refusal of the model's.
+  // The Worker says what went wrong, and when to try again where it knows.
   if (detail?.error && ['upstream', 'count', 'failed'].includes(detail.code ?? '')) return `${detail.error} Your message is kept, and drawing and commands still work.`;
   const at = new Date(detail?.again ?? NaN);
   if (detail?.code !== 'limit' || Number.isNaN(at.getTime())) return undefined;
-  const rest = `${hour(at)}. Your message is kept, and drawing and commands still work.`;
+  const kept = 'Your message is kept, and drawing and commands still work.', rest = `${hour(at)}. ${kept}`;
+  if (detail.whose === 'month') return `The chat has reached its limit for this month, for all visitors. It is back on ${date(at)} at ${rest}`;
   return detail.whose === 'visitor' ? `You have used today’s questions here. The chat is back at ${rest}` : `The chat has reached its limit for today, for all visitors. It is back at ${rest}`;
 }
 
