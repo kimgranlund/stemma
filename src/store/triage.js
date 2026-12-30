@@ -11,7 +11,7 @@ import { stuckText } from './originalsJoin.js';
 import { sameToEmpty } from './triageEmpty.js';
 import { ORIGINALS, RECORD, emptiedIds, isRecord, keptPath, parsed } from './originals.js';
 import { readGlif } from './glif.js';
-import { isSharedId, ownMasterId } from './masterIds.js';
+import { isSharedId, ownIdAmong } from './masterIds.js';
 import { heardOf, asValue, isMemory, latest } from './triageWords.js';
 import { SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
@@ -50,12 +50,12 @@ function isWhole(r) {
 
 /**
  * The records of a project, the newest first. unread: the names of those that could not be read; later: whether the newest is of another shape, so that it may say of a place what nobody here can read; waiting: how many are still there though they were emptied.
- * @param {[string, string][]} files the .json files of originals/ @returns {{ records: OriginalsRecord[], unread: string[], later: boolean, waiting: number }}
+ * @param {[string, string][]} files the .json files of originals/ @param {import('./masterIds.js').OwnId} ownId @returns {{ records: OriginalsRecord[], unread: string[], later: boolean, waiting: number }}
  */
-function recordsIn(files) {
+function recordsIn(files, ownId) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
   const all = files.filter(([p]) => RECORD.test(p)), read = all.filter(([p]) => !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
-  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, places: r.places.map((p) => (isSharedId(p.master) ? { ...p, master: ownMasterId(p.master) } : p)), name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
+  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, places: r.places.map((p) => (isSharedId(p.master) ? { ...p, master: ownId(p.master) } : p)), name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
   return { records, unread: read.flatMap(({ name, r }) => (isWhole(r) ? [] : [name])), later: !!newest && !isRecord(newest.r), waiting: all.length - read.length };
 }
 
@@ -94,7 +94,7 @@ export function triageTools({ session, store, projectId, opened, linked = () => 
 
   /** Every place of this open and of the records, once. */
   async function gather() {
-    const open = opened(), { records, unread, later, waiting } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }));
+    const open = opened(), { records, unread, later, waiting } = recordsIn(await read({ prefix: `${ORIGINALS}/`, ending: '.json' }), ownIdAmong(session.font.masters.map((m) => m.id)));
     const altered = open.problems.flatMap((p) => (p.altered ? /** @type {ReadPlace[]} */ (p.places ?? []) : []));
     /** @type {Map<string, Entry>} */
     const entries = new Map();

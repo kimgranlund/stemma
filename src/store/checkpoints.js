@@ -40,7 +40,7 @@ import { firstNames, intermediatesThere } from '../core/intermediateList.js';
 import { olderLayers } from './olderCheckpoint.js';
 import { fontAfter, keptNote, whyNotKept, whyText } from './unreadCopies.js';
 import { FIELD_HASH, PROJECT_FIELDS, applyFields, fieldHash } from '../core/projectFields.js';
-import { checkpointWithOwnIds, fieldsWithOwnIds, projectWithOwnIds, recordAsBefore } from './masterIds.js';
+import { checkpointWithOwnIds, fieldsWithOwnIds, ownIdIn, projectWithOwnIds, recordAsBefore } from './masterIds.js';
 import { readSources, writeSources } from './ufo.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -228,7 +228,7 @@ function readCopy(text, mid, fault) {
  * Rebuild a glyph from its objects: texts = { [masterId]: glif text }.
  * unreadable(masterId, list) is told of each layer with numbers readGlif could not read.
  */
-function glyphFromObjects(texts, defaultMasterId, unreadable) {
+function glyphFromObjects(texts, defaultMasterId, unreadable, /** @type {import('./masterIds.js').OwnId} */ ownId) {
   let glyph = null;
   const layers = {};
   const order = [defaultMasterId, ...Object.keys(texts).filter((m) => m !== defaultMasterId)];
@@ -237,7 +237,7 @@ function glyphFromObjects(texts, defaultMasterId, unreadable) {
     const r = readCopy(texts[mid], mid, unreadable);
     if (!r) continue;
     const source = !glyph;
-    glyph ??= { name: r.name, unicodes: r.unicodes, ...fieldsWithOwnIds(r.glyphFields) };
+    glyph ??= { name: r.name, unicodes: r.unicodes, ...fieldsWithOwnIds(r.glyphFields, ownId) };
     layers[mid] = source ? dropGlyphOwned({ ...r.layer, masterId: mid }) : { ...r.layer, masterId: mid };
   }
   if (!glyph) return null;
@@ -270,8 +270,8 @@ async function subLayersDiffer(font, glyph, rec) {
  * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
  */
 export async function planRestore(font, saved, readObjects) {
-  const ids = font.masters.map((m) => m.id);
-  const checkpoint = checkpointWithOwnIds(saved, ids);
+  const ids = font.masters.map((m) => m.id), ownId = ownIdIn(saved.masters, ids);
+  const checkpoint = checkpointWithOwnIds(saved, ownId);
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
   const glyphs = {};
   const notes = [];
@@ -289,7 +289,7 @@ export async function planRestore(font, saved, readObjects) {
     const path = projectObjectPath(checkpoint.project);
     const text = (await readObjects([path])).get(path);
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
-    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, projectWithOwnIds(JSON.parse(text)), checkpoint.project);
+    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, projectWithOwnIds(JSON.parse(text), ownId), checkpoint.project);
     // A checkpoint with no system spec had none, so restoring it clears the spec.
     if (project) project = withoutSaved(font, { ...project, system: project.system ?? null }, new Set(Object.values(checkpoint.glyphs).map((/** @type {any} */ g) => g.name)));
   }
@@ -301,7 +301,7 @@ export async function planRestore(font, saved, readObjects) {
   for (const [gid, rec] of Object.entries(checkpoint.glyphs)) {
     const now = byId.get(gid);
     if (now && now.name === rec.name && sameMasters) {
-      const snap = await snapshotGlyph(font, checkpoint === saved || !now.skeleton ? now : { ...now, skeleton: recordAsBefore(now.skeleton) });
+      const snap = await snapshotGlyph(font, checkpoint === saved || !now.skeleton ? now : { ...now, skeleton: recordAsBefore(now.skeleton, saved.masters, ownId) });
       const same = Object.keys(rec.masters).every((m) => sameHash(snap[m], rec.masters[m]));
       if (same && !older && !(await subLayersDiffer(font, now, rec))) continue;
       if (same && older?.keepsAll(now)) continue;
@@ -323,7 +323,7 @@ export async function planRestore(font, saved, readObjects) {
       const t = objects.get(objectPath(h));
       if (t == null) fault(m, 'the copy is missing from objects/'); else texts[m] = t;
     }
-    let g = glyphFromObjects(texts, checkpoint.defaultMaster, fault);
+    let g = glyphFromObjects(texts, checkpoint.defaultMaster, fault, ownId);
     const layerOf = (/** @type {string} */ hash, /** @type {string} */ mid, /** @type {string} */ what) => {
       const text = objects.get(objectPath(hash)), say = (/** @type {string} */ m, /** @type {string} */ x) => fault(m, `${what}, ${x}`);
       if (text == null) { say(mid, 'the copy is missing from objects/'); return null; }

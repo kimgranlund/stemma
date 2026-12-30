@@ -10,15 +10,21 @@ export const isSharedId = (id) => typeof id === 'string' && id in Object.prototy
 export const ownMasterId = (id) => (isSharedId(id) ? `${id}**` : id);
 /** @typedef {(id: string) => string} OwnId */
 
-/** The rule for a set of files that has these ids: one star more where another master has the id already. @param {readonly unknown[]} ids @returns {OwnId} */
+/**
+ * The rule for a font with these ids, as its files or a checkpoint hold them. Where another master has the id with two stars, which only
+ * files copied by hand give, it ends in **2. That end is given for nothing else, so the ids tell it also after a save.
+ * @param {readonly unknown[]} ids @returns {OwnId}
+ */
 export const ownIdAmong = (ids) => (id) => {
-  let own = ownMasterId(id);
-  if (own !== id) while (ids.includes(own)) own += '*';
-  return own;
+  const own = ownMasterId(id);
+  return own !== id && (ids.includes(`${own}2`) || (ids.includes(id) && ids.includes(own))) ? `${own}2` : own;
 };
 
-/** Whether a file's id is written as the other now. @param {string} was @param {string} now */
-export const isOwnFor = (was, now) => isSharedId(was) && now.startsWith(ownMasterId(was)) && /^\*+$/.test(now.slice(was.length));
+/** The rule for a checkpoint: by its own ids where they hold both, else by the font's. @param {readonly string[]} held @param {readonly string[]} now @returns {OwnId} */
+export const ownIdIn = (held, now) => (id) => { const own = ownIdAmong(held)(id); return own === ownMasterId(id) ? ownIdAmong(now)(id) : own; };
+
+/** Whether a file's id is written as the other now: a second master with the same id has a star more. @param {string} was @param {string} now */
+export const isOwnFor = (was, now) => isSharedId(was) && now.startsWith(was) && /^\*\*2?\**$/.test(now.slice(was.length));
 
 /** A layer in a master, by its id. @typedef {{ master?: unknown }} SubLayer */
 /** @typedef {{ masters: Record<string, unknown>, intermediates?: Record<string, SubLayer>, smartLayers?: Record<string, unknown> }} GlyphRecord */
@@ -28,56 +34,50 @@ export const isOwnFor = (was, now) => isSharedId(was) && now.startsWith(ownMaste
 
 /** @param {unknown} v @returns {v is object} */
 const isTable = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-/** @param {unknown} v @param {OwnId} [own] */
-const ownIfText = (v, own = ownMasterId) => (typeof v === 'string' ? own(v) : v);
-/** A table by master id. @template V @param {Record<string, V>} table @param {OwnId} [own] */
-const byOwnId = (table, own = ownMasterId) => Object.fromEntries(Object.entries(table).map(([id, v]) => [own(id), v]));
+/** @param {unknown} v @param {OwnId} own */
+const ownIfText = (v, own) => (typeof v === 'string' ? own(v) : v);
+/** A table by master id. @template V @param {Record<string, V>} table @param {OwnId} own */
+const byOwnId = (table, own) => Object.fromEntries(Object.entries(table).map(([id, v]) => [own(id), v]));
 
 /** The links of a designspace's instances: instance id -> master id. @template T @param {T} links @param {OwnId} own */
 export const ownLinks = (links, own) => (isTable(links) ? Object.fromEntries(Object.entries(links).map(([id, m]) => [id, ownIfText(m, own)])) : links);
 
-/** The system spec, whose values are by master. @template T @param {T} system @param {OwnId} [own] @returns {T} */
+/** The system spec, whose values are by master. @template T @param {T} system @param {OwnId} own @returns {T} */
 export const ownSystem = (system, own) => (isTable(system) && 'masters' in system && isTable(system.masters) ? { ...system, masters: byOwnId({ ...system.masters }, own) } : system);
 
-/** A drawn glyph's record (src/core/skeleton.js), whose values and hashes are by master. @template T @param {T} rec @param {OwnId} [own] @returns {T} */
+/** A drawn glyph's record (src/core/skeleton.js), whose values and hashes are by master. @template T @param {T} rec @param {OwnId} own @returns {T} */
 export function ownRecord(rec, own) {
   if (!isTable(rec)) return rec;
   const { values, drawn, copied } = /** @type {Record<string, unknown>} */ (rec);
   return { ...rec, ...(isTable(values) ? { values: byOwnId({ ...values }, own) } : {}), ...(isTable(drawn) ? { drawn: byOwnId({ ...drawn }, own) } : {}), ...(Array.isArray(copied) ? { copied: copied.map((id) => ownIfText(id, own)) } : {}) };
 }
-/** The fields of a glyph, of which that record names masters. @template {object} T @param {T} fields @returns {T} */
-export const fieldsWithOwnIds = (fields) => ('skeleton' in fields ? { ...fields, skeleton: ownRecord(fields.skeleton) } : fields);
-/** The record as a file from before holds it, to compare with that file's hash. @template T @param {T} rec @returns {T} */
-export const recordAsBefore = (rec) => ownRecord(rec, (id) => (id.endsWith('**') && isSharedId(id.slice(0, -2)) ? id.slice(0, -2) : id));
+/** The fields of a glyph, of which that record names masters. @template {object} T @param {T} fields @param {OwnId} own @returns {T} */
+export const fieldsWithOwnIds = (fields, own) => ('skeleton' in fields ? { ...fields, skeleton: ownRecord(fields.skeleton, own) } : fields);
+/** The record as a checkpoint with these ids holds it, to compare with its hash. @template T @param {T} rec @param {readonly string[]} held @param {OwnId} own @returns {T} */
+export const recordAsBefore = (rec, held, own) => ownRecord(rec, (id) => held.find((was) => own(was) === id) ?? id);
 
-/**
- * A checkpoint with the ids the font has. Where it holds both the old id and the new, or the font's files did, its masters cannot be told apart.
- * @template {NamesMasters} T @param {T} checkpoint @param {readonly string[]} ids the font's @returns {T}
- */
-export function checkpointWithOwnIds(checkpoint, ids) {
+/** A checkpoint with the ids the font has. @template {NamesMasters} T @param {T} checkpoint @param {OwnId} own @returns {T} */
+export function checkpointWithOwnIds(checkpoint, own) {
   if (![...checkpoint.masters, checkpoint.defaultMaster].some(isSharedId)) return checkpoint;
-  const masters = checkpoint.masters.map(ownMasterId);
-  const unsure = checkpoint.masters.find((id) => isSharedId(id) && (checkpoint.masters.includes(ownMasterId(id)) || ids.includes(`${ownMasterId(id)}*`)));
-  if (unsure) throw new Error(`restore: which master of ${checkpoint.name} has the id ${unsure} and which ${ownMasterId(unsure)} cannot be told apart, so none of it was put back. Restore another checkpoint`);
   const glyphs = Object.fromEntries(Object.entries(checkpoint.glyphs).map(([id, rec]) => [id, {
-    ...rec, masters: byOwnId(rec.masters),
-    ...(isTable(rec.smartLayers) ? { smartLayers: byOwnId(rec.smartLayers) } : {}),
-    ...(isTable(rec.intermediates) ? { intermediates: Object.fromEntries(Object.entries(rec.intermediates).map(([iid, x]) => [iid, isTable(x) ? { ...x, master: ownIfText(x.master) } : x])) } : {}),
+    ...rec, masters: byOwnId(rec.masters, own),
+    ...(isTable(rec.smartLayers) ? { smartLayers: byOwnId(rec.smartLayers, own) } : {}),
+    ...(isTable(rec.intermediates) ? { intermediates: Object.fromEntries(Object.entries(rec.intermediates).map(([iid, x]) => [iid, isTable(x) ? { ...x, master: ownIfText(x.master, own) } : x])) } : {}),
   }]));
-  return { ...checkpoint, masters, defaultMaster: ownIfText(checkpoint.defaultMaster), glyphs };
+  return { ...checkpoint, masters: checkpoint.masters.map(own), defaultMaster: ownIfText(checkpoint.defaultMaster, own), glyphs };
 }
 
-/** The project fields of a checkpoint with the ids the font has. No derived italic is among them: none could be made for such a master. @template {ProjectFields} T @param {T} project @returns {T} */
-export function projectWithOwnIds(project) {
+/** The project fields of a checkpoint with the ids the font has. No derived italic is among them: none could be made for such a master. @template {ProjectFields} T @param {T} project @param {OwnId} own @returns {T} */
+export function projectWithOwnIds(project, own) {
   if (!project.masters.some((m) => isSharedId(m?.id))) return project;
   const { designspace: space } = project;
   return {
-    ...project, masters: project.masters.map((m) => ({ ...m, id: ownMasterId(m.id) })), defaultMaster: ownIfText(project.defaultMaster),
-    ...(project.system ? { system: ownSystem(project.system) } : {}),
+    ...project, masters: project.masters.map((m) => ({ ...m, id: own(m.id) })), defaultMaster: ownIfText(project.defaultMaster, own),
+    ...(project.system ? { system: ownSystem(project.system, own) } : {}),
     ...(space ? { designspace: {
       ...space,
-      ...(space.instances ? { instances: space.instances.map((i) => (i.linkedMaster === undefined ? i : { ...i, linkedMaster: ownIfText(i.linkedMaster) })) } : {}),
-      ...(space.intermediates ? { intermediates: space.intermediates.map((im) => ({ ...im, master: ownIfText(im.master) })) } : {}),
+      ...(space.instances ? { instances: space.instances.map((i) => (i.linkedMaster === undefined ? i : { ...i, linkedMaster: ownIfText(i.linkedMaster, own) })) } : {}),
+      ...(space.intermediates ? { intermediates: space.intermediates.map((im) => ({ ...im, master: ownIfText(im.master, own) })) } : {}),
     } } : {}),
   };
 }
