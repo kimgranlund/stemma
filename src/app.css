@@ -13,9 +13,6 @@
   --ui-mono: "Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   accent-color: var(--accent);
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Chromium on Linux gives a supplied font whole pixels per letter without this, 7 for 6.67, and narrow labels are cut
-     (measured in Chromium 160; font_platform_data.cc, QuerySystemRenderStyle, main, read 30 December 2026). A button and a field set it back. */
-  text-rendering: geometricPrecision;
   color: var(--ink);
   background: var(--bg);
   /* The chrome's one duration token: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
@@ -75,7 +72,7 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
    (rows, cells, links) is never reached by the neutral hover or press. */
 /* Form controls don't inherit colour by default: without textarea here its text
    stays the UA's black, unreadable on the dark field. */
-button, select, input, textarea { font: inherit; text-rendering: inherit; color: inherit; }
+button, select, input, textarea { font: inherit; color: inherit; }
 /* <ui-menu-button> adds keys, not a box (src/ui/controls.js). */
 ui-menu-button { display: contents; }
 ::placeholder { color: var(--subtle); opacity: 1; }
@@ -159,7 +156,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-count { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Two lines fit the sticky header's existing height. Keep the count together beside the list switch. */
 .glyph-heading { display: flex; flex-wrap: wrap; column-gap: var(--inset); min-inline-size: 0; line-height: var(--line-ui); }
-.glyph-heading .pane-count { font-size: var(--text-ui); }
+/* Chromium on Linux gives a supplied font whole pixels per letter, 7 for Paper Mono's 6.67 (measured 30 December 2026,
+   Chromium 160), so the longest count borrows 1 px of the gap after it in the narrowest pane. */
+.glyph-heading .pane-count { font-size: var(--text-ui); margin-inline-end: calc(-1 * var(--border)); }
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
@@ -333,7 +332,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 [data-agent-mark="running"] .row-name { box-shadow: 0 0 0 var(--focus-w) var(--agent); transition-duration: 0s; }
 .pane-row > [data-agent-mark] > .row-name { flex: 0 1 auto; margin-inline-end: auto; } /* the ring is round the name, not the space after it */
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
-.glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
+.glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--inset) 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
 /* The code point asks for the whole line, so it wraps to a second one, which is cut: a narrow pane drops it whole rather
    than the name. From a 200 px pane (a list of 163 px) it stands beside the name, in every row at once. */
@@ -344,7 +343,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The width is a number here because not every browser reads a custom property in a size query. The draft allows it (CSS
    Conditional 5, section 6.1, https://www.w3.org/TR/css-conditional-5/#size-container, checked 22 December 2026) and
    Firefox 157 matches such a query, but Chromium 160 and WebKit 27.2 never do (tried the same day). */
-@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
+@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell { padding-inline-end: var(--text-edge); } .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* What the cell draws is not what the font draws there (cellNote in src/ui/glyphCells.js). */
 .cell-note { position: absolute; inset-block-start: var(--composite-edge); inset-inline-end: var(--composite-edge); color: var(--warn); }
@@ -1074,7 +1073,10 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .axis-bar[data-compact] { gap: var(--focus-w); }
 .axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
 .axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
-.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
+/* The tools' longest name needs more room than a master's: Measure, whole with its focus ring at 7 px a letter. */
+.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--composite-edge)); }
+.axis-bar[data-compact] #tool-palette { min-inline-size: calc(2 * var(--control-h) + var(--gap-fields)); }
+.axis-bar[data-compact] .segmented button { padding-inline: var(--control-pad); }
 /* Keep the top controls free. The non-editing scenes scroll above the label and shared tools. */
 .scene-area:has(> .axis-bar) {
   --bar-clearance: calc(var(--text-edge) + var(--control-h) + 2 * var(--frame-pad) + var(--inset));

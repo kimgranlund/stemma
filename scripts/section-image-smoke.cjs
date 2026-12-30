@@ -43,13 +43,6 @@ async function built() {
       return { faces: faces.map((f) => f.status), tab: getComputedStyle(document.querySelector('#tab-chat')).fontFamily, code: getComputedStyle(document.querySelector('.chat-start code')).fontFamily };
     });
     check(mono.faces.join() === 'loaded' && [mono.tab, mono.code].every((f) => /^"?Paper Mono"?,/.test(f)), `the editor's monospace is the supplied Paper Mono (${JSON.stringify(mono)})`);
-    // Without it Chromium on Linux gives the supplied face whole pixels per letter, and narrow labels are cut (src/app.css). The style is the same on every system, the cut is not.
-    const loose = await page.evaluate(() => ['button', 'input', 'select', 'textarea', 'summary', 'dialog', 'code'].filter((tag) => {
-      const el = document.body.appendChild(document.createElement(tag)), rendering = getComputedStyle(el).textRendering;
-      el.remove();
-      return rendering.toLowerCase() !== 'geometricprecision';
-    }));
-    check(!loose.length, `text keeps its exact widths in every control (${loose.join(', ') || 'all'})`);
     // A font of the system: WebKit draws none the person installed in an SVG image, so there the letters would differ (sectionImage.js, closer).
     await page.addStyleTag({ content: '*:not([style*="stemma-build"], [style*="Kim"], [style*="Paper Mono"]), *::before, *::after { font-family: Menlo, monospace !important; }' });
     for (const text of ['/check', '/metrics', '/status', '/check', '/metrics']) {

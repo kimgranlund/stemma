@@ -57,7 +57,7 @@ function pixelsOf(img) {
 }
 
 /** What a font is written as in CSS, less its letter spacing. @param {CSSStyleDeclaration} cs */
-const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings', 'text-rendering'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
+const fontOf = (cs) => ['font-style', 'font-weight', 'font-size', 'font-family', 'font-feature-settings', 'font-variation-settings'].map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
 
 /** The editor's own monospace face (src/vendor/paper-mono/README.md), which a picture carries as src/app.css names it. */
 const MONO = new URL('../vendor/paper-mono/PaperMono-wght.woff2', import.meta.url).href;
