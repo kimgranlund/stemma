@@ -826,7 +826,7 @@ const ANSWERING = createSampleFont();
 
 test('what a command answers for each master is there for one with a name every object has as for any other (#1277)', async () => {
   const LINES = ['metrics n', 'metrics', 'kerning n o', 'kerning n', 'kerning', 'measure area n/N/p1', 'find n,o / all >> path | measure area', 'find n,o / all >> smooth | measure handleBalance',
-    'measure handleBalance s2', 'anatomy n', 'tune t1 --radius 12 --preview', 'tune t1 --radius 4000 --preview', 'spacing', 'spacing refresh -- Refresh', 'edit setKerningPair first=n second=o value=-44 masters=all --propose -- Kern'];
+    'measure handleBalance s2', 'anatomy n', 'edit removeOverlap paths=p1,p14 --glyph o --propose', 'tune t1 --radius 12 --preview', 'tune t1 --radius 4000 --preview', 'spacing', 'spacing refresh -- Refresh', 'edit setKerningPair first=n second=o value=-44 masters=all --propose -- Kern'];
   /** @param {string} name */
   const said = async (name) => {
     const s = await answering(name), out = [];
@@ -848,7 +848,7 @@ test('what a command answers for each master is there for one with a name every 
 test('a word every object has is refused as a measure, a format or a master as any unknown word is, and is a group of samples like any other (#1277)', async () => {
   /** @param {string} line @param {any} s */
   const refusal = async (line, s) => { try { return `ran: ${JSON.stringify(await runCommand(s, line, { by: 'agent' }))}`; } catch (err) { return /** @type {Error} */ (err).message; } };
-  const LINES = ['measure N n/Light/p1', 'measure N', 'find n,o / all >> path | measure N', 'export N', 'export N --woff2', 'export N --masters', 'edit setWidth width=600 --master N -- X', 'edit setWidth width=600 --master Light~N -- X', 'interpolate n --at N'];
+  const LINES = ['measure N n/Light/p1', 'measure N', 'find n,o / all >> path | measure N', 'export N', 'export N --woff2', 'export N --masters', 'edit setWidth width=600 --master N -- X', 'edit setWidth width=600 --master Light~N -- X', 'interpolate n N'];
   for (const name of ODD) {
     const { session: s } = await setup({ font: structuredClone(ANSWERING) }), before = JSON.stringify(s.font);
     for (const line of LINES) {
@@ -881,14 +881,33 @@ test('the values triage finds in the other masters are listed under a master wit
   }
 });
 
-test('a script with an export of a format that does not exist replays, since an export is a comment in it (#1277)', async () => {
+/** Replays a text in a session that has a project store, where an export can run. @param {string} text */
+const replayStored = async (text) => {
+  const { session: s } = await setup({ font: structuredClone(ANSWERING) });
+  return { ...(await replayScript(text, { registry, run: (/** @type {string} */ l, /** @type {any} */ o) => runCommand(s, l, o) })), s };
+};
+
+test('a saved export of a format that does not exist fails again in a replay, over the format (#1277)', async () => {
+  const text = (/** @type {string} */ format) => `${scriptHeader({ registry })}\n# by agent\n# failed (agent): export ${format}\nedit setWidth width=611 --glyph n -- After\n`;
   for (const name of ODD) {
-    // As 0.4.1 wrote it, where the export opened a proposal, and as it is written now.
-    for (const line of [`# export ${name} (a project file step, not replayed)`, `# failed (agent): export ${name}`]) {
-      const { failures, s } = await replayOn(structuredClone(ANSWERING), `${scriptHeader({ registry })}# by agent\n${line}\nedit setWidth width=611 --glyph n -- After\n`);
-      assert.deepEqual(failures, []);
-      assert.equal(s.font.glyphs.n.layers['m-light'].width, 611);
-    }
+    const { failures, s } = await replayStored(text(name));
+    assert.deepEqual(failures, []);
+    assert.equal(s.font.glyphs.n.layers['m-light'].width, 611);
+    assert.equal(s.state.exports.size, 0);
+  }
+  assert.deepEqual((await replayStored(text('otf'))).failures, ['export otf failed when it was saved but ran on replay'], 'one of a real format would run here');
+});
+
+test('an older script stops at a measure of such a word that gave nothing, and at a list of samples that failed, and says so (#1277)', async () => {
+  for (const name of ODD) {
+    const after = 'edit setWidth width=611 --glyph n -- After\n', head = `${scriptHeader({ registry })}\n`;
+    const a = await replayStored(`${head}measure ${name}\n${after}`);
+    assert.match(a.failures.join(), new RegExp(`^measure ${name} failed on replay: Unknown measure ${name}\\. Measures: `));
+    const b = await replayStored(`${head}sample save non non --group ${name}\n# failed (person): sample list\n${after}`);
+    assert.deepEqual(b.failures, ['sample list failed when it was saved but ran on replay']);
+    for (const { s } of [a, b]) assert.equal(s.font.glyphs.n.layers['m-light'].width, 560, 'the lines after it do not land');
+    const c = await replayStored(`${head}sample save non non --group ${name}\n${after}`);
+    assert.deepEqual([c.failures, c.s.font.glyphs.n.layers['m-light'].width], [[], 611], 'with the line taken out it goes on');
   }
 });
 

@@ -8,7 +8,7 @@ import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { seqFloorOf } from './seqFloor.js';
 import { actOf, keepNames } from './apartNames.js';
 import { blendOf } from './blendWay.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer, putOwn } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -169,7 +169,7 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
       const old = was.layers[mid];
       const closed = layer.paths.filter((q) => q.closed);
       const changed = !old || old.paths.length !== layer.paths.length || JSON.stringify(old.paths) !== JSON.stringify(layer.paths);
-      masters[nameOf(mid)] = { paths: [old?.paths.length ?? 0, layer.paths.length], changed, overlapsLeft: closed.length > 1 && pathOps.union(closed).changed };
+      putOwn(masters, nameOf(mid), { paths: [old?.paths.length ?? 0, layer.paths.length], changed, overlapsLeft: closed.length > 1 && pathOps.union(closed).changed });
     }
     out.push({ glyph: name, inputs: st.args.paths, scope: (st.allMasters ?? allMasters) === false ? 'this' : 'all', masters });
   }
