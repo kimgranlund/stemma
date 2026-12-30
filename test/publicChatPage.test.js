@@ -102,7 +102,8 @@ test('the agent on the public page is told once that the chat takes no pictures,
   assert.match(texts[texts.indexOf(TAKES_NO_PICTURES) + 1], /^<skills set=/);
   const local = pageChat(on, { serverLimits: () => null });
   await local.chat.send('What can you do?');
-  assert.doesNotMatch(JSON.stringify(local.chat.messages), /takes no pictures/);
+  const first = JSON.stringify(on.asked[2].messages);
+  assert.deepEqual([/<skills set=/.test(first), first.includes(TAKES_NO_PICTURES)], [true, false]);
 });
 
 test('a chat over the Worker\'s size is not sent: a new message is refused, and a request under way stops and is kept', async () => {
