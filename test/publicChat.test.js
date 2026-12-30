@@ -196,11 +196,11 @@ test('with no limit of a day every call is counted and none refused, and either 
 test('with the committed settings the 1,001st call of a day is refused, and one visitor alone may make the thousand', async () => {
   const { ask, sent, storage } = setup();
   await ask();
-  storage.held.set('all', 999);
-  const last = await ask();
-  assert.deepEqual([last.status, storage.held.get('all')], [200, 1000]);
+  for (const k of storage.held.keys()) if (k !== 'day') storage.held.set(k, 999);
+  const last = await ask(), before = [...storage.held];
+  assert.deepEqual([last.status, storage.held.get('all'), last.headers.get('x-your-calls-today')], [200, 1000, '1000']);
   const over = await ask(undefined, { ip: '198.51.100.1' });
-  assert.deepEqual([over.status, sent.length, storage.held.get('all'), await over.json()], [429, 2, 1000, { code: 'limit', whose: 'day', again: '2026-12-29T00:00:00.000Z', error: 'The visitors of this page have used all of today\'s answers in this chat.' }]);
+  assert.deepEqual([over.status, sent.length, [...storage.held], await over.json()], [429, 2, before, { code: 'limit', whose: 'day', again: '2026-12-29T00:00:00.000Z', error: 'The visitors of this page have used all of today\'s answers in this chat.' }]);
 });
 
 test('with limits of a day, the 21st call of a visitor and the 101st of the day are refused, also when all arrive at once', async () => {
