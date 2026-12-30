@@ -48,7 +48,7 @@ What 0.4.1 lists still holds, but for the lines on #1281 and #1277. Also:
 
 ### Not tried
 
-As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself, and in Firefox all but saving, exporting, the exported web fonts and opening the public page's chat. The agent's new instructions were tried on Claude Sonnet 5.6 alone, with 26 requests. A whole alphabet, A to Z and a to z, was drawn once on the public page, with one press of **Continue**.
+As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself, and in Firefox all but saving, exporting, the exported web fonts and opening the public page's chat. The agent's new instructions were tried on Claude Sonnet 5.6 alone, with 26 requests. One request for a whole alphabet, A to Z and a to z in two weights, was tried on the public page: the chat filled up, one press of **Continue** finished it, and 29 letters came as proposals. An answer cut off partway, and a request that uses up its 20 calls, were tried in tests alone.
 
 ## 0.4.1, 29 December 2026
 
