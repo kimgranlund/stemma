@@ -36,7 +36,7 @@ async function built() {
     page.on('request', (r) => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin) elsewhere.push(r.url()); });
     await page.goto(url);
     await page.waitForFunction(() => window.stemma?.session);
-    // The editor's monospace is the file supplied with it: a face in document.fonts comes from the page's rules, never from the computer.
+    // The editor's monospace is the file supplied with it: on a Mac with Paper Mono installed, document.fonts holds none without the page's rule (measured 30 December 2026, Chromium and WebKit).
     const mono = await page.evaluate(async () => {
       await document.fonts.ready;
       const faces = [...document.fonts].filter((f) => f.family.replaceAll('"', '') === 'Paper Mono');

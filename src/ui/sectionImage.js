@@ -204,7 +204,7 @@ async function prepared(el, whole) {
   const box = el.getBoundingClientRect(), width = Math.ceil(box.width), height = Math.ceil(whole ? Math.max(el.scrollHeight, box.height) : box.height);
   const { root, rules, fonts } = copyOf(el, { whole }), faces = await facesIn([...fonts.keys()]);
   await Promise.all([...fonts].map(async ([font, { copies, said }]) => {
-    const by = await closer(font, said, faces);
+    const by = await closer(font, said, /Paper Mono|stemma-build-/.test(font) ? faces : ''); // the files go only where one is drawn
     if (by) for (const k of copies) styled(k, `letter-spacing:${(parseFloat(/(?:^|;)letter-spacing:([^;]*)/.exec(k.getAttribute('style') ?? '')?.[1] ?? '') || 0) + by}px`);
   }));
   const all = [root, ...root.querySelectorAll('*')], styles = all.map((e) => e.getAttribute('style') ?? '');

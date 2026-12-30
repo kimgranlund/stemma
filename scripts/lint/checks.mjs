@@ -781,7 +781,6 @@ const BRITISH = /(?<![#\w]|--)(?:(?:multi|re|un|dis)?colour\w*|grey\w*|(?:off-?|
 /** Texts whose spelling waits, by the start of their key, each with its reason; one goes from this list with the change that mends it. */
 const SPELLING_WAITS = [
   ['src/skills/builtin/stylistic-set.md', 'a single-storey a: what the agent reads, so with its next run (X10, #1312)'],
-  ['docs/INTENT.md', "a principle's wording is Kim's to change"],
 ];
 /** The words of a line without what no reader sees: code in backticks, link targets, and the attributes that hold names. */
 const spokenWords = (/** @type {string} */ text) => text.replace(/`[^`\n]*`/g, ' ').replace(/\]\([^)\s]*\)/g, '] ').replace(/https?:\/\/\S+/g, ' ')

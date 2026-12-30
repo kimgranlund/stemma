@@ -2,8 +2,8 @@
    earlier one whatever their specificity, so icons come before the parts that size them, and forced colours come last. */
 @layer base, controls, icons, layout, panes, chat, canvas, menus, scenes, panels, forced;
 @layer base {
-/* The editor's own monospace face, supplied with it (src/vendor/paper-mono/README.md): one variable file, so a copy the person
-   installed is not used. index.html asks for it early; until it is here the computer's own monospace face stands in. */
+/* The editor's own monospace face, supplied with it (src/vendor/paper-mono/README.md): one variable file.
+   index.html asks for it early; until it is here the computer's own monospace face stands in. */
 @font-face { font-family: "Paper Mono"; src: url(vendor/paper-mono/PaperMono-wght.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 :root {
   /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into

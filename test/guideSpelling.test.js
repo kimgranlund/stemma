@@ -1,7 +1,7 @@
 // The guide's search in either spelling (design-system/spelling.js), and that its package holds every file it asks for.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { inGuideSpelling } from '../design-system/spelling.js';
 
 test('a search in British spelling is put in the guide\'s, and every other word is left as typed', () => {
@@ -9,13 +9,9 @@ test('a search in British spelling is put in the guide\'s, and every other word 
   for (const word of ['color', 'centered', 'central', 'concentric', 'precise', 'exercise', 'label', 'mitered', '--agent', 'y']) assert.equal(inGuideSpelling(word), word);
 });
 
-test('every file the packaged guide asks for by name is in the package', async () => {
-  const { runtime } = await import('../design-system/serve.mjs'), missing = [];
-  for (const name of runtime) {
-    const text = readFileSync(new URL(`../design-system/${name}`, import.meta.url), 'utf8');
-    // An import or a call for a module, a style sheet's own import, and a page's scripts and style sheets.
-    const asked = [...text.matchAll(/(?:from\s*|import\s*\(?\s*|@import\s+(?:url\()?)['"]\.\/([\w-]+\.(?:js|css))['"]|<(?:script|link)[^>]*(?:src|href)="(?:\.\/)?([\w-]+\.(?:js|css))"/g)].map((m) => m[1] ?? m[2]);
-    for (const file of asked) if (!runtime.includes(file)) missing.push(`${name} asks for ${file}`);
-  }
+test('every script, style sheet and page of the guide that a packaged file names is in the package', async () => {
+  const { runtime } = await import('../design-system/serve.mjs'), at = (/** @type {string} */ name) => new URL(`../design-system/${name}`, import.meta.url), missing = [];
+  for (const name of runtime) for (const [, file] of readFileSync(at(name), 'utf8').matchAll(/["'`(](?:\.\/)?([\w-]+\.(?:js|css|html))(?=[?#"'`)])/g))
+    if (!runtime.includes(file) && existsSync(at(file))) missing.push(`${name} names ${file}`);
   assert.deepEqual(missing, []);
 });
