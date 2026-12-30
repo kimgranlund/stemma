@@ -41,9 +41,11 @@ function slowStorage() {
 /** A Worker with everything it needs, what it logged and what it sent. @param {{ over?: any, env?: any, reply?: (init: any) => any, now?: () => number }} [parts] */
 function setup({ over = built, env = {}, reply = () => new Response('event: ping\ndata: {}\n\n'), now = () => NOON } = {}) {
   /** @type {any[]} */ const sent = []; /** @type {string[]} */ const log = [];
-  const storage = slowStorage(), usage = new Usage({ storage });
+  const storage = slowStorage(), counts = new Map([['all', new Usage({ storage })]]);
+  /** The count of a name, one for each as Cloudflare keeps them: a call counted under another name than "all" is missed by the day's limit. @param {string} n */
+  const countOf = (n) => { if (!counts.has(n)) counts.set(n, new Usage({ storage: slowStorage() })); return /** @type {Usage} */ (counts.get(n)); };
   const worker = createWorker(over, { now, log: (line) => log.push(line), fetchImpl: /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return reply(init); }) });
-  const all = { [KEY]: SECRET, USAGE: { idFromName: (/** @type {string} */ n) => n, get: () => ({ fetch: (/** @type {string} */ u, /** @type {any} */ init) => usage.fetch(new Request(u, init)) }) }, ...env };
+  const all = { [KEY]: SECRET, USAGE: { idFromName: (/** @type {string} */ n) => n, get: (/** @type {string} */ n) => ({ fetch: (/** @type {string} */ u, /** @type {any} */ init) => countOf(n).fetch(new Request(u, init)) }) }, ...env };
   /** @param {any} [body] @param {{ method?: string, origin?: string | null, ip?: string | null, path?: string, signal?: AbortSignal }} [how] */
   const ask = (body = { messages: hi }, { method = 'POST', origin = HOME, ip = '203.0.113.7', path = PATH, signal } = {}) => worker.fetch(new Request(`https://chat.example${path}`, {
     method, signal, headers: { ...(origin ? { origin } : {}), ...(ip ? { 'cf-connecting-ip': ip } : {}), 'content-type': 'application/json' }, ...(method === 'POST' ? { duplex: 'half', body: typeof body === 'string' || body instanceof ReadableStream ? body : JSON.stringify(body) } : {}),
