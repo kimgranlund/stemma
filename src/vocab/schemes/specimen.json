@@ -404,7 +404,7 @@
    "id": "specimen:character-set-coverage",
    "code": "characterSetCoverage",
    "prefLabel": "character set coverage",
-   "definition": "Which kinds of characters a design covers: figures, punctuation, currency, maths, symbols and letters.",
+   "definition": "Which kinds of characters a design covers: figures, punctuation, currency, math, symbols and letters.",
    "broader": [
     "specimen:rubric-category"
    ]
