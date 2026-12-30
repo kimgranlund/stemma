@@ -39,7 +39,8 @@ export function clone(x) {
   if (proto !== Object.prototype && proto !== null) return structuredClone(x);
   /** @type {Record<string, any>} */
   const out = /** @type {Record<string, any>} */ ({});
-  for (const k in x) out[k] = clone(x[k]);
+  // out.__proto__ = v would set what the copy inherits from, and the entry would be gone (#1277).
+  for (const k in x) if (k === '__proto__') putOwn(out, k, clone(x[k])); else out[k] = clone(x[k]);
   return out;
 }
 
@@ -816,6 +817,9 @@ export function glyphNamed(font, name) {
   return name != null && Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
 }
 
+/** Gives a table an entry of its own, whatever its name. @param {Record<string, unknown>} table @param {string} name @param {unknown} value */
+const putOwn = (table, name, value) => Object.defineProperty(table, name, { value, enumerable: true, configurable: true, writable: true });
+
 /**
  * A table's own row of this name, made when there is none. For a table keyed by names a file can hold: (table[name] ??= {})[k] = v
  * writes on what every object shares when the name is __proto__ or constructor (#1276).
@@ -824,7 +828,7 @@ export function glyphNamed(font, name) {
  * @returns {Record<string, V>}
  */
 export function rowOf(table, name) {
-  if (!Object.hasOwn(table, name)) Object.defineProperty(table, name, { value: {}, enumerable: true, configurable: true, writable: true });
+  if (!Object.hasOwn(table, name)) putOwn(table, name, {});
   return table[name];
 }
 

@@ -166,11 +166,9 @@ export function register(registry) {
           ctx.warn('noKerning', `${m.name} has no kerning to scale`);
           continue;
         }
-        const kerning = /** @type {Record<string, Record<string, number>>} */ ({});
         let n = 0;
-        for (const [l, row] of Object.entries(m.kerning)) {
-          kerning[l] = Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, scale(v)]; }));
-        }
+        // Object.fromEntries keeps a row called __proto__, which kerning[l] = row would not (#1277).
+        const kerning = Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, scale(v)]; }))]));
         changed.set(m.id, { ...m, kerning });
         pairs[m.name] = n;
       }
