@@ -40,7 +40,7 @@ import { firstNames, intermediatesThere } from '../core/intermediateList.js';
 import { olderLayers } from './olderCheckpoint.js';
 import { fontAfter, keptNote, whyNotKept, whyText } from './unreadCopies.js';
 import { FIELD_HASH, PROJECT_FIELDS, applyFields, fieldHash } from '../core/projectFields.js';
-import { checkpointWithOwnIds, projectWithOwnIds } from './masterIds.js';
+import { checkpointWithOwnIds, fieldsWithOwnIds, projectWithOwnIds, recordAsBefore } from './masterIds.js';
 import { readSources, writeSources } from './ufo.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -237,7 +237,7 @@ function glyphFromObjects(texts, defaultMasterId, unreadable) {
     const r = readCopy(texts[mid], mid, unreadable);
     if (!r) continue;
     const source = !glyph;
-    glyph ??= { name: r.name, unicodes: r.unicodes, ...r.glyphFields };
+    glyph ??= { name: r.name, unicodes: r.unicodes, ...fieldsWithOwnIds(r.glyphFields) };
     layers[mid] = source ? dropGlyphOwned({ ...r.layer, masterId: mid }) : { ...r.layer, masterId: mid };
   }
   if (!glyph) return null;
@@ -270,14 +270,14 @@ async function subLayersDiffer(font, glyph, rec) {
  * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
  */
 export async function planRestore(font, saved, readObjects) {
-  const checkpoint = checkpointWithOwnIds(saved);
+  const ids = font.masters.map((m) => m.id);
+  const checkpoint = checkpointWithOwnIds(saved, ids);
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
   const glyphs = {};
   const notes = [];
   const changed = [], created = [], deleted = [], renamed = {};
   const need = [];
   const scope = checkpointScope(checkpoint);
-  const ids = font.masters.map((m) => m.id);
   const gone = checkpoint.masters.filter((m) => !ids.includes(m));
   let project = null;
   if (scope === 'glyphs only') {
@@ -301,7 +301,7 @@ export async function planRestore(font, saved, readObjects) {
   for (const [gid, rec] of Object.entries(checkpoint.glyphs)) {
     const now = byId.get(gid);
     if (now && now.name === rec.name && sameMasters) {
-      const snap = await snapshotGlyph(font, now);
+      const snap = await snapshotGlyph(font, checkpoint === saved || !now.skeleton ? now : { ...now, skeleton: recordAsBefore(now.skeleton) });
       const same = Object.keys(rec.masters).every((m) => sameHash(snap[m], rec.masters[m]));
       if (same && !older && !(await subLayersDiffer(font, now, rec))) continue;
       if (same && older?.keepsAll(now)) continue;
