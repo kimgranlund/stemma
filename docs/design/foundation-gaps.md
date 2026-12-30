@@ -51,6 +51,30 @@ Save the session script with the project, one file per session, stamped with the
 
 **Size.** M: the registry version and header (one PR), saving and reading (one PR), then `log` and `blame` over the saved scripts (mini-spec 1, stage A).
 
+### An export that waits keeps its number in a replay
+
+Lane: deep (#1296). An export or a skill that waits for the designer takes the next `$p` number and stands in the list a rejection reads. The saved script has it as a comment that a replay skips, so every later `$p` is one lower there. Recorded with 0.4.1: an export by the agent, two edits it proposed (`$p2`, `$p3`) and `accept $p2`. The font has the first edit, and a replay accepts the second and says nothing. With one edit, or with `reject $p1`, the replay stops.
+
+| What waits | What the script has | In a replay |
+|---|---|---|
+| `export` typed by the agent or an MCP client | `# by agent`, then `# export otf (a project file step, not replayed)` | takes no number |
+| `export --propose` by the person or the shell | the comment alone, with `--propose` | takes no number |
+| `writeSkill` create, update or delete, as a line | the comment alone, whoever asked | takes no number |
+| the `project` or `writeSkill` tool | the line itself, not a comment | takes one, and stops where no project is open |
+| an MCP client's `reject` with no number | `reject` | rejects an edit where the export was the newest |
+
+**Design.**
+1. **A line says what waited.** Before the comment of a step that opened an export or a skill proposal, the script has `# waits as $p1`, after the line of its caller. That caller's line, `# by agent` for instance, is there for a skill too. A line a tool wrote takes the same form, so it needs no project. Such a file is of format 15: 0.4.1 would skip the line and accept another proposal, and refuses the file instead. Every other file keeps its format.
+2. **A stand-in takes its place.** The replay puts an entry under that number in the list of exports, with its caller, that holds no file. `reject $p1` closes it, and so does the comment `# accept $p1 (writes outside the editor; not replayed)`. An accept of it, typed after the replay, is refused: it says that a replay writes no files, and to export again. It is not saved with the project, and the proposals panel does not show it.
+3. **The number is checked.** When the replay is already at that number or past it, it stops and says so. When it is behind, since the live session had proposals that came with the project, it goes on from the number the line names.
+4. **A rejection names what it closed.** An act `reject`, `accept` or `commit` with no number is written with the number it took.
+5. **An older script is read by its text.** In a file of format 3 to 14 a comment for such a step takes a number when it is `writeSkill` with create, update or delete, has the flag `--propose`, or is an `export` right after `# by agent`, `# by mcp` or `# by web`. After `# by ci` it takes none, since CI writes its export at once. The number cannot be checked there. A `reject` with no number, while a stand-in of an MCP client is the newest of what it has open, stops the replay and says to name the one that was rejected. In a file of format 1 or 2 not every caller is named, so an `export` with neither stops at the next line that names a `$p`. A line a tool wrote runs as today.
+6. **A replay that is recorded keeps both lines,** so the script it writes gives the same numbers.
+
+**Not covered.** A script with no header is no saved script: its lines run live and its comments stay comments. A proposal that came with the project and is accepted by number in the script is not in a replay from the font alone, as today.
+
+**Check.** Scripts written by 0.4.1 for each row of the table, kept as text in `test/proposalIds.test.js`, give the font that 0.4.1 had, or stop at the line named here. The same acts, written by this version, give the font from both copies of the script, with a project and without. A wrong number in the line stops. An accepted, a rejected and an open export are each followed by two proposals and an accept by number. `evals/modelView.mjs` stays as it is.
+
 ## Caller policy table
 
 Move the permission policy into one table, keyed by caller kind and by what an act does (reads, edits up to the threshold, larger edits, ops in alwaysPropose, exports), so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` to every caller of edit, the agent and a person's typed line alike; the actor only labels the log, and autonomy is never read (`src/agent/editTools.js:243-256`, `src/agent/sessionApi.js:179`).
