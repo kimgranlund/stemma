@@ -275,6 +275,33 @@ test('a failure at the API: asked once, counted, and nothing of its words, its h
   assert.deepEqual([failed.status, Object.fromEntries(failed.headers), (await failed.json()).code, inside.log], [500, { ...uncounted, 'content-type': 'application/json' }, 'failed', ['the Worker failed']]);
 });
 
+test('a month that is used up is told apart from any other refusal, with the day the API gives access again', async () => {
+  const says = (/** @type {number} */ status, /** @type {string} */ type, /** @type {string} */ message) => () => new Response(JSON.stringify({ type: 'error', error: { type, message } }), { status });
+  const own = 'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.', month = { code: 'limit', whose: 'month', again: '2027-01-01T00:00:00.000Z', error: 'The visitors of this page have used all of this month\'s answers in this chat.' };
+  for (const [status, type, message] of /** @type {[number, string, string][]} */ ([
+    [400, 'invalid_request_error', own], [400, 'invalid_request_error', own.replace('specified', 'specified workspace')],
+    [429, 'rate_limit_error', 'You have reached your API usage limits: your organization has crossed its monthly API usage threshold, set based on your organization\'s API tier. You will regain access on 2027-01-01 at 00:00 UTC.'],
+  ])) {
+    const { ask, sent, log } = setup({ reply: says(status, type, message) }), res = await ask();
+    assert.deepEqual([res.status, await res.json(), sent.length, log], [429, month, 1, [`the API answered ${status}`]], message);
+    assert.deepEqual(Object.fromEntries(res.headers), { ...COUNTED, 'content-type': 'application/json' });
+  }
+  // The day is the API's own. Where it names none that is one, it is the first of the month after the day of the call.
+  for (const [said, when, again] of /** @type {[string, string, string][]} */ ([
+    [own.replace('2027-01-01 at 00:00', '2026-07-15 at 06:30'), '2026-07-01T00:00:00.050Z', '2026-07-15T06:30:00.000Z'],
+    ['You have reached your specified API usage limits.', '2026-07-31T23:59:59.900Z', '2026-08-01T00:00:00.000Z'],
+    [own.replace('01-01', '13-45'), '2026-12-31T12:00:00.000Z', '2027-01-01T00:00:00.000Z'],
+  ])) assert.equal((await (await setup({ reply: says(400, 'invalid_request_error', said), now: () => Date.parse(when) }).ask()).json()).again, again, said);
+  // A month that ends while the API answers: the month of the call counts.
+  let at = Date.parse('2026-12-31T23:59:59.900Z');
+  const late = setup({ reply: says(400, 'invalid_request_error', 'You have reached your specified API usage limits.'), now: () => { const was = at; at = Date.parse('2027-01-01T00:00:00.100Z'); return was; } });
+  assert.equal((await (await late.ask()).json()).again, '2027-01-01T00:00:00.000Z');
+  // The words inside another refusal, and a refusal that only begins alike, are no month.
+  for (const [status, type, message] of /** @type {[number, string, string][]} */ ([
+    [400, 'invalid_request_error', `messages.0: ${own}`], [400, 'invalid_request_error', `messages.0: The API answered 400: invalid_request_error: ${own}`], [429, 'rate_limit_error', 'You have reached your rate limit.'], [500, 'api_error', own],
+  ])) assert.equal((await (await setup({ reply: says(status, type, message) }).ask()).json()).code, 'upstream', message);
+});
+
 test('a refused thinking block gives a code and the two numbers that say which', async () => {
   const said = 'Invalid `signature` in `thinking` block. The block is bound to a different conversation.';
   for (const [message, index, block] of /** @type {[string, number, number][]} */ ([[`messages.3.content.1: ${said} ${WORDS}`, 3, 1], [`${said} ${WORDS}`, 0, 0]])) {

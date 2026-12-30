@@ -14,6 +14,17 @@ import { boundBlock } from '../../src/agent/history.js';
 
 export const PATH = '/v1/messages';
 export const KEY = 'STEMMA_ANTHROPIC_API_KEY';
+/**
+ * How the API begins its answer when a month's spend is used up: a 400 for a limit set on the organization or the workspace, a 429 for the
+ * account's own. Both say when access resumes, the account's on the first of the next month at 00:00 UTC (platform.claude.com/docs/en/api/rate-limits,
+ * checked 30 December 2026; the 400 has no code to read, so its documented first words are read).
+ */
+const MONTH_USED = /^The API answered (?:400: invalid_request_error|429: rate_limit_error): You have reached your (?:specified )?(?:workspace )?API usage limits\b/;
+/** When the API says that access resumes, or else the first of the month after this day. @param {string} said @param {string} day */
+function monthAgain(said, day) {
+  const told = /\bregain access on (\d{4}-\d\d-\d\d) at (\d\d:\d\d) UTC\b/.exec(said), at = new Date(told ? `${told[1]}T${told[2]}:00Z` : NaN);
+  return (Number.isNaN(at.getTime()) ? new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)))) : at).toISOString();
+}
 /** The limits of a day. Each may be the word "none", so that a limit is off only where the settings say so. */
 const DAILY = ['callsPerDay', 'callsPerVisitor'];
 const LIMITS = [...DAILY, 'requestBytes', 'messages', 'messageChars', 'answerTokens'];
@@ -151,11 +162,14 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
       const res = await open(call, key, { version: gateway.anthropicVersion, betas: gateway.betas, retries: 0, connectTimeoutMs: gateway.connectTimeoutMs, signal: request.signal, fetchImpl });
       return new Response(res.body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', ...counted, ...cors } });
     } catch (err) {
-      // The API's own words can hold the visitor's, so only the status is told and logged, and which block to drop.
+      // The API's own words can hold the visitor's, so only the status is logged, and only which block to drop or when access resumes is told.
       const status = err instanceof UpstreamError ? err.status : null, bound = boundBlock(err);
       const headers = { 'cache-control': 'no-store', ...counted, ...cors };
       if (request.signal?.aborted) return new Response(null, { status: 499, headers });
       log(`the API answered ${status ?? 'nothing'}`);
+      if (err instanceof UpstreamError && MONTH_USED.test(err.message)) {
+        return Response.json({ code: 'limit', whose: 'month', again: monthAgain(err.message, day), error: 'The visitors of this page have used all of this month\'s answers in this chat.' }, { status: 429, headers });
+      }
       if (bound) return Response.json({ code: 'bound', ...bound, error: 'The API refused earlier reasoning, since the history before it changed.' }, { status: 502, headers });
       return Response.json({ code: 'upstream', error: status === 429 || status === 529 ? 'The model is busy. Try again in a minute.' : 'The model could not answer.' }, { status: 502, headers });
     }
