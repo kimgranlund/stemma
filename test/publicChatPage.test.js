@@ -13,7 +13,7 @@ import { build } from '../gateway/public/build.mjs';
 import { createWorker, KEY, PATH } from '../gateway/public/worker.mjs';
 import { tempDir } from './support/tempDirs.js';
 
-const REPO = new URL('..', import.meta.url).pathname, built = build(), { origin, limits } = built.settings;
+const REPO = new URL('..', import.meta.url).pathname, built = build(), { origins: [origin], limits } = built.settings;
 const url = `https://chat.example${PATH}`;
 /** The Worker's own code behind a fetch, as the page meets it across origins. @param {{ reply?: () => Response | Promise<Response>, over?: string | null, key?: string }} [how] */
 function served({ reply = () => sse([{ type: 'text', text: 'Done.' }]), over = null, key = 'test-key' } = {}) {

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createWorker, faultIn, visitorPart, KEY, PATH } from '../gateway/public/worker.mjs';
+import { createWorker, faultIn, settingsHold, visitorPart, KEY, PATH } from '../gateway/public/worker.mjs';
 import { Usage } from '../gateway/public/usage.mjs';
 import { build, FILES } from '../gateway/public/build.mjs';
 import { createGateway, loadConfig } from '../gateway/gateway.mjs';
@@ -15,10 +15,12 @@ import { SSEParser, Turn, echo } from '../src/agent/stream.js';
 const built = build(), { settings } = built, { limits } = settings;
 /** The Worker with other limits than the committed ones. @param {Record<string, any>} over */
 const withLimits = (over) => ({ ...built, settings: { ...settings, limits: { ...limits, ...over } } });
+/** The page's two addresses, written out: read from the settings they would be compared with themselves. */
+const HOME = 'https://kimgranlund.github.io', NEXT = 'https://stemma.nonoun.io';
 const LIMITED = withLimits({ callsPerDay: 100, callsPerVisitor: 20 }), FREE = { callsPerDay: 'none', callsPerVisitor: 'none' };
 const SECRET = 'sk-stand-in-for-a-key', WORDS = 'my very private words', NOON = Date.parse('2026-12-28T12:00:00Z');
 /** Every header of an answer that was counted but for its type: nothing of the API's, and the visitor's own count alone. */
-const COUNTED = { 'access-control-allow-origin': settings.origin, vary: 'origin', 'cache-control': 'no-store', 'x-your-calls-today': '1' };
+const COUNTED = { 'access-control-allow-origin': HOME, vary: 'origin', 'cache-control': 'no-store', 'x-your-calls-today': '1' };
 const hi = [{ role: 'user', content: 'hi' }];
 
 /** A file's lines without comments, so that nothing passes for being written in one. @param {string} path */
@@ -39,11 +41,13 @@ function slowStorage() {
 /** A Worker with everything it needs, what it logged and what it sent. @param {{ over?: any, env?: any, reply?: (init: any) => any, now?: () => number }} [parts] */
 function setup({ over = built, env = {}, reply = () => new Response('event: ping\ndata: {}\n\n'), now = () => NOON } = {}) {
   /** @type {any[]} */ const sent = []; /** @type {string[]} */ const log = [];
-  const storage = slowStorage(), usage = new Usage({ storage });
+  const storage = slowStorage(), counts = new Map([['all', new Usage({ storage })]]);
+  /** The count of a name, one for each as Cloudflare keeps them: a call counted under another name than "all" is missed by the day's limit. @param {string} n */
+  const countOf = (n) => { if (!counts.has(n)) counts.set(n, new Usage({ storage: slowStorage() })); return /** @type {Usage} */ (counts.get(n)); };
   const worker = createWorker(over, { now, log: (line) => log.push(line), fetchImpl: /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return reply(init); }) });
-  const all = { [KEY]: SECRET, USAGE: { idFromName: (/** @type {string} */ n) => n, get: () => ({ fetch: (/** @type {string} */ u, /** @type {any} */ init) => usage.fetch(new Request(u, init)) }) }, ...env };
+  const all = { [KEY]: SECRET, USAGE: { idFromName: (/** @type {string} */ n) => n, get: (/** @type {string} */ n) => ({ fetch: (/** @type {string} */ u, /** @type {any} */ init) => countOf(n).fetch(new Request(u, init)) }) }, ...env };
   /** @param {any} [body] @param {{ method?: string, origin?: string | null, ip?: string | null, path?: string, signal?: AbortSignal }} [how] */
-  const ask = (body = { messages: hi }, { method = 'POST', origin = settings.origin, ip = '203.0.113.7', path = PATH, signal } = {}) => worker.fetch(new Request(`https://chat.example${path}`, {
+  const ask = (body = { messages: hi }, { method = 'POST', origin = HOME, ip = '203.0.113.7', path = PATH, signal } = {}) => worker.fetch(new Request(`https://chat.example${path}`, {
     method, signal, headers: { ...(origin ? { origin } : {}), ...(ip ? { 'cf-connecting-ip': ip } : {}), 'content-type': 'application/json' }, ...(method === 'POST' ? { duplex: 'half', body: typeof body === 'string' || body instanceof ReadableStream ? body : JSON.stringify(body) } : {}),
   }), all);
   return { ask, sent, log, storage };
@@ -51,7 +55,7 @@ function setup({ over = built, env = {}, reply = () => new Response('event: ping
 
 test('the committed settings, and the marks and lengths that the price rests on', () => {
   assert.deepEqual(settings, {
-    origin: 'https://kimgranlund.github.io', models: { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }, efforts: ['low', 'medium', 'high'], effort: 'medium',
+    origins: [HOME, NEXT], models: { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }, efforts: ['low', 'medium', 'high'], effort: 'medium',
     limits: { callsPerDay: 1000, callsPerVisitor: 'none', requestBytes: 96 * 1024, messages: 60, messageChars: 20000, answerTokens: 8000 },
   });
   assert.deepEqual(linesOf('gateway/public/wrangler.toml'), [
@@ -75,10 +79,24 @@ test('GET says whether the chat is live, in the shape of the local gateway, and 
   assert.deepEqual(await res.json(), {
     mode: 'live', model: 'sonnet', effort: 'medium', choices: { models: [{ id: 'sonnet', label: 'Sonnet 5.6' }, { id: 'haiku', label: 'Haiku 5.5' }], efforts: ['low', 'medium', 'high'] }, limits, view: built.view,
   });
-  assert.equal(res.headers.get('access-control-allow-origin'), settings.origin);
+  assert.equal(res.headers.get('access-control-allow-origin'), HOME);
   const flight = await ask(null, { method: 'OPTIONS' });
-  assert.deepEqual([flight.status, flight.headers.get('access-control-allow-origin'), flight.headers.get('access-control-allow-headers')], [204, settings.origin, 'content-type']);
+  assert.deepEqual([flight.status, flight.headers.get('access-control-allow-origin'), flight.headers.get('access-control-allow-headers')], [204, HOME, 'content-type']);
   assert.deepEqual([sent.length, storage.held.size], [0, 0]);
+});
+
+test('the page is answered at each of its addresses, and each answer names the address that asked alone', async () => {
+  for (const origin of [HOME, NEXT]) for (const [method, status] of /** @type {const} */ ([['GET', 200], ['OPTIONS', 204], ['POST', 200]])) {
+    const { ask, sent } = setup(), res = await ask(method === 'POST' ? undefined : null, { method, origin });
+    assert.deepEqual([res.status, res.headers.get('access-control-allow-origin'), res.headers.get('vary'), sent.length], [status, origin, 'origin', method === 'POST' ? 1 : 0], `${method} from ${origin}`);
+  }
+});
+
+test('the two addresses share one count, of the day and of a visitor', async () => {
+  const { ask, sent } = setup({ over: withLimits({ callsPerDay: 2, callsPerVisitor: 'none' }) }), seen = [];
+  for (const origin of [HOME, NEXT, HOME]) { const res = await ask(undefined, { origin }); seen.push([res.status, res.headers.get('access-control-allow-origin'), res.headers.get('x-your-calls-today')]); }
+  assert.deepEqual([seen.map((s) => s.slice(0, 2)), sent.length], [[[200, HOME], [200, NEXT], [429, HOME]], 2]);
+  assert.deepEqual(seen.slice(0, 2).map((s) => s[2]), ['1', '2'], 'one visitor, counted on at the other address');
 });
 
 test('a missing key, count or setting, or one misspelt or no whole number above 0, refuses GET and POST', async () => {
@@ -97,8 +115,11 @@ test('a missing key, count or setting, or one misspelt or no whole number above 
     const { ask, sent, storage } = setup(parts), get = await ask(null, { method: 'GET' }), post = await ask();
     assert.deepEqual([get.status, (await get.json()).mode, post.status, (await post.json()).code, sent.length, storage.held.size], [503, 'no-key', 503, 'setup', 0, 0], why);
   }
-  const { origin: _, ...noOrigin } = settings;
-  assert.equal((await setup(withSettings(noOrigin)).ask()).status, 403, 'with no origin of its own it knows no page');
+  const { origins: _, ...noOrigins } = settings;
+  /** @type {[string, any][]} */
+  const none = [['no origins', noOrigins], ...[[], HOME, [''], [null], ['*'], [`${HOME}/`], [HOME, 'stemma.nonoun.io'], [HOME, 'https://stemma.nonoun.io/x'], ['null'], [HOME, 'https://*.nonoun.io'], [HOME, 'ftp://stemma.nonoun.io']].map((o) => /** @type {[string, any]} */ ([JSON.stringify(o), { ...settings, origins: o }]))];
+  for (const [why, s] of none) assert.equal(settingsHold(s, built.gateway), false, `${why}: the settings are not whole, so nothing is built`);
+  for (const [why, s] of none) for (const origin of [HOME, 'null', '*', '']) assert.equal((await setup(withSettings(s)).ask(undefined, { origin })).status, 403, `${why}, asked from ${origin}: it knows no page`);
 });
 
 test('what is refused before the count: nothing is counted and the model is not called', async () => {
@@ -107,7 +128,7 @@ test('what is refused before the count: nothing is counted and the model is not 
   const user = (/** @type {any} */ b) => ({ messages: [{ role: 'user', content: [b] }] }), said = (/** @type {any} */ b) => ({ messages: [...hi, { role: 'assistant', content: [b] }, ...hi] });
   /** @type {[string, number, any, any?][]} */
   const cases = [
-    ['another origin', 403, undefined, { origin: 'https://example.com' }], ['a page of the same name on another scheme', 403, undefined, { origin: 'http://kimgranlund.github.io' }], ['no origin', 403, undefined, { origin: null }],
+    ['another origin', 403, undefined, { origin: 'https://example.com' }], ...['http://kimgranlund.github.io', 'http://stemma.nonoun.io', 'https://nonoun.io', 'https://pr.stemma.nonoun.io', 'https://stemma.nonoun.io.example', 'https://stemma.nonoun.io:8443', 'https://stemma.nonoun.io/', 'null'].map((o) => /** @type {[string, number, any, any]} */ ([o, 403, undefined, { origin: o }])), ['no origin', 403, undefined, { origin: null }],
     ['another path', 404, undefined, { path: '/' }], ['another method', 405, undefined, { method: 'DELETE' }], ['no address', 503, undefined, { ip: null }],
     ['no JSON', 400, `${WORDS} {`], ['a list', 400, []], ['nothing', 400, ''], ['no messages', 400, {}], ['an empty list', 400, { messages: [] }],
     ['its own instructions', 400, { messages: hi, system: 'x' }], ['its own tools', 400, { messages: hi, tools: [] }], ['its own length', 400, { messages: hi, max_tokens: 9 }],
@@ -126,7 +147,7 @@ test('what is refused before the count: nothing is counted and the model is not 
   for (const [why, status, body, how] of cases) {
     const { ask, sent, storage, log } = setup(), res = await ask(body, how), text = await res.text();
     assert.deepEqual([res.status, sent.length, storage.held.size, res.headers.get('x-your-calls-today')], [status, 0, 0, null], why);
-    assert.equal(res.headers.get('access-control-allow-origin'), status === 403 ? null : settings.origin, `${why}: whether the page can read it`);
+    assert.deepEqual([res.headers.get('access-control-allow-origin'), res.headers.get('vary')], [status === 403 ? null : HOME, 'origin'], `${why}: whether the page can read it`);
     assert.ok(!`${text}${log}`.includes(WORDS) && !`${text}${log}`.includes(SECRET), why);
   }
 });
@@ -314,7 +335,7 @@ test('closing the page ends the call to the API', async () => {
   const gone = new AbortController(); let ended = false;
   const { ask, sent, log } = setup({ reply: (init) => new Promise((_, no) => init.signal.addEventListener('abort', () => { ended = true; no(init.signal.reason); })) });
   const res = ask(undefined, { signal: gone.signal });
-  while (!sent.length) await new Promise((ok) => setTimeout(ok, 1));
+  for (let i = 0; !sent.length; i++) { assert.ok(i < 2000, 'the model was never called'); await new Promise((ok) => setTimeout(ok, 1)); }
   gone.abort();
   const soon = new Promise((_, no) => { setTimeout(() => no(new Error('the call went on')), 1000).unref(); }); // the connect timeout would end it too, much later
   assert.deepEqual([(await Promise.race([res, soon])).status, ended, sent.length, log], [499, true, 1, []]);

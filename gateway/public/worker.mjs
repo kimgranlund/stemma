@@ -39,9 +39,16 @@ const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 /** @param {any} o @param {string[]} keys */
 const only = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
+/**
+ * Whether o is a list of web origins, each as a browser sends it: scheme, host and maybe a port, with no path and no slash at the end
+ * (developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin). `URL.canParse` comes with the Worker's compatibility date, any after
+ * 2022-10-31 (developers.cloudflare.com/workers/configuration/compatibility-flags). Both checked 30 December 2026. @param {any} o
+ */
+const isOrigins = (o) => Array.isArray(o) && o.length > 0 && o.every((a) => typeof a === 'string' && /^https?:[^*]+$/.test(a) && URL.canParse(a) && new URL(a).origin === a);
+
 /** Whether the settings are whole. One that is missing, misspelt or no whole number above 0 makes the Worker refuse every call; a limit of a day may be "none". @param {any} s @param {any} gateway */
 export function settingsHold(s, gateway) {
-  if (!plain(s) || !only(s, ['origin', 'models', 'efforts', 'effort', 'limits']) || typeof s.origin !== 'string' || !s.origin) return false;
+  if (!plain(s) || !only(s, ['origins', 'models', 'efforts', 'effort', 'limits']) || !isOrigins(s.origins)) return false;
   if (!plain(s.models) || !Object.keys(s.models).length || !Object.values(s.models).every((id) => gateway?.choices?.models?.some((/** @type {any} */ m) => m.id === id))) return false;
   if (!Array.isArray(s.efforts) || !s.efforts.every((/** @type {any} */ e) => gateway.choices.efforts.includes(e)) || !s.efforts.includes(s.effort)) return false;
   return plain(s.limits) && only(s.limits, LIMITS) && LIMITS.every((k) => (Number.isSafeInteger(s.limits[k]) && s.limits[k] > 0) || (DAILY.includes(k) && s.limits[k] === 'none'));
@@ -179,7 +186,7 @@ export function createWorker({ settings, gateway, tools, view }, { fetchImpl = (
     /** @param {Request} request @param {any} env */
     async fetch(request, env) {
       const origin = request.headers.get('origin');
-      if (!origin || origin !== settings?.origin) return Response.json({ error: 'This page may not use the chat.' }, { status: 403, headers: { 'cache-control': 'no-store', vary: 'origin' } });
+      if (!origin || !isOrigins(settings?.origins) || !settings.origins.includes(origin)) return Response.json({ error: 'This page may not use the chat.' }, { status: 403, headers: { 'cache-control': 'no-store', vary: 'origin' } });
       const cors = { 'access-control-allow-origin': origin, vary: 'origin' };
       try { return await answer(request, env, cors); } catch {
         log('the Worker failed'); // never the error's own words, which can hold the visitor's

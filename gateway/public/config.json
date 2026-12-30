@@ -1,5 +1,5 @@
 {
-  "origin": "https://kimgranlund.github.io",
+  "origins": ["https://kimgranlund.github.io", "https://stemma.nonoun.io"],
   "models": { "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5" },
   "efforts": ["low", "medium", "high"],
   "effort": "medium",
