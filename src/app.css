@@ -13,6 +13,9 @@
   --ui-mono: "Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   accent-color: var(--accent);
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Chromium on Linux gives a supplied font whole pixels per letter without this, 7 for 6.67, and narrow labels are cut
+     (font_platform_data.cc, QuerySystemRenderStyle, read 30 December 2026). A button and a field set it back. */
+  text-rendering: geometricPrecision;
   color: var(--ink);
   background: var(--bg);
   /* The chrome's one duration token: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
@@ -72,7 +75,7 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
    (rows, cells, links) is never reached by the neutral hover or press. */
 /* Form controls don't inherit colour by default: without textarea here its text
    stays the UA's black, unreadable on the dark field. */
-button, select, input, textarea { font: inherit; color: inherit; }
+button, select, input, textarea { font: inherit; text-rendering: inherit; color: inherit; }
 /* <ui-menu-button> adds keys, not a box (src/ui/controls.js). */
 ui-menu-button { display: contents; }
 ::placeholder { color: var(--subtle); opacity: 1; }
