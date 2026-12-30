@@ -11,7 +11,7 @@ Where each kind of knowledge is defined, so it is written once and linked from e
 | A designer word (glyph, node, treatment) | its scheme in `src/vocab/schemes/`, checked by `scripts/validate-vocab.mjs` |
 | A word the code uses about itself | [docs/glossary.md](docs/glossary.md), checked by the `terms` lint check |
 | How Stemma speaks to people | [docs/voice.md](docs/voice.md), checked by the `voice` lint check |
-| The product's own words on its pages (title, description, tagline, license line) | [src/ui/product.json](src/ui/product.json), copied by `scripts/build-texts.mjs` |
+| The product's own words on its pages (title, description, tagline, license line) | [src/ui/product.json](src/ui/product.json); `scripts/build-texts.mjs` writes the page's head and checks the other places |
 | The mark and the logo | [design-system/identity.js](design-system/identity.js), copied by `scripts/build-texts.mjs` |
 | Sizes, colors and materials of the interface | `src/ui/uiGeometry.js`, `src/ui/uiColors.js` and `src/ui/uiMaterial.js`, written out by `scripts/build-tokens.mjs` |
 | A recipe for a folder's usual change | that folder's `INSTRUCTIONS.md` |

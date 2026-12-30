@@ -20,7 +20,7 @@ Ask the chat for a whole alphabet and it gets there in steps. And Stemma now spe
 
 - **A replayed script keeps to the proposals it was saved with.** After an export, a skill or a restore that waited for you, a replay could accept another proposal than the one you did, and said nothing (#1296).
 - **A command that was refused stays refused in a replay.** An MCP client's accept that Stemma had refused could go through when the script was replayed (#1281).
-- **A kerning row, a group, an axis or a master with a name such as `constructor` or `__proto__` is kept** when a font is opened, edited and saved. It was lost, or written in the wrong place (#1277). A glyph called `__proto__` cannot be in a font here: it is left out and named, and its file stays.
+- **A kerning row, a group, an axis or a master with a name such as `constructor` or `__proto__` is kept** when a font is opened, edited and saved. It was lost, or written in the wrong place (#1277). What an earlier version lost does not come back by itself: open the font from its original file again. A glyph called `__proto__` cannot be in a font here: it is left out and named, and its file stays.
 - **Enter that confirms a word in Japanese, Chinese or Korean no longer sends the message.** Tried with an imitated key in Chromium, not yet with a real input method (#1311).
 - **An argument is given whole or in parts, not both.** A line such as `ids=n2,h5 ids.length=1` ran and did something else than it said. It is refused now (#1277).
 
@@ -29,22 +29,24 @@ Ask the chat for a whole alphabet and it gets there in steps. And Stemma now spe
 - What people read is in American spelling: color, center, license. The design guide too.
 - Where the drawing area is narrower than about 300 px, in a small window or a split, a master's name of six letters such as Medium ends in an ellipsis in the tool bar. The tooltip has it whole (#1317).
 - **An earlier version does not read** a saved script that worked on a font with a name such as `constructor` in it, or that holds an export, a skill or a restore that waited.
-- **An older saved script can stop where it went on before:** at a proposal whose number is in doubt, at an argument given twice, and in a font with such a name. It says which line to change.
-- A proposal saved for a master called `constructor` is not opened again. It stays on disk, and Stemma asks you to make the change again.
+- **An older saved script can stop where it went on before:** at a proposal whose number is in doubt, at an argument given twice, and in a font with such a name. It says why, and in most cases which line to change.
+- A proposal saved in a font that has a master with a name such as `constructor` is not opened again. It stays on disk, and Stemma asks you to make the change again.
 
 ### Known to be wrong
 
-What 0.4.1 lists still holds, but for the line on #1281. Also:
+What 0.4.1 lists still holds, but for the lines on #1281 and #1277. Also:
 
 - An export leaves out ligature, caret and cursive anchors and does not say so (#1304).
+- With names such as `constructor` and `__proto__`, little is left (#1277). In a UFO that holds a glyph called `__proto__`, a save can drop its place in the order, or its row in a smart layer's list. And where files copied by hand hold a master `constructor` beside one called `constructor**`, an older setting can go to the other one, with nothing said.
 - Three kinds of older script can still accept another proposal in a replay with nothing said (#1296).
 - The line after a request that ends early can say that the agent made no edit though it did (#1306).
 - On the public page, the message about the day's limit can stand where the month's is used up (#1308).
+- The agent's answers can still hold a British spelling, and so does one of its built-in skills (#1312).
 - A screen reader may read an answer of the chat in pieces, a reload loses the conversation, and nothing leads back to its newest line (#1319).
 
 ### Not tried
 
-As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself, and in Firefox all but saving, exporting, the exported web fonts and opening the public page's chat. The agent's new instructions were tried on Claude Sonnet 5.6 alone, with 26 requests.
+As before: VoiceOver, Voice Control, a real pen, Windows and Safari itself, and in Firefox all but saving, exporting, the exported web fonts and opening the public page's chat. The agent's new instructions were tried on Claude Sonnet 5.6 alone, with 26 requests. A whole alphabet, A to Z and a to z, was drawn once on the public page, with one press of **Continue**.
 
 ## 0.4.1, 29 December 2026
 
