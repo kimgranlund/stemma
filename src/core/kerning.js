@@ -13,6 +13,8 @@
 // checked 11 December 2026). An explicit 0 is a value: it suppresses what the
 // pair would inherit, and deleting it brings the inherited value back.
 
+import { ownIn } from './model.js';
+
 /** Groups by key: public.kern1.* and public.kern2.* list glyph names. @typedef {Record<string, string[]>} KernGroups */
 /** Pairs by first side, then second side, by glyph name or group key. @typedef {Record<string, Record<string, number>>} KernPairs */
 /** @typedef {'exact' | 'glyphGroup' | 'groupGlyph' | 'groupGroup'} PairScope */
@@ -41,6 +43,9 @@ export const isGroupKey = (key) => typeof key === 'string' && key.startsWith('pu
 export const groupKey = (name, side) => (side === 'right' ? KERN1 : KERN2) + name;
 /** @param {string} key */
 export const groupName = (key) => (isGroupKey(key) ? key.slice(KERN1.length) : key);
+
+/** The value of a pair as a master has it, never what every object shares (#1277). @param {KernPairs | null | undefined} kerning @param {string} first @param {string} second */
+export const pairValue = (kerning, first, second) => ownIn(ownIn(kerning, first), second);
 
 /**
  * Where each glyph sits: { first: Map(glyph -> [kern1 keys]), second: Map(glyph -> [kern2 keys]) }.
@@ -89,7 +94,7 @@ export function explainPair(kerning = {}, groups = {}, first, second) {
   const candidates = PAIR_SCOPES.map(({ scope, first: a, second: b }) => {
     const l = a ? g1 : first, r = b ? g2 : second;
     if (l == null || r == null) return { scope, first: l, second: r, value: undefined, missing: [a && !g1 ? `${first} has no right group` : null, b && !g2 ? `${second} has no left group` : null].filter(Boolean).join('; ') };
-    const v = kerning?.[l]?.[r];
+    const v = pairValue(kerning, l, r);
     return { scope, first: l, second: r, value: v === undefined ? undefined : Number(v) };
   });
   const winner = candidates.find((c) => c.value !== undefined) ?? null;
@@ -153,7 +158,7 @@ export function kerningChanges(before, after) {
 }
 
 /** Whether a name is in one master's pairs; an empty row is none. @param {KernPairs | undefined} kerning @param {string} name */
-const inPairs = (kerning, name) => Object.keys(kerning?.[name] ?? {}).length > 0 || Object.values(kerning ?? {}).some((row) => row && name in row);
+const inPairs = (kerning, name) => Object.keys(ownIn(kerning, name) ?? {}).length > 0 || Object.values(kerning ?? {}).some((row) => row && Object.hasOwn(row, name));
 
 /** Whether a name has kerning in one master: a pair, or a place in a kerning group. @param {{ groups?: KernGroups, kerning?: KernPairs }} m @param {string} name */
 export const hasKerning = ({ groups, kerning }, name) => Object.entries(groups ?? {}).some(([k, l]) => isGroupKey(k) && l?.includes(name)) || inPairs(kerning, name);
@@ -175,13 +180,13 @@ export function renameInKerning(m, from, to, own) {
     ...(!inPairs(m.kerning, to) ? [] : Object.entries(m.kerning ?? {}).flatMap(([l, row]) => Object.entries(row ?? {}).filter(([r]) => l === to || r === to).map(([r, v]) => `${l} ${r} ${v}`))),
   ];
   // With none of its own, all there can be under the old name is an empty row, or a place in a group of another kind.
-  let { groups, kerning } = own ? deleteFromKerning(m, to) : { groups: m.groups, kerning: m.kerning && from in m.kerning ? deleteFromKerning({ kerning: m.kerning }, from).kerning : m.kerning };
+  let { groups, kerning } = own ? deleteFromKerning(m, to) : { groups: m.groups, kerning: m.kerning && Object.hasOwn(m.kerning, from) ? deleteFromKerning({ kerning: m.kerning }, from).kerning : m.kerning };
   if (groups && Object.values(groups).some((l) => l?.includes(from))) {
     groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l?.includes(from) ? [...new Set(l.map((g) => (g === from ? to : g)))] : l]));
   }
-  if (kerning && (from in kerning || Object.values(kerning).some((row) => row && from in row))) {
+  if (kerning && (Object.hasOwn(kerning, from) || Object.values(kerning).some((row) => row && Object.hasOwn(row, from)))) {
     kerning = Object.fromEntries(Object.entries(kerning).map(([l, row]) => [l === from ? to : l,
-      row && from in row ? Object.fromEntries(Object.entries(row).map(([r, v]) => [r === from ? to : r, v])) : row]));
+      row && Object.hasOwn(row, from) ? Object.fromEntries(Object.entries(row).map(([r, v]) => [r === from ? to : r, v])) : row]));
   }
   return { groups, kerning, removed };
 }
@@ -195,15 +200,11 @@ export function deleteFromKerning(m, name) {
   if (groups && Object.values(groups).some((l) => l?.includes(name))) {
     groups = Object.fromEntries(Object.entries(groups).map(([k, l]) => [k, l?.includes(name) ? l.filter((g) => g !== name) : l]));
   }
-  if (kerning && (name in kerning || Object.values(kerning).some((row) => row && name in row))) {
-    /** @type {KernPairs} */
-    const kept = {};
-    for (const [l, row] of Object.entries(kerning)) {
-      if (l === name) continue;
-      const r = Object.fromEntries(Object.entries(row ?? {}).filter(([k]) => k !== name));
-      if (Object.keys(r).length) kept[l] = r;
-    }
-    kerning = kept;
+  if (kerning && (Object.hasOwn(kerning, name) || Object.values(kerning).some((row) => row && Object.hasOwn(row, name)))) {
+    // Object.fromEntries keeps a row called __proto__ (#1277).
+    kerning = Object.fromEntries(Object.entries(kerning).filter(([l]) => l !== name)
+      .map(([l, row]) => /** @type {const} */ ([l, Object.fromEntries(Object.entries(row ?? {}).filter(([k]) => k !== name))]))
+      .filter(([, row]) => Object.keys(row).length));
   }
   return { groups, kerning };
 }

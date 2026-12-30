@@ -151,7 +151,7 @@
  * @typedef {object} OpContext
  * @property {Record<string, any>} env
  * @property {(code: string, message: string, ids?: string[]) => void} warn
- * @property {(message: string, sharedName?: string) => never} fail sharedName: the name every object has that it failed over, for a replay (src/agent/apartNames.js)
+ * @property {(message: string) => never} fail
  */
 
 export {};

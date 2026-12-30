@@ -58,6 +58,7 @@ import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
 import { lookupTools } from './lookupTools.js';
 import { blendFrom as wayOfAct } from './blendWay.js';
+import { actOf } from './apartNames.js';
 import { referenceTools } from './referenceTools.js';
 import { systemTools } from './systemTools.js';
 import { lineTools } from './lineTools.js';
@@ -82,11 +83,12 @@ import { SurfaceRefusal } from '../core/registry.js';
 const MODEL_TOOLS = createModelTools(registry);
 
 /**
- * @param {{ font?: any, pool?: SessionState['pool'], glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[], toolNeeds?: Record<string, string[]>, blendFrom?: import('./blendWay.js').BlendFrom | null }} [opts]
+ * @param {{ font?: any, pool?: SessionState['pool'], glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[], toolNeeds?: Record<string, string[]>, blendFrom?: import('./blendWay.js').BlendFrom | null, actFrom?: import('./apartNames.js').ApartNames | null }} [opts]
  *   toolNeeds: needs that stand in for what the tools declare, so a test can show a refusal while no tool declares one
  *   blendFrom: for a scratch session, the act it was made for, whose way of blending it takes (blendWay.js)
+ *   actFrom: the same act's script and whether it is a replay's, for a name every object has (apartNames.js)
  */
-export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [], toolNeeds = {}, blendFrom = null } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [], toolNeeds = {}, blendFrom = null, actFrom = null } = {}) {
   const { s, highlightSet } = createState({ font, pool, glyph, master, unknownWords, skills });
   const listeners = new Set();
   const emit = (/** @type {string} */ why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
@@ -204,8 +206,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // What the chat's agent has not been told of the changes others made (unseen.js).
     unseen: { ...unseen, moved: stepMoved },
     // A session to try something in (explain), made here so that the command line never imports this file at run time.
-    scratch: (/** @type {any} */ opts) => createSession({ ...opts, blendFrom: wayOfAct(shared) }),
-    blendFrom,
+    scratch: (/** @type {any} */ opts) => createSession({ ...opts, blendFrom: wayOfAct(shared), actFrom: actOf(shared) }),
+    blendFrom, actFrom,
     nextId, dropId, resetIds, tools: /** @type {never} */ (null), api: null, toolRefusal: /** @type {never} */ (null), toolNeeds: {},
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...pictureTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared), ...lineTools(shared) };

@@ -209,7 +209,7 @@ export function createRegistry({ gate } = {}) {
     const makeCtx = (warnings, env) => ({
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
-      fail(message, sharedName) { throw Object.assign(new OperationError(full.name, [message], full.example), sharedName === undefined ? {} : { sharedName }); },
+      fail(message) { throw new OperationError(full.name, [message], full.example); },
     });
     // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
     // An op with no needs (most) costs nothing here.

@@ -29,7 +29,7 @@ import { CALLER_KINDS } from '../core/policy.js';
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK and format 13 one that holds APART_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK, format 13 one that holds APART_MARK and format 14 one that holds KERN_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -62,8 +62,11 @@ export const LINKS_FORMAT = 11;
 /** The format it writes for a file that holds BLEND_MARK: an older reader would draw other layers. */
 export const BLEND_FORMAT = 12;
 
-/** The newest format this module reads, and the one it writes for a file that holds APART_MARK: an older reader would write on what all objects share. */
-export const NEWEST_FORMAT = 13;
+/** The format it writes for a file that holds APART_MARK: an older reader would write on what all objects share. */
+export const APART_FORMAT = 13;
+
+/** The newest format this module reads, and the one it writes for a file that holds KERN_MARK: an older reader would leave kerning out. */
+export const NEWEST_FORMAT = 14;
 
 /**
  * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
@@ -135,6 +138,15 @@ export const APART_MARK = '# values are kept apart by glyph';
 /** Whether a line of a script is APART_MARK, as a replay reads it. @param {string} line */
 export const isApartMark = (line) => /^#\s*values are kept apart by glyph$/.test(line.trim());
 
+/**
+ * The line before an act on the font whose kerning, glyphs or steps hold a name every object has, an accept's steps among them, and before any act whose steps hold an entry
+ * called __proto__ (#1277). Until 29 December 2026 such an act could leave kerning out, so a replayed one without the line stops (apartNames.js).
+ */
+export const KERN_MARK = '# kerning is kept under every name';
+
+/** Whether a line of a script is KERN_MARK, as a replay reads it. @param {string} line */
+export const isKernMark = (line) => /^#\s*kerning is kept under every name$/.test(line.trim());
+
 /** Whether a line of a script is a "# seq" line. @param {string} line */
 const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
 
@@ -172,7 +184,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isApartMark) ? NEWEST_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isKernMark) ? NEWEST_FORMAT : lines.some(isApartMark) ? APART_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),
@@ -284,9 +296,8 @@ export async function replayScript(text, { registry, run }) {
     try { await run(line, { replay }); } catch (x) { err = x; }
     // A line that failed over a name every object has may have written on what they share before it failed (APART_MARK).
     if (replay && err?.sharedName !== undefined && !apart) {
-      const said = `${line} failed on replay: ${err?.message ?? err}`;
-      // A line that an operation refuses now stops with the mark too, and the operation says what to do.
-      failures.push(!failed || said.includes(APART_MARK) ? said : `${said}\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it`);
+      // An act that failed then fails here over the name, whatever it does now: the acts after it follow one that changed nothing.
+      failures.push(failed ? `${line} stopped on replay at the name ${err.sharedName}.\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it` : `${line} failed on replay: ${err?.message ?? err}`);
       break;
     }
     apart = isApartMark(raw) || (apart && !failed && raw.trim().startsWith('#'));

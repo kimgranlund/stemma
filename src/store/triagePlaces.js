@@ -6,6 +6,7 @@
 // Exports: stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, readAs, valuesElsewhere, repairOf.
 
 import { glyphNameOf } from '../core/ids.js';
+import { pairValue } from '../core/kerning.js';
 import { basename, dirname } from '../formats/filePaths.js';
 import { TRANSFORM_KEYS, TRANSFORM_DEFAULTS } from './glif.js';
 
@@ -163,7 +164,7 @@ const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 /** What a plist of a master holds at a place, in a list, or null when there is no one value to look at. @param {ReadPlace} place @param {Font} font @param {Master} m @returns {unknown[] | null} */
 function heldInMaster({ file, at }, font, m) {
   const [key, second] = at, name = basename(file);
-  if (name === 'kerning.plist' && at.length === 2) return [m.kerning?.[key]?.[second]];
+  if (name === 'kerning.plist' && at.length === 2) return [pairValue(m.kerning, key, second)];
   if (at.length !== 1) return null;
   if (name === 'kerning.plist') return [m.kerning?.[key]];
   if (name === 'groups.plist') return [m.groups?.[key]];
