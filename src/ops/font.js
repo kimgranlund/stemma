@@ -4,7 +4,7 @@
 // no outline moves, so they are reviewed, undone, saved and checkpointed like any edit even when
 // no glyph changes. Every argument is a typed value; none is a property path.
 
-import { listOf, makeLayer } from '../core/model.js';
+import { listOf, makeLayer, ownIn } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { designAxesOf } from '../core/designspace.js';
 import { firstNames, intermediatesChanged, sameLoc } from '../core/intermediateList.js';
@@ -431,7 +431,7 @@ export function register(registry) {
         const glyphs = /** @type {Record<string, any>} */ ({});
         for (const [name, g] of Object.entries(font.glyphs)) {
           const layers = /** @type {Record<string, any>} */ ({});
-          for (const m of args.masters) layers[m.id] = g.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
+          for (const m of args.masters) layers[m.id] = ownIn(g.layers, m.id) ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
           const next = { ...g, layers };
           if (g.smartLayers) {
             for (const mid of Object.keys(g.smartLayers)) if (!keep.has(mid)) listOf(smartGone, mid).push(name);

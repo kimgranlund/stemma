@@ -94,8 +94,8 @@ export function nameAxes(file, text, root) {
   for (const { el, set } of edits.sort((a, b) => b.el.start - a.el.start)) {
     const at = el.start + 1 + el.name.length;
     // The tag it had goes, where it gets another.
-    const had = set.tag === undefined ? null : spanOf(out, at, 'tag');
-    if (had) out = out.slice(0, had[0]) + out.slice(had[1]);
+    // Each of them: where an element gives a tag twice, the last one counts.
+    for (let had = set.tag === undefined ? null : spanOf(out, at, 'tag'); had; had = spanOf(out, at, 'tag')) out = out.slice(0, had[0]) + out.slice(had[1]);
     out = out.slice(0, at) + Object.entries(set).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('') + out.slice(at);
   }
   return { text: out, problems };

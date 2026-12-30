@@ -182,12 +182,12 @@ export function register(registry) {
         const master = g.layers[m.id];
         if (!master) continue;
         const full = { ...layerLocation(g, master), ...loc };
-        const clash = (smartLayers[m.id] ?? []).find((l) => glyphAxesEqual(layerLocation(g, l, master), full));
+        const clash = (ownIn(smartLayers, m.id) ?? []).find((l) => glyphAxesEqual(layerLocation(g, l, master), full));
         if (clash || glyphAxesEqual(layerLocation(g, master), full)) return ctx.fail(`a layer of ${glyph} already sits at ${JSON.stringify(full)}${clash ? ` (${clash.smartId})` : ' (the master layer)'}`);
         const copy = clone(master);
         delete copy.location;
         delete copy.treatments;
-        smartLayers[m.id] = [...(smartLayers[m.id] ?? []), { ...copy, smartId, masterId: m.id, location: full }];
+        smartLayers[m.id] = [...(ownIn(smartLayers, m.id) ?? []), { ...copy, smartId, masterId: m.id, location: full }];
       }
       font.glyphs[glyph] = { ...g, smartLayers };
       return { created: [smartId], smartId };

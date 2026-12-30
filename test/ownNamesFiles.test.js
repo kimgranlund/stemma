@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
 import { readSources } from '../src/store/ufo.js';
+import { nameAxes } from '../src/store/axisNames.js';
+import { parseXML } from '../src/formats/xml.js';
 import { unlistedGlyphFiles } from '../src/store/glyphFiles.js';
 import { setup } from './support/files.js';
 import { parsePlist } from '../src/formats/plist.js';
@@ -219,6 +221,7 @@ test('the tag that goes is the axis\'s own, however its element is written, and 
     [`<axis name='Weight tag="x" it' tag="constructor" ${range}`, 'Weight tag="x" it', 'WEIG'],
     [`<axis name="Weight"tag="constructor" ${range}`, 'Weight', 'wght'],
     [`<axis tag = '__proto__'name="Weight" ${range}`, 'Weight', 'wght'],
+    [`<axis tag="wght" name="Weight" tag="constructor" ${range}`, 'Weight', 'wght'],
     [`<axis\n  labeltag="q" name="Weight"\n  tag="toString"\n  ${range}`, 'Weight', 'wght'],
   ]) {
     const { a, said, places } = open(axis, name);
@@ -226,6 +229,9 @@ test('the tag that goes is the axis\'s own, however its element is written, and 
     assert.equal(said.length, 1);
     assert.ok(said[0].includes(`so it now has ${tag}.`), said[0]);
   }
+  // No other attribute goes.
+  const near = `<designspace><axes><axis labeltag="q" name="Weight" tag="toString" ${range}</axes></designspace>`;
+  assert.match(nameAxes('a', near, parseXML(near)).text, /labeltag="q"/);
   // Two at once: each its own, and no other text changes.
   const two = open(`<axis tag="constructor" name="Weight" ${range}<axis tag="constructor" name="Slab" minimum="0" maximum="9" default="0"/>`, 'Weight');
   assert.deepEqual(two.font.designspace.axes.map((/** @type {any} */ x) => [x.tag, x.name]), [['wght', 'Weight'], ['SLAB', 'Slab']]);

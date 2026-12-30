@@ -52,7 +52,7 @@ function modelFor(font, glyph, masterId) {
   if (!perMaster) models.set(glyph, (perMaster = new Map()));
   if (perMaster.has(masterId)) return perMaster.get(masterId) ?? null;
   const master = glyph.layers[masterId];
-  const smart = glyph.smartLayers?.[masterId] ?? [];
+  const smart = ownIn(glyph.smartLayers, masterId) ?? [];
   /** @type {ModelEntry | null} */
   let entry = null;
   const axes = glyph.axes ?? [];
@@ -81,7 +81,7 @@ function modelFor(font, glyph, masterId) {
  * @param {Glyph} glyph @param {string} masterId @returns {string | null}
  */
 export function sharedSmartPlace(glyph, masterId) {
-  const master = glyph.layers[masterId], smart = master ? glyph.smartLayers?.[masterId] ?? [] : [];
+  const master = glyph.layers[masterId], smart = master ? ownIn(glyph.smartLayers, masterId) ?? [] : [];
   const at = (/** @type {Layer} */ l) => layerLocation(glyph, l, master), equal = (/** @type {Layer} */ a, /** @type {Layer} */ b) => { const [p, q] = [at(a), at(b)]; return Object.keys(p).every((k) => p[k] === q[k]); };
   const met = smart.filter((l) => equal(l, master)).map((l) => l.smartId);
   if (met.length) return `${met.length > 1 ? `smart layers ${met.join(', ')} sit` : `smart layer ${met[0]} sits`} where the master layer does`;

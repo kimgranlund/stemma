@@ -14,7 +14,7 @@ import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { explainPair } from '../src/core/kerning.js';
-import { layerLocation, smartBase } from '../src/core/smart.js';
+import { layerLocation, sharedSmartPlace, smartBase, smartProblems } from '../src/core/smart.js';
 import { richFont } from './support/problemKinds.js';
 import { infoModel } from '../src/ui/infoModel.js';
 import { measureLayer } from '../src/measure/index.js';
@@ -348,6 +348,25 @@ test('a new master never gets an id that every table shares, and a layer that is
   };
   assert.match(JSON.stringify(restore('odd')[1][0]), /left empty/);
   assert.equal(JSON.stringify(restore('constructor')).replaceAll('constructor', 'odd'), JSON.stringify(restore('odd')));
+});
+
+test('a restored project gives a glyph without a layer an empty one, whatever the id of the master is (#1277)', () => {
+  const put = (/** @type {string} */ id) => {
+    const font = createSampleFont(), masters = [...font.masters, { ...structuredClone(font.masters[1]), id, name: 'Mid', location: { wght: 500 } }];
+    return JSON.stringify(registry.apply(font, { op: 'restoreProject', args: { masters } }).font.glyphs.n.layers);
+  };
+  assert.ok(put('odd').includes('"odd":{'));
+  assert.equal(put('constructor').replaceAll('constructor', 'odd'), put('odd'));
+});
+
+test('a part without smart layers in a master draws, is checked and gets one there, whatever the id of the master is (#1277)', () => {
+  const use = (/** @type {string} */ id) => {
+    const font = JSON.parse(JSON.stringify(richFont()).replaceAll('"m-bold"', JSON.stringify(id)));
+    const drawn = [smartBase(font, 'n', id, { Height: 50 }), smartProblems(font), sharedSmartPlace(font.glyphs.n, id)];
+    return JSON.stringify([drawn, registry.apply(font, { op: 'addSmartLayer', args: { glyph: 'n', location: { Height: 25 } } }).font.glyphs.n.smartLayers]);
+  };
+  assert.ok(use('odd').includes('"odd":[{'));
+  assert.equal(use('constructor').replaceAll('constructor', 'odd'), use('odd'));
 });
 
 test('a smart part draws and keeps its places on an axis that has a name every object has (#1277)', async () => {
