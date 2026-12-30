@@ -31,7 +31,7 @@ import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
-import { ownSystem } from './masterIds.js';
+import { lostMasters, ownSystem } from './masterIds.js';
 import { join, dirname, basename, normalize, relative, safeName, sameBytes, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { VERSION } from '../core/version.js';
@@ -193,7 +193,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
   const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p) && !isOriginals(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
-  const { font, report: r, idsIn, ownId } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
+  const { font, report: r, idsIn, ownId, links } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
@@ -223,6 +223,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
   }
 
+  for (const p of lostMasters(font, links, dsPath)) report.problems.push(p);
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   const repeated = all.length ? firstOfEachFile(font, all, idsIn) : []; // the line about the file they share says the rest
   if (missing.length) {

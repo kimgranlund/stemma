@@ -12,7 +12,8 @@ export const ownMasterId = (id) => (isSharedId(id) ? `${id}**` : id);
 
 /**
  * The rule for a font with these ids, as its files or a checkpoint hold them. Where another master has the id with two stars, which only
- * files copied by hand give, it ends in **2. That end is given for nothing else, so the ids tell it also after a save.
+ * files copied by hand give, it ends in **2. That end is given for nothing else, so the ids tell it also after a save. Two histories can
+ * leave the same ids, so an older file can still name a master the font lacks: a table keeps such a key, and lostMasters says so.
  * @param {readonly unknown[]} ids @returns {OwnId}
  */
 export const ownIdAmong = (ids) => (id) => {
@@ -26,6 +27,7 @@ export const ownIdIn = (held, now) => (id) => { const own = ownIdAmong(held)(id)
 /** Whether a file's id is written as the other now: a second master with the same id has a star more. @param {string} was @param {string} now */
 export const isOwnFor = (was, now) => isSharedId(was) && now.startsWith(was) && /^\*\*2?\**$/.test(now.slice(was.length));
 
+/** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
 /** A layer in a master, by its id. @typedef {{ master?: unknown }} SubLayer */
 /** @typedef {{ masters: Record<string, unknown>, intermediates?: Record<string, SubLayer>, smartLayers?: Record<string, unknown> }} GlyphRecord */
 /** What of a checkpoint names a master. @typedef {{ name: string, masters: string[], defaultMaster?: unknown, glyphs: Record<string, GlyphRecord> }} NamesMasters */
@@ -36,8 +38,8 @@ export const isOwnFor = (was, now) => isSharedId(was) && now.startsWith(was) && 
 const isTable = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** @param {unknown} v @param {OwnId} own */
 const ownIfText = (v, own) => (typeof v === 'string' ? own(v) : v);
-/** A table by master id. @template V @param {Record<string, V>} table @param {OwnId} own */
-const byOwnId = (table, own) => Object.fromEntries(Object.entries(table).map(([id, v]) => [own(id), v]));
+/** A table by master id. An entry under the new id already is the later one, so the old key stays beside it. @template V @param {Record<string, V>} table @param {OwnId} own */
+const byOwnId = (table, own) => Object.fromEntries(Object.entries(table).map(([id, v]) => [own(id) !== id && Object.hasOwn(table, own(id)) ? id : own(id), v]));
 
 /** The links of a designspace's instances: instance id -> master id. @template T @param {T} links @param {OwnId} own */
 export const ownLinks = (links, own) => (isTable(links) ? Object.fromEntries(Object.entries(links).map(([id, m]) => [id, ownIfText(m, own)])) : links);
@@ -56,15 +58,51 @@ export const fieldsWithOwnIds = (fields, own) => ('skeleton' in fields ? { ...fi
 /** The record as a checkpoint with these ids holds it, to compare with its hash. @template T @param {T} rec @param {readonly string[]} held @param {OwnId} own @returns {T} */
 export const recordAsBefore = (rec, held, own) => ownRecord(rec, (id) => held.find((was) => own(was) === id) ?? id);
 
+/** The rule for what names a master of a font: an id stays as it is where the new one is no master's. @param {OwnId} own @param {readonly string[]} ids @returns {OwnId} */
+export const ownIdOf = (own, ids) => (id) => (ids.includes(own(id)) ? own(id) : id);
+
+/** Whether an id is such a word, or one made from it, that no master has. @param {string} id @param {readonly string[]} ids */
+const isLost = (id, ids) => !ids.includes(id) && isSharedId(id.replace(/\*\*2?\**$/, ''));
+
+/**
+ * The problem of what a project keeps for a master with such an id that the font lacks, which an older file beside newer ones leaves (#1277).
+ * @param {{ defaultMaster: string, masters: { id: string, name: string }[], glyphs: Record<string, { name: string, skeleton?: unknown }>, settings?: { font?: { system?: unknown } } }} font as it was read
+ * @param {unknown} links the links its designspace has @param {string} designspace its path @returns {OpeningProblem[]}
+ */
+export function lostMasters(font, links, designspace) {
+  const ids = font.masters.map((m) => m.id), system = font.settings?.font?.system;
+  const lost = (/** @type {unknown} */ table) => (isTable(table) ? Object.keys(table).filter((id) => isLost(id, ids)) : []);
+  /** @type {import('../core/problemIds.js').ProblemPlace[]} */
+  const places = lost(isTable(system) && 'masters' in system ? system.masters : null).map((id) => ({ kind: 'left-out', file: 'settings/font.json', at: ['system', 'masters', id] }));
+  const inSpec = places.length > 0, letters = [];
+  for (const g of Object.values(font.glyphs)) {
+    const { values, drawn, copied } = /** @type {Record<string, unknown>} */ (isTable(g.skeleton) ? g.skeleton : {});
+    const gone = new Set([...lost(values), ...lost(drawn), ...(Array.isArray(copied) ? copied.filter((id) => typeof id === 'string' && isLost(id, ids)) : [])]);
+    if (gone.size) letters.push(g.name);
+    for (const id of gone) places.push({ kind: 'left-out', file: '', at: ['lib', 'com.stemma.skeleton', id], glyph: g.name, master: font.defaultMaster });
+  }
+  const unlinked = isTable(links) ? Object.entries(links).filter(([, id]) => typeof id === 'string' && isLost(id, ids)) : [];
+  for (const [inst, id] of unlinked) places.push({ kind: 'left-out', file: designspace, at: ['lib', 'com.stemma.designspace', 'links', inst], was: id });
+  if (!places.length) return [];
+  const what = [...(inSpec ? ['stem values of the system spec'] : []), ...(letters.length ? [`the record of ${letters.length > 3 ? `${letters.length} drawn letters` : `the drawn ${letters.join(', ')}`}`] : []), ...(unlinked.length ? [`the link of ${unlinked.length === 1 ? 'an instance' : `${unlinked.length} instances`}`] : [])];
+  const maybe = font.masters.filter((m) => isSharedId(m.id.replace(/\*\*2?\**$/, ''))).map((m) => m.name);
+  return [{
+    problem: `The files keep something for a master whose id no master has now: ${what.join(', ')}. Files from before and after a save stand beside each other${maybe.length ? `, and it may be meant for ${maybe.join(' or ')}` : ''}`,
+    fix: 'Put back files that were saved together and open the font again, or set the values, draw the letters and link the instances again.', places,
+  }];
+}
+
 /** A checkpoint with the ids the font has. @template {NamesMasters} T @param {T} checkpoint @param {OwnId} own @returns {T} */
 export function checkpointWithOwnIds(checkpoint, own) {
   if (![...checkpoint.masters, checkpoint.defaultMaster].some(isSharedId)) return checkpoint;
+  const masters = checkpoint.masters.map(own);
+  if (new Set(masters).size < masters.length) throw new Error(`restore: ${checkpoint.name} has two masters whose ids cannot be told apart (${checkpoint.masters.filter((id, i) => masters.indexOf(masters[i]) !== masters.lastIndexOf(masters[i])).join(', ')}), so none of it was put back. Restore another checkpoint`);
   const glyphs = Object.fromEntries(Object.entries(checkpoint.glyphs).map(([id, rec]) => [id, {
     ...rec, masters: byOwnId(rec.masters, own),
     ...(isTable(rec.smartLayers) ? { smartLayers: byOwnId(rec.smartLayers, own) } : {}),
     ...(isTable(rec.intermediates) ? { intermediates: Object.fromEntries(Object.entries(rec.intermediates).map(([iid, x]) => [iid, isTable(x) ? { ...x, master: ownIfText(x.master, own) } : x])) } : {}),
   }]));
-  return { ...checkpoint, masters: checkpoint.masters.map(own), defaultMaster: ownIfText(checkpoint.defaultMaster, own), glyphs };
+  return { ...checkpoint, masters, defaultMaster: ownIfText(checkpoint.defaultMaster, own), glyphs };
 }
 
 /** The project fields of a checkpoint with the ids the font has. No derived italic is among them: none could be made for such a master. @template {ProjectFields} T @param {T} project @param {OwnId} own @returns {T} */

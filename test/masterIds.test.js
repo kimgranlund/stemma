@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
-import { checkpointWithOwnIds, ownIdAmong, ownIdIn, ownMasterId, ownRecord, projectWithOwnIds, recordAsBefore, sharedIdInProposal } from '../src/store/masterIds.js';
+import { checkpointWithOwnIds, lostMasters, ownIdAmong, ownIdIn, ownIdOf, ownMasterId, ownRecord, projectWithOwnIds, recordAsBefore, sharedIdInProposal } from '../src/store/masterIds.js';
 import { defaultMasterOf } from '../src/core/model.js';
 import { registry } from '../src/kernel/index.js';
 import { setup } from './support/files.js';
@@ -140,6 +140,7 @@ test('each place of a checkpoint that names a master follows (#1277)', () => {
   assert.equal(checkpointWithOwnIds(plain, ownMasterId), plain);
   const project = { masters: [{ id: OLD }], defaultMaster: OLD, designspace: null };
   assert.deepEqual(projectWithOwnIds(project, ownMasterId), renamed(project));
+  assert.throws(() => checkpointWithOwnIds({ name: 'one', masters: [OLD, `${NEW}2`], glyphs: {} }, ownIdIn([OLD, `${NEW}2`], [])), /restore: one has two masters whose ids cannot be told apart .*Restore another checkpoint/);
   const spaced = { ...project, designspace: { axes: [], instances: [{ id: OLD, linkedMaster: OLD }, { id: 'inst2' }], intermediates: [{ id: 'i1', master: OLD }] } };
   assert.deepEqual(projectWithOwnIds(spaced, ownMasterId).designspace, { axes: [], instances: [{ id: OLD, linkedMaster: NEW }, { id: 'inst2' }], intermediates: [{ id: 'i1', master: NEW }] });
 });
@@ -172,10 +173,14 @@ test('where the files have both ids, each master, link and value stays with its 
 test('a checkpoint with both ids tells them apart by itself, also where one master is gone (#1277)', async () => {
   const both = JSON.parse(JSON.stringify(withId(richFont(), 'm-bold')).replaceAll('"m-medium"', JSON.stringify(NEW)));
   const rootFS = createMemoryFS(), made = setup({ rootFS, font: both });
-  for (const line of ['save', 'checkpoint one']) await made.run(line);
+  for (const line of ['system set stem=80 --master Medium', 'system set stem=120 --master Bold', 'draw H -- H', 'save', 'checkpoint one']) await made.run(line);
   const { session, run } = await opened(rootFS);
+  await run('export ttf');
+  assert.deepEqual((await run(`sample compare --text n --target ${OLD}`)).target, (await run(`sample compare --text n --target ${NEW}2`)).target);
   await run('edit deleteMaster master=Bold -- Gone');
+  await run('edit deleteGlyph glyph=H -- Gone');
   await run('restore one');
+  assert.deepEqual((await run('system redraw H --plan')).unchanged, ['H']);
   assert.deepEqual(session.font.masters.map((/** @type {any} */ m) => [m.name, m.id]), [['Light', 'm-light'], ['Medium', NEW], ['Bold', `${NEW}2`]]);
 });
 
@@ -201,12 +206,60 @@ test('the rule: two stars, and **2 for one beside a master that has them already
   assert.deepEqual([ownIdIn([OLD], [NEW])(OLD), ownIdIn([OLD, NEW], [NEW])(OLD), ownIdIn([OLD], [NEW, `${NEW}2`])(OLD)], [NEW, `${NEW}2`, `${NEW}2`]);
 });
 
+test('each part of a drawn letter can name a master the font lacks, and an id stays where the new one is nobody\'s (#1277)', () => {
+  const said = (/** @type {object} */ skeleton) => lostMasters({ defaultMaster: 'm', masters: [{ id: 'm', name: 'M' }], glyphs: { H: { name: 'H', skeleton } } }, undefined, 'T.designspace').flatMap((p) => p.places?.map((x) => x.at.at(-1)));
+  assert.deepEqual([said({ values: { [NEW]: {}, m: {}, gone: {} } }), said({ drawn: { [OLD]: 'h' } }), said({ copied: [`${NEW}2`, 'm'] }), said({ values: { m: {} } })], [[NEW], [OLD], [`${NEW}2`], []]);
+  assert.deepEqual([ownIdOf(ownMasterId, ['m'])(OLD), ownIdOf(ownMasterId, [NEW])(OLD)], [OLD, NEW]);
+});
+
 test('two masters whose files have the same such id get two (#1277)', async () => {
   const { rootFS } = await older('m-bold', ['save']);
   const [[light, text]] = read(rootFS, /Light\.ufo\/lib\.plist$/);
   await rootFS.write(light, text.replace('<string>m-light</string>', `<string>${OLD}</string>`));
   const { session: { font } } = await opened(rootFS);
   assert.deepEqual([font.masters.map((/** @type {any} */ m) => m.id), Object.keys(font.glyphs.n.layers).length], [[NEW, 'm-medium', `${NEW}*`], 3]);
+});
+
+/** The stem a master has in the spec. @param {any} f @param {string} name */
+const stemOf = (f, name) => { const of = f.settings.font.system.masters?.[f.masters.find((/** @type {any} */ m) => m.name === name).id]; return of && Object.values(of)[0].stem; };
+const LOST = /The files keep something for a master whose id no master has now: stem values of the system spec, the record of the drawn H, the link of an instance\. .* it may be meant for /;
+
+test('what an older file leaves for a master that no id tells is kept and said, not lost in silence (#1277)', async () => {
+  // Two masters with one id: a save gives the second a star more, and its older lib.plist says no more than the first one's did.
+  const { rootFS } = await older('m-bold', ['save']), light = /Light\.ufo\/lib\.plist$/;
+  const [[path, text]] = read(rootFS, light);
+  await rootFS.write(path, text.replace('<string>m-light</string>', `<string>${OLD}</string>`));
+  const [[bold, before]] = read(rootFS, /Bold\.ufo\/lib\.plist$/), first = await opened(rootFS);
+  for (const line of ['system set stem=120 --master Bold', 'draw H -- H', 'edit setInstance instance=Linked linkedMaster=Bold -- Follow', 'save']) await first.run(line);
+  await rootFS.write(bold, before);
+  const again = await opened(rootFS);
+  assert.match(again.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), LOST);
+  const lost = `${NEW}*`, { font } = again.session;
+  assert.ok(font.settings.font.system.masters[lost] && font.glyphs.H.skeleton.values[lost], 'the files keep it');
+  assert.ok((await again.run('triage')).listedOnly.some((/** @type {any} */ x) => x.kind === 'left-out' && x.count >= 3));
+  await again.run('edit setWidth width=655 --glyph n -- Wide');
+  await again.run('save');
+  assert.match((await opened(rootFS)).out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), /stem values of the system spec, the record of the drawn H\./);
+});
+
+test('with one of two such masters deleted, an older file of the other is said, and an older spec takes nothing over (#1277)', async () => {
+  const both = JSON.parse(JSON.stringify(withId(richFont(), 'm-bold')).replaceAll('"m-medium"', JSON.stringify(NEW)));
+  both.designspace.instances = [{ id: 'inst1', styleName: 'A', linkedMaster: OLD, design: { wght: 700 } }];
+  const rootFS = createMemoryFS(), made = setup({ rootFS, font: both });
+  for (const line of ['system set stem=120 --master Bold', 'system set stem=80 --master Medium', 'draw H -- H', 'save']) await made.run(line);
+  const was = new Map(rootFS.files), first = await opened(rootFS);
+  await first.run('edit deleteMaster master=Medium -- Gone');
+  await first.run('save');
+  const withOld = (/** @type {RegExp} */ path) => createMemoryFS([...rootFS.files].map(([p, bytes]) => [p, path.test(p) ? was.get(p) ?? bytes : bytes]));
+  const lib = await opened(withOld(/Bold\.ufo\/lib\.plist$/));
+  assert.match(lib.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), LOST);
+  // The other one deleted: the older spec has a value for both ids, and Medium keeps its own.
+  const fs = createMemoryFS([...was]), second = await opened(fs);
+  for (const line of ['edit setInstance instance=A linkedMaster=null -- Free', 'edit deleteMaster master=Bold -- Gone', 'save']) await second.run(line);
+  await fs.write([...fs.files.keys()].find((p) => /settings\/font\.json$/.test(p)) ?? '', new TextDecoder().decode(was.get([...was.keys()].find((p) => /settings\/font\.json$/.test(p)) ?? '')));
+  const spec = await opened(fs);
+  assert.equal(stemOf(spec.session.font, 'Medium'), 80);
+  assert.match(spec.out.problems.map((/** @type {any} */ p) => p.problem).join('\n'), /stem values of the system spec\./);
 });
 
 test('a copied master in a drawn letter follows, a build is compared with its master, and a .glyphs file says which one (#1277)', async () => {
@@ -219,6 +272,8 @@ test('a copied master in a drawn letter follows, a build is compared with its ma
   assert.deepEqual((await run(`sample compare --text n --target ${OLD}`)).target, (await run(`sample compare --text n --target ${NEW}`)).target);
   await assert.rejects(run('sample compare --text n --target toString'), /no master or instance with the id toString/);
   const file = `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = ${OLD}; ascender = 7OO; }); glyphs = (); }`;
+  const two = file.replace(`{ id = ${OLD};`, `{ id = "${NEW}"; }, { id = ${OLD};`);
+  assert.ok(JSON.stringify(readGlyphs(two, { fileName: 'T.glyphs' }).report).includes(`"master":"${NEW}2"`));
   assert.ok(JSON.stringify(readGlyphs(file, { fileName: 'T.glyphs' }).report).includes(`"master":"${NEW}"`));
 });
 
@@ -226,6 +281,8 @@ test('a save still says what is lost beside an id that changed (#1277)', () => {
   const plist = (/** @type {string} */ ids) => `<?xml version="1.0"?><plist version="1.0"><dict><key>com.stemma.designspace</key><dict><key>links</key><dict>${ids}</dict></dict></dict></plist>`;
   const link = (/** @type {string} */ id, /** @type {string} */ to) => `<key>${id}</key><string>${to}</string>`;
   assert.deepEqual(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst1', NEW))), []);
+  assert.deepEqual(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst1', `${NEW}*`))), []);
+  assert.equal(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst1', `${OLD}*`))).length, 1);
   assert.equal(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst1', 'm-light'))).length, 1);
   assert.equal(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst1', 'constructor-1'))).length, 1);
   assert.equal(lostItems('x/lib.plist', plist(link('inst1', OLD)), plist(link('inst2', NEW))).length, 1);

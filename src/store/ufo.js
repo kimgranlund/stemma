@@ -38,7 +38,7 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
-import { ownIdAmong, ownLinks, ownRecord } from './masterIds.js';
+import { ownIdAmong, ownIdOf, ownLinks, ownRecord } from './masterIds.js';
 import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY, REGISTERED_AXES } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
@@ -449,7 +449,7 @@ function bluesToZones(info, metrics) {
  * parsed gives the plist's value in place of its text (a compiled font's glyph order and contents).
  * @param {Tree} tree @param {string} designspacePath
  * @param {{ parsed?: Parsed | null }} [opts]
- * @returns {{ font: ReadFont, report: { assignedIds: number, problems: OpeningProblem[] }, idsIn: Map<string, string>, ownId: import('./masterIds.js').OwnId }} idsIn: the master whose file held a glyph's id, by its name, where that is not the glyph's source
+ * @returns {{ font: ReadFont, report: { assignedIds: number, problems: OpeningProblem[] }, idsIn: Map<string, string>, ownId: import('./masterIds.js').OwnId, links: unknown }} idsIn: the master whose file held a glyph's id, by its name, where that is not the glyph's source
  */
 export function readSources(tree, designspacePath, { parsed = null } = {}) {
   return drain(readSourcesSteps(tree, designspacePath, { parsed }));
@@ -461,7 +461,7 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
  * faults: goes on past a file that cannot be read, which it gets (fileFaults.js); not past the designspace, or one that is missing or names no sources.
  * @param {Tree} tree @param {string} designspacePath
  * @param {{ parsed?: Parsed | null, faults?: FileFaults }} [opts]
- * @returns {Generator<void, { font: ReadFont, report: { assignedIds: number, problems: OpeningProblem[] }, idsIn: Map<string, string>, ownId: import('./masterIds.js').OwnId }, unknown>}
+ * @returns {Generator<void, { font: ReadFont, report: { assignedIds: number, problems: OpeningProblem[] }, idsIn: Map<string, string>, ownId: import('./masterIds.js').OwnId, links: unknown }, unknown>}
  */
 export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults } = {}) {
   const report = { assignedIds: 0, problems: /** @type {OpeningProblem[]} */ ([]) };
@@ -635,6 +635,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const def = /** @type {typeof perMaster[number]} */ (perMaster.find((p) => p.master.id === font.defaultMaster));
   const names = [...new Set([...def.order, ...perMaster.flatMap((p) => [...p.order, ...p.glyphs.keys()])])].filter((n) => perMaster.some((p) => p.glyphs.has(n)));
   const sourceOfGlyph = (/** @type {string} */ name) => /** @type {ReadGlif} */ (def.glyphs.get(name) ?? perMaster.map((p) => p.glyphs.get(name)).find(Boolean));
+  const ownRef = ownIdOf(ownId, font.masters.map((m) => m.id));
   const ownIds = new Set(names.map((name) => sourceOfGlyph(name).glyphFields.id)), idsIn = new Map();
   for (const name of names) {
     const first = sourceOfGlyph(name), hasColor = first.layer.lib?.['public.markColor'] != null;
@@ -647,7 +648,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     const { label, ...held } = holder?.glyphFields ?? {};
     /** @type {Glyph} */
     const glyph = { name, unicodes: first.unicodes, ...held, ...(label != null && !hasColor ? { label } : {}), ...first.glyphFields, layers: {} };
-    if (glyph.skeleton) glyph.skeleton = ownRecord(glyph.skeleton, ownId);
+    if (glyph.skeleton) glyph.skeleton = ownRecord(glyph.skeleton, ownRef);
     const taken = { note: first.glyphFields.note == null, color: !hasColor };
     if (!glyph.category || !glyph.case) Object.assign(glyph, guessCategory(glyph.unicodes), pick(glyph, ['category', 'case']));
     for (const p of perMaster) {
@@ -676,7 +677,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     for (const place of p.places ?? []) place.master = perMaster.find((x) => place.file.startsWith(`${x.ufo}/`))?.master.id;
     report.problems.push(p);
   }
-  return { font: /** @type {ReadFont} */ (font), report, idsIn, ownId };
+  return { font: /** @type {ReadFont} */ (font), report, idsIn, ownId: ownRef, links: ids.links };
 }
 
 /**
