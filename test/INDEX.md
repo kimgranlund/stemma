@@ -144,6 +144,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `manyGlyphs.test.js` | A font with 65,535 glyphs opens, saves and reloads on a small stack (issue #481). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
+| `masterIds.test.js` | A master whose id is a word every JavaScript object has, which versions to 0.4.1 gave one called constructor (#1277): it gets another as its file is read, and what the project … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/agent/session.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |

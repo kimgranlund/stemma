@@ -40,6 +40,7 @@ import { firstNames, intermediatesThere } from '../core/intermediateList.js';
 import { olderLayers } from './olderCheckpoint.js';
 import { fontAfter, keptNote, whyNotKept, whyText } from './unreadCopies.js';
 import { FIELD_HASH, PROJECT_FIELDS, applyFields, fieldHash } from '../core/projectFields.js';
+import { checkpointWithOwnIds, projectWithOwnIds } from './masterIds.js';
 import { readSources, writeSources } from './ufo.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -268,7 +269,8 @@ async function subLayersDiffer(font, glyph, rec) {
  * Returns { args, project, steps, scope, unchanged, changed, deleted, created, renamed, kept, notes, layerNotes }: unchanged when nothing differs, and layerNotes say
  * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
  */
-export async function planRestore(font, checkpoint, readObjects) {
+export async function planRestore(font, saved, readObjects) {
+  const checkpoint = checkpointWithOwnIds(saved);
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
   const glyphs = {};
   const notes = [];
@@ -287,7 +289,7 @@ export async function planRestore(font, checkpoint, readObjects) {
     const path = projectObjectPath(checkpoint.project);
     const text = (await readObjects([path])).get(path);
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
-    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, JSON.parse(text), checkpoint.project);
+    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, projectWithOwnIds(JSON.parse(text)), checkpoint.project);
     // A checkpoint with no system spec had none, so restoring it clears the spec.
     if (project) project = withoutSaved(font, { ...project, system: project.system ?? null }, new Set(Object.values(checkpoint.glyphs).map((/** @type {any} */ g) => g.name)));
   }

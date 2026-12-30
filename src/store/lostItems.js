@@ -13,6 +13,7 @@ import { jsonElements } from '../formats/jsonElements.js';
 import { isNumberText } from '../formats/plist.js';
 import { elements, parseXML } from '../formats/xml.js';
 import { ID_RE, LIB, TRANSFORM_DEFAULTS, TRANSFORM_KEYS, isNodeType } from './glif.js';
+import { isSharedId, ownMasterId } from './masterIds.js';
 import { storedId } from './storedIds.js';
 import { hexCodePoint } from './unreadable.js';
 
@@ -162,7 +163,8 @@ function sameText(el, other, scheme) {
   if (a === b) return true;
   if (isNumber(el)) return sameNumber(a, b);
   if (el.name === 'data') return a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
-  if (el.name === 'string') return scheme !== '' && storedId(scheme, a) === b;
+  // A master's id that every object has gets another as it is read (#1277).
+  if (el.name === 'string') return (isSharedId(a) && ownMasterId(a) === b) || (scheme !== '' && storedId(scheme, a) === b);
   return !TEXTS.has(el.name) && a.trim() === b.trim();
 }
 

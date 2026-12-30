@@ -235,11 +235,11 @@ test('the tag that goes is the axis\'s own, however its element is written, and 
   // Two at once: each its own, and no other text changes.
   const two = open(`<axis tag="constructor" name="Weight" ${range}<axis tag="constructor" name="Slab" minimum="0" maximum="9" default="0"/>`, 'Weight');
   assert.deepEqual(two.font.designspace.axes.map((/** @type {any} */ x) => [x.tag, x.name]), [['wght', 'Weight'], ['SLAB', 'Slab']]);
-  // A source called constructor whose UFO gives no id: the id is another word. An id the file has stays, since what a project keeps names it.
+  // A source called constructor whose UFO gives no id: the id is another word, as it is for one that has such an id (masterIds.test.js).
   const lib = String([...tree.keys()].find((p) => p.endsWith('-Light.ufo/lib.plist'))), axis = `<axis tag="wght" name="Weight" ${range}`;
   const idOf = (/** @type {(text: string) => string} */ how) => open(axis, 'Weight', (at) => { at.set(ds, String(at.get(ds)).replace(/(<source [^>]*? )name="Light"/, '$1name="constructor"')); at.set(lib, how(String(at.get(lib)))); }).font.masters[0].id;
-  assert.equal(idOf((t) => t.replace(/<key>com\.stemma\.masterId<\/key>\s*<string>[^<]*<\/string>/, '')), 'constructor*');
-  assert.equal(idOf((t) => t.replace(/(<key>com\.stemma\.masterId<\/key>\s*<string>)[^<]*/, '$1constructor')), 'constructor');
+  assert.equal(idOf((t) => t.replace(/<key>com\.stemma\.masterId<\/key>\s*<string>[^<]*<\/string>/, '')), 'constructor**');
+  assert.equal(idOf((t) => t.replace(/(<key>com\.stemma\.masterId<\/key>\s*<string>)[^<]*/, '$1constructor')), 'constructor**');
 });
 
 test('a smart part whose axis is called constructor has a place only on the layers that give it one (#1277)', () => {

@@ -11,6 +11,7 @@ import { stuckText } from './originalsJoin.js';
 import { sameToEmpty } from './triageEmpty.js';
 import { ORIGINALS, RECORD, emptiedIds, isRecord, keptPath, parsed } from './originals.js';
 import { readGlif } from './glif.js';
+import { isSharedId, ownMasterId } from './masterIds.js';
 import { heardOf, asValue, isMemory, latest } from './triageWords.js';
 import { SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { stateOfPlace, heldAt, isOnDrawing, asNamedNow, layerInFont, layerOfRecord, placeWords, valueKey, readAs, valuesElsewhere, repairOf } from './triagePlaces.js';
@@ -54,7 +55,7 @@ function isWhole(r) {
 function recordsIn(files) {
   const emptied = new Set(emptiedIds(files.find(([p]) => basename(p) === 'emptied.json')?.[1] ?? null)?.ids);
   const all = files.filter(([p]) => RECORD.test(p)), read = all.filter(([p]) => !emptied.has(basename(p).slice(0, -'.json'.length))).sort(([a], [b]) => (a < b ? 1 : -1)).map(([p, text]) => ({ name: basename(p).slice(0, -'.json'.length), r: parsed(text) }));
-  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
+  const records = read.flatMap(({ name, r }) => (isWhole(r) ? [{ ...r, places: r.places.map((p) => (isSharedId(p.master) ? { ...p, master: ownMasterId(p.master) } : p)), name, said: Map.groupBy(r.settled, (s) => s.id) }] : [])), newest = read.find(({ r }) => r !== undefined);
   return { records, unread: read.flatMap(({ name, r }) => (isWhole(r) ? [] : [name])), later: !!newest && !isRecord(newest.r), waiting: all.length - read.length };
 }
 

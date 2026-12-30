@@ -38,6 +38,7 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
+import { ownLinks, ownMasterId } from './masterIds.js';
 import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY, REGISTERED_AXES } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
@@ -479,7 +480,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const libEl = firstElement(root, 'lib');
   const libDictEl = libEl && firstElement(libEl, 'dict');
   const libDict = libDictEl ? readOf(designspacePath, () => fromElement(libDictEl)) : {};
-  const ids = libDict[DESIGNSPACE_LIB_KEY] ?? {};
+  const held = libDict[DESIGNSPACE_LIB_KEY] ?? {}, ids = { ...held, ...(isText(held.defaultMaster) ? { defaultMaster: ownMasterId(held.defaultMaster) } : {}), ...(held.links ? { links: ownLinks(held.links) } : {}) };
   /** @type {XmlElement[]} */
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
   // One that names the default layer means what one with no layer does ("If no layer attribute is given assume the foreground
@@ -493,7 +494,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
   // The default master as it will be: the one a save named, by the id in its UFO, or as its place or the glyphs' ids tell.
-  const idIn = (/** @type {XmlElement} */ el) => { const lib = plistAt(tree, join(dsDir, el.attrs.filename, 'lib.plist'), parsed, faults), id = isDict(lib) ? lib[MASTER_ID_KEY] : undefined; return isText(id) ? id : el.attrs.name; };
+  const idIn = (/** @type {XmlElement} */ el) => { const lib = plistAt(tree, join(dsDir, el.attrs.filename, 'lib.plist'), parsed, faults), id = isDict(lib) ? lib[MASTER_ID_KEY] : undefined; return ownMasterId(isText(id) ? id : el.attrs.name); };
   const chosen = ids.defaultMaster === undefined ? undefined : masterEls.find((el) => idIn(el) === ids.defaultMaster), byPlace = defaultByPlace(text, axisEls, masterEls);
   const ofIds = chosen || byPlace.isTold ? undefined : masterByIds(tree, dsDir, masterEls, parsed, faults);
   const home = chosen ?? ofIds?.el ?? (ofIds && !ofIds.hasIds ? byPlace.standsIn : undefined) ?? byPlace.el;
@@ -546,13 +547,13 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const perMaster = [];
   /** @type {string | null} */
   let defaultId = null;
-  const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers; nor is a new one a word that every object has (#1277)
+  const usedIds = new Set();
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     report.problems.push(...s.unread);
     const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults, layerSources.flatMap((l) => (l.filename === s.filename ? [l.layer] : [])));
-    let id = r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo)));
-    while (usedIds.has(id) || (r.lib[MASTER_ID_KEY] === undefined && id in Object.prototype)) id += '*';
+    let id = ownMasterId(r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo))));
+    while (usedIds.has(id)) id += '*';
     usedIds.add(id);
     for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places ?? []) place.master = id;
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;

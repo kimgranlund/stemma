@@ -26,6 +26,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `glyphFiles.js` | Which .glif files of a UFO are Stemma's to replace or remove, and which it only found there (#872, docs/design/stemma-project-folder.md, decision of 22 December 2026). |
 | `glyphImages.js` | Glyphs as SVG images, as Glyphs' File > Export writes the current, selected or all glyphs as images (Glyphs 4 announcement, "Icon sets and images", read 10 December 2026). |
 | `lostItems.js` | What a save would lose of a file: what the file on disk holds and the one Stemma writes for the font as it was read, with no edit, does not (docs/design/originals.md, "What counts … |
+| `masterIds.js` | A master's id as the font has it. |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `olderCheckpoint.js` | What a restore does with intermediate and smart layers when the checkpoint was made before they were kept (version 3, #1032). |
 | `openingReport.js` | What an open found, in words: the line for one problem, and the app's whole message. |
