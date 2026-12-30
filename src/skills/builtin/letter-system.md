@@ -32,6 +32,6 @@ A set of letters looks like one family when it shares a few values. Change a sha
 
 ## Rules
 
-- State only numbers the tools returned. That letters look right together is a judgement: say so.
+- State only numbers the tools returned. That letters look right together is a judgment: say so.
 - Drawing or changing many letters comes back as a proposal: say so.
 - A request to judge changes nothing. Offer the fix.

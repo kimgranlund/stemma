@@ -9,7 +9,7 @@ export const RECORDED = 'This is a recording, not a reply to you.';
 /** What the model reads where a tool made a picture. */
 export const NO_PICTURE = '(Pictures are not sent in this chat. The numbers above hold.)';
 /** What the agent reads with the skills there, some of which start from a picture. */
-export const TAKES_NO_PICTURES = '[This chat takes no pictures, so offer nothing that starts from one, also where a skill below or a tool does.]';
+export const TAKES_NO_PICTURES = '[This chat takes no new pictures, so offer nothing that needs one sent, also where a skill below or a tool does.]';
 export const NO_IMAGES = 'Pictures cannot be sent in this chat. Describe what you see instead.';
 export const TOO_LONG = 'This chat has grown too long to go on. Your message is kept: start a new chat and send it there.';
 

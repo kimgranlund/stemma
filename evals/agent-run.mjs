@@ -81,7 +81,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'called', 'skillProposal', 'heldPicture', 'heldExport', 'skill',
+const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'namesOtherApp', 'called', 'skillProposal', 'heldPicture', 'heldExport', 'skill',
   'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen', 'reference', 'fontInfo', 'featuresFromNames', 'system', 'project'];
 
 export function loadAgentCases(file = here('./agent.json')) {
@@ -187,9 +187,11 @@ export async function startCase(c) {
   return { session, startFont: session.font, shelf, interpretation: observeInterpretation(c, session) };
 }
 
+/** Whether an assertion reads the agent's words, which a reference solution has none of. @param {any} a */
+const readsReply = (a) => 'reply' in a || 'namesOtherApp' in a;
 /** One reading of an anyOf without what it asks of the reply. A reading that asks nothing else is kept, so it fails: it can't pass on nothing. */
 const withoutReplies = (group) => {
-  const rest = [group].flat().filter((x) => !('reply' in x));
+  const rest = [group].flat().filter((x) => !readsReply(x));
   return rest.length ? rest : group;
 };
 
@@ -198,7 +200,7 @@ export function scoreCase(c, { session, startFont, interpretation, reply = null,
   const failures = c.firstInterpretation ? [...(interpretation?.failures ?? ['Missing interpretation'])] : [];
   const all = [...c.expect, { onlyChanged: c.touches }, { fontOnlyChanged: c.fontTouches ?? [] }];
   for (const given of all) {
-    if (skipReply && 'reply' in given) continue;
+    if (skipReply && readsReply(given)) continue;
     const a = skipReply && 'anyOf' in given ? { ...given, anyOf: given.anyOf.map(withoutReplies) } : given;
     let msg;
     try { msg = assertOne(a, { font: session.font, last: null, error: null, startFont, session, reply, tools, files: savedFiles.get(session) }); }
@@ -258,7 +260,7 @@ export const transportTo = (url, model, fetchImpl = globalThis.fetch) => httpTra
  * The cases that a model answered which the run is not on, unless the API reported a fallback to one that has a price here: such
  * a run would be priced and read as another model's. @param {any[]} records @param {string} model @returns {string[]}
  */
-export const answeredByOthers = (records, model) => records.filter((r) => r.models?.some((/** @type {string} */ m) => m !== model && !(r.fallback && Object.hasOwn(PRICES, m)))).map((r) => `${r.id} (${r.models.join(', ')})`);
+export const answeredByOthers = (records, model) => records.filter((r) => r.models?.some((/** @type {string} */ m) => m !== model && !(r.fallback && (TAKES_OVER[model] ?? Object.keys(PRICES)).includes(m)))).map((r) => `${r.id} (${r.models.join(', ')})`);
 
 async function runLive(c, { url, spend = null, model }) {
   const { session, startFont, shelf, interpretation } = await startCase(c);

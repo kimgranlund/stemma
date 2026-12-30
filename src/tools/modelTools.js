@@ -571,7 +571,7 @@ function specs(registry) {
     {
       name: 'reference',
       effect: 'changes the font',
-      description: 'Draw from a reference image the chat holds, in seven actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). score: type quality first, then style facet by facet against the image. specimen: read a specimen page into a reference record (panels, glyphs, traits, rubric scores) with panel crops. label: your judgement on a record. Load the draw-from-reference or read-specimen skill first.',
+      description: 'Draw from a reference image the chat holds, in seven actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). score: type quality first, then style facet by facet against the image. specimen: read a specimen page into a reference record (panels, glyphs, traits, rubric scores) with panel crops. label: your judgment on a record. Load the draw-from-reference or read-specimen skill first.',
       input_schema: {
         type: 'object',
         properties: {
@@ -593,7 +593,7 @@ function specs(registry) {
           invert: { type: 'boolean', description: 'Light marks on dark paper (detected when not given).' },
           why: str('The undo label.'),
           id: str('specimen, label: the record id, kebab-case.'),
-          source: { type: 'object', description: 'specimen: url, title, designer, foundry, licence.' },
+          source: { type: 'object', description: 'specimen: url, title, designer, foundry, `licence`.' },
           labels: { type: 'object', description: 'label: glyph id to character.' },
           kinds: { type: 'object', description: 'label: panel id to panel kind.' },
           judged: { type: 'array', items: { type: 'object' }, description: 'label: { category, set, position, grade, confidence, evidence, note }.' },

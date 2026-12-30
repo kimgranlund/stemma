@@ -20,7 +20,7 @@ when it comes second. An exact pair beats its groups and is called an exception.
 5. Missing: check the classic pairs - T V W Y A L P F r and quotes against o a e period comma, and A against T V W Y -
    for glyphs the font has, and list those with no record at all.
    A pair with no value is not proof that it needs one. How close two letters come does not tell either: compare the
-   whole white shape between them with a pair that is right, such as n o or H O, and say it is a judgement.
+   whole white shape between them with a pair that is right, such as n o or H O, and say it is a judgment.
 6. Report in four short lists: conflicts, redundant exceptions, master gaps, missing pairs. Change nothing. Offer the
    fixes as one batch for the designer to approve.
 

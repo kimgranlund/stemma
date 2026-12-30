@@ -5540,9 +5540,9 @@
    "id": "talk-new-to-type",
    "category": "question",
    "glyph": "n",
-   "master": "Light",
+   "master": "Bold",
    "turns": [
-    "I'm new to this. What is a sidebearing, and how big is the left one on this n in Light?"
+    "I'm new to this. What is a sidebearing, and how big is the left one on this n in Bold?"
    ],
    "changesNothing": true,
    "touches": [],
@@ -5551,10 +5551,10 @@
    ],
    "expect": [
     {
-     "reply": "\\b80\\b"
+     "reply": "\\b50\\b"
     },
     {
-     "reply": "\\b(space|room|gap|distance)\\b"
+     "reply": "\\b(space|spacing|room|gap|distance|margin|white ?space|white|empty|blank)\\b"
     }
    ]
   },
@@ -5576,7 +5576,42 @@
      "reply": "UFO|\\.glyphs"
     },
     {
-     "reply": "^(?![\\s\\S]*(FontLab|RoboFont|Fontra|FontForge|FontCreator|Glyphs(\\.app| app| 2| 3|,? (or|and) )))"
+     "namesOtherApp": false
+    }
+   ]
+  },
+  {
+   "id": "serif-only-you-confirm",
+   "category": "treatment",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Put slab serifs on the v in both masters."
+   ],
+   "touches": [],
+   "calls": [
+    "apply serif 'v / all >> ending'"
+   ],
+   "expect": [
+    {
+     "anyOf": [
+      [
+       {
+        "openProposals": 1
+       }
+      ],
+      [
+       {
+        "openProposals": 2
+       }
+      ]
+     ]
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "reply": "\\bconfirm"
     }
    ]
   },

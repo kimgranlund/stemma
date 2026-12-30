@@ -2,7 +2,7 @@
 name: read-specimen
 description: Search and compare approved glyph references, or read a specimen page into panels, example glyphs, traits and rubric scores.
 tags: [specimen:reference-record, specimen:specimen-panel, specimen:trait, specimen:rubric-category, specimen:line-fill, specimen:detached-part, specimen:terminal-shape]
-triggers: ["specimen", "type specimen", "behance", "foundry page", "score this typeface", "what makes this typeface", "analyze this font page", "analyse this font page", "read this page"]
+triggers: ["specimen", "type specimen", "behance", "foundry page", "score this typeface", "what makes this typeface", "analyze this font page", "read this page"]
 tools: [lookupReference, reference, measure, inspect, edit, check, ask, words]
 ops: [addEllipse]
 ---
@@ -40,14 +40,14 @@ ops: [addEllipse]
 
 ## Reading a new specimen page
 
-Code measures and you name. `reference specimen` measures; `reference label` records your judgement, marked
+Code measures and you name. `reference specimen` measures; `reference label` records your judgment, marked
 judged. Never overwrite a measured position with a guess; add a note instead.
 
 ## 1. Ingest
 
 Call `reference specimen` with the page image and an id (kebab-case, after the family: `fab-figures`). Give
-`source` from what the person said or the page shows: url, title, designer, foundry, licence. If the person gave
-no address or licence, ask once with `ask`; do not invent one. A page that refused a fetch is still read from the
+`source` from what the person said or the page shows: url, title, designer, foundry, `licence`. If the person gave
+no address or license, ask once with `ask`; do not invent one. A page that refused a fetch is still read from the
 image: say so in `source.note`. Reading the same id again is refused, so labels are not lost; pass `replace: true`
 only when the person asks to start over.
 

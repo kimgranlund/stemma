@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { loadAgentCases, callRecord, checkCases, viewKey, scoreCase, summarize, costOf, startCase, transportTo, answeredByOthers, PRICES } from '../evals/agent-run.mjs';
-import { assertOne, runCall } from '../evals/run.mjs';
+import { assertOne, otherAppIn, runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -603,4 +603,11 @@ test('heldExport passes for the one font export the agent asked for, in that for
   assert.equal(held({}), null);
   assert.equal(held({}, { format: 'image', options: { section: 'chat' } }), null, 'a picture is not a font export');
   for (const [list, said] of [[[], /held are none/], [[{ format: 'variable' }], /held are variable by agent/], [[{ caller: 'designer' }], /by designer/], [[{}, { format: 'otf' }], /variable-otf by agent, otf by agent/]]) assert.match(held(...list), said);
+});
+
+test('a reply names another type design app or it does not: the letters count, so a .glyphs file and the font\'s glyphs are none', () => {
+  for (const reply of ['Export a .glyphs file and open it in Glyphs.', '.glyphs is for Glyphs.', '(the format Glyphs reads)', 'Glyphs opens it.', '- **Glyphs** (.glyphs)', '| Glyphs | .glyphs |', 'Fontographer or Glyphs Mini', 'It opens in FontLab.', 'use robofont', 'a Glyphs 3 file', 'Glyphs, FontLab and others']) assert.ok(otherAppIn(reply), reply);
+  for (const reply of ['You can export UFO or a .glyphs file.', 'a .glyphs or .glyphspackage file', 'It keeps masters, glyphs and kerning.', 'You can export .glyphs and UFO.', 'Glyphs and kerning are kept.', 'Both work.\nGlyphs, kerning and masters stay.', '- Glyphs with components stay as they are.', 'Open the Glyphs pane.', 'the glyphs, and kerning']) assert.equal(otherAppIn(reply), undefined, reply);
+  assert.equal(assertOne({ namesOtherApp: false }, { reply: 'Export UFO.' }), null);
+  assert.match(String(assertOne({ namesOtherApp: false }, { reply: 'Export it for Glyphs.' })), /names Glyphs/);
 });
