@@ -117,6 +117,8 @@ test('a glyph called __proto__ in a UFO is left out with one line at every open,
       assert.equal(text(fs, p.replace('contents.plist', 'odd.glif')), ODD);
       assert.match(text(fs, p), /<key>__proto__<\/key>\s*<string>odd\.glif<\/string>/);
     }
+    // A deleted glyph's row leaves a list that stays, or its layer would come back at the next open.
+    if (steps.some((step) => step.args.glyph === 'nn')) for (const p of lists.slice(1)) assert.deepEqual(Object.keys(parsePlist(text(fs, p))), ['__proto__']);
     for (const p of libs) { const order = parsePlist(text(fs, p))['public.glyphOrder']; assert.deepEqual([order.filter((/** @type {string} */ n) => n === '__proto__').length, order[order.indexOf('__proto__') - 1]], [1, after]); }
     assert.ok(![...fs.files.keys()].some((p) => p.includes('/originals/')), 'nothing is lost, so no original is kept');
   }
