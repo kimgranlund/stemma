@@ -2,7 +2,7 @@
 // it has) and sample (saved proof samples, their text and the fonts built for them). Split from
 // readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, masterOfTarget, resolveLayerTarget, glyphNamed } from '../core/model.js';
+import { masterById, putOwn, masterOfTarget, resolveLayerTarget, glyphNamed } from '../core/model.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { noGlyph } from './toolOutput.js';
 import { proofTrace } from '../core/alternates.js';
@@ -33,13 +33,13 @@ export function textTools(shared) {
         const perMaster = {};
         for (const m of ms) {
           const e = explainPair(m.kerning, m.groups, parts[0], parts[1]);
-          perMaster[m.name] = {
+          putOwn(perMaster, m.name, {
             // stored: false means no record applies (the pair is unkerned), which differs from a stored 0.
             value: e.value, stored: !!e.winner, rightGroup: e.rightGroup && groupName(e.rightGroup), leftGroup: e.leftGroup && groupName(e.leftGroup),
             winner: e.winner ? { scope: e.winner.scope, first: e.winner.first, second: e.winner.second, value: e.winner.value } : null,
             candidates: e.candidates.map((c) => ({ scope: c.scope, first: c.first, second: c.second, stored: c.value !== undefined, value: c.value ?? null, ...(c.missing ? { missing: c.missing } : {}) })),
             ...(e.ambiguous.length ? { ambiguous: e.ambiguous } : {}),
-          };
+          });
         }
         return { pair: parts, unit: 'fontUnit', note, perMaster };
       }
@@ -49,10 +49,10 @@ export function textTools(shared) {
         for (const m of ms) {
           const { first, second } = kerningMembership(m.groups);
           const rows = Object.entries(m.kerning ?? {});
-          perMaster[m.name] = {
+          putOwn(perMaster, m.name, {
             rightGroup: (first.get(g) ?? []).map(groupName), leftGroup: (second.get(g) ?? []).map(groupName),
             exceptions: rows.filter(([l, row]) => l === g || (row && Object.hasOwn(row, g))).reduce((n, [l, row]) => n + (l === g ? Object.keys(row).length : 1), 0),
-          };
+          });
         }
         return { glyph: g, note, perMaster };
       }
@@ -62,7 +62,7 @@ export function textTools(shared) {
       for (const m of ms) {
         const groups = Object.fromEntries(Object.entries(m.groups ?? {}).filter(([k]) => k.startsWith('public.kern')).map(([k, l]) => [k, l]));
         sigs.set(m.name, JSON.stringify(Object.keys(groups).sort().map((k) => [k, [...groups[k]].sort()])));
-        perMaster[m.name] = { groups, pairs: Object.values(m.kerning ?? {}).reduce((n, row) => n + Object.keys(row ?? {}).length, 0), problems: groupProblems(m.groups) };
+        putOwn(perMaster, m.name, { groups, pairs: Object.values(m.kerning ?? {}).reduce((n, row) => n + Object.keys(row ?? {}).length, 0), problems: groupProblems(m.groups) });
       }
       return { note, groupsDiffer: new Set(sigs.values()).size > 1, perMaster };
     },

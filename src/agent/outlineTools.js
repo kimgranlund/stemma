@@ -3,7 +3,7 @@
 // crosses), interpolate (the glyph at designspace places) and landmarks (whether its masters'
 // points correspond). Split from readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, resolveTarget, componentPaths, unitsPerEmOf, layerInView, glyphNamed } from '../core/model.js';
+import { masterById, putOwn, resolveTarget, componentPaths, unitsPerEmOf, layerInView, glyphNamed } from '../core/model.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf, leanOfMaster } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
@@ -159,7 +159,7 @@ export function outlineTools(shared) {
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
         const italicAngle = leanOfMaster(s.font, mid);
         const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal, ...tuning });
-        perMaster[mname] = {
+        putOwn(perMaster, mname, {
           counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
           stems: a.stems.map((st) => ({
             direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
@@ -171,7 +171,7 @@ export function outlineTools(shared) {
           endings: a.endings.map((e) => ({ segment: at(e.path, e.segment), nodes: [at(e.path, e.from), at(e.path, e.to)], length: round(e.length), direction: e.direction, confirmed: tagged.has(e.segment) })),
           // Each segment by the white space it faces: counter (open or closed) or outside.
           ...sidesOf(layer, (path, id) => at(path, id)),
-        };
+        });
       }
       const tags = g.anatomy?.endings;
       return {

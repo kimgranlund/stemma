@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, rowOf, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
+import { parseAddress, ownIn, putOwn, rowOf, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
 import { blendOf } from './blendWay.js';
 import { keepApart } from './apartNames.js';
 import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
@@ -201,7 +201,7 @@ export function readTools(shared) {
      * @param {string | string[]} [ref]
      */
     measure(prop, ref = '@selection') {
-      const m = byId[vocab.resolve(prop, { expect: 'property' }) ?? prop];
+      const m = ownIn(byId, vocab.resolve(prop, { expect: 'property' }) ?? prop);
       if (!m) throw new Error(`Unknown measure ${prop}. Measures: ${Object.keys(measures).join(', ')}`);
       let list = ref;
       if (typeof list === 'string' && list.startsWith('$')) {
@@ -238,10 +238,10 @@ export function readTools(shared) {
           if (m === measures.handleBalance) {
             /** @type {Record<string, Parameters<typeof compareHandles>[0]>} */
             const by = {};
-            for (const r of results) rowOf(by, r.glyph)[masterName(r.master)] = r.values;
+            for (const r of results) putOwn(rowOf(by, r.glyph), masterName(r.master), r.values);
             return { measure: prop, units: HANDLE_UNITS, perGlyph: Object.fromEntries(Object.entries(by).map(([n, per]) => [n, compareHandles(per, /** @type {string[]} */ (idsByGlyph[n]))])), ...alone(s.font, glyphs), ranIn: s.pool ? 'workers' : 'main thread' };
           }
-          for (const r of results) rowOf(perGlyph, r.glyph)[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
+          for (const r of results) putOwn(rowOf(perGlyph, r.glyph), masterName(r.master), Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)])));
           return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
         });
       }
@@ -257,7 +257,7 @@ export function readTools(shared) {
       const per = {};
       // Every source of the glyph: its masters, then its intermediate layers (Light~i1).
       for (const t of sourceTargets(g)) {
-        per[masterName(t)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(/** @type {Layer} */ (layerInView(g, t)), id))]));
+        putOwn(per, masterName(t), Object.fromEntries(ids.map((id) => [id, round(m.fn(/** @type {Layer} */ (layerInView(g, t)), id))])));
       }
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
     },
@@ -331,7 +331,7 @@ export function readTools(shared) {
           if (!layer) continue;
           // A worker sees only the layer's own paths: components are added here, as the font draws them there.
           const bounds = layer.components?.length ? boundsOf(layer, r.master) : r.bounds;
-          out[r.glyph][masterName(r.master)] = row(r.glyph, r.master, bounds);
+          putOwn(out[r.glyph], masterName(r.master), row(r.glyph, r.master, bounds));
         }
         return out;
       };

@@ -801,8 +801,8 @@ export const masterOfTarget = (target) => splitTarget(target)[0];
  * @param {any} glyph @param {string} mid @param {string} sid
  */
 function intermediateOf(glyph, mid, sid) {
-  const l = glyph?.intermediates?.[sid];
-  return l && (l.masterId == null || l.masterId === mid) && !glyph.smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
+  const l = ownIn(glyph?.intermediates, sid);
+  return l && (l.masterId == null || l.masterId === mid) && !ownIn(glyph.smartLayers, mid)?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
 }
 
 /**
@@ -854,8 +854,8 @@ const ownOf = (o) => (o && typeof o === 'object' ? Object.assign(Object.create(n
 export function layerInView(glyph, target) {
   if (!glyph) return undefined;
   const [mid, sid] = splitTarget(target);
-  if (!sid) return glyph.layers[mid];
-  return glyph.smartLayers?.[mid]?.find((/** @type {any} */ l) => l.smartId === sid) ?? intermediateOf(glyph, mid, sid) ?? undefined;
+  if (!sid) return ownIn(glyph.layers, mid);
+  return ownIn(glyph.smartLayers, mid)?.find((/** @type {any} */ l) => l.smartId === sid) ?? intermediateOf(glyph, mid, sid) ?? undefined;
 }
 
 /**

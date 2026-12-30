@@ -4,7 +4,7 @@
 
 import { planRecipes } from './recipes.js';
 import { keepApart } from './apartNames.js';
-import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed, rowOf, sourceTargets, splitTarget } from '../core/model.js';
+import { masterById, putOwn, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed, rowOf, sourceTargets, splitTarget } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams, relevantParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
@@ -61,7 +61,7 @@ export function tuneTools(shared) {
         const achieved = {};
         for (const st of steps) {
           const m = layerMetrics(layerInView(s.font.glyphs[st.glyph], st.master), s.font);
-          rowOf(achieved, st.glyph)[masterName(st.master)] = { left: round(m.left), right: round(m.right), target: st.args };
+          putOwn(rowOf(achieved, st.glyph), masterName(st.master), { left: round(m.left), right: round(m.right), target: st.args });
         }
         return { refreshed: !!r.applied, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : {}), undoLabel: r.undoLabel, order: steps.map((st) => `${st.glyph}/${masterName(st.master)}`), achieved, warnings: r.warnings };
       }
@@ -157,13 +157,13 @@ export function tuneTools(shared) {
                 // Set, but with no effect on this drawing: an end wall on an inline that runs through its ends.
                 ...(done.ignored?.length ? [['ignored', done.ignored]] : []),
               ]);
-              perMaster[name] = { drawn: true, ...resolved };
+              putOwn(perMaster, name, { drawn: true, ...resolved });
             } else {
               rejected = true;
               const reason = done
                 ? lost.map((a) => `${a.id} would no longer be drawn: ${after.skipped.find((k) => k.id === a.id)?.reason ?? 'not drawn'}`).join('; ')
                 : after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
-              perMaster[name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
+              putOwn(perMaster, name, { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) });
             }
           }
           const defaults = treatmentDefaults(s.font, stored.type);

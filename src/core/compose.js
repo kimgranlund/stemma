@@ -522,7 +522,7 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
       const g = glyphNamed(current, name);
       if (!g || name == null) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
       // A master this run added is named by its name or id only once it exists.
-      const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
+      const target = step.master != null && !Object.hasOwn(g.layers, step.master) ? resolveTarget(current, step.master) ?? step.master : step.master;
       // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
       const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
       // Run again on a raised copy, it still reads other glyphs from current: only its own glyph's counters differ there, and it gets its layer itself.

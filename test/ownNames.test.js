@@ -8,7 +8,7 @@ import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { runToolLine, runCommand } from '../src/agent/cli.js';
 import { replayScript, scriptHeader, readScriptHeader, ANSWER_MARK, APART_MARK, APART_FORMAT, KERN_MARK, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
-import { clone, settingsOf } from '../src/core/model.js';
+import { clone, layerInView, settingsOf } from '../src/core/model.js';
 import { decide } from '../src/core/policy.js';
 import { setup } from './support/files.js';
 import { createSession } from '../src/agent/session.js';
@@ -19,6 +19,7 @@ import { richFont } from './support/problemKinds.js';
 import { infoModel } from '../src/ui/infoModel.js';
 import { measureLayer } from '../src/measure/index.js';
 import { OperationError } from '../src/core/registry.js';
+import { valuesElsewhere } from '../src/store/triagePlaces.js';
 
 const tools = createModelTools(registry);
 const NAMES = ['constructor', 'toString', 'hasOwnProperty'];
@@ -808,4 +809,95 @@ test('a line that failed over a glyph with such a name stops an older script, bu
     assert.deepEqual((await replayOn(font, text)).failures, []);
     assert.deepEqual(spoiled(), []);
   } finally { cleanUp(); }
+});
+
+/** The master Bold under this name, with a kerned pair, a side of the n that follows the o, and a rounded corner in every master. @param {string} name */
+async function answering(name) {
+  const font = /** @type {any} */ (structuredClone(ANSWERING));
+  font.masters[1].name = name;
+  for (const m of font.masters) m.kerning = { n: { o: -20 } };
+  const { session: s } = await setup({ font });
+  await runCommand(s, 'apply roundCorner "n / all >> outside corner" --radius 10 -- Round');
+  await runCommand(s, 'edit setMetricsKey glyph=n side=left key.glyph=o -- Follow');
+  s.tools.edit([{ op: 'setSidebearings', glyph: 'o', allMasters: true, args: { left: 90 } }], { why: 'Move the o, so the link is due' });
+  return s;
+}
+const ANSWERING = createSampleFont();
+
+test('what a command answers for each master is there for one with a name every object has as for any other (#1277)', async () => {
+  const LINES = ['metrics n', 'metrics', 'kerning n o', 'kerning n', 'kerning', 'measure area n/N/p1', 'find n,o / all >> path | measure area', 'find n,o / all >> smooth | measure handleBalance',
+    'measure handleBalance s2', 'anatomy n', 'tune t1 --radius 12 --preview', 'tune t1 --radius 4000 --preview', 'spacing', 'spacing refresh -- Refresh', 'edit setKerningPair first=n second=o value=-44 masters=all --propose -- Kern'];
+  /** @param {string} name */
+  const said = async (name) => {
+    const s = await answering(name), out = [];
+    for (const line of LINES) {
+      let r;
+      try { r = JSON.stringify(await runCommand(s, line.replaceAll('N', name))); } catch (err) { r = `refused: ${/** @type {Error} */ (err).message}`; }
+      out.push([line, String(r).replaceAll(name, 'NAME').replace(/"(sourceId|ms|id)":"[0-9A-Z]{26}"/g, '')]);
+    }
+    const p = [...s.state.proposals.values()].at(-1);
+    out.push(['the kerning a proposal shows', JSON.stringify(p?.kerning).replaceAll(name, 'NAME')]);
+    return out;
+  };
+  const plain = await said('odd');
+  for (const [line, r] of plain) assert.match(r, /NAME/, `${line} names the master: ${r.slice(0, 300)}`);
+  for (const name of ODD) assert.deepEqual(await said(name), plain, name);
+  assert.deepEqual(spoiled(), []);
+});
+
+test('a word every object has is refused as a measure, a format or a master as any unknown word is, and is a group of samples like any other (#1277)', async () => {
+  /** @param {string} line @param {any} s */
+  const refusal = async (line, s) => { try { return `ran: ${JSON.stringify(await runCommand(s, line, { by: 'agent' }))}`; } catch (err) { return /** @type {Error} */ (err).message; } };
+  const LINES = ['measure N n/Light/p1', 'measure N', 'find n,o / all >> path | measure N', 'export N', 'export N --woff2', 'export N --masters', 'edit setWidth width=600 --master N -- X', 'edit setWidth width=600 --master Light~N -- X', 'interpolate n --at N'];
+  for (const name of ODD) {
+    const { session: s } = await setup({ font: structuredClone(ANSWERING) }), before = JSON.stringify(s.font);
+    for (const line of LINES) {
+      const said = (await refusal(line.replaceAll('N', name), s)).replaceAll(name, 'banana');
+      assert.doesNotMatch(said, /^ran:/, `${line}: ${name}`);
+      assert.equal(said, await refusal(line.replaceAll('N', 'banana'), s), `${line}: ${name}`);
+    }
+    assert.equal(JSON.stringify(s.font), before);
+    assert.equal(s.state.exports.size, 0, 'no export waits for a format that does not exist');
+    for (const sample of ['non', 'noon']) await runCommand(s, `sample save ${sample} ${sample} --group ${name}`);
+    assert.deepEqual(Object.entries((await runCommand(s, 'sample list')).groups), [[name, ['non', 'noon']]]);
+    // A master the edit adds is drawn in by its name in the same edit.
+    await runCommand(s, 'master Light');
+    const r = /** @type {any} */ (s.tools.edit([{ op: 'addMaster', args: { name, location: { wght: 500 }, copy: 'outlines' } }, { op: 'setWidth', glyph: 'n', master: name, args: { width: 611 } }], { why: 'Add one and widen the n there' }));
+    assert.equal(r.applied, true);
+    const id = s.font.masters.find((/** @type {any} */ m) => m.name === name).id;
+    assert.deepEqual(Object.entries(s.font.glyphs.n.layers).map(([k, l]) => [k, l.width]), [['m-light', 560], ['m-bold', 600], [id, 611]]);
+  }
+  assert.deepEqual(spoiled(), []);
+});
+
+test('the values triage finds in the other masters are listed under a master with such a name, and a pair of one is its own (#1277)', () => {
+  for (const name of ODD) {
+    const font = /** @type {any} */ (structuredClone(ANSWERING));
+    font.masters[1].name = name;
+    font.masters[1].kerning = JSON.parse('{"n":{"o":-30}}');
+    const at = (/** @type {[string, string]} */ pair) => Object.entries(valuesElsewhere(/** @type {any} */ ({ file: 'Light.ufo/kerning.plist', master: 'm-light', at: pair }), { font }));
+    assert.deepEqual(at(['n', 'o']), [[name, -30]]);
+    assert.deepEqual(at(['constructor', 'length']), [], 'Object.length is no pair');
+  }
+});
+
+test('a script with an export of a format that does not exist replays, since an export is a comment in it (#1277)', async () => {
+  for (const name of ODD) {
+    // As 0.4.1 wrote it, where the export opened a proposal, and as it is written now.
+    for (const line of [`# export ${name} (a project file step, not replayed)`, `# failed (agent): export ${name}`]) {
+      const { failures, s } = await replayOn(structuredClone(ANSWERING), `${scriptHeader({ registry })}# by agent\n${line}\nedit setWidth width=611 --glyph n -- After\n`);
+      assert.deepEqual(failures, []);
+      assert.equal(s.font.glyphs.n.layers['m-light'].width, 611);
+    }
+  }
+});
+
+test('a layer is found by the glyph\'s own masters and intermediate layers alone (#1277)', () => {
+  const layer = { width: 1 }, i1 = { width: 2, masterId: 'a' }, i2 = { width: 3 }, glyph = { layers: { a: layer }, smartLayers: { a: [] }, intermediates: { i1, i2 } };
+  assert.equal(layerInView(glyph, 'a'), layer);
+  assert.equal(layerInView(glyph, 'a~i1'), i1);
+  for (const name of ODD) {
+    for (const target of [name, `a~${name}`, `${name}~s1`]) assert.equal(layerInView(glyph, target), undefined, target);
+    assert.equal(layerInView(glyph, `${name}~i2`), i2, 'one that names no master of its own is of any');
+  }
 });

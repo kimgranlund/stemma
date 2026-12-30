@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling, glyphNamed } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling, glyphNamed, ownIn, putOwn } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 import { parseCodePoint } from '../core/unicode.js';
 import { isSmart } from '../core/smart.js';
@@ -731,7 +731,7 @@ export function summarize(font, sel, perLayer) {
     junctionCount += junctions.length;
     const local = [...drawn, ...junctions];
     if (local.length) byGlyph[glyph] = (Object.hasOwn(byGlyph, glyph) ? byGlyph[glyph] : 0) + local.length;
-    byMaster[mName] = (Object.hasOwn(byMaster, mName) ? byMaster[mName] : 0) + local.length;
+    putOwn(byMaster, mName, (ownIn(byMaster, mName) ?? 0) + local.length);
     if (!Object.hasOwn(sets, glyph)) sets[glyph] = [];
     sets[glyph].push(local.slice().sort().join(','));
   }

@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { addressesOf, localizeArgs, localizeNested, checkStep } from '../core/compose.js';
-import { masterById, resolveTarget, splitTarget, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
+import { masterById, putOwn, resolveTarget, splitTarget, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
 import { carryGlyphLists } from '../core/bindings.js';
 import { ensureGlyphIds, glyphNameOf, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
@@ -136,7 +136,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
       if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
       const changes = kerningChanges(was, m);
       if (old || changes.length) touched = true;
-      if (changes.length) { out[m.name] = changes; pairs += changes.length; }
+      if (changes.length) { putOwn(out, m.name, changes); pairs += changes.length; }
     }
     // A master added, moved or renamed changes no pair, and a count of 0 read as a font with no kerning (#747).
     return touched ? { pairs, masters: out } : null;
