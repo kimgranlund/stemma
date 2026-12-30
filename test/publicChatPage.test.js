@@ -107,7 +107,7 @@ test('a chat over the Worker\'s size is not sent: a new message is refused, and 
   const mid = pageChat(long, { tools: { definitions: () => [], dispatch: async () => ({ isError: false, content: 'x'.repeat(19_000), cli: 'find' }) } });
   assert.equal(await mid.chat.send('go'), false);
   assert.deepEqual([mid.chat.kept, long.asked.length], [true, 5]);
-  assert.match(mid.error().message, /^Stopped: this chat has grown too long to go on\. No edits were applied\.$/);
+  assert.match(mid.error().message, /^Stopped: this chat is full\. No edits were made\. Continue goes on from a summary of it\.$/);
   assert.equal(mid.error().code, 'size', 'so the page says which limit it was');
   assert.equal(refusalWords({ code: 'size' }), TOO_LONG, 'the same words when the Worker counts it');
   const near = limits.requestBytes - JSON.stringify([{ role: 'user', content: '' }]).length;
@@ -122,6 +122,9 @@ test('a limit is told with the hour, in the words for one visitor or for all', a
   const at = (/** @type {Date} */ d) => d.toISOString().slice(11, 16), again = '2026-12-29T00:00:00.000Z';
   assert.equal(refusalWords({ code: 'limit', whose: 'visitor', again }, at), 'You have used today’s questions here. The chat is back at 00:00. Your message is kept, and drawing and commands still work.');
   assert.equal(refusalWords({ code: 'limit', whose: 'day', again }, at), 'The chat has reached its limit for today, for all visitors. It is back at 00:00. Your message is kept, and drawing and commands still work.');
+  const busy = 'The model is busy. Try again in a minute.', kept = 'Your message is kept, and drawing and commands still work.';
+  assert.deepEqual(['upstream', 'count', 'failed'].map((code) => refusalWords({ code, error: busy })), Array(3).fill(`${busy} ${kept}`));
+  assert.equal(refusalWords({ code: 'bound', error: 'x' }), undefined, 'the chat mends that one itself');
   assert.deepEqual([refusalWords({ code: 'upstream' }), refusalWords(null), refusalWords({ code: 'limit', again: 'soon' })], [undefined, undefined, undefined]);
 });
 
@@ -132,7 +135,7 @@ test('a request that runs out of calls is a problem to report, and a page that c
   assert.deepEqual([long.error().code, again.asked.length], ['limit', 20]);
   const away = pageChat(served(), { transport: httpTransport(url, /** @type {any} */ (async () => { throw new TypeError('Failed to fetch'); }), () => ({ model: 'sonnet', effort: 'medium' }), refusalWords) });
   assert.equal(await away.chat.send('hello'), false);
-  assert.match(away.error().message, /could not be reached/i);
+  assert.match(away.error().message, /^The chat could not be reached\. Your message is kept\. Check your connection, then try again\.$/);
   const cut = pageChat(served({ reply: () => sse([{ type: 'text', text: 'Half an' }], 'max_tokens') }));
   assert.equal(await cut.chat.send('long'), true);
   assert.equal(cut.events.at(-1).stopReason, 'max_tokens', 'which the panel tells');

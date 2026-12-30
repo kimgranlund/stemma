@@ -129,7 +129,7 @@ export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetc
       });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
-      throw new StreamError(words ? 'The chat could not be reached. Try again in a moment.' : `The gateway is not reachable (${err?.message ?? err}). Start it with npm start.`);
+      throw new StreamError(words ? 'The chat could not be reached. Your message is kept. Check your connection, then try again.' : `The gateway is not reachable (${err?.message ?? err}). Start it with npm start.`);
     }
     if (!res.ok) {
       let msg = `The gateway answered ${res.status}.`, detail = null;
@@ -420,34 +420,46 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       }
       keepImages();
     };
+    /** The labels of the edits this request made that are in the font now. @returns {string[]} */
+    const made = () => (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
+    /** What a person reads of them, and of its proposals that wait, when the request ends early; the row under the answer undoes the edits. */
+    const remains = () => {
+      const n = made().length, wait = turnNo == null ? 0 : [...session.state?.proposals?.values() ?? []].filter((p) => p.proposedIn === turnNo).length;
+      return [...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and you can undo ${n === 1 ? 'it' : 'them'}.`] : []),
+        ...(wait ? [`${wait === 1 ? '1 proposal waits' : `${wait} proposals wait`} for your answer.`] : [])].join(' ');
+    };
+    const madeWords = () => remains() || 'No edits were made.';
     try {
       if (folded) emit({ type: 'step', label: 'Going on from a summary of this chat' });
       turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
-        // and in undo: the next request then knows what happened.
-        const stopWith = (/** @type {string} */ why, code = 'limit') => {
-          const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
+        // and in undo: the next request then knows what happened. why is the note's, for the model, with every
+        // edit by name; says and next are the person's: what went wrong, and what to do.
+        const stopWith = (/** @type {string} */ why, /** @type {string} */ says, next = 'Continue goes on from here.', code = 'limit') => {
+          const labels = made();
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
-          const note = `${why} ${done}`;
-          keep([...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }], true);
-          emit({ type: 'error', code, message: note });
+          keep([...pending, { role: 'assistant', content: [{ type: 'text', text: `(${why} ${done})` }] }], true);
+          emit({ type: 'error', code, message: `${says} ${madeWords()} ${next}` });
           return false;
         };
-        if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
+        if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`, `Stopped after ${lim.maxRounds} steps, the most for one message.`);
         if (refusals > lim.maxRefusals) {
-          return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
+          return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`,
+            `Stopped: the agent kept asking for something the skill ${[...chat.active.keys()].join(' and ')} does not allow.`,
+            'Ask for it in a new message, without the skill.');
         }
         if (surfaceRounds > lim.maxRefusals) {
-          return stopWith(`Stopped: the model asked ${surfaceRounds} times in a row for tools this surface cannot run (describe("surface") says what it has).`);
+          return stopWith(`Stopped: the model asked ${surfaceRounds} times in a row for tools this surface cannot run (describe("surface") says what it has).`,
+            'Stopped: the agent kept asking for something that cannot be done here.', 'Ask for it in another way.');
         }
         if (repairs > lim.maxRepairs) {
-          emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
+          emit({ type: 'error', code: 'malformed', message: `Stopped: the agent's commands could not be run, ${repairs} times in a row. ${madeWords()} The chat does not keep this request; send it again, or ask for a smaller step.` });
           return false;
         }
         const limits = serverLimits();
         if (limits && isOver(pending, limits)) {
-          if (rounds) return stopWith('Stopped: this chat has grown too long to go on.', 'size');
+          if (rounds) return stopWith('Stopped: this chat has grown too long to go on.', 'Stopped: this chat is full.', 'Continue goes on from a summary of it.', 'size');
           emit({ type: 'error', code: 'size', message: TOO_LONG });
           return false;
         }
@@ -477,13 +489,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         // Check stop reasons before running any tool: a refusal or a cut-off can
         // leave a tool_use block with partial input.
         if (turn.stopReason === 'refusal') {
-          emit({ type: 'refusal', category: turn.stopDetails?.category ?? null, message: 'The model declined this request. Nothing was kept in the chat.' });
+          emit({ type: 'refusal', category: turn.stopDetails?.category ?? null, message: `The model declined this request. ${madeWords()} The chat does not keep the request; put it another way to try again.` });
           return false;
         }
         if (turn.stopReason === 'max_tokens' && calls.length) {
           cuts++;
           if (lim.maxRounds - rounds <= lim.warnRounds) warned = true;
-          if (cuts > lim.maxCuts) return stopWith('Stopped: the answer was cut off in the middle of a tool call twice in a row.', 'cut');
+          if (cuts > lim.maxCuts) return stopWith('Stopped: the answer was cut off in the middle of a tool call twice in a row.', 'Stopped: the answer was too long to finish, twice in a row.', undefined, 'cut');
           emit({ type: 'step', status: 'failed', label: 'The answer was too long to finish; asking for smaller steps' });
           // The answer and its reasoning are dropped, so nothing after the last user message is bound to it.
           const last = pending[pending.length - 1], had = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
@@ -526,8 +538,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         return true;
       }
     } catch (err) {
-      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: 'Stopped. Nothing was kept in the chat.' });
-      else emit({ type: 'error', code: err instanceof StreamError ? (err.detail?.code === 'limit' ? 'quota' : err.detail?.code ?? 'stream') : 'failed', message: String(err?.message ?? err), stack: err?.stack });
+      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: `Stopped. ${madeWords()} The chat does not keep this request.` });
+      else emit({ type: 'error', code: err instanceof StreamError ? (err.detail?.code === 'limit' ? 'quota' : err.detail?.code ?? 'stream') : 'failed', message: [String(err?.message ?? err).replace(/[^.!?…]$/, '$&.'), remains()].filter(Boolean).join(' '), stack: err?.stack });
       return false;
     } finally {
       session.unseen?.end(kept);

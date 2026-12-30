@@ -141,7 +141,8 @@ test('an answer that fails keeps its number on its steps, and one that stops at 
   });
   await chat.send('first');
   await chat.send('tighten');
-  assert.match(events.at(-1).message, /2 edits applied and kept in undo: Agent one; Agent two\.$/);
+  assert.match(events.at(-1).message, /\. 2 edits are in the font, and you can undo them\. Continue goes on from here\.$/, 'a person reads how many');
+  assert.match(chat.messages.at(-1).content[0].text, /2 edits applied and kept in undo: Agent one; Agent two\.\)$/, 'the model reads which');
 });
 
 test('a proposal reopened from the project keeps its author, through two reloads', async () => {

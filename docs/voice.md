@@ -31,9 +31,9 @@ A message to write toward:
 
 | Part | Example |
 |---|---|
-| What went wrong | The answer was cut off twice in a row. |
+| What went wrong | Stopped: the answer was too long to finish, twice in a row. |
 | What is kept | 21 edits are in the font, and you can undo them. |
-| What to do next | Press Continue to go on. |
+| What to do next | Continue goes on from here. |
 
 ## Names
 

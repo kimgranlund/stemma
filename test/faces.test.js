@@ -202,7 +202,7 @@ test('at the limit the turn is kept, closed with a note that names the edits mad
   assert.equal(await chat.send('a long request'), false);
   assert.equal(requests.length, 20);
   assert.match(requests.at(-1).at(-1).content.at(-1).text, /last model call for this request/);
-  assert.match(events.at(-1).message, /Stopped after 20 model calls .* No edits were applied/);
+  assert.match(events.at(-1).message, /^Stopped after 20 steps, the most for one message\. No edits were made\. Continue goes on from here\.$/);
   assert.equal(chat.messages.at(-1).role, 'assistant');
   // The first message opens with the skill catalog, then the designer's words.
   assert.equal(chat.messages[0].content.at(-1).text, 'a long request');
