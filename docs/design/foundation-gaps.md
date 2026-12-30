@@ -53,27 +53,41 @@ Save the session script with the project, one file per session, stamped with the
 
 ### An export that waits keeps its number in a replay
 
-Lane: deep (#1296). An export or a skill that waits for the designer takes the next `$p` number and stands in the list a rejection reads. The saved script has it as a comment that a replay skips, so every later `$p` is one lower there. Recorded with 0.4.1: an export by the agent, two edits it proposed (`$p2`, `$p3`) and `accept $p2`. The font has the first edit, and a replay accepts the second and says nothing. With one edit, or with `reject $p1`, the replay stops.
+Lane: deep (#1296). Some steps take a `$p` number and are only a comment in the saved script, so in a replay every later number is lower. Recorded with 0.4.1: an export by the agent, two edits it proposed (`$p2`, `$p3`) and `accept $p2`. The font has the first edit, and a replay accepts the second and says nothing.
 
-| What waits | What the script has | In a replay |
-|---|---|---|
-| `export` typed by the agent or an MCP client | `# by agent`, then `# export otf (a project file step, not replayed)` | takes no number |
-| `export --propose` by the person or the shell | the comment alone, with `--propose` | takes no number |
-| `writeSkill` create, update or delete, as a line | the comment alone, whoever asked | takes no number |
-| the `project` or `writeSkill` tool | the line itself, not a comment | takes one, and stops where no project is open |
-| an MCP client's `reject` with no number | `reject` | rejects an edit where the export was the newest |
+| What took a number | What the script has |
+|---|---|
+| `export` typed by the agent or an MCP client | `# by agent`, then `# export otf (a project file step, not replayed)` |
+| `export --propose` by the person or the shell, `writeSkill` create, update or delete as a line | the comment alone |
+| `project export otf` as a line | a comment whose first word is `project` |
+| `restore`, at once or as a proposal | a comment |
+| a proposal opened again with the project, or after the folder was read again | nothing |
+| the `project` tool's export | the line itself, which stops where no project is open |
 
-**Design.**
-1. **A line says what waited.** Before the comment of a step that opened an export or a skill proposal, the script has `# waits as $p1`, after the line of its caller. That caller's line, `# by agent` for instance, is there for a skill too. A line a tool wrote takes the same form, so it needs no project. Such a file is of format 15: 0.4.1 would skip the line and accept another proposal, and refuses the file instead. Every other file keeps its format.
-2. **A stand-in takes its place.** The replay puts an entry under that number in the list of exports, with its caller, that holds no file. `reject $p1` closes it, and so does the comment `# accept $p1 (writes outside the editor; not replayed)`. An accept of it, typed after the replay, is refused: it says that a replay writes no files, and to export again. It is not saved with the project, and the proposals panel does not show it.
-3. **The number is checked.** When the replay is already at that number or past it, it stops and says so. When it is behind, since the live session had proposals that came with the project, it goes on from the number the line names.
-4. **A rejection names what it closed.** An act `reject`, `accept` or `commit` with no number is written with the number it took.
-5. **An older script is read by its text.** In a file of format 3 to 14 a comment for such a step takes a number when it is `writeSkill` with create, update or delete, has the flag `--propose`, or is an `export` right after `# by agent`, `# by mcp` or `# by web`. After `# by ci` it takes none, since CI writes its export at once. The number cannot be checked there. A `reject` with no number, while a stand-in of an MCP client is the newest of what it has open, stops the replay and says to name the one that was rejected. In a file of format 1 or 2 not every caller is named, so an `export` with neither stops at the next line that names a `$p`. A line a tool wrote runs as today.
-6. **A replay that is recorded keeps both lines,** so the script it writes gives the same numbers.
+**New scripts.**
+1. **The script counts as a replay would.** It keeps the number a replay is at after each line that replays. When an act that replays starts from a higher one, a line goes ahead of it and of its marks: `# skip $p1 to $p3`. The rule names no command, so a step added later is covered too.
+2. **A replay checks both ends.** It goes on from `$p4` when it was about to give `$p1`. Anywhere else it stops and says which number it was at. Ahead of the first act it also takes a session that already stands at `$p4`, a project whose proposals were opened again.
+3. **What a replay does not hold is not closed there.** A rejection of an export or a skill is a comment, as its accept is today. Nothing stands in for the export.
+4. **An accept or a rejection with no number is written with the one it took.** An MCP client's `reject` takes its own export first, and a replay runs the line as the designer.
+5. **The `project` and `writeSkill` tools' lines that opened an export or a skill become comments too,** so they need no project.
+6. **The copy git keeps** has a failed act as a comment that does not run. When that act took a number, this copy has the `# skip` line for it, and the whole copy does not.
+7. A file with a `# skip` line is of format 15. 0.4.1 would read it as a comment and accept another proposal, and refuses the file instead. Every other file keeps its format.
 
-**Not covered.** A script with no header is no saved script: its lines run live and its comments stay comments. A proposal that came with the project and is accepted by number in the script is not in a replay from the font alone, as today.
+**Older scripts.** The text does not always say whether a comment took a number: the copy git keeps cuts `export otf --propose --only "Semi/Bold"` to `# export Bold"`. So nothing is worked out.
+1. A comment for a project file step leaves the numbers in doubt, unless it is one that takes none: `save`, `projects`, `checkpoint`, `checkpoints`, `open`, `new`, `writeSkill draft` or `check`, or an `export` with its format still there, without `--propose` anywhere, and with no `# by agent`, `# by mcp` or `# by web` before it.
+2. The replay then stops at the next line that names a `$p`. After a `restore`, a `project` line or a cut one it stops at an `accept` or a `commit` with no number too, and after any of them at a `reject` with none.
+3. It names the comment and the line, and says what to write: `# skip $p1 to $p1` after the comment if the step took a number, or no comment if it took none. A `# skip` line ends the doubt in a file of any format.
+4. A comment of this shape that took none is written from now on as `(a project file step that took no number, not replayed)`, which leaves no doubt.
 
-**Check.** Scripts written by 0.4.1 for each row of the table, kept as text in `test/proposalIds.test.js`, give the font that 0.4.1 had, or stop at the line named here. The same acts, written by this version, give the font from both copies of the script, with a project and without. A wrong number in the line stops. An accepted, a rejected and an open export are each followed by two proposals and an accept by number. `evals/modelView.mjs` stays as it is.
+`runCommand` holds all of this, so `replayScript`, the binary's `--script` and a script piped in read alike. In the binary a stop is a failed line, as today: the rest runs, the exit code is 1 and `--save` is skipped.
+
+**Not covered.**
+- An older script of a session that began with proposals opened again, and has no comment in doubt, says nothing of it. Its numbers can still be wrong, as today.
+- A restore is not replayed, as today. The accept of one that waited stops the replay.
+- An export the agent asked for with its tool is held again by a replay in a project today, and a save keeps it. With a new script it is not, and has to be asked for again.
+- A script with no header runs live, and its comments stay comments.
+
+**Check.** Scripts recorded with 0.4.1, kept as text in `test/proposalIds.test.js`: one for each row of the table, the cut comment, `--propose` in the why, and an MCP client's `reject` with two edits after its export. Each stops at the line named here or gives the font that 0.4.1 had. The same acts written by this version give the font from both copies, with a project and without. An export that waited, one that ran at once and one that was refused are each followed by two proposals and an accept by number, and so are an export accepted, one rejected and a session that began with a proposal opened again. A `# skip` line with a wrong end stops. The binary is run on a new and an older script. `evals/modelView.mjs` stays as it is.
 
 ## Caller policy table
 
