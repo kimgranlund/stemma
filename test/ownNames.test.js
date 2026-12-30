@@ -416,7 +416,7 @@ test('a line whose JSON gives an entry called __proto__ has the mark, and an old
     assert.equal(JSON.stringify(same.s.font), JSON.stringify(s.font));
     const older = await replay(text.replace(`${APART_MARK}\n`, ''));
     assert.equal(older.failures.length, isMarked ? 1 : 0);
-    if (isMarked) { assert.match(older.failures[0], /this line holds an entry called __proto__, and the Stemma that saved this script lost such an entry/); assert.equal(older.s.font.masters.length, 2); }
+    if (isMarked) { assert.match(older.failures[0], /this line holds an entry called __proto__, and the Stemma that saved this script lost such an entry/); assert.equal(older.s.font.masters.length, 2); assert.equal(older.s.state.proposals.size, 0, 'it stops before a proposal is made'); }
   }
   assert.deepEqual(spoiled(), []);
 });
