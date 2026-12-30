@@ -405,6 +405,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     let kept = false; // the chat keeps this answer, so what it told the agent stays told
     let warned = false, cuts = 0;
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
+    const stepsAt = session.state?.undoStack; // an open gives the session a new list (loadFont)
     let turnNo = chat.turn = null; // not the last answer's, should the start fail
     /** The chat keeps this request: its messages, and what Continue goes on with. @param {import('./goOn.js').Message[]} messages @param {boolean} stopped */
     const keep = (messages, stopped) => {
@@ -424,17 +425,18 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const made = () => (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
     /**
      * What a person reads when the request ends early: its edits in the font, with those the person accepted from its
-     * proposals meanwhile, the edits it undid or redid, and its proposals that wait.
+     * proposals meanwhile, the edits it undid or redid, and its proposals that wait. Another font opened meanwhile has none
+     * of the edits made before it, so that is said first.
      */
     const remains = () => {
       const steps = turnNo == null ? null : answerSteps(session.state ?? {}, turnNo);
       const n = steps ? steps.own.length + steps.accepted.length : 0, moved = (/** @type {number} */ k, /** @type {string} */ how) => (k ? [`${k === 1 ? '1 edit was' : `${k} edits were`} ${how}.`] : []);
       const wait = turnNo == null ? 0 : [...session.state?.proposals?.values() ?? []].filter((p) => p.proposedIn === turnNo).length;
-      return [...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and you can undo ${n === 1 ? 'it' : 'them'}.`] : []),
+      return [...(session.state?.undoStack === stepsAt ? [] : ['A font was opened meanwhile.']), ...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and you can undo ${n === 1 ? 'it' : 'them'}.`] : []),
         ...moved(steps?.undid.length ?? 0, 'undone'), ...moved(steps?.redid.length ?? 0, 'redone'),
         ...(wait ? [`${wait === 1 ? '1 proposal waits' : `${wait} proposals wait`} for your answer.`] : [])].join(' ');
     };
-    const madeWords = () => remains() || (going ? 'The agent changed nothing more.' : 'The agent changed nothing.');
+    const madeWords = () => remains() || (going ? 'The agent made no more edits.' : 'The agent made no edits.');
     /** After an end the chat does not keep: a press leaves the stopped request as it was, so Continue still goes on with it. @param {string} next what to do with a request of one's own */
     const notKept = (next) => (going ? 'The request it went on with is kept; Continue tries again.' : next);
     try {

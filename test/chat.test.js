@@ -92,7 +92,7 @@ test('a tool call cut off by max_tokens is not run', async () => {
   const before = session.font;
   assert.equal(await chat.send('do it'), false);
   assert.equal(session.font, before);
-  assert.match(events.at(-1).message, /^Stopped: the answer was too long to finish, twice in a row\. The agent changed nothing\. Continue goes on from here\.$/);
+  assert.match(events.at(-1).message, /^Stopped: the answer was too long to finish, twice in a row\. The agent made no edits\. Continue goes on from here\.$/);
   assert.deepEqual([events.at(-1).code, chat.kept, chat.messages.length], ['cut', true, 2]);
 });
 
@@ -103,7 +103,7 @@ test('malformed tool input is dropped and the model is asked again, up to a limi
   assert.equal(ok.requests[1].length, 1, 'the malformed round is not in the history');
   const stuck = run([bad(), bad(), bad(), bad()]);
   assert.equal(await stuck.chat.send('do it'), false);
-  assert.match(stuck.events.at(-1).message, /^Stopped: the agent's commands could not be run, 3 times in a row\. The agent changed nothing\. The chat does not keep this request; send it again, or ask for a smaller step\.$/);
+  assert.match(stuck.events.at(-1).message, /^Stopped: the agent's commands could not be run, 3 times in a row\. The agent made no edits\. The chat does not keep this request; send it again, or ask for a smaller step\.$/);
 });
 
 test('a tool error goes back to the model as is_error, which can fix its call', async () => {
