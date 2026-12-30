@@ -8,7 +8,7 @@
 // model. Axis and smart-layer edits change the part in every master at once,
 // like structural edits. A glyph object is replaced, never changed in place.
 
-import { clone, componentUsers, mapLayers } from '../core/model.js';
+import { clone, componentUsers, mapLayers, ownIn, putOwn } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
 import { mustGlyph } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -41,9 +41,9 @@ function mustSmartLayer(glyph, id, ctx) {
 
 /** The same key on both sides of every location and every placement's values: rename or drop an axis. */
 function rekey(obj, from, to) {
-  if (!obj || !(from in obj)) return obj;
+  if (!obj || !Object.hasOwn(obj, from)) return obj;
   const out = /** @type {Record<string, any>} */ ({});
-  for (const [k, v] of Object.entries(obj)) if (k !== from) out[k] = v; else if (to != null) out[to] = v;
+  for (const [k, v] of Object.entries(obj)) if (k !== from) putOwn(out, k, v); else if (to != null) putOwn(out, to, v);
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -115,14 +115,14 @@ export function register(registry) {
         const own = layerLocation(g, l)[name];
         // A master layer that sat at the old max by default keeps sitting at the (new) max, so write nothing for it.
         const loc = rekey(l.location, name, to);
-        layers[mid] = withLocation(l, l.location?.[name] != null ? { ...loc, [to]: clamp(own) } : loc);
+        layers[mid] = withLocation(l, ownIn(l.location, name) != null ? { ...loc, [to]: clamp(own) } : loc);
       }
       const smartLayers = g.smartLayers && Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => withLocation(l, rekey(l.location, name, to)))]));
       font.glyphs[glyph] = { ...g, axes: (g.axes ?? []).map((x) => (x === a ? next : x)), layers, ...(smartLayers ? { smartLayers } : {}) };
       let clamped = 0;
       mapPlacements(font, glyph, (values) => {
         const v = rekey(values, name, to);
-        if (v?.[to] != null && clamp(v[to]) !== v[to]) { clamped++; return { ...v, [to]: clamp(v[to]) }; }
+        if (v && ownIn(v, to) != null && clamp(v[to]) !== v[to]) { clamped++; return { ...v, [to]: clamp(v[to]) }; }
         return v;
       });
       if (clamped) ctx.warn('valuesClamped', `${clamped} placement value${clamped === 1 ? ' was' : 's were'} clamped to ${next.min} to ${next.max}`);
@@ -262,7 +262,7 @@ export function register(registry) {
         const a = mustAxis(part, k, ctx);
         if (v === null) { delete next[k]; continue; }
         if (v < a.min || v > a.max) ctx.warn('outsideAxis', `${k} = ${v} is outside ${c.base}'s range ${a.min} to ${a.max}, so the shape is extrapolated`, [id]);
-        next[k] = v;
+        putOwn(next, k, v);
       }
       if (Object.keys(next).length) c.values = next; else delete c.values;
       return { values: c.values ?? {} };

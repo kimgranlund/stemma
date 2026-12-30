@@ -86,17 +86,30 @@ function nameInFont({ glyphs, masters, designspace }) {
   return SHARED.find((n) => Object.hasOwn(glyphs, n)) ?? (designspace?.axes ?? []).flatMap((/** @type {{ name?: string, tag?: string }} */ a) => [a.name, a.tag]).find(isShared);
 }
 
+/** The same of the axes of the smart parts, by the font's glyphs. @type {WeakMap<object, string | null>} */
+const parted = new WeakMap();
+/** Such a name of a smart part's axis: the part was drawn as its master layer alone, for any operation that reads its shape. @param {Font} font @returns {string | undefined} */
+function nameInParts({ glyphs }) {
+  let name = parted.get(glyphs);
+  if (name === undefined) {
+    name = null;
+    for (const g of Object.values(glyphs)) if (g.axes) name ??= g.axes.map((a) => a.name).find(isShared) ?? null;
+    parted.set(glyphs, name);
+  }
+  return name ?? undefined;
+}
+
 /**
  * Notes an act that works on the font where the font or the steps hold such a name, and one whose steps hold an entry called
- * __proto__, whatever they work on; stops a replayed one without the mark. A mark too many only asks more of an older Stemma.
+ * __proto__ or run on a font with a smart part whose axis has such a name, whatever they work on; stops a replayed one without the mark. A mark too many only asks more of an older Stemma.
  * @param {ApartNames} act @param {readonly { op: string, glyph?: string, args?: unknown }[]} steps @param {Font} font the font they run on
  * @param {{ quiet?: boolean }} [opts] quiet: a plan, which writes no line but where it failed, and a replay must fail there too
  */
 export function keepNames({ replay, script }, steps, font, { quiet = false } = {}) {
   const onFont = steps.some((st) => registry.has(st?.op) && registry.get(st.op).scope === 'font'), args = steps.map((st) => heldBy(st?.args));
-  const name = onFont ? args.find((a) => a.name)?.name ?? nameInFont(font) : args.some((a) => a.entry) ? '__proto__' : undefined;
+  const name = onFont ? args.find((a) => a.name)?.name ?? nameInFont(font) ?? nameInParts(font) : args.some((a) => a.entry) ? '__proto__' : nameInParts(font);
   if (name === undefined) return;
-  if (replay && !script.keepsKern()) throw stop(name, `this line works on a font or holds steps with the name ${name}, and the Stemma that saved this script could lose kerning or an entry under it`, '# kerning is kept under every name');
+  if (replay && !script.keepsKern()) throw stop(name, `this line works on a font or holds steps with the name ${name}, and the Stemma that saved this script could lose what the font has under it`, '# kerning is kept under every name');
   script.noteKern(quiet);
 }
 

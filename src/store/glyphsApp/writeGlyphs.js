@@ -24,7 +24,7 @@ import { writeOpenStep } from './openstep.js';
 import { num, plainNumbers } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
-import { defaultMasterOf, settingsOf } from '../../core/model.js';
+import { defaultMasterOf, ownIn, putOwn, settingsOf } from '../../core/model.js';
 import { rgbaOfMarkColor } from '../../core/glyphProperties.js';
 import { glyphSourceMaster } from '../glif.js';
 import { skippedTreatments, treatedLayer, BRACKET_GLYPH_RE } from '../../export/sources.js';
@@ -127,7 +127,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const smart = g.smartLayers?.[m.id] ?? [];
       if (smart.length && !g.axes?.length) throw new Error(`${g.name} has smart layers but no smart axis, so a .glyphs file could not say what each of them is for. Add its axis again (addGlyphAxis) and put each layer at its place on it (setSmartLayerLocation), or remove the layers (deleteSmartLayer), and export again. Nothing was written.`);
       smart.forEach((sl) => {
-        const at = (g.axes ?? []).map((a) => sl.location?.[a.name]);
+        const at = (g.axes ?? []).map((a) => ownIn(sl.location, a.name));
         if (at.every((v) => v === undefined)) throw new Error(`${g.name}: smart layer ${sl.smartId} has no place on ${(g.axes ?? []).map((a) => a.name).join(' or ')}, so a .glyphs file would hold it as a plain layer. Put it at its place (setSmartLayerLocation) or remove it (deleteSmartLayer), and export again. Nothing was written.`);
         layers.push({ ...glyphsLayer(m.id, sl, sl, notes), associatedMasterId: m.id, layerId: `${m.id}.${sl.smartId}`, name: smartLayerName(g, sl), partSelection: poles(g, sl, notes) });
       });
@@ -226,17 +226,17 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 function poles(g, layer, notes) {
   const out = /** @type {Record<string, number>} */ ({});
   for (const a of g.axes ?? []) {
-    const v = layer.location?.[a.name];
+    const v = ownIn(layer.location, a.name);
     if (v === undefined) continue;
-    if (v === a.min) out[a.name] = 1;
-    else if (v === a.max) out[a.name] = 2;
+    if (v === a.min) putOwn(out, a.name, 1);
+    else if (v === a.max) putOwn(out, a.name, 2);
     else notes.add(`${g.name}: a smart layer sits between the ends of ${a.name}; a .glyphs file can only say bottom or top, so it is written with no pole on that axis.`);
   }
   return Object.keys(out).length ? out : undefined;
 }
 
 /** @param {Glyph} g @param {Layer} sl */
-const smartLayerName = (g, sl) => (g.axes ?? []).filter((a) => sl.location?.[a.name] !== undefined).map((a) => `${a.name} ${sl.location?.[a.name] === a.min ? 'bottom' : sl.location?.[a.name] === a.max ? 'top' : sl.location?.[a.name]}`).join(', ') || sl.smartId;
+const smartLayerName = (g, sl) => (g.axes ?? []).flatMap((a) => { const at = ownIn(sl.location, a.name); return at === undefined ? [] : [`${a.name} ${at === a.min ? 'bottom' : at === a.max ? 'top' : at}`]; }).join(', ') || sl.smartId;
 
 /** layer: as drawn; base: as stored, for its components and anchors. @param {string} masterId @param {Layer} layer @param {Layer} base @param {Set<string>} notes */
 function glyphsLayer(masterId, layer, base, notes) {

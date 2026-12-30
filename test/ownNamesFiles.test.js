@@ -9,6 +9,9 @@ import { unlistedGlyphFiles } from '../src/store/glyphFiles.js';
 import { setup } from './support/files.js';
 import { parsePlist } from '../src/formats/plist.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
+import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
+import { expandKerning } from '../src/store/glyphsApp/brackets.js';
+import { registry } from '../src/kernel/index.js';
 import { PLIST, richFont, withLayer } from './support/problemKinds.js';
 
 const ROOT = 'StemmaTest.stemma/';
@@ -162,10 +165,72 @@ test('a .glyphs file with the name in its kerning, its groups and its glyphs ope
   assert.deepEqual([report.unreadable.map((/** @type {any} */ p) => [p.altered, p.problem]), plainly.report.unreadable], [[[true, 'has a glyph called __proto__. Stemma cannot hold a glyph of that name, so it was left out. To use it, give it another name in the app that made the .glyphs file, and open the file again']], []]);
 });
 
+test('a font with such a glyph, kerning row, master and axis opens, saves and opens again with nothing lost or unsaid (#1277)', async () => {
+  for (const NAME of [...NAMES, 'toString']) {
+    const first = setup({ font: fullFont() });
+    await first.run('save');
+    const fs = first.rootFS, ds = String([...fs.files.keys()].find((p) => p.endsWith('.designspace')));
+    const change = (/** @type {string} */ p, /** @type {(text: string) => string} */ how) => { const was = text(fs, p), is = how(was); assert.notEqual(is, was, p); fs.files.set(p, new TextEncoder().encode(is)); };
+    // The tag, the axis's name, the master's name, a kerning row, and a glyph where a font can hold one.
+    change(ds, (t) => t.replace('tag="wght"', `tag="${NAME}"`).replaceAll('name="Weight"', `name="${NAME}"`).replaceAll('stylename="Light"', `stylename="${NAME}"`).replaceAll('name="Light"', `name="${NAME}"`));
+    for (const p of [...fs.files.keys()].filter((x) => x.endsWith('-Light.ufo/kerning.plist'))) change(p, (t) => t.replace('<dict>', `<dict>${keyOf(NAME)}<dict><key>o</key><integer>-30</integer></dict>`));
+    for (const p of [...fs.files.keys()].filter((x) => /-Light\.ufo\/fontinfo\.plist$/.test(x))) if (text(fs, p).includes('<string>Light</string>')) change(p, (t) => t.replaceAll('<string>Light</string>', `<string>${NAME}</string>`));
+    if (NAME !== '__proto__') for (const p of [...fs.files.keys()].filter((x) => x.endsWith('/glyphs/contents.plist'))) { change(p, (t) => t.replace('<key>v</key>', keyOf(NAME))); const glif = p.replace('contents.plist', 'v.glif'); change(glif, (t) => t.replace('name="v"', `name="${NAME}"`)); }
+    if (NAME !== '__proto__') for (const p of [...fs.files.keys()].filter((x) => x.endsWith('.ufo/lib.plist'))) change(p, (t) => t.replace('<string>v</string>', `<string>${NAME}</string>`));
+    const look = (/** @type {any} */ font) => ({
+      axes: font.designspace.axes.map((/** @type {any} */ a) => [a.tag, a.name]), masters: font.masters.map((/** @type {any} */ m) => [m.name, Object.entries(m.location)]),
+      row: Object.getOwnPropertyDescriptor(font.masters[0].kerning, NAME)?.value, glyph: Object.hasOwn(font.glyphs, NAME),
+    });
+    const wanted = { axes: [['XTAG', NAME]], masters: [[NAME, [['XTAG', 300]]], ['Medium', [['XTAG', 500]]], ['Bold', [['XTAG', 700]]]], row: { o: -30 }, glyph: NAME !== '__proto__' };
+    for (const turn of [1, 2, 3]) {
+      const s = setup({ font: fullFont(), rootFS: fs, remember: true });
+      const opened = await s.run(`open "${(await s.run('projects'))[0].name}"`), tag = s.session.font.designspace.axes[0].tag;
+      assert.deepEqual(look(s.session.font), JSON.parse(JSON.stringify(wanted).replaceAll('XTAG', tag)), `${NAME}, open ${turn}`);
+      assert.match(tag, /^[A-Z][A-Z0-9]{3}$/);
+      const said = opened.problems.filter((/** @type {any} */ p) => JSON.stringify(p).includes(NAME));
+      assert.equal(said.length, turn === 1 ? 1 : 0, JSON.stringify(said));
+      if (turn === 1) {
+        assert.equal(said[0].problem, `the ${NAME} axis had the tag ${NAME}, where a tag has one to four characters, so it now has ${tag}. To give it another, set it on the command line, for example: edit setAxis axis=${tag} tag=ABCD name=${NAME} -- Give the axis another tag`);
+        assert.equal(said[0].altered, true);
+        assert.deepEqual(said[0].places.map((/** @type {any} */ x) => [x.kind, x.was, x.used]), [['changed', NAME, tag]]);
+      }
+      const r = s.session.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 600 + turn } }], { why: 'x' });
+      assert.ok(r.applied, JSON.stringify(r));
+      await s.run('save');
+      if (turn === 1) { assert.match(text(fs, ds), new RegExp(`<axis tag="${tag}" name="${NAME}"`)); assert.equal(text(fs, ds).split(`<dimension name="${NAME}" xvalue="300"/>`).length - 1 >= 1, true); }
+    }
+  }
+});
+
 test('a smart part whose axis is called constructor has a place only on the layers that give it one (#1277)', () => {
   const layers = (/** @type {string} */ axis) => `{glyphname = part; partsSettings = ({name = ${axis}; bottomValue = 0; topValue = 100;}); layers = ({layerId = m1; width = 500;}, {layerId = s; associatedMasterId = m1; width = 500; partSelection = {};}, {layerId = u; associatedMasterId = m1; width = 500; partSelection = {${axis} = 2;};});}`;
   const read = (/** @type {string} */ axis) => [...readGlyphs(`{.formatVersion = 3; familyName = T; fontMaster = ({id = m1; name = Regular;}); unitsPerEm = 1000; glyphs = (${layers(axis)});}`).tree].map(([p, x]) => [p, String(x).replaceAll(axis, 'Axis')]);
   assert.deepEqual(read('constructor'), read('Height'));
+});
+
+test('a .glyphs file keeps an instance\'s place, a bracket glyph\'s kerning and a smart layer\'s pole under such a name (#1277)', () => {
+  // An instance's place on an axis of that name.
+  const spaced = (/** @type {string} */ name) => [...readGlyphs(`{.formatVersion = 3; familyName = T; axes = ({name = ${name}; tag = wght;}); fontMaster = ({id = m1; name = Light; axesValues = (20);}, {id = m2; name = Bold; axesValues = (90);}); instances = ({name = Mid; axesValues = (50);}); unitsPerEm = 1000; glyphs = ({glyphname = n; layers = ({layerId = m1; width = 500;}, {layerId = m2; width = 500;});});}`).tree].find(([p]) => p.endsWith('.designspace'))?.[1];
+  assert.match(String(spaced('banana')), /<instance[^>]*>\s*<location>\s*<dimension name="banana" xvalue="50"/);
+  for (const name of ['__proto__', 'constructor']) assert.equal(String(spaced(name)).replaceAll(name, 'banana'), String(spaced('banana')));
+  // The pairs of a glyph go to its bracket glyph as well.
+  const pairs = (/** @type {string} */ name) => { const kerning = JSON.parse(`{"${name}":{"n":-9},"n":{"${name}":-4}}`); expandKerning('n', 'n.BRACKET.600', {}, kerning); return JSON.stringify(kerning); };
+  assert.equal(pairs('banana'), '{"banana":{"n":-9,"n.BRACKET.600":-9},"n":{"banana":-4},"n.BRACKET.600":{"banana":-4}}');
+  for (const name of ['__proto__', 'constructor']) assert.equal(pairs(name).replaceAll(name, 'banana'), pairs('banana'));
+  // And out again: a smart layer is at the bottom of its axis.
+  const part = (/** @type {string} */ name) => registry.apply(/** @type {any} */ (richFont()), { op: 'setGlyphAxis', args: { glyph: 'n', name: 'Height', rename: name } }).font;
+  const write = (/** @type {any} */ font) => writeGlyphs(font, new Map(), 'sources', { now: 0 }).text;
+  const out = (/** @type {string} */ name) => write(part(name));
+  assert.match(out('banana'), /partSelection = \{\s*banana = 1;/);
+  for (const name of ['__proto__', 'constructor']) assert.equal(out(name).replaceAll(name, 'banana').replaceAll('"banana"', 'banana'), out('banana'));
+  // One at the top of it, one with a place on another axis alone, and one with none, which cannot be said.
+  const more = (/** @type {string} */ name, /** @type {Record<string, number>} */ at) => { const font = registry.apply(part(name), { op: 'addGlyphAxis', args: { glyph: 'n', name: 'Wide', min: 0, max: 100 } }).font; for (const ls of Object.values(font.glyphs.n.smartLayers ?? {})) for (const l of ls) l.location = at; const r = writeGlyphs(font, new Map(), 'sources', { now: 0 }); return [r.text, ...r.notes].join('\n').replaceAll(name, 'banana').replaceAll('"banana"', 'banana'); };
+  assert.match(more('banana', { banana: 100, Wide: 0 }), /partSelection = \{\s*Wide = 1;\s*banana = 2;|partSelection = \{\s*banana = 2;\s*Wide = 1;/);
+  for (const name of ['__proto__', 'constructor']) {
+    assert.equal(more(name, Object.fromEntries([[name, 100], ['Wide', 0]])), more('banana', { banana: 100, Wide: 0 }));
+    assert.equal(more(name, { Wide: 0 }), more('banana', { Wide: 0 }));
+    assert.throws(() => more(name, {}), /has no place on /);
+  }
 });
 
 test('a .glyphs file of format 2 with an entry called __proto__ says that it was not imported, as of any other name (#1277)', () => {

@@ -71,8 +71,10 @@ export function supportScalar(location, support, { ot = true, extrapolate = fals
   return scalar;
 }
 
+/** A table by axis with nothing in it that every object has: an axis may be called constructor (#1277). @template V @returns {Record<string, V>} */
+const bare = () => Object.create(null);
 /** @param {Location} loc @returns {Location} */
-const strip = (loc) => Object.fromEntries(Object.entries(loc).filter(([, v]) => v !== 0));
+const strip = (loc) => { const out = /** @type {Location} */ (bare()); for (const [a, v] of Object.entries(loc)) if (v !== 0) out[a] = v; return out; };
 /** @param {Location} loc */
 const keyOf = (loc) => JSON.stringify(Object.entries(loc).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 /** fontTools' tuple order. @param {any} a @param {any} b @returns {number} */
@@ -99,7 +101,7 @@ export class VariationModel {
     if (!axisRanges) {
       const axes = new Set(locations.flatMap((l) => Object.keys(l)));
       /** @type {AxisRanges} */
-      const ranges = {};
+      const ranges = bare();
       axisRanges = ranges;
       for (const axis of axes) {
         if (!extrapolate) { ranges[axis] = [-1, 1]; continue; }
@@ -131,7 +133,7 @@ export class VariationModel {
         }
         if (!relevant) continue;
         /** @type {Support} */
-        let best = {};
+        let best = bare();
         let bestRatio = -1;
         for (const axis of Object.keys(prev)) {
           const val = prev[axis][1];
@@ -140,7 +142,7 @@ export class VariationModel {
           if (val < locV) { newLower = val; ratio = (val - locV) / (lower - locV); }
           else if (locV < val) { newUpper = val; ratio = (val - locV) / (upper - locV); }
           else continue;
-          if (ratio > bestRatio) { best = {}; bestRatio = ratio; }
+          if (ratio > bestRatio) { best = bare(); bestRatio = ratio; }
           if (ratio === bestRatio) best[axis] = [newLower, locV, newUpper];
         }
         Object.assign(region, best);
@@ -225,7 +227,7 @@ export class VariationModel {
  */
 function sortKey(locations, axisOrder) {
   if (!locations.some((l) => Object.keys(l).length === 0)) throw new Error('VariationModel: base master not found');
-  const axisPoints = /** @type {Record<string, Set<number>>} */ ({});
+  const axisPoints = /** @type {Record<string, Set<number>>} */ (bare());
   for (const loc of locations) {
     const ks = Object.keys(loc);
     if (ks.length !== 1) continue;

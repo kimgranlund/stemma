@@ -12,6 +12,7 @@
 // Without any of them the axis is an identity (design values are user values).
 // Disabled custom parameters count as absent, as in glyphsLib's minimal mode.
 
+import { putOwn } from '../../core/model.js';
 import { stylemapNames } from '../../core/styleMap.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
@@ -240,7 +241,7 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
         const lo = Math.min(...ds), hi = Math.max(...ds);
         if ((d < lo || d > hi) && lo === hi) d = lo;
       }
-      location[a.name] = d;
+      putOwn(location, a.name, d);
     });
     const isBold = String(inst.isBold ?? '0') === '1', isItalic = String(inst.isItalic ?? '0') === '1';
     return {

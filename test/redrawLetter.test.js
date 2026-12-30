@@ -37,6 +37,17 @@ test('each outcome has its kind, with masters and layers by id, and working it o
   assert.deepEqual([kept, over, old].map((r) => r.kind === 'draws' && [r.corrections, r.keeps]), [['kept', true], ['drawnOver', false], ['drawnOver', false]]);
 });
 
+test('treatments that would stop drawing are named under a master whose id is a name every object has (#1277)', async () => {
+  const font = JSON.parse(JSON.stringify(createSampleFont()).replaceAll('"m-bold"', '"constructor"')), s = createSession({ font, glyph: 'n' });
+  await runCommand(s, 'draw H');
+  await runCommand(s, 'system set spur=0 --case upper');
+  s.tools.draw('H', { skeleton: upper([{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['stem/2 + spur', 'H/2'], ['stem/2 + spur + 200', 'H/2']], width: 'thin', cap: 'butt' }]), replace: true });
+  await runCommand(s, "apply inkTrap 'H / all >> corner[concave]' --depth 10");
+  await runCommand(s, 'system set spur=200 --case upper');
+  const r = workOutLetter(s.font, 'H', { named: false, read: NOW, fresh: false });
+  assert.deepEqual(r.kind === 'leftOut' && [r.reason, Object.keys(r.treatments ?? {})], ['stops', ['m-light', 'constructor']]);
+});
+
 test('a letter with layers between masters is left out, cannot keep corrections, or is drawn with them', async () => {
   const s = await drawn('edit [{"op":"addIntermediate","args":{"glyph":"H","master":"Light","location":{"wght":500},"copy":"master"}}] -- Between', 'system set stem=61 --case upper');
   const ask = (named = true, fresh = false, read = NOW) => workOutLetter(s.font, 'H', { named, read, fresh });

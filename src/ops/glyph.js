@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
+import { listOf, makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
@@ -370,13 +370,13 @@ export function register(registry) {
         if (g.intermediates) {
           const there = Object.entries(g.intermediates).filter(([iid, l]) => {
             const ok = entries.has(iid) && (l.masterId == null || l.masterId === entries.get(iid).master);
-            if (!ok) (homeless[iid] ??= []).push(name);
+            if (!ok) listOf(homeless, iid).push(name);
             return ok;
           });
           if (there.length) next.intermediates = Object.fromEntries(there.map(([iid, l]) => [iid, { ...l, glyph: name, masterId: entries.get(iid).master }])); else delete next.intermediates;
         }
         if (g.smartLayers) {
-          const there = Object.entries(g.smartLayers).filter(([mid]) => { const ok = !!layers[mid]; if (!ok) (masterless[mid] ??= []).push(name); return ok; });
+          const there = Object.entries(g.smartLayers).filter(([mid]) => { const ok = Object.hasOwn(layers, mid); if (!ok) listOf(masterless, mid).push(name); return ok; });
           if (there.length) next.smartLayers = Object.fromEntries(there.map(([mid, ls]) => [mid, ls.map((/** @type {any} */ l) => ({ ...l, glyph: name, masterId: mid }))])); else delete next.smartLayers;
         }
         font.glyphs[name] = next;

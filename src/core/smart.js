@@ -14,7 +14,7 @@
 // every point coordinate is interpolated. Nested smart placements inside a part
 // are drawn out first, in every layer, so their points interpolate too.
 
-import { glyphNamed } from './model.js';
+import { glyphNamed, ownIn } from './model.js';
 import { VariationModel, normalizeValue } from './variation.js';
 import { reversedPoints } from './geometry.js';
 /** @import { Vec, Layer, Glyph, Font, Component, Path, Transform } from './types.js' */
@@ -38,12 +38,7 @@ export const isSmart = (glyph) => !!glyph?.axes?.length;
  * @returns {Record<string, number>}
  */
 export function layerLocation(glyph, layer, master = layer) {
-  const out = /** @type {Record<string, number>} */ ({});
-  for (const a of glyph.axes ?? []) {
-    const own = layer.location?.[a.name];
-    out[a.name] = own ?? (layer === master ? a.max : layerLocation(glyph, master)[a.name]);
-  }
-  return out;
+  return Object.fromEntries((glyph.axes ?? []).map((a) => [a.name, ownIn(layer.location, a.name) ?? (layer === master ? a.max : layerLocation(glyph, master)[a.name])]));
 }
 
 /**
@@ -146,7 +141,7 @@ export function smartBase(font, name, masterId, values = {}, depth = 0) {
   /** @param {Path[]} ps */
   const count = (ps) => ps.map((p) => p.points.length).join(',');
   if (flats.some((f) => count(f) !== count(flats[0]))) return { ...master, smartProblem: `the smart layers of ${name} are not compatible with its master layer` };
-  const loc = Object.fromEntries(glyph.axes.map((a) => [a.name, normalizeValue(values?.[a.name] ?? entry.triples[a.name][1], entry.triples[a.name], true)]));
+  const loc = Object.fromEntries(glyph.axes.map((a) => [a.name, normalizeValue(ownIn(values, a.name) ?? entry.triples[a.name][1], entry.triples[a.name], true)]));
   const coords = entry.model.interpolateFromMasters(loc, flats.map((f) => f.flatMap((p) => p.points.flatMap((q) => [q.x, q.y]))));
   let k = 0;
   const paths = flats[0].map((p) => ({ ...p, points: p.points.map((q) => ({ ...q, x: coords[k++], y: coords[k++] })) }));

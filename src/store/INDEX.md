@@ -6,7 +6,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 
 | File | What it is |
 |---|---|
-| `axisNames.js` | The axes of a designspace whose <axis> gives no tag or no name: each gets the one it lacks as the file is opened, in the file's text before anything reads it, so that the places, … |
+| `axisNames.js` | The axes of a designspace whose <axis> gives no tag or no name, or has a word every JavaScript object has for its tag: each gets the one it lacks as the file is opened, in the … |
 | `checkpointFiles.js` | Checkpoints: a named snapshot of every glyph, saved with the project in history/checkpoints/, and restore, which puts the glyphs back as one edit. |
 | `checkpoints.js` | Checkpoints and saved proposals in the .stemma folder. |
 | `client.js` | The page's handle on the project store. |
