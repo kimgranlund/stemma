@@ -257,7 +257,7 @@ export const callRecord = (e) => ({ tool: e.name, line: e.name === 'lookupRefere
 export const transportTo = (url, model, fetchImpl = globalThis.fetch) => httpTransport(url, fetchImpl, () => (model ? { model } : {}));
 
 /**
- * The cases that a model answered which the run is not on, unless the API reported a fallback to one that has a price here: such
+ * The cases that a model answered which the run is not on, unless the API reported a fallback to one that may take it over (TAKES_OVER): such
  * a run would be priced and read as another model's. @param {any[]} records @param {string} model @returns {string[]}
  */
 export const answeredByOthers = (records, model) => records.filter((r) => r.models?.some((/** @type {string} */ m) => m !== model && !(r.fallback && (TAKES_OVER[model] ?? Object.keys(PRICES)).includes(m)))).map((r) => `${r.id} (${r.models.join(', ')})`);
