@@ -192,7 +192,7 @@ export function cornerAction(layer, selection, distance = 20) {
       const seg = segmentsOf(path).find((s) => s.type === 'line' && ids.includes(P[s.start].id) && ids.includes(P[s.end].id));
       if (seg) return { op: 'joinCorner', args: { ids: [P[seg.start].id, P[seg.end].id] } };
     }
-    return { error: 'the two nodes are not neighbours on a straight line; select the two nodes of a split corner' };
+    return { error: 'the two nodes are not neighbors on a straight line; select the two nodes of a split corner' };
   }
   return null;
 }

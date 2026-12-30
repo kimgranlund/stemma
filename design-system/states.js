@@ -117,12 +117,12 @@ export function mountStates(root) {
       const figure = document.createElement('figure');
       figure.dataset.appearance = mode;
       figure.innerHTML = '<div aria-hidden="true"></div><figcaption></figcaption>';
-      figure.lastElementChild.textContent = forced.matches ? 'System forced colours' : appearances[mode];
+      figure.lastElementChild.textContent = forced.matches ? 'System forced colors' : appearances[mode];
       freeze(figure.firstElementChild, mode, html);
       return figure;
     }));
     get('.state-note').textContent = 'Frozen details at interface size. Stepping leaves the live example alone. ' +
-      (forced.matches ? 'Your system colours take precedence.' : 'The final preview applies the editor’s forced colour rules. System settings can change the result.');
+      (forced.matches ? 'Your system colors take precedence.' : 'The final preview applies the editor’s forced color rules. System settings can change the result.');
     const result = get('.state-result');
     const labels = ['Focus', ...routes[current].labels];
     result.innerHTML = get('[data-mask]').checked

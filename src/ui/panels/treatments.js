@@ -9,6 +9,7 @@
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
 import { fieldValue } from './solid.js';
+import { didNotOpen } from '../didNotOpen.js';
 
 /** A treatment type as a designer names it: inkTrap reads "Ink trap". */
 export const typeName = (/** @type {string | null} */ type) => (type ? type[0].toUpperCase() + type.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`) : '');
@@ -86,7 +87,7 @@ export default {
       if (stopped) return;
       el.textContent = '';
       dispose = render(() => Panel(html.define({ For, Show })), el);
-    }, (err) => { if (!stopped) el.textContent = `The Cuts pane could not load: ${err.message}`; });
+    }, (err) => { if (!stopped) el.textContent = didNotOpen('Cuts', err); });
     return () => { stopped = true; dispose?.(); };
 
     /** @param {any} tpl */
@@ -214,7 +215,7 @@ export default {
         dropPreview();
         // act throws a surface refusal at once, so the promise wraps the call to catch it with the rest.
         new Promise((ok) => ok(session.act('apply', { treatment: 'inkTrap', ids: [where] }))).then(
-          (r) => tell(r.proposal ? { text: `Proposed an ink trap at ${where}; accept it in Decisions.` } : r.traps ? { text: `Ink trap added at ${where}.` } : { text: r.skipped?.[0]?.reason ?? 'Not added.', warn: true }),
+          (r) => tell(r.proposal ? { text: `Proposed an ink trap at ${where}; accept it in Proposals.` } : r.traps ? { text: `Ink trap added at ${where}.` } : { text: r.skipped?.[0]?.reason ?? 'Not added.', warn: true }),
           (err) => tell({ text: err.message, warn: true }));
       };
 

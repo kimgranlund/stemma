@@ -200,7 +200,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         more = ev.more === true;
         if (reply) diagnostics?.chat.reply(reply.raw);
         reply = null;
-        if (ev.stopReason === 'max_tokens') line('attached', 'This answer was cut off at its longest length.');
+        if (ev.stopReason === 'max_tokens') line('attached', 'This answer stopped at its longest length. What is here is kept. Continue goes on from here.');
         endTrace(); turnFont = null;
       }
     },
@@ -572,7 +572,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
+  // An Enter that confirms a word being composed (Japanese, Chinese) is not a send. Where a browser ends the composition before the key, only
+  // keyCode 229 tells it (developer.mozilla.org/en-US/docs/Web/API/Element/keydown_event, checked 30 December 2026).
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } }, { signal });
   // Send and Stop are one button (type="button", so no click submits the form by itself): while
   // a turn runs a click stops it, and the CSS draws the stop mark. The second click of a
   // double-click is ignored, so a double-click on Send does not stop its own turn and one on Stop

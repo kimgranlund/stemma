@@ -7,7 +7,7 @@ import { raiseShoulder } from './review.js';
 
 export const appearances = {
   light: 'Light', dark: 'Dark', 'light-more': 'Light · More contrast',
-  'dark-more': 'Dark · More contrast', system: 'Forced colour rules',
+  'dark-more': 'Dark · More contrast', system: 'Forced color rules',
 };
 
 const styles = new Map();

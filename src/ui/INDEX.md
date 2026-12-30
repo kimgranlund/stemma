@@ -17,6 +17,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `dialogUndo.js` | Undo and redo in the text fields of an open dialog, done by the app (issue #1132; docs/design/bezier-editor-spec.md, 26 December 2026). |
+| `didNotOpen.js` | What a pane says in its own place when it could not be drawn (docs/voice.md): what went wrong, what is kept, what to do next. |
 | `favicon.svg` |  |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma icon (Kim's pick in the round 3 screens exploration) holding Save, Open… and Export…, a window for each of the last two … |
 | `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |
@@ -35,7 +36,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `presence.js` | Presence marks (docs/design/ui-components.md, "Glyph cells", decisions of 21 December 2026; Kim's option A on card 3 of docs/design/noise-ui-study.md): what the chat's last answer … |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
 | `product.json` | The product's own texts: the main page's head, the picture a shared link shows, and the sentences that stand in the other pages, the README with its pictures, the intent and the … |
-| `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
+| `proposalsPanel.js` | The Proposals tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
 | `recentFinds.js` | The Find pane's recent lines (docs/design/screen-layout.md, 2026-12-18): the last finds run there, newest first, as rows that fill the field, like the examples below them. |
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
@@ -46,7 +47,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `sectionImage.js` | A picture of a section of the app as it is on screen (issue #1091), the whole of it where it scrolls. |
 | `share-card.png` |  |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
-| `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
+| `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Proposals tab: what the person approves, shown before they click. |
 | `stemma.svg` |  |
 | `theme.js` | The theme the person chose in the File menu: System, Light or Dark (docs/design/ui-colors.md, decision of 21 December 2026; Kim's option A on card 4 of … |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |

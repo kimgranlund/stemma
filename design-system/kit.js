@@ -42,7 +42,7 @@ const sheets = {
   },
   accept: {
     ...controls.accept, parts: 'The primary button keeps its focus gap and height beside Reject. The row uses the smaller interface text.',
-    rule: 'In the editor, Decisions stays open. The specimen returns to the chat card so you can inspect the result.',
+    rule: 'In the editor, Proposals stays open. The specimen returns to the chat card so you can inspect the result.',
   },
   undo: {
     ...controls.undo, parts: 'The text button belongs to the decided card. A message takes its place when another edit blocks reversal.',
@@ -101,7 +101,7 @@ export function mountKit(root) {
           <dl>
             <dt>Parts</dt><dd data-parts></dd>
             <dt>Keyboard</dt><dd data-keys></dd>
-            <dt>Behaviour</dt><dd data-rule></dd>
+            <dt>Behavior</dt><dd data-rule></dd>
             <dt>Binding</dt><dd><a href="#inventory" data-foundation></a> · <a data-file></a></dd>
           </dl>
           <table>

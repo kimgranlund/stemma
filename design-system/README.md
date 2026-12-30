@@ -205,7 +205,7 @@ Copy link records the case, master, theme choice, surface and step. The guide re
 | Point deleted | The required inner point is gone. No edit applies and the deletion remains. |
 | Two glyphs | Only the advance width of o changes from 600 to 690. Undo restores 600 and keeps the deletion in n. |
 
-The guide hosts the real chat card and Decisions list inline. It returns to Chat after a decision so you can inspect the outcome. The editor stays on the Decisions tab. The case picker, master switch, history strip and buttons to add and undo a later move belong to the guide. The example deliberately asks for review of a small edit, which the agent could normally apply directly. The command is a type sample. The guide makes no claims about compiled fonts, the shell, MCP, or identity assets outside the tracked editor.
+The guide hosts the real chat card and Proposals list inline. It returns to Chat after a decision so you can inspect the outcome. The editor stays on the Proposals tab. The case picker, master switch, history strip and buttons to add and undo a later move belong to the guide. The example deliberately asks for review of a small edit, which the agent could normally apply directly. The command is a type sample. The guide makes no claims about compiled fonts, the shell, MCP, or identity assets outside the tracked editor.
 
 ## Inspect a control
 

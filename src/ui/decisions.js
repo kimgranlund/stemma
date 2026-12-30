@@ -4,7 +4,7 @@
 // A decision is an open proposal or export ($p id) that waits for the person.
 // The tracker reads the session's own records (open proposals and exports, the
 // log of commits, the undo and redo stacks) and never changes them, so a
-// decision closed from the card, the Decisions tab, the CLI or the agent ends
+// decision closed from the card, the Proposals tab, the CLI or the agent ends
 // the same way. No DOM here: this runs in Node tests.
 //
 //   const t = createDecisionTracker(session);
@@ -62,7 +62,7 @@ export function createDecisionTracker(session) {
     const st = s();
     const log = st.log;
     // Proposals saved with a project come back when it opens (src/store/files.js).
-    // They wait in the Decisions tab; a full card in the chat would be news they are not.
+    // They wait in the Proposals tab; a full card in the chat would be news they are not.
     for (let i = logSeen; i < log.length; i++) {
       const e = log[i];
       if (e.tool === 'open') {
@@ -125,7 +125,7 @@ export function createDecisionTracker(session) {
   function line(c, status) {
     const glyphs = (list) => list.join(', ');
     switch (status) {
-      case 'open': return `Decision: ${c.why}`;
+      case 'open': return `Proposal: ${c.why}`;
       case 'decided': return `Decided: ${c.why}`;
       case 'partial': return `Decided for ${glyphs(c.accepted)}: ${c.why} (${glyphs(c.left)} left out)`;
       case 'stale': return `Not applied: ${c.why} (its glyphs were changed or deleted since)`;
@@ -155,7 +155,7 @@ export function createDecisionTracker(session) {
 
 /**
  * The agent's own proposal (an edit, an export or a skill file) that the person is about to settle
- * from a card or the Decisions tab: { id, why, kind, confirm }, read before the click changes
+ * from a card or the Proposals tab: { id, why, kind, confirm }, read before the click changes
  * anything, or null when the person proposed it themselves (a script, the CLI, a pane).
  * @param {any} session
  * @param {string} id

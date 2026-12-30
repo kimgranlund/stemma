@@ -123,6 +123,7 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 | `spacing.css` |  |
 | `spacing.js` | Two real Spacing panes. |
 | `specimens.js` | Operate the editor's controls on an independent sample. |
+| `spelling.js` | The guide is in American spelling (docs/voice.md). |
 | `state-host-check.mjs` | Drive the live example and the running editor with the same keys. |
 | `state-matrix.js` | Compare only combinations the control can enter. |
 | `state-proofs.js` | Use the editor's cascade inside each inert proof. |

@@ -4,6 +4,7 @@ import { LENGTHS } from '../src/ui/uiGeometry.js';
 import { TOKENS } from '../src/ui/uiMaterial.js';
 import { PANELS } from '../src/ui/panels/index.js';
 import { uiManifest } from '../src/ui/uiManifest.js';
+import { inGuideSpelling } from './spelling.js';
 
 const css = 'src/app.css';
 const geometry = 'src/ui/uiGeometry.js';
@@ -86,7 +87,7 @@ async function entries() {
   }
   const masks = app.matchAll(/^\.icon-([\w-]+)\s*\{\s*--icon: url\(vendor\/phosphor\/([\w-]+\.svg)\)/gm);
   return [
-    ...family('Colour', COLORS, 'src/ui/uiColors.js'),
+    ...family('Color', COLORS, 'src/ui/uiColors.js'),
     ...family('Geometry', LENGTHS, geometry),
     ...family('Material', TOKENS, material),
     ...Array.from(masks, ([, id, file]) => ({
@@ -173,7 +174,7 @@ export async function mountInventory(root) {
     <div class="inventory-tools">
       <input type="search" aria-label="Search inventory" placeholder="Search names, values or uses">
       <select aria-label="Inventory type">
-        <option>All</option><option>Colour</option><option>Geometry</option><option>Material</option><option>Icon</option><option>Review gaps</option>
+        <option>All</option><option>Color</option><option>Geometry</option><option>Material</option><option>Icon</option><option>Review gaps</option>
       </select>
       <span role="status"></span>
     </div>
@@ -189,7 +190,7 @@ export async function mountInventory(root) {
   empty.textContent = 'No matches. Try a different term or type.';
   list.append(...rows, empty);
   function filter() {
-    const query = search.value.trim().toLowerCase();
+    const query = inGuideSpelling(search.value.trim().toLowerCase());
     const words = query.split(/\s+/);
     const exact = rows.some(row => row.dataset.foundation === query);
     let count = 0;

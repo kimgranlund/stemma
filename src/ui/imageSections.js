@@ -15,7 +15,7 @@ export const IMAGE_SECTIONS = [
   { id: 'selection', label: 'Selection', words: ['inspector'], find: '#inspector', open: 'open the Selection pane' },
   { id: 'find', label: 'Find', words: ['find pane', 'command line'], find: '.pane-body:has(> [data-pane="find"]:not([hidden]))', open: 'open the Find pane' },
   { id: 'info', label: 'Info', words: ['numbers', 'selection numbers'], find: '#info', open: 'open the left pane' },
-  { id: 'decisions', label: 'Decisions', words: ['proposals'], find: '#panel-decisions', open: 'open the Decisions tab' },
+  { id: 'decisions', label: 'Proposals', words: ['decisions'], find: '#panel-decisions', open: 'open the Proposals tab' },
   { id: 'changes', label: 'Changes', words: ['undo steps', 'history'], find: '#panel-changes', open: 'open the Changes tab' },
   { id: 'problems', label: 'Problems', words: ['problem list'], find: '#panel-problems', open: 'open the Problems tab' },
   { id: 'window', label: 'The whole window', words: ['app', 'screen', 'everything', 'whole window'], find: 'body', open: '', asSeen: true },

@@ -132,7 +132,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     // a dialog neither ends nor drops the path (issue #1128), and presses no control either.
     // An open popover (the Proof bar's Samples) takes this Escape for itself (src/ui/samplesPopover.js); the draft stays.
     if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open')) return;
-    if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) cancel('Pen: draft cancelled'); }
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) cancel('Pen: draft canceled'); }
     // Enter on a control reached by the keyboard presses the control (issue #396), and with no letter canvas in view it
     // draws nothing (canvasKey, issue #950; the Select tool keeps a refused one from the browser); the draft waits.
     else if (e.key === 'Enter' && !onKeyboardControl(e.target) && editingInView(s())) { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) finish(false); }

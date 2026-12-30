@@ -63,6 +63,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `designspaceNumbers.test.js` | What stands in for a number of a designspace that is none, and what is kept (src/store/designspaceNumbers.js, #917). |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `dialogUndo.test.js` | The history of a dialog's text field (src/ui/dialogUndo.js, issue #1132): what one step is, in each order the browsers send their events. |
+| `didNotOpen.test.js` | What a pane that could not be drawn says, and that the Problems list hears of it (src/ui/didNotOpen.js). |
 | `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
@@ -106,6 +107,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `goOn.test.js` | A long request goes in steps (docs/design/model-gateway.md): a cut answer is asked for again, and Continue goes on from a summary. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `guideSpelling.test.js` | The guide's search in either spelling (design-system/spelling.js). |
 | `handKept.test.js` | system redraw n keeps what was changed by hand on n (src/agent/handKept.js, redrawInPlace.js; docs/design/glyph-creation.md, 26 December 2026). |
 | `handleBalance.test.js` | One curve's handles in two weights, side by side (#1138): measure handleBalance (src/measure/index.js). |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |

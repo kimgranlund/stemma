@@ -777,19 +777,15 @@ const otherApps = {
 /** Kim's list of words that are never used, and profanity by its common roots. */
 const NEVER = /\b(?:seamless\w*|powerful\w*|revolutionary|intelligent\w*|magic(?:al\w*)?|effortless\w*|cutting[- ]edge|world[- ]class|unleash\w*|AI[- ]powered|fuck\w*|(?:bull)?shit\w*|(?:god)?damn(?:ed)?|crap(?:py)?)\b/i;
 /** A spelling that is British alone, as far as these texts use one. Not a list of all: "towards" is used in both. */
-const BRITISH = /(?<![#\w]|--)(?:(?:multi|re|un|dis)?colour\w*|grey\w*|(?:off-?|re)?centre[sd]?|(?:re)?centring|licence[sd]?|behaviours?|neighbour\w*|(?:un)?favour\w*|(?:un)?flavour\w*|honour\w*|cancell(?:ed|ing)|(?:un|re)?labell(?:ed|ing)|(?:un|re)?modell(?:ed|ing)|travell\w+|catalogue[sd]?|judgements?|artefacts?|mitre[sd]?|mitring|storeys?|maths|misspelt|spelt|learnt|whilst|(?:kilo|milli|centi)?metres?|fibres?|theatres?|defence|offence|ageing|programmes?|(?:un|re|de)?(?:normal|optim|organ|recogn|minim|maxim|initial|custom|emphas|summar|general|visual|special|standard|synchron|apolog|random|categor|symbol|equal|final|harmon|priorit|real|raster|vector|styl)is(?:e[sdr]?|ing|ation)|analys(?:e[d]?|ing))\b/i;
+const BRITISH = /(?<![#\w]|--)(?:(?:multi|re|un|dis)?colour\w*|grey\w*|(?:off-?|re)?centre(?:[sd]|-?lines?)?|(?:re)?centring|licence[sd]?|behaviours?|neighbour\w*|(?:un)?favour\w*|(?:un)?flavour\w*|honour\w*|cancell(?:ed|ing)|(?:un|re)?labell(?:ed|ing)|(?:un|re)?modell(?:ed|ing)|travell\w+|catalogue[sd]?|judgements?|artefacts?|mitre[sd]?|mitring|storeys?|maths|misspelt|spelt|learnt|whilst|(?:kilo|milli|centi)?metres?|fibres?|theatres?|defence|offence|ageing|programmes?|(?:un|re|de)?(?:normal|optim|organ|recogn|minim|maxim|initial|custom|emphas|summar|general|visual|special|standard|synchron|apolog|random|categor|symbol|equal|final|harmon|priorit|real|raster|vector|styl)is(?:e[sdr]?|ing|ation)|analys(?:e[d]?|ing))\b/i;
 /** Texts whose spelling waits, by the start of their key, each with its reason; one goes from this list with the change that mends it. */
 const SPELLING_WAITS = [
-  ['src/ui/', 'the interface, with Codex'],
-  ['src/canvas/', 'the same'],
   ['src/skills/builtin/stylistic-set.md', 'a single-storey a: what the agent reads, so with its next run (X10, #1312)'],
-  ['design-system/', 'the guide, with Codex'],
-  ['index.html', 'the editor, with Codex'],
   ['docs/INTENT.md', "a principle's wording is Kim's to change"],
 ];
 /** The words of a line without what no reader sees: code in backticks, link targets, and the attributes that hold names. */
 const spokenWords = (/** @type {string} */ text) => text.replace(/`[^`\n]*`/g, ' ').replace(/\]\([^)\s]*\)/g, '] ').replace(/https?:\/\/\S+/g, ' ')
-  .replace(/\s(?:class|id|href|src|for|name|value|aria-(?:labelledby|describedby|controls)|data-[\w-]+)=(?:"[^"]*"|'[^']*'|…)/g, ' ');
+  .replace(/\s(?:class|id|href|src|for|name|value|aria-(?:labelledby|describedby|controls)|data-[\w-]+)=(?:"[^"]*"|'[^']*'|…)/g, ' ').replace(/\sdata-[\w-]+/g, ' ');
 
 const voice = {
   name: 'voice',
@@ -803,13 +799,13 @@ const voice = {
   }),
   bad: {
     labels: [{ key: 'op x', text: 'Magically mend the outline.' }, { key: 'op y', text: "Set a glyph's colour label." }, { key: 'scheme x', text: 'The parts of a two-storey g.' }, { key: 'concept treatment:x', text: "Cuts along the stroke's centre line." }],
-    strings: proseStrings("// a powerful comment is fine\nshow('A seamless join of two strokes');\nconst id = 'magic';\nshow('Neighbours of the glyph wait');\n").map((x) => ({ key: x.text.startsWith('A seam') ? 'text src/ui/x.js' : 'text src/ui/fine.js', text: x.text })),
-    pages: [['A powerful editor'], ['AI-powered drawing'], ['the damned node'], ['Set the colour'], ['Grey lines'], ['the centre line'], ['off-centre'], ['its neighbouring nodes'], ['a labelled step'], ['Your judgement'], ['It recognises a stem'], ['[UI colours](docs/ui-colors.md)'], ['two-colour'], ['an unmodelled value'], ['CFF-flavoured'], ['a world class editor'],
-      ['its favourite nodes', 'text src/skills/builtin/x.md'], ['a labelled handle', 'text src/tools/x.js'], ['not neighbouring corners', 'text src/core/x.js'], ['mitred corners', 'text src/ops/x.js'], ['stylised letterforms', 'text src/vocab/x.js'], ['currency, maths', 'text src/data/x.js'], ['a grey canvas', 'text src/canvas/x.js'],
-      ['a color, gray, the center, a neighbor, labeled, towards, two analyses; var(--colour) and `--colour` in [a page](docs/colour.md); <a class="colour" href="#colour" aria-labelledby="t">Type</a>', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
+    strings: proseStrings("// a powerful comment is fine\nshow('A seamless join of two strokes');\nconst id = 'magic';\nshow('Neighbours of the glyph wait');\n").map((x) => ({ key: x.text.startsWith('A seam') ? 'text src/ui/x.js' : 'text src/ui/y.js', text: x.text })),
+    pages: [['A powerful editor'], ['AI-powered drawing'], ['the damned node'], ['Set the colour'], ['Grey lines'], ['the centre line'], ['a centreline'], ['off-centre'], ['its neighbouring nodes'], ['a labelled step'], ['Your judgement'], ['It recognises a stem'], ['[UI colours](docs/ui-colors.md)'], ['two-colour'], ['an unmodelled value'], ['CFF-flavoured'], ['a world class editor'],
+      ['its favourite nodes', 'text src/skills/builtin/x.md'], ['a labelled handle', 'text src/tools/x.js'], ['not neighbouring corners', 'text src/core/x.js'], ['mitred corners', 'text src/ops/x.js'], ['stylised letterforms', 'text src/vocab/x.js'], ['currency, maths', 'text src/data/x.js'], ['a grey canvas', 'text src/canvas/x.js'], ['a single-storey a', 'text src/skills/builtin/stylistic-set.md'],
+      ['a color, gray, the center, a neighbor, labeled, towards, two analyses; var(--colour) and `--colour` in [a page](docs/colour.md); <a class="colour" href="#colour" aria-labelledby="t" data-spacing-neighbours>Type</a>', 'fine']].map(([text, key], i) => ({ key: key ?? `page ${i}`, text })),
   },
   exact: true,
-  expect: ['op x', 'op y', 'scheme x', 'concept treatment:x', 'text src/ui/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15', 'text src/skills/builtin/x.md', 'text src/tools/x.js', 'text src/core/x.js', 'text src/ops/x.js', 'text src/vocab/x.js', 'text src/data/x.js'],
+  expect: ['op x', 'op y', 'scheme x', 'concept treatment:x', 'text src/ui/x.js', 'text src/ui/y.js', 'text src/canvas/x.js', 'page 0', 'page 1', 'page 2', 'page 3', 'page 4', 'page 5', 'page 6', 'page 7', 'page 8', 'page 9', 'page 10', 'page 11', 'page 12', 'page 13', 'page 14', 'page 15', 'page 16', 'text src/skills/builtin/x.md', 'text src/tools/x.js', 'text src/core/x.js', 'text src/ops/x.js', 'text src/vocab/x.js', 'text src/data/x.js'],
 };
 
 /** Object keys written as `name:` in code (comments left out), as glossary entries. */

@@ -169,7 +169,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   function exportAs(key, woff2) {
     if (Object.hasOwn(IMAGES, key)) {
       const { label, every } = IMAGES[/** @type {keyof typeof IMAGES} */ (key)];
-      return exportImages(every).catch((error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(label.replace(' (zip)', '')), error }); });
+      return exportImages(every).catch((error) => { status(`The images were not exported: ${error.message}`); onFailed({ ...exportOf(label.replace(' (zip)', '')), error }); });
     }
     return run(() => noted(project({ action: 'export', format: key, direct: true, ...(woff2 ? { woff2 } : {}) }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(woff2 ? files.formats[key].label.replace(/\(\.[ot]tf\)/, '(.woff2)') : files.formats[key].label));
   }
@@ -431,7 +431,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       for (const r of radios()) {
         r.checked = r.value === theme.get();
         const row = /** @type {HTMLElement} */ (r.closest('label'));
-        row.title = forced ? `${row.dataset.title}. Forced colours are on, so the colours of your computer show until they end` : `${row.dataset.title}`;
+        row.title = forced ? `${row.dataset.title}. Forced colors are on, so the colors of your computer show until they end` : `${row.dataset.title}`;
       }
     };
     showTheme();

@@ -135,7 +135,7 @@ const read = (page) => page.evaluate(() => {
   check((await read(page)).classes === '', 'Home chooses nothing');
   await page.keyboard.press('Escape');
 
-  // Forced colours: the OS paints the chrome in its system colours, so a chosen Light on a dark OS is set aside and
+  // Forced colors: the OS paints the chrome in its system colours, so a chosen Light on a dark OS is set aside and
   // the canvas outline keeps its contrast on the black Canvas.
   await page.evaluate(() => localStorage.setItem('stemma.theme.v1', 'light'));
   await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'active' });
@@ -154,14 +154,14 @@ const read = (page) => page.evaluate(() => {
   check(fc.classes === '' && fc.ratio >= 3, `in forced colours a chosen Light is set aside: the outline ${fc.outline} on ${fc.ground} is ${fc.ratio}:1 (classes ${fc.classes || 'none'})`);
   await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
   const forcedTitle = await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="light"]').closest('label').title);
-  check(/Forced colours are on/.test(forcedTitle), `the theme rows say forced colours are on (${forcedTitle})`);
+  check(/Forced colors are on/.test(forcedTitle), `the theme rows say forced colors are on (${forcedTitle})`);
   await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = false; });
   await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'none' });
   await page.waitForFunction(() => document.documentElement.classList.contains('light'), null, { timeout: 2000 }).catch(() => {});
   check((await page.evaluate(() => document.documentElement.className)) === 'light', 'the chosen Light comes back when forced colours end');
 
   // A choice in another tab of this browser reaches this one (the storage event).
-  check(!/Forced colours/.test(await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="light"]').closest('label').title)), 'the rows stop saying so when forced colours end');
+  check(!/Forced colors/.test(await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="light"]').closest('label').title)), 'the rows stop saying so when forced colours end');
   await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; }); // left open while the other tab chooses
   const tab = await context.newPage();
   await tab.goto(url);

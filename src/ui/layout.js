@@ -8,6 +8,7 @@
 import { childController } from './redraw.js';
 import { nextIndex, modified } from './controls.js';
 import { pageStorage } from '../core/pageStorage.js';
+import { didNotOpen } from './didNotOpen.js';
 
 /** Each pane's range, start width and slim width (the width an undragged pane takes in a slim fit, paneFit). */
 export const PANES = {
@@ -26,7 +27,7 @@ export const TABS = ['chat', 'decisions', 'changes', 'problems'];
 /** What each right-pane tab shows, for the UI manifest. */
 export const TAB_INFO = {
   chat: { label: 'Chat', title: 'The conversation with the agent and the command line' },
-  decisions: { label: 'Decisions', title: 'Open edit, export and skill proposals, each with Accept and Reject' },
+  decisions: { label: 'Proposals', title: 'Open edit, export and skill proposals, each with Accept and Reject' },
   changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
   problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
 };
@@ -249,8 +250,7 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       stop = p.mount(bodies[name], { ...panelContext, storage, subpane, onSubpane, head, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
     } catch (err) {
       // One broken panel must not stop the app or every reload that restores it.
-      console.error(`panel ${name}: mount failed`, err);
-      bodies[name].textContent = 'This panel failed to open. The error is in the console.';
+      bodies[name].textContent = didNotOpen(p.label, err);
       heads[name].count.textContent = ''; heads[name].actions.textContent = '';
       return;
     }

@@ -230,7 +230,7 @@ async function keyboard(page) {
   const pane = await page.locator('#right-pane').boundingBox();
   check(await agentRail.getAttribute('aria-orientation') === 'vertical' && Math.abs(column.x + column.width - pane.x - pane.width) < 2, 'Agent tabs form a rail at the right edge');
   let bottom = column.y;
-  for (const label of ['Chat', 'Decisions', 'Changes', 'Problems']) {
+  for (const label of ['Chat', 'Proposals', 'Changes', 'Problems']) {
     const button = agentRail.getByRole('tab', { name: new RegExp('^' + label) });
     const box = await button.boundingBox();
     check(await button.getAttribute('title') === label && await button.locator('.icon').isVisible() && box.width === box.height && box.y >= bottom, label + ' has a named square icon button');

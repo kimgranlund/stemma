@@ -46,7 +46,7 @@ export async function mountTrace(root, theme) {
         ${Object.entries(modes).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
       </select></label>
     </div>
-    <p>Follow each material to its colour role and palette value. The numbers compare label contrast with Stemma’s minimum in APCA |Lc|.</p>
+    <p>Follow each material to its color role and palette value. The numbers compare label contrast with Stemma’s minimum in APCA |Lc|.</p>
     <div class="trace-results" aria-live="polite"></div>
     <div class="sources"><a href="?control=apply.360#controls">Try Apply</a><a href="../src/ui/uiColors.js">Contrast rules</a><a href="./trace-check.mjs">Pointer checks</a></div>`;
   const select = root.querySelector('select');
@@ -67,7 +67,7 @@ export async function mountTrace(root, theme) {
     const distances = separation(environments, mode).map(({ label, distance }) =>
       `${label} ${distance.toFixed(2)}${distance < minimum ? ' (below minimum)' : ''}`);
     root.querySelector('.trace-results').innerHTML = `
-      <p>${modes[mode]} · sRGB source values for ${link('--on-solid')} → ${link(ink)} on each fill. ${theme.forced() ? 'Forced colours can replace the samples.' : ''}</p>
+      <p>${modes[mode]} · sRGB source values for ${link('--on-solid')} → ${link(ink)} on each fill. ${theme.forced() ? 'Forced colors can replace the samples.' : ''}</p>
       <div class="trace-fills">${fills.join('')}</div>
       <h3>Selection and proposal marks</h3>
       <div class="trace-marks" style="background:${paint(env, '--bg')};color:${paint(env, '--ink')}">

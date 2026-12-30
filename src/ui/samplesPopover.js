@@ -11,6 +11,7 @@
 // that the canvas's Escape does not run as well.
 
 import samples from './panels/samples.js';
+import { didNotOpen } from './didNotOpen.js';
 
 /** The popover's id, which the Proof bar's Samples button targets. */
 export const SAMPLES_POPOVER = 'samples-popover';
@@ -121,8 +122,7 @@ export function mountSamplesPopover({ session, ui, root = document }) {
       stop = typeof stops === 'function' ? stops : null;
       focusFirst();
     } catch (err) {
-      console.error('samples: mount failed', err);
-      body.textContent = 'Samples failed to open. The error is in the console.';
+      body.textContent = didNotOpen('Samples', err);
     }
   }, { signal });
   // Samples belong to the Proof scene: when no half shows Proof any more (the agent's view, the CLI's scene, a key),

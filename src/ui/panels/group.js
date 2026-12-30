@@ -9,6 +9,7 @@
 // Masters on its Zones tab, and the open tab is what the page reports to the agent.
 
 import { nextIndex, modified } from '../controls.js';
+import { didNotOpen } from '../didNotOpen.js';
 
 const TABS_KEY = 'stemma.panelTabs.v1';
 const FOLDS_KEY = 'stemma.panelFolds.v1';
@@ -100,8 +101,7 @@ export function groupPanel({ id, label, icon, title, railGroup, layout, subpanes
         try {
           stops.set(sub.id, sub.mount(body, { ...ctx, head }) ?? null);
         } catch (err) {
-          console.error(`panel ${sub.id}: mount failed`, err);
-          body.textContent = `${sub.label} failed to open. The error is in the console.`;
+          body.textContent = didNotOpen(sub.label, err);
           head?.setCount(''); if (head) head.actions.textContent = '';
         }
       };

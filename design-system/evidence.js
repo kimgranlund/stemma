@@ -34,7 +34,7 @@ export async function mountEvidence() {
     byId('checked-at').textContent = 'Checked ' + date(record.checkedAt);
     byId('engines').textContent = 'Chromium ' + record.browsers.Chromium + '\nWebKit ' + record.browsers.WebKit;
     byId('review-scope').textContent = 'Both browsers reopened the moved point and changed glyph from copied links in fresh sessions.';
-    byId('review-detail').textContent = 'The checks covered keyboard recovery and a 320 px viewport. The ring check emulated reduced motion, higher contrast and forced colours. Physical devices and assistive technology remain untested. Built ' + date(record.builtAt) + '.';
+    byId('review-detail').textContent = 'The checks covered keyboard recovery and a 320 px viewport. The ring check emulated reduced motion, higher contrast and forced colors. Physical devices and assistive technology remain untested. Built ' + date(record.builtAt) + '.';
   } else {
     byId('review-detail').textContent = (record.state === 'stale'
       ? 'Files changed after verification. '

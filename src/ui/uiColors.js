@@ -73,7 +73,7 @@ export const COLORS = [
   // floor: in light and dark the family's deeper solid, where its own step 9 leaves white at 3.3 to 4.0:1.
   ['--agent-solid', { light: 'secondary-solid-hover', dark: 'secondary-solid-active', 'light-contrast': 'secondary-solid', 'dark-contrast': 'secondary-solid' }, 'the agent as a fill: its note numbers'],
   ['--agent-ink', 'secondary-on-solid', 'text on the agent’s fill'],
-  ['--unsaved-dot', 'amber-9', 'the amber centre of both the first-save and unsaved changes dots'],
+  ['--unsaved-dot', 'amber-9', 'the amber center of both the first-save and unsaved changes dots'],
   ['--unsaved-edge', { light: 'fg', dark: 'amber-9' }, 'the visible edge of both unsaved dots on the header'],
   ['--warn', 'warning-fg', 'warnings as text and as marks'],
   ['--alert', { light: 'critical-solid-hover', dark: 'critical-solid-active', 'light-contrast': 'critical-solid', 'dark-contrast': 'critical-solid' }, 'the count on the Problems bell'],
@@ -174,7 +174,7 @@ export const DISTINCT = [
   ['--selection', '--outline-stroke', 10, 'a selected node must not read as the outline'],
   ['--selection', '--agent', 10, 'the agent’s selection is told from the designer’s'],
   ['--handle', '--outline-stroke', 10, 'handles stay quieter than the outline'],
-  ['--agent', '--segment-quadratic', 10, 'the inspector never paints in the agent’s colour'],
+  ['--agent', '--segment-quadratic', 10, 'the inspector never paints in the agent’s color'],
   ['--segment-line', '--segment-cubic', 10, 'the inspector’s kinds are told apart'],
   ['--segment-cubic', '--segment-quadratic', 10, 'the inspector’s kinds are told apart'],
   ['--segment-line', '--segment-quadratic', 10, 'the inspector’s kinds are told apart'],
@@ -204,8 +204,8 @@ export const STATES = [
  * @type {readonly { selector: string, token: string, alpha: number, more?: number, lc?: number, de?: number, why: string }[]}
  */
 export const DIMMED = [
-  { selector: '.context', token: '--ink', alpha: 0.18, de: 10, why: 'the neighbours of the glyph in view: present, never competing' },
-  { selector: '.context.solid', token: '--ink', alpha: 0.82, more: 1, lc: 60, why: 'neighbours drawn solid' },
+  { selector: '.context', token: '--ink', alpha: 0.18, de: 10, why: 'the neighbors of the glyph in view: present, never competing' },
+  { selector: '.context.solid', token: '--ink', alpha: 0.82, more: 1, lc: 60, why: 'neighbors drawn solid' },
   { selector: '.context.midpoint', token: '--ink', alpha: 0.5, more: 1, lc: 30, why: 'a segment’s midpoint mark' },
   { selector: '.context.midpoint.collapsed', token: '--highlight', alpha: 0.9, lc: 30, why: 'a collapsed midpoint (4 px)' },
   { selector: '.outline.live', token: '--outline-stroke', alpha: 0.18, de: 10, why: 'the filled preview of a live treatment' },
@@ -264,7 +264,7 @@ export function colorsCss() {
   const line = (/** @type {string} */ token, /** @type {Mode} */ mode, indent, what = '') =>
     `${indent}${`${token}:`.padEnd(width + 1)} var(--colors-${roleIn(token, mode)});${what ? ` /* ${what} */` : ''}`;
   const out = [
-    '/* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */',
+    '/* Color tokens: roles of the color system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */',
     ':root {',
     ...COLORS.map(([token, , what]) => line(token, 'light', '  ', what)),
     '}',

@@ -503,8 +503,8 @@ function drawCategories() {
   menu.value = list.some(([value]) => value === was) ? was : '';
 }
 
-// Accepting and rejecting, shared by the Decisions tab and the chat's cards.
-// A decision taken on the agent's own proposal, from a card or the Decisions tab, goes to the
+// Accepting and rejecting, shared by the Proposals tab and the chat's cards.
+// A decision taken on the agent's own proposal, from a card or the Proposals tab, goes to the
 // agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js);
 // a rejected export goes with the next message the person sends.
 function tellAgent(asked, action, result, error) {

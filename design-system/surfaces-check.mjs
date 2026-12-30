@@ -87,7 +87,7 @@ export async function checkSurfaces(browser, base) {
     }
     if (browser.browserType().name() === 'chromium') {
       await guide.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' });
-      await scene.locator('.kicker').filter({ hasText: 'Forced colours' }).waitFor();
+      await scene.locator('.kicker').filter({ hasText: 'Forced colors' }).waitFor();
       assert.equal((await read(palette))[2], 'none');
       assert.ok(await line.isDisabled());
       assert.deepEqual(await size(), first);

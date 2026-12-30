@@ -48,6 +48,13 @@ async function run(browser, scheme, reducedMotion) {
   const held = [];
   await page.route('**/api/messages', (r) => { held.push(r); });
   await page.fill('#chat textarea', 'hello');
+  // The Enter that confirms a composed word sends nothing (#1311): while composing, or as Safari tells it, by keyCode 229 after the composition's end.
+  for (const how of [{ isComposing: true }, { keyCode: 229 }]) await page.locator('#chat textarea').evaluate((el, over) => {
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: over.isComposing ?? false });
+    if (over.keyCode) Object.defineProperty(e, 'keyCode', { value: over.keyCode });
+    el.dispatchEvent(e);
+  }, how);
+  check(await page.inputValue('#chat textarea') === 'hello' && await page.locator('#chat .msg.user').count() === 0, `${tag}: an Enter that confirms a composed word sends nothing`);
   await page.press('#chat textarea', 'Enter');
   await page.waitForFunction(() => document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 });
   const row = page.locator('#chat [data-chat-working]');

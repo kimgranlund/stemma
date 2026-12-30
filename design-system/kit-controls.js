@@ -97,9 +97,9 @@ export const basics = {
     name: 'Segmented control', host: 'Canvas bar', terms: 'master light bold weight scene tool palette pen lasso proof',
     source: 'ui/controls.js', role: '--segment-row', mount: segments,
     purpose: 'Choose one item in a group. Compare a pair of masters with the longer tool and scene selectors.',
-    parts: 'A recessed tray holds one solid segment. Keyboard focus can travel to a neighbour while the original choice stays solid.',
+    parts: 'A recessed tray holds one solid segment. Keyboard focus can travel to a neighbor while the original choice stays solid.',
     keys: 'Tab into the group. Use Left, Right, Home or End to move focus. Press Space or Enter to select.',
-    rule: 'The editor lends the group its keyboard behaviour. Here masters redraw the letter and the other groups describe the choice.',
+    rule: 'The editor lends the group its keyboard behavior. Here masters redraw the letter and the other groups describe the choice.',
     states: [
       ['masters', 'Masters', 'Move focus to Light, then choose it to redraw the sample.'],
       ['tools', 'Tools', 'Select a tool to read what it does in the editor.'],

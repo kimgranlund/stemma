@@ -235,7 +235,7 @@ export function mountReferenceComparison(options) {
           link.textContent = 'SIL Open Font License 1.1';
           const licence = document.createElement('details');
           const summary = document.createElement('summary');
-          summary.textContent = 'Copyright and licence';
+          summary.textContent = 'Copyright and license';
           licence.append(summary, item.credit.notice);
           source.append(' · ', item.credit.designer, ' · ', link);
           card.querySelector('details').append(source, licence);

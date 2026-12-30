@@ -495,7 +495,7 @@ test('corner key: one node splits, the crossover pair rejoins, anything else exp
   const join = cornerAction(r.layer, new Set([twin, 'n5']));
   assert.deepEqual(join, { op: 'joinCorner', args: { ids: ['n5', twin] } });
   assert.deepEqual(xy(apply(r.layer, join.op, join.args).layer), xy(L));
-  assert.match(cornerAction(L, new Set(['n2', 'n5'])).error, /not neighbours/);
+  assert.match(cornerAction(L, new Set(['n2', 'n5'])).error, /not neighbors/);
   assert.equal(cornerAction(L, new Set()), null);
 });
 

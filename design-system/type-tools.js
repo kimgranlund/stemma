@@ -1,5 +1,6 @@
 import { guides, references } from './tool-catalog.js';
 import { mountStudies } from './tool-studies.js';
+import { inGuideSpelling } from './spelling.js';
 
 const entries = [...guides, ...references];
 const studies = {
@@ -123,7 +124,7 @@ export function mountTypeTools() {
       const active = b.textContent === group.value || b.textContent === status.value;
       b.setAttribute('aria-pressed', String(active));
     }
-    const query = normalize(search.value.trim());
+    const query = inGuideSpelling(normalize(search.value.trim()));
     const words = query.split(/\s+/);
     const kind = status.value;
     const subset = kind === 'Guides' ? guides : kind === 'Reference' ? references : null;

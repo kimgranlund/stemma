@@ -1,5 +1,6 @@
 import { reviewParam } from './review.js';
 import { specimen } from './specimens.js';
+import { inGuideSpelling } from './spelling.js';
 
 const byId = id => document.getElementById(id);
 const root = byId('specimen');
@@ -29,30 +30,30 @@ export const controls = {
     states: [['edited', 'After move', 'Undo reverses one move of the outer point.'], ['empty', 'Empty history', 'The icon looks the same when no edit remains.']],
   },
   apply: {
-    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder in decisions',
-    purpose: 'Compare the proposed glyphs before applying an edit. Apply here and Accept in Decisions commit the same proposal.',
-    keys: 'Tab through Apply, Reject and In Decisions. Enter or Space activates the focused action.',
+    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder in proposals decisions',
+    purpose: 'Compare the proposed glyphs before applying an edit. Apply here and Accept in Proposals commit the same proposal.',
+    keys: 'Tab through Apply, Reject and In Proposals. Enter or Space activates the focused action.',
     source: 'ui/decisionCards.js', role: '--solid-face', part: '[data-act=accept]', states: widths,
-    note: 'Chat uses the reading size. Compare how In Decisions wraps as the pane narrows.',
+    note: 'Chat uses the reading size. Compare how In Proposals wraps as the pane narrows.',
   },
   accept: {
-    name: 'Accept', host: 'Decisions', terms: 'apply proposal decision reject button raise shoulder',
-    purpose: 'Decisions lists pending edits without the glyph thumbnails. Accept here and Apply in Chat have the same effect.',
-    keys: 'Tab between Accept and Reject. This guide returns to the chat card after a decision. The editor keeps Decisions open.',
+    name: 'Accept', host: 'Proposals', terms: 'apply proposal decisions reject button raise shoulder',
+    purpose: 'Proposals lists pending edits without the glyph thumbnails. Accept here and Apply in Chat have the same effect.',
+    keys: 'Tab between Accept and Reject. This guide returns to the chat card after a decision. The editor keeps Proposals open.',
     source: 'ui/proposalsPanel.js', role: '--solid-face', part: '[data-accept]', states: widths,
     note: 'The compact interface type changes the text size while the primary action keeps its height.',
   },
   ghost: {
     name: 'Proposal outline', host: 'Canvas', terms: 'ghost selection point preview dashed shoulder agent',
     purpose: 'The dashed line records the original proposal. Moving a point after the proposal arrived changes the solid drawing.',
-    keys: 'Choose a state with Enter or Space. Open the live example to act on the proposal from Chat or Decisions.',
+    keys: 'Choose a state with Enter or Space. Open the live example to act on the proposal from Chat or Proposals.',
     source: 'canvas/render.js', role: '--agent', part: '.ghost',
     states: [['simple', 'Original', 'The proposed outer point is at 575. The blue point starts at 515.'],
       ['moved', 'Point moved', 'The point is now at 525. Applying the relative move reaches 585.']],
   },
   master: {
     name: 'Light / Bold', host: 'Sample master', terms: 'switch weight layer segment',
-    purpose: 'The sample switch restarts the proposal on another master. The theme selector also offers Light, which changes only the interface colours.',
+    purpose: 'The sample switch restarts the proposal on another master. The theme selector also offers Light, which changes only the interface colors.',
     keys: 'Tab to the selected segment. Left and Right move focus. Space or Enter chooses a master.',
     source: 'ui/controls.js', role: '--segment-row', part: '[aria-pressed=true]',
     states: [['bold', 'Bold', 'The outer point starts at 515 units.'], ['light', 'Light', 'The outer point starts at 505 units.']],
@@ -139,7 +140,7 @@ function clear() {
 }
 function filter() {
   const matches = [];
-  const words = search.value.toLowerCase().trim().split(/\s+/);
+  const words = inGuideSpelling(search.value.toLowerCase().trim()).split(/\s+/);
   for (const b of byId('matches').children) {
     const key = b.dataset.control;
     const wordsForPart = (b.textContent + ' ' + controls[key].terms).toLowerCase();

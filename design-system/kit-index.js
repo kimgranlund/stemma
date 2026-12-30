@@ -1,4 +1,5 @@
 // The small drawings are navigation cues. Only the live specimens carry editor measurements.
+import { inGuideSpelling } from './spelling.js';
 const families = [
   ['Actions', ['buttons', 'toolbar'], '<rect x="6" y="6" width="32" height="20" rx="5" class="solid"/><path d="M16 16h12" class="knockout"/><rect x="42" y="6" width="20" height="20" rx="5"/><path d="M48 16h8m-4-4v8"/>'],
   ['Coordinates', ['selection', 'info'], '<rect x="5" y="5" width="58" height="22" rx="5"/><text x="12" y="20">Y</text><text x="29" y="20" class="strong">525</text><path class="tint" d="M54 10v12"/>'],
@@ -48,7 +49,7 @@ export function mountFamilies(root, sheets, open) {
     }
   }
   function filter(value) {
-    const words = value.trim().toLowerCase().split(/\s+/);
+    const words = inGuideSpelling(value.trim().toLowerCase()).split(/\s+/);
     const matches = [];
     for (const group of groups) {
       for (const p of group.parts) {

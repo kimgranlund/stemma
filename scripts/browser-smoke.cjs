@@ -114,10 +114,10 @@ const { openPane } = require('./smoke-panes.cjs');
   // An agent edit applies directly; a propose waits in the panel for Accept.
   const direct = await page.evaluate(() => stemma.run('edit nudge ids=n2 dx=4 dy=0 -- Nudge from the agent'));
   const prop = await page.evaluate(() => stemma.run('propose nudge ids=n3 dx=4 dy=0 -- Widen the stem'));
-  await page.click('#tab-decisions'); // proposals wait in the right pane's Decisions tab
+  await page.click('#tab-decisions'); // proposals wait in the right pane's Proposals tab
   const shown = await page.locator('#proposals [data-accept]').count();
   if (!direct.applied || !prop.proposal || shown !== 1) fail(`edit modes: ${JSON.stringify({ direct, prop, shown })}`);
-  else { await page.click('#proposals [data-accept]'); console.log('ok direct edit applied; proposal accepted from the Decisions tab'); }
+  else { await page.click('#proposals [data-accept]'); console.log('ok direct edit applied; proposal accepted from the Proposals tab'); }
   await page.click('#tab-chat');
 
   // Live ink traps: apply draws the treated outline under the source line, and

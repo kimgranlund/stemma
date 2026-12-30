@@ -146,7 +146,7 @@ export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {
       if (!items.length) return;
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       show();
-    } else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
+    } else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); choose(active); } // as in the composer (src/agent/chatPanel.js)
   }, { signal });
   list.addEventListener('click', (e) => { const li = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[data-i]')); if (li) choose(Number(li.dataset.i)); }, { signal });
   // A click on the backdrop (the dialog element itself, outside its box) closes it.

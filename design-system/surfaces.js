@@ -9,7 +9,7 @@ import { reviewParam } from './review.js';
 const layers = [
   ['canvas', 'Canvas', ':root', 'The canvas is transparent. The page underneath supplies the paper.'],
   ['panel', 'Pinned pane', '.left-pane', 'The pinned inspector meets the drawing at one vertical edge.'],
-  ['field', 'Y field', '.field-in', 'The recess returns to the paper colour. Its stronger edge marks a place to type.'],
+  ['field', 'Y field', '.field-in', 'The recess returns to the paper color. Its stronger edge marks a place to type.'],
   ['apply', 'Held Apply', 'button.primary', 'The held face and border share the active accent. The label stays in the solid ink.'],
   ['floating', 'Floating pane', '.layout.narrow > .left-pane', 'At narrow widths the inspector floats above the drawing. Compare the cast along its right edge.'],
   ['menu', 'View menu', '.menu-items', 'The menu casts a shorter shadow than the floating inspector. The drawing stays at full contrast.'],
@@ -123,11 +123,11 @@ export function mountSurfaces(root) {
       rows += pair('Scrim', '--overlay-backdrop', scrim);
       rows += `<div><dt>sRGB</dt><dd><code>${mix(getComputedStyle(scene).backgroundColor, scrim)}</code>Paper before and under the scrim</dd></div>`;
     }
-    get('.kicker').textContent = (forced ? 'Forced colours' : line.checked ? 'Line' : 'Fill') + ' / ' +
+    get('.kicker').textContent = (forced ? 'Forced colors' : line.checked ? 'Line' : 'Fill') + ' / ' +
       (part?.level ?? part?.relief ?? (id === 'field' ? 'recessed' : 'paper'));
     get('h3').textContent = title;
     get('.surface-note').textContent = line.checked && shadow
-      ? 'The strong edge replaces the shadow. ' + (forced ? 'System colours can replace the authored paint.' : 'The boundary stays in place.')
+      ? 'The strong edge replaces the shadow. ' + (forced ? 'System colors can replace the authored paint.' : 'The boundary stays in place.')
       : note;
     get('dl').innerHTML = rows;
     get('a[href="../src/app.css"] code').textContent = selector + (id === 'apply' ? ' · button:where(:active:not(:disabled))' : id === 'palette' ? ' · .cmdk::backdrop' : '');

@@ -56,7 +56,7 @@ const rows = {
   drawing: ['Drawing marks', 'drawing.smooth', [
     ['Smooth', 'n16'], ['Corner', 'n19'], ['Tangent', 'n13'], ['Handle', 'h17'], ['Agent · smooth', 'n16', true],
   ], point],
-  decisions: ['Decision link', 'undo.applied', button, flags => '<button class="link-btn" ' + flags + '>Undo</button>'],
+  decisions: ['Proposal link', 'undo.applied', button, flags => '<button class="link-btn" ' + flags + '>Undo</button>'],
 };
 
 export function mountMatrix(root) {

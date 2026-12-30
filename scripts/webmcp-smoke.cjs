@@ -6,7 +6,7 @@
 // Checks, through document.modelContext itself (getTools and executeTool, the calls a browser agent makes):
 // every tool the page names is registered, with its read-only or consequential hint (an edit only proposes, so it
 // is neither; commit is consequential); an edit becomes a
-// proposal that leaves the n as it was until the designer accepts it in the Decisions tab; removeOverlap,
+// proposal that leaves the n as it was until the designer accepts it in the Proposals tab; removeOverlap,
 // export and commit are refused to the page's agent.
 //
 // Source, checked 15 December 2026, by running it: Chrome for Testing 158.0.8127.88 (Playwright 1.63's

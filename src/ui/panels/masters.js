@@ -13,6 +13,7 @@
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal, createEffect } from '../../vendor/solid/solid-js/solid.js';
+import { didNotOpen } from '../didNotOpen.js';
 import { axesOf, axisMap, designToUser, userToDesign, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
 import { defaultMasterOf, masterOfTarget } from '../../core/model.js';
 import { checkCompatibility } from '../../core/checks.js';
@@ -292,7 +293,7 @@ export default {
     let stop = null, stopped = false;
     import('../../vendor/solid/html/html.js')
       .then(({ default: html }) => { if (!stopped) stop = mountPanel(html, el, ctx); })
-      .catch((err) => { if (!stopped) el.textContent = `The Masters pane could not be drawn: ${err.message}`; });
+      .catch((err) => { if (!stopped) el.textContent = didNotOpen('Masters', err); });
     return () => { stopped = true; stop?.(); };
   },
 };
@@ -316,11 +317,11 @@ function mountPanel(html, el, { session, ui }) {
   function Panel() {
     const model = createMemo(() => mastersModel(ui.font()));
     const [note, setNote] = createSignal(null);
-    /** Run steps as one edit and say what happened in the note line. True when it applied or waits in Decisions. */
+    /** Run steps as one edit and say what happened in the note line. True when it applied or waits in Proposals. */
     const run = (steps, why) => {
       try {
         const r = session.act('edit', { steps, why });
-        if (r.proposal) setNote(() => ({ text: `Waiting in Decisions: ${r.reason}.`, warn: false }));
+        if (r.proposal) setNote(() => ({ text: `Waiting in Proposals: ${r.reason}.`, warn: false }));
         else setNote(() => ({ text: r.warnings?.length ? r.warnings.join(' · ') : `${why}.`, warn: !!r.warnings?.length }));
         return true;
       } catch (err) { setNote(() => ({ text: shortError(err.message), warn: true })); return false; }

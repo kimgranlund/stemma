@@ -33,7 +33,7 @@ export const fontEntries = [
   {
     id: 'line-context', group: 'Spacing', name: 'Edit an occurrence in context', status: 'Editor', where: 'Line → Metrics → Spacing',
     action: 'Type noon in Line and click the second o. Use Previous and Next in Spacing to move between its occurrences.',
-    look: 'The active letter is outlined. The other letters are solid. The neighbours change when you switch occurrences, while the glyph remains the same.',
+    look: 'The active letter is outlined. The other letters are solid. The neighbors change when you switch occurrences, while the glyph remains the same.',
     terms: 'text context string repeated letter pair spacing sidebearing', source: 'src/ui/panels/spacing.js',
   },
   {
@@ -75,7 +75,7 @@ export const fontEntries = [
   {
     id: 'text-proof', group: 'Proofing', name: 'Compare text at several sizes', status: 'Editor', where: 'Proof scene',
     action: 'Type a word or paste a paragraph. Read across sizes and masters. Use /name followed by a space to request a named glyph.',
-    look: 'Compare text colour, spacing and missing characters. Dashed boxes flag unavailable characters.',
+    look: 'Compare text color, spacing and missing characters. Dashed boxes flag unavailable characters.',
     terms: 'multi size preview paragraph waterfall typesetting texture missing glyphs', source: 'src/ui/sceneViews.js',
   },
   {
@@ -93,7 +93,7 @@ export const fontEntries = [
   {
     id: 'contextual', group: 'Proofing', name: 'Trace contextual alternates', status: 'Limited', where: 'Features → Alternates → Proof',
     action: 'Pair default and alternate names, preview the rule on repeated text and switch calt in Proof. Check the highlighted substitutions.',
-    look: 'Proof simulates this rule. Existing calt in features.fea can block Set. Verify exported behaviour separately.',
+    look: 'Proof simulates this rule. Existing calt in features.fea can block Set. Verify exported behavior separately.',
     terms: 'OpenType GSUB contextual alternates feature substitution shaping calt stylistic', source: 'src/ui/panels/alternates.js',
   },
   {
@@ -123,7 +123,7 @@ export const fontEntries = [
   {
     id: 'intermediate', group: 'Variation', name: 'Add an intermediate layer', status: 'Editor', where: 'Masters → Intermediate layers',
     action: 'Add a source at the location where an interpolation needs correction. Inspect that glyph in Layers and scrub across the new location.',
-    look: 'Check how the correction blends into the neighbouring sources. Keep point correspondence intact.',
+    look: 'Check how the correction blends into the neighboring sources. Keep point correspondence intact.',
     terms: 'brace layers intermediate interpolation special correction', source: 'src/ui/panels/masters.js',
   },
   {
@@ -183,7 +183,7 @@ export const fontEntries = [
   {
     id: 'font-checks', group: 'Production', name: 'Check the font before export', status: 'Command', where: 'Find → check all',
     action: 'Read each reported glyph, master and location. Inspect open or incompatible contours and overshoot misses before editing.',
-    look: 'Run the check again after the repair. A clean report still leaves optical judgement to the designer.',
+    look: 'Run the check again after the repair. A clean report still leaves optical judgment to the designer.',
     terms: 'preflight quality validation audit outline problems diagnostics', source: 'src/core/checks.js',
   },
 ];
@@ -193,9 +193,9 @@ const ideas = [
   ['Optical balance', 'stem-normal', 'Compare diagonal weight', 'Take slices perpendicular to a diagonal stroke and place them beside vertical and horizontal stems.', 'Compare apparent weight with measured width. Exclude terminals and joins from the sample.', 'perpendicular calipers oblique thickness diagonal normal compensation'],
   ['Optical balance', 'terminal-angle', 'Match terminal angles', 'Overlay the cuts of related terminals at the same scale. Compare the tangent and the angle of the cut.', 'Reveal a mismatch in endings that should repeat. Keep round and flat terminals in separate sets.', 'stroke ending aperture terminal tangent angle'],
   ['Optical balance', 'optical-margin', 'Inspect optical margins', 'Place punctuation, rounds and diagonals at both ends of a line. Toggle a ragged edge and a straight rule.', 'Compare apparent alignment before and after hanging the punctuation outside its advance.', 'protrusion margin punctuation hanging alignment optical bounds'],
-  ['Optical balance', 'stem-rhythm', 'Compare stem rhythm', 'Drop a vertical through each repeated stem in minimum. Compare centre distances with edge gaps.', 'Separate uneven internal counters from uneven spacing between letters.', 'picket fence stems rhythm spacing cadence minimum'],
-  ['Optical balance', 'rotated-proof', 'Turn the proof upside down', 'Rotate a line as a unit and alternate with the upright proof at the same size.', 'Check the pattern of gaps and dark spots before recognising the words again.', 'rotate 180 inversion balance upside down'],
-  ['Optical balance', 'blind-pair', 'Compare two proofs blind', 'Lock the scale, randomise left and right, and hide the design names until after the comparison.', 'Judge one change at a time. Reveal the outlines and settings behind both versions.', 'blind A/B variation side by side comparison'],
+  ['Optical balance', 'stem-rhythm', 'Compare stem rhythm', 'Drop a vertical through each repeated stem in minimum. Compare center distances with edge gaps.', 'Separate uneven internal counters from uneven spacing between letters.', 'picket fence stems rhythm spacing cadence minimum'],
+  ['Optical balance', 'rotated-proof', 'Turn the proof upside down', 'Rotate a line as a unit and alternate with the upright proof at the same size.', 'Check the pattern of gaps and dark spots before recognizing the words again.', 'rotate 180 inversion balance upside down'],
+  ['Optical balance', 'blind-pair', 'Compare two proofs blind', 'Lock the scale, randomize left and right, and hide the design names until after the comparison.', 'Judge one change at a time. Reveal the outlines and settings behind both versions.', 'blind A/B variation side by side comparison'],
   ['Construction', 'mark-stack', 'Check stacked accents', 'Stack marks on bases and on one another, with anchor links drawn through the stack.', 'Measure the clearance to the base, adjacent glyphs and the next line in each master.', 'diacritics anchors accents mark to mark mkmk collision'],
   ['Curves', 'inflection-map', 'Find changes in curvature', 'Mark inflections, nearly flat runs, cusps and loops along each cubic.', 'Compare the markers with the silhouette and handles before adding a point.', 'Bezier curvature sign change cusp kink loops inflection'],
   ['Proofing', 'print-sheet', 'Set a print proof', 'Arrange character sets, difficult pairs and paragraphs on a page at specified point sizes.', 'Include the scale, font revision, axis values and a ruler to catch print scaling.', 'specimen PDF waterfall print physical size'],
@@ -205,8 +205,8 @@ const ideas = [
 
   ['Curves', 'curve-overlay', 'Superimpose a fit', 'Select a run and compare it with a circle, ellipse or fitted cubic.', 'Plot signed deviation along the run and flag the largest change before simplifying.', 'curvature deviation circularity ellipse reconstruction'],
   ['Paths', 'intersection-map', 'Inspect hidden overlaps', 'Isolate intersections, coincident edges, reversed contours and self-crossings.', 'Step through each crossing in winding and filled views. Preview the silhouette after cleanup.', 'overlap nonzero winding boolean self intersection direction'],
-  ['Drawing', 'symmetry', 'Draw on a mirrored axis', 'Set an axis through a stem or centre line and mirror the next edit.', 'Compare linked and independent points to preserve intentional asymmetry.', 'symmetry mirror radial reflect'],
-  ['Optical balance', 'density-map', 'Map ink density', 'Compare equal-height windows across a line or page, with counters included.', 'Show dense joins and pale gaps at display and text sizes. Keep the original proof visible.', 'heatmap texture colour color grey gray typographic rhythm blackness'],
+  ['Drawing', 'symmetry', 'Draw on a mirrored axis', 'Set an axis through a stem or center line and mirror the next edit.', 'Compare linked and independent points to preserve intentional asymmetry.', 'symmetry mirror radial reflect'],
+  ['Optical balance', 'density-map', 'Map ink density', 'Compare equal-height windows across a line or page, with counters included.', 'Show dense joins and pale gaps at display and text sizes. Keep the original proof visible.', 'heatmap texture color gray typographic rhythm blackness'],
   ['Optical balance', 'overshoot-compare', 'Compare perceived heights', 'Align flat, round and pointed forms on common metrics. Hide the rules before judging.', 'Reveal the measured overshoots after the visual comparison, with the master and optical size named.', 'overshoot alignment cap round pointed baseline'],
   ['Optical balance', 'stroke-stress', 'Trace stroke contrast and stress', 'Pair inner and outer edges around a bowl and mark the changing thickness.', 'Show thin and thick directions and where the measurement becomes ambiguous near joins.', 'modulation pen angle stress axis thicks thins calligraphic contrast'],
   ['Optical balance', 'join-darkness', 'Compare join darkness', 'Place the junction of n beside a straight stem and a version with a deeper cut.', 'Check for clogging at small sizes and pale notches at display sizes.', 'ink traps join compensation pinch weight'],
@@ -216,7 +216,7 @@ const ideas = [
   ['Proofing', 'size-ladder', 'Proof at pixel sizes', 'Render a compiled word at successive text sizes with positive and reversed contrast.', 'Compare dropout, counters and raster density across platforms at the same pixels per em.', 'waterfall size ppem hinting retina grayscale antialiasing'],
   ['Proofing', 'script-proof', 'Check script and language shaping', 'Pair a language sample with a shaping trace, reading direction and active features.', 'Step through substitutions, joining forms, mark stacks and cursive attachment. Flag missing coverage separately.', 'Arabic RTL Indic CJK vertical language shaping OpenType GPOS GSUB'],
   ['Proofing', 'polarity', 'Reverse light and dark', 'Invert the ink and paper for the same run at the same size.', 'Look for disappearing fine lines and changes in apparent weight. Keep the application theme independent.', 'invert reverse negative contrast dark light'],
-  ['Production', 'colour-layers', 'Check colour layers and palettes', 'Inspect layer order, clipping, palette variants, gradients and fallback outlines.', 'Preview each palette on light and dark backgrounds before packaging.', 'color COLR CPAL SVG sbix bitmap palette'],
+  ['Production', 'colour-layers', 'Check color layers and palettes', 'Inspect layer order, clipping, palette variants, gradients and fallback outlines.', 'Preview each palette on light and dark backgrounds before packaging.', 'color COLR CPAL SVG sbix bitmap palette'],
 ];
 export const proposedEntries = ideas.map(([group, id, name, action, look, terms]) => ({
   id, group, name, action, look, terms, where: 'Proposed ' + group.toLowerCase() + ' view', status: 'Proposed',

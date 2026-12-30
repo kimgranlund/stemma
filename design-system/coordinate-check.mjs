@@ -93,7 +93,7 @@ async function checkControlEdges(editor) {
   await editor.emulateMedia({ forcedColors: 'active' });
   for (const selector of ['#scenes [aria-pressed=true]', '#tool-palette [aria-pressed=true]', 'button.primary']) {
     const adjusted = await editor.locator(selector).first().evaluate(el => getComputedStyle(el).forcedColorAdjust);
-    assert.equal(adjusted, 'none', selector + ' should keep Highlight in forced colours');
+    assert.equal(adjusted, 'none', selector + ' should keep Highlight in forced colors');
   }
   await editor.emulateMedia({ forcedColors: 'none', contrast: 'no-preference', colorScheme: 'light' });
 }
