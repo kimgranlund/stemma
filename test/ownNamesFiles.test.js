@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
+import { readSources } from '../src/store/ufo.js';
 import { unlistedGlyphFiles } from '../src/store/glyphFiles.js';
 import { setup } from './support/files.js';
 import { parsePlist } from '../src/formats/plist.js';
@@ -200,6 +201,39 @@ test('a font with such a glyph, kerning row, master and axis opens, saves and op
       if (turn === 1) { assert.match(text(fs, ds), new RegExp(`<axis tag="${tag}" name="${NAME}"`)); assert.equal(text(fs, ds).split(`<dimension name="${NAME}" xvalue="300"/>`).length - 1 >= 1, true); }
     }
   }
+});
+
+test('the tag that goes is the axis\'s own, however its element is written, and a master gets an id no table shares (#1277)', async () => {
+  const first = setup({ font: fullFont() });
+  await first.run('save');
+  const tree = new Map([...first.rootFS.files].map(([p, d]) => [p, new TextDecoder().decode(d)])), ds = String([...tree.keys()].find((p) => p.endsWith('.designspace'))), whole = String(tree.get(ds));
+  /** @param {string} axis the element as it is written @param {string} name @param {(tree: Map<string, string>) => void} [more] */
+  const open = (axis, name, more = () => {}) => {
+    const at = new Map(tree).set(ds, whole.replace(/<axis [^>]*tag="wght"[^>]*>/, axis).replaceAll('<dimension name="Weight"', `<dimension name="${name.replaceAll('"', '&quot;')}"`));
+    more(at);
+    const { font, report } = readSources(at, ds), [a] = font.designspace.axes;
+    return { font, a, said: report.problems.map((p) => p.problem).filter((p) => p.includes(' tag ')), places: font.masters.map((/** @type {any} */ m) => Object.entries(m.location)) };
+  };
+  const range = 'minimum="300" maximum="700" default="300"/>';
+  for (const [axis, name, tag] of [
+    [`<axis name='Weight tag="x" it' tag="constructor" ${range}`, 'Weight tag="x" it', 'WEIG'],
+    [`<axis name="Weight"tag="constructor" ${range}`, 'Weight', 'wght'],
+    [`<axis tag = '__proto__'name="Weight" ${range}`, 'Weight', 'wght'],
+    [`<axis\n  labeltag="q" name="Weight"\n  tag="toString"\n  ${range}`, 'Weight', 'wght'],
+  ]) {
+    const { a, said, places } = open(axis, name);
+    assert.deepEqual([a.tag, a.name, places], [tag, name, [[[tag, 300]], [[tag, 500]], [[tag, 700]]]], axis);
+    assert.equal(said.length, 1);
+    assert.ok(said[0].includes(`so it now has ${tag}.`), said[0]);
+  }
+  // Two at once: each its own, and no other text changes.
+  const two = open(`<axis tag="constructor" name="Weight" ${range}<axis tag="constructor" name="Slab" minimum="0" maximum="9" default="0"/>`, 'Weight');
+  assert.deepEqual(two.font.designspace.axes.map((/** @type {any} */ x) => [x.tag, x.name]), [['wght', 'Weight'], ['SLAB', 'Slab']]);
+  // A source called constructor whose UFO gives no id: the id is another word. An id the file has stays, since what a project keeps names it.
+  const lib = String([...tree.keys()].find((p) => p.endsWith('-Light.ufo/lib.plist'))), axis = `<axis tag="wght" name="Weight" ${range}`;
+  const idOf = (/** @type {(text: string) => string} */ how) => open(axis, 'Weight', (at) => { at.set(ds, String(at.get(ds)).replace(/(<source [^>]*? )name="Light"/, '$1name="constructor"')); at.set(lib, how(String(at.get(lib)))); }).font.masters[0].id;
+  assert.equal(idOf((t) => t.replace(/<key>com\.stemma\.masterId<\/key>\s*<string>[^<]*<\/string>/, '')), 'constructor*');
+  assert.equal(idOf((t) => t.replace(/(<key>com\.stemma\.masterId<\/key>\s*<string>)[^<]*/, '$1constructor')), 'constructor');
 });
 
 test('a smart part whose axis is called constructor has a place only on the layers that give it one (#1277)', () => {

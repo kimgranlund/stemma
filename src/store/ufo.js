@@ -546,13 +546,13 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const perMaster = [];
   /** @type {string | null} */
   let defaultId = null;
-  const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers
+  const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers; nor is a new one a word that every object has (#1277)
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     report.problems.push(...s.unread);
     const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults, layerSources.flatMap((l) => (l.filename === s.filename ? [l.layer] : [])));
     let id = r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo)));
-    while (usedIds.has(id)) id += '*';
+    while (usedIds.has(id) || (r.lib[MASTER_ID_KEY] === undefined && id in Object.prototype)) id += '*';
     usedIds.add(id);
     for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places ?? []) place.master = id;
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;

@@ -46,6 +46,14 @@ const below = (el, names) => elements(el).flatMap((c) => [...(names.includes(c.n
 /** Whether a tag is a word every object has: a table of places by tag would lose the place under it, or find what is none. @param {string | undefined} tag */
 const isShared = (tag) => tag !== undefined && tag in Object.prototype;
 
+/** Where an attribute stands in a start tag, its space before it too: from the end of the element's name on, one attribute after the other, so that no value is read as one. @param {string} text @param {number} from @param {string} name @returns {[number, number] | null} */
+function spanOf(text, from, name) {
+  const each = /\s*([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/y;
+  each.lastIndex = from;
+  for (let start = from, m = each.exec(text); m; start = each.lastIndex, m = each.exec(text)) if (m[1] === name) return [start, each.lastIndex];
+  return null;
+}
+
 /**
  * A designspace's text with a name and a tag on every axis, and a line for each that lacked one.
  * @param {string} file @param {string} text @param {XmlElement} root its root element @returns {{ text: string, problems: OpeningProblem[] }}
@@ -86,7 +94,8 @@ export function nameAxes(file, text, root) {
   for (const { el, set } of edits.sort((a, b) => b.el.start - a.el.start)) {
     const at = el.start + 1 + el.name.length;
     // The tag it had goes, where it gets another.
-    if (set.tag !== undefined && el.attrs.tag !== undefined) out = out.slice(0, at) + out.slice(at).replace(/\stag\s*=\s*("[^"]*"|'[^']*')/, '');
+    const had = set.tag === undefined ? null : spanOf(out, at, 'tag');
+    if (had) out = out.slice(0, had[0]) + out.slice(had[1]);
     out = out.slice(0, at) + Object.entries(set).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('') + out.slice(at);
   }
   return { text: out, problems };

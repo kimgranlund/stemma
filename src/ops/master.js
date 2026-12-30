@@ -264,7 +264,9 @@ export function register(registry) {
       const was = { ...font };
       const copy = args.copy ?? 'outlines';
       if (font.masters.some((m) => m.name === args.name)) return ctx.fail(`a master is already called ${args.name}; give the new one another name`);
-      const id = args.id ?? (font.masters.some((m) => m.id === slug(args.name)) ? freeId(font.masters.map((m) => m.id), `${slug(args.name)}-`) : slug(args.name));
+      // An id is a key of every glyph's layers: one that every object has would be found where a glyph lacks the layer (#1277).
+      if (args.id !== undefined && args.id in Object.prototype) return ctx.fail(`a master's id cannot be ${args.id}; leave id out, and it gets one`);
+      const id = args.id ?? (slug(args.name) in Object.prototype || font.masters.some((m) => m.id === slug(args.name)) ? freeId(font.masters.map((m) => m.id), `${slug(args.name)}-`) : slug(args.name));
       if (font.masters.some((m) => m.id === id)) return ctx.fail(`a master already has the id ${id}`);
       checkTags(font, args.location, ctx, 'addMaster');
       const fill = args.from != null ? mustMaster(font, args.from, ctx) : defaultMasterOf(font);

@@ -334,6 +334,22 @@ test('what an operation leaves out or reports is listed under a name every objec
   assert.deepEqual(spoiled(), []);
 });
 
+test('a new master never gets an id that every table shares, and a layer that is not there is said to be missing (#1277)', () => {
+  const add = (/** @type {string} */ name, /** @type {any} */ more = {}) => registry.apply(createSampleFont(), { op: 'addMaster', args: { name, location: { wght: 500 }, ...more } }).font;
+  assert.deepEqual(['constructor', 'toString', 'Mid'].map((name) => { const m = /** @type {any} */ (add(name).masters.at(-1)); return [m.name, m.id]; }), [['constructor', 'constructor-1'], ['toString', 'toString-1'], ['Mid', 'Mid']]);
+  assert.throws(() => add('Mid', { id: 'constructor' }), /a master's id cannot be constructor; leave id out, and it gets one/);
+  // A font of an older version can have such an id, and a restored glyph can lack its layer.
+  const restore = (/** @type {string} */ id) => {
+    const font = JSON.parse(JSON.stringify(createSampleFont()).replaceAll('"m-bold"', JSON.stringify(id))), g = structuredClone(font.glyphs.n);
+    delete g.layers[id];
+    const none = structuredClone(font);
+    delete none.glyphs.n.layers[id];
+    return [font, none].map((f) => { const r = registry.apply(f, { op: 'restoreGlyphs', args: { glyphs: { n: g } } }); return [r.warnings, r.font.glyphs.n.layers]; });
+  };
+  assert.match(JSON.stringify(restore('odd')[1][0]), /left empty/);
+  assert.equal(JSON.stringify(restore('constructor')).replaceAll('constructor', 'odd'), JSON.stringify(restore('odd')));
+});
+
 test('a smart part draws and keeps its places on an axis that has a name every object has (#1277)', async () => {
   const steps = (/** @type {string} */ name) => [
     { op: 'setGlyphAxis', args: { glyph: 'n', name: 'Height', rename: name } },
@@ -368,6 +384,12 @@ test('a smart part draws and keeps its places on an axis that has a name every o
   // A value on a placement.
   const placed = (/** @type {string} */ name) => { const font = registry.apply(/** @type {any} */ (richFont()), steps(name)[0]).font, id = font.glyphs.nn.layers[font.masters[0].id].components[0].id; return JSON.stringify(registry.apply(font.glyphs.nn.layers[font.masters[0].id], { op: 'setComponentValues', args: { id, values: Object.fromEntries([[name, 30]]) } }, { font }).layer.components[0].values); };
   for (const name of ODD) assert.equal(placed(name), `{"${name}":30}`);
+  // An id of a master or of an intermediate layer counts as well: what a restore leaves out is listed by it.
+  for (const id of ['m-light', 'i1']) {
+    const font = JSON.parse(JSON.stringify(richFont()).replaceAll(JSON.stringify(id), '"constructor"')), s = createSession({ font, glyph: 'o' });
+    await runCommand(s, 'edit deleteGlyph glyph=v -- The font');
+    assert.equal(marksIn(String((await /** @type {any} */ (s).scriptFile())?.text)), 1, id);
+  }
   // Until now it drew as the master layer alone, so an older script stops at any act on such a font.
   for (const [name, marks] of /** @type {[string, number][]} */ ([['constructor', 2], ['odd', 0]])) {
     const { font } = createSession({ font: registry.apply(/** @type {any} */ (richFont()), steps(name)[0]).font, glyph: 'n' });

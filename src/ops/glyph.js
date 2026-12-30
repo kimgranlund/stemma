@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { listOf, makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
+import { listOf, ownIn, makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
@@ -357,11 +357,11 @@ export function register(registry) {
         const now = glyphNamed(font, name);
         const layers = /** @type {Record<string, any>} */ ({});
         for (const m of font.masters) {
-          let layer = g.layers[m.id];
+          let layer = ownIn(g.layers, m.id);
           if (!layer) {
             // A master added since: keep what it has, or start it empty, and say so.
-            layer = now?.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
-            ctx.warn('masterNotInSource', `${name} has no ${m.name} layer to restore; that layer is ${now?.layers[m.id] ? 'kept as it is' : 'left empty'}`);
+            layer = ownIn(now?.layers, m.id) ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
+            ctx.warn('masterNotInSource', `${name} has no ${m.name} layer to restore; that layer is ${ownIn(now?.layers, m.id) ? 'kept as it is' : 'left empty'}`);
           }
           layers[m.id] = { ...layer, glyph: name, masterId: m.id };
         }

@@ -76,27 +76,24 @@ function nameOf(table, find) {
   return name ?? undefined;
 }
 
-/** Such a name in the font: a glyph's, a side of a pair, one in a kerning group, a master's or an axis's. @param {Font} font @returns {string | undefined} */
+/** Such a name in the font: a glyph's, a side of a pair, one in a kerning group, a master's or its id, an axis's or the id of an intermediate layer. @param {Font} font @returns {string | undefined} */
 function nameInFont({ glyphs, masters, designspace }) {
   for (const m of masters) {
     const name = nameOf(m.kerning, (rows) => SHARED.find((n) => Object.hasOwn(rows, n) || Object.values(rows).some((row) => row && Object.hasOwn(row, n))))
-      ?? nameOf(m.groups, (groups) => Object.entries(groups).flatMap(([key, list]) => [key, ...(list ?? [])]).find(isShared)) ?? [m.name].find(isShared);
+      ?? nameOf(m.groups, (groups) => Object.entries(groups).flatMap(([key, list]) => [key, ...(list ?? [])]).find(isShared)) ?? [m.name, m.id].find(isShared);
     if (name !== undefined) return name;
   }
-  return SHARED.find((n) => Object.hasOwn(glyphs, n)) ?? (designspace?.axes ?? []).flatMap((/** @type {{ name?: string, tag?: string }} */ a) => [a.name, a.tag]).find(isShared);
+  return SHARED.find((n) => Object.hasOwn(glyphs, n)) ?? (designspace?.axes ?? []).flatMap((/** @type {{ name?: string, tag?: string }} */ a) => [a.name, a.tag]).find(isShared)
+    ?? (designspace?.intermediates ?? []).map((/** @type {{ id: string }} */ im) => im.id).find(isShared);
 }
 
-/** The same of the axes of the smart parts, by the font's glyphs. @type {WeakMap<object, string | null>} */
-const parted = new WeakMap();
 /** Such a name of a smart part's axis: the part was drawn as its master layer alone, for any operation that reads its shape. @param {Font} font @returns {string | undefined} */
 function nameInParts({ glyphs }) {
-  let name = parted.get(glyphs);
-  if (name === undefined) {
-    name = null;
-    for (const g of Object.values(glyphs)) if (g.axes) name ??= g.axes.map((a) => a.name).find(isShared) ?? null;
-    parted.set(glyphs, name);
+  for (const k in glyphs) {
+    const name = glyphs[k].axes?.map((a) => a.name).find(isShared);
+    if (name !== undefined) return name;
   }
-  return name ?? undefined;
+  return undefined;
 }
 
 /**
