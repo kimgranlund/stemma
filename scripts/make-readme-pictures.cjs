@@ -17,7 +17,7 @@ const POSES = {
   'docs/editor.png': { run: [ROUNDER], shows: '#canvas-wrap', says: 'Rounder shoulder', height: 560 },
   'docs/ink-traps.png': { run: ['master Bold', 'glyph v', "apply inkTrap 'v / all >> corner[concave]' --depth 0.5stem --aperture 0.5stem"], holds: () => (window.stemma.session.font.glyphs.v.layers['m-bold'].treatments ?? []).length > 0, shows: '#canvas-wrap', height: 560 },
   // The recording first asks which half; the picture is the answer to that, and the point the agent then adds.
-  'docs/chat.png': { asks: ["add a point in the middle of the n's shoulder", 'a point on the right half of the outer shoulder'], says: 'I added a point halfway', shows: '#right-pane', height: 780 },
+  'docs/chat.png': { asks: ["add a point in the middle of the n's shoulder", 'a point on the right half of the outer shoulder'], says: 'I added a point halfway', shows: '#right-pane', height: 768 },
 };
 
 (async () => {

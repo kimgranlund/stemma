@@ -64,7 +64,7 @@ export function mountInfo({ ui, session, root, measure }) {
   }
 
   function Layer(m) {
-    return tpl`<p class="muted" data-info-selection>${`${m.paths} paths, ${m.nodes} nodes. Click a node or handle, or drag a marquee.`}</p>
+    return tpl`<p class="muted" data-info-selection>${`${m.paths} path${m.paths === 1 ? '' : 's'}, ${m.nodes} node${m.nodes === 1 ? '' : 's'}. Click a node or handle, or drag a marquee.`}</p>
       ${m.smart.length ? tpl`<h3>Smart components</h3>${m.smart.map(SmartRow)}` : ''}`;
   }
 

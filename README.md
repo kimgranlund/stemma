@@ -16,7 +16,7 @@ A co-pilot for type designers. You draw, and it helps: ask it to measure, to fin
 
 | | |
 |---|---|
-| ![The letter n on the canvas, with a rounder shoulder suggested as a dashed purple outline over it](docs/editor.png) | ![The letter v in Bold with ink traps cut where its strokes meet](docs/ink-traps.png) |
+| ![The letter n on the canvas, with a rounder shoulder suggested as a dashed purple outline over it](docs/editor.png) | ![The letter v in Bold with an ink trap cut where its strokes meet](docs/ink-traps.png) |
 
 ## Run it
 

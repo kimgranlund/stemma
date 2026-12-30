@@ -22,7 +22,7 @@
   "pictures": {
     "docs/screen.png": "Stemma: the glyphs on the left, the letter n on the canvas, the chat with a suggested change on the right",
     "docs/editor.png": "The letter n on the canvas, with a rounder shoulder suggested as a dashed purple outline over it",
-    "docs/ink-traps.png": "The letter v in Bold with ink traps cut where its strokes meet",
+    "docs/ink-traps.png": "The letter v in Bold with an ink trap cut where its strokes meet",
     "docs/chat.png": "A conversation in the chat: the designer asks for a point on the shoulder of the n, and the agent adds it"
   },
   "intent": "Stemma is an agentic type design editor that runs in the browser.",
