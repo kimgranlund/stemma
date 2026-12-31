@@ -166,7 +166,7 @@ Sync to a linked folder writes only the files that changed. It keeps a hash per 
 
 Plan, 30 December 2026. Pull requests 1 and 2 of the three below are built; the button is not, so nobody can make or open the file yet.
 
-**Why.** Browser storage belongs to one origin: scheme, host and port ([MDN, Origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and [Origin](https://developer.mozilla.org/en-US/docs/Glossary/Origin), checked 2026-12-30). Kim agreed on 30 December to prepare a move of the public page to another address, and projects do not go along by themselves. (The page moved on 31 December, before the button was built, so the file is a backup now.) Until now they come out one at a time, each opened first. The same file is a backup.
+**Why.** Browser storage belongs to one origin: scheme, host and port ([MDN, Origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and [Origin](https://developer.mozilla.org/en-US/docs/Glossary/Origin), checked 2026-12-30). Kim agreed on 30 December to prepare a move of the public page to another address, and projects do not go along by themselves. (The page moved on 31 December, before the button was built.) Until now they come out one at a time, each opened first. The same file is a backup.
 
 **What a person gets.** In the **Open…** window, under the saved fonts, **Download all projects**: one file, `stemma-projects.zip`. **Open .stemma.zip…** in the same window takes that file back and puts every project in it into this browser. The open font stays open.
 
