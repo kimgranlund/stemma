@@ -99,7 +99,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
         ? JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n'
         : proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
-    // One closed since it was written goes with this save, which takes the font after this (fileSave.js), so an edit accepted meanwhile is in it.
+    // One closed since it was written goes with this save. Both callers, save (fileSave.js) and saveAs (fileOpen.js), take the font
+    // after this, so an edit accepted meanwhile is in it.
     for (const p of seen) if (!session.state.proposals.has(p.id) && !session.state.exports.has(p.id)) { open.delete(p.fileId); delete extra.extraFiles[proposalPath(p.fileId)]; }
     // Only files of proposals this session closed are removed; one that failed to open stays on disk.
     for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));

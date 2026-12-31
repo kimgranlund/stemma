@@ -114,10 +114,32 @@ test('proposals made or closed while a save writes the others', async () => {
   a.session.tools.commit(third.id, { reject: true });
   a.session.tools.commit(held.id, { reject: true });
   // The first edit's own record is awaited: accepted, it is in the font that the save takes after this.
-  a.session.tools.commit(first.id, { by: 'person' });
+  a.session.tools.commit(first.id, { byPerson: true });
   await writing;
   const files = Object.entries(extra.extraFiles).filter(([p]) => p.startsWith('proposals/')).sort();
   assert.deepEqual(files.map(([, text]) => JSON.parse(text)).map((r) => r.format ?? r.why), ['2', '4', '5', 'ufo', '7']);
   for (const [path, text] of files) assert.equal(path, `proposals/${JSON.parse(text).id}.json`);
   assert.deepEqual(extra.removeFiles.filter((/** @type {string} */ p) => p.startsWith('proposals/')), [held, first, third].map((p) => `proposals/${p.fileId}.json`));
+});
+
+for (const how of ['save', 'saveAs']) test(`${how}: an edit accepted while the proposals are written is in the font that is saved, and no longer a proposal`, async () => {
+  const fs = createMemoryFS(), a = on(fs, () => NOW);
+  if (how === 'saveAs') await a.files.save(); // the original, which the copy is made from
+  a.edit('one'); a.edit('two');
+  const [first] = [...a.session.state.proposals.values()];
+  // As soon as the first proposal has its name, its record is awaited.
+  a.files.hooks.beforeSave.forEach((/** @type {any} */ hook, /** @type {number} */ i, /** @type {any[]} */ all) => {
+    all[i] = async (/** @type {any} */ extra) => {
+      const had = first.fileId, writing = hook(extra);
+      if (!had && first.fileId) a.session.tools.commit(first.id, { byPerson: true });
+      await writing;
+    };
+  });
+  await (how === 'save' ? a.files.save() : a.files.saveAs({ familyName: 'Another' }));
+  assert.ok(first.fileId);
+  const b = on(fs, () => NOW);
+  await b.files.open({ project: a.files.projectId });
+  assert.deepEqual(b.open(), ['two']);
+  for (const s of [a, b]) assert.ok(Object.values(s.session.font.glyphs.n.layers).some((l) => l.width === 701), 'the accepted width');
+  assert.equal(b.session.font.familyName, how === 'save' ? 'Stemma Test' : 'Another');
 });
