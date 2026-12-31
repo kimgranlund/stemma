@@ -121,6 +121,8 @@ test('a class from a designspace of another app is written where the file can ho
   for (const v of ['70000', '-5', '']) assert.deepEqual(both(`<string>${v}</string>`), { fields: { weightClass: 700 }, customParameters: [], left: [`weightClass "${v}"`] }, v);
   for (const [v, value, field] of /** @type {[string, unknown, number][]} */ ([['<real>712.5</real>', 712.5, 712], ['<string>650</string>', '650', 650], ['<string>Light</string>', 'Light', 700]])) assert.deepEqual(both(v), { fields: { weightClass: field }, customParameters: [{ name: 'weightClass', value }], left: [] }, v);
   assert.deepEqual(both('<integer>720</integer></array><array><string>weightClass</string><integer>740</integer>').fields, { weightClass: 720 }, 'the first of two');
+  const wide = (/** @type {number} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.width</key><string>Condensed</string><key>com.schriftgestaltung.customParameters</key><array><array><string>widthClass</string><integer>${v}</integer></array></array></dict></lib>`]).fields.widthClass;
+  assert.deepEqual([0, 1, 9, 12].map(wide), [3, 1, 9, 3], 'a width class goes from 1 to 9');
   // The export goes through, and says it.
   const { r, doc } = await through(text, (s) => {
     const [at, bytesOf] = [...s.rootFS.files].find(([p]) => p.endsWith('.designspace')), was = new TextDecoder().decode(bytesOf), now = was.replace('<string>SemiBold</string>', '<real>nan</real>');

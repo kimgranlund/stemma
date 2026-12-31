@@ -38,10 +38,10 @@ function fieldNumber(field, v) {
   return Number.isInteger(at) && fits(at) ? /** @type {number} */ (at) : undefined;
 }
 
-/** The number a parameter gives, read as axes.js reads it: whole units of a number, and nothing for a name. @param {unknown} v */
-function parameterNumber(v) {
-  const at = v === undefined || v === '' ? NaN : Math.trunc(Number(v));
-  return fits(at) ? at : undefined;
+/** The number a parameter gives, read as axes.js reads it: whole units of a number, nothing for a name, and a width from 1 to 9. @param {'weightClass' | 'widthClass'} field @param {unknown} v */
+function parameterNumber(field, v) {
+  const at = Math.trunc(Number(v));
+  return fits(at) && (field === 'weightClass' || (at >= 1 && at <= 9)) ? at : undefined;
 }
 
 /** A name or a number. */
@@ -89,7 +89,7 @@ export function classesOfInstance(children) {
   }
   for (const [name, key] of CLASSES) {
     // The parameter says the class more exactly than the name beside it, and format 3 has that number in the field.
-    const n = parameterNumber(customParameters.find((p) => p.name === name)?.value) ?? fieldNumber(name, lib[key]);
+    const n = parameterNumber(name, customParameters.find((p) => p.name === name)?.value) ?? fieldNumber(name, lib[key]);
     if (n !== undefined) fields[name] = n; else if (lib[key] !== undefined) leave(name, lib[key]);
   }
   return { fields, customParameters, left };
