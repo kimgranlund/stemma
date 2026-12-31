@@ -55,12 +55,12 @@ export async function joinOnly(fs, linkedFS, { remove } = {}) {
  */
 export async function syncToLinked(fs, linkedFS, { remove } = {}) {
   const all = /** @type {string[]} */ (await fs.list()), root = await projectRoot(fs, all);
+  // The mark of the last save, read before the journal and the files: a save that starts after this leaves another, and is then asked about.
+  const mark = toText(await fs.read(join(root, SAVE_TOKEN)));
   if (await isCutShort(fs, root)) throw Object.assign(new Error('another save of this project was cut short, or is still running in another tab, so nothing was written to the folder. Save again'), { cutShort: true });
   const paths = all.filter((p) => !p.endsWith('.stemma-tmp'));
   const own = (/** @type {string} */ full) => (root ? full.slice(root.length + 1) : full), inRoot = (/** @type {string} */ full) => !root || full.startsWith(`${root}/`);
   const joined = paths.filter((p) => inRoot(p) && isJoined(own(p)));
-  // The mark of the last save, read before the files: a save that lands while they are read leaves another, and is then asked about.
-  const mark = toText(await fs.read(join(root, SAVE_TOKEN)));
   const tree = await exportTree(fs, new Set(joined));
   const stateFile = join(root, LINKED_STATE);
   const last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');

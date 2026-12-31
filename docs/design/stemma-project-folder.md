@@ -258,7 +258,7 @@ Else the open asks. A copy here that cannot be read asks too, and the question s
 
 A file here that the record does not name counts as work: a new glyph, a source beside the folder, or a file that a sync left as a conflict with no earlier entry. A name in the record that is not compared, such as `.DS_Store`, is passed over. Both records are this browser's word, so an import leaves out the ones that a file brings with it.
 
-**A quick answer comes first,** since the comparison reads the whole project. `cache/opened-from.json` also holds `saved`: the mark that the last save left in `cache/saved.json` at the time the file or folder outside had everything. An open sets it to none, and a sync with no conflict and nothing skipped brings it up to date. The sync reads the mark before it reads the files, so a save that lands meanwhile, which only a browser with no Web Locks allows, still asks. While the two marks are the same and no save was cut short, nothing was saved here since, and nothing is compared.
+**A quick answer comes first,** since the comparison reads the whole project. `cache/opened-from.json` also holds `saved`: the mark that the last save left in `cache/saved.json` at the time the file or folder outside had everything. An open sets it to none, and a sync with no conflict and nothing skipped brings it up to date. The sync reads the mark before it looks for a save cut short and before it reads the files, so a save that lands meanwhile, which only a browser with no Web Locks allows, still asks. While the two marks are the same and no save was cut short, nothing was saved here since, and nothing is compared.
 
 A project from before this change has no `files`, so it asks unless the two are the same.
 

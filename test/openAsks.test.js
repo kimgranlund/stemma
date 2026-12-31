@@ -103,11 +103,12 @@ test('a project that the file of all projects brought asks after a save here, an
   assert.ok((await c.zip(newer, '')).here);
 });
 
-test('a glyph deleted, a file added, and a project from before the record each ask', async () => {
+test('a glyph deleted, a glyph file renamed, a file added, and a project from before the record each ask', async () => {
   const { id, tree } = await file(), at = `projects/${id}/${ROOT}/`;
   /** @type {[string, (root: any) => void][]} */
   const cases = [
     ['deleted', (root) => { for (const p of [...root.files.keys()]) if (p.endsWith(N)) root.files.delete(p); }],
+    ['renamed', (root) => { for (const p of [...root.files.keys()]) if (p.endsWith(N)) { root.files.set(p.replace('n.glif', 'm.glif'), root.files.get(p)); root.files.delete(p); } }],
     ['added', (root) => root.files.set(`${at}proof/mine.json`, enc('{}'))],
     ['no record', (root) => { for (const p of [...root.files.keys()]) if (/cache\/(opened-from|linked)\.json$/.test(p)) root.files.delete(p); }],
     ['a damaged record', (root) => { for (const p of [...root.files.keys()]) if (/cache\/(opened-from|linked)\.json$/.test(p)) root.files.set(p, enc('{')); }],
@@ -118,6 +119,8 @@ test('a glyph deleted, a file added, and a project from before the record each a
     await b[as](tree, '');
     saved(b.root, id, () => act(b.root));
     assert.ok((await b[as](newer, '')).here, `${what}, ${as}`);
+    // As many files under other names are not the same files as those it came from.
+    if (what === 'renamed') assert.ok((await b[as](tree, '')).here, `${what}, ${as}, the same file`);
   }
 });
 
@@ -245,6 +248,26 @@ test('a save that lands while a sync reads the files is asked about, also with n
   disk.read = async (/** @type {string} */ p) => { if (!done) { done = true; await createProjectStore(root, { locks: null }).save({ font: wider(font, 1000) }); } return read.call(disk, p); };
   assert.deepEqual((await store.syncLinked({ projectId: id, linkedFS: disk })).conflicts, []);
   assert.ok(done && !dec(disk.files.get(own(tree).find(([p]) => p.endsWith(N))?.[0] ?? '')).includes('1600'));
+  assert.ok((await store.importFiles({ files: [...disk.files], linked: true, name: ROOT })).here);
+});
+
+test('a save whose mark lands right after the sync looked for a journal is asked about', async () => {
+  const { id, tree } = await file(), root = createMemoryFS(), store = createProjectStore(root, { locks: null }), disk = createMemoryFS(own(tree));
+  await store.importFiles({ files: own(tree), linked: true, name: ROOT });
+  // That save, as it ran: its files, and the mark it puts in place first.
+  const later = createMemoryFS([...root.files]);
+  await createProjectStore(later, { locks: null }).save({ font: wider((await store.load({ projectId: id })).font, 1000) });
+  const MARK = `projects/${id}/${ROOT}/cache/saved.json`, diskRead = disk.read;
+  /** @type {string[]} */
+  const steps = [];
+  for (const how of /** @type {const} */ (['read', 'exists'])) {
+    const was = root[how];
+    if (was) root[how] = async (/** @type {string} */ p) => { const got = await was.call(root, p); if (p.endsWith('cache/journal.jsonl') && !steps.length) { steps.push('mark'); root.files.set(MARK, later.files.get(MARK)); } return got; };
+  }
+  disk.read = async (/** @type {string} */ p) => { if (steps.length === 1) { steps.push('files'); for (const [q, d] of later.files) root.files.set(q, d); } return diskRead.call(disk, p); };
+  await store.syncLinked({ projectId: id, linkedFS: disk });
+  assert.deepEqual(steps, ['mark', 'files']);
+  assert.ok(!dec(disk.files.get(own(tree).find(([p]) => p.endsWith(N))?.[0] ?? '')).includes('1600'));
   assert.ok((await store.importFiles({ files: [...disk.files], linked: true, name: ROOT })).here);
 });
 
