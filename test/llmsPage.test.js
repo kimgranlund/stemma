@@ -44,7 +44,7 @@ test('every command of llms.txt runs as it is written', async () => {
   const edit = (/** @type {string[]} */ ...more) => spawnSync(process.execPath, ['bin/stemma.mjs', project, '-e', ['edit setWidth width=640 --glyph a', ...more].join(' ')], { cwd: REPO, input: '', encoding: 'utf8' }).stdout;
   assert.match(text, /that takes `--propose`: without it, an edit applies at once/);
   assert.match(edit('--propose'), /"proposal"/);
-  assert.doesNotMatch(edit(), /"proposal"/);
+  assert.match(edit(), /"applied": ?true/);
   const ask = (/** @type {number} */ id, /** @type {string} */ method, params = {}) => `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`;
   assert.match(run('mcp FOLDER.stemma', ask(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }) + ask(2, 'tools/list')), /"edit"/);
 });

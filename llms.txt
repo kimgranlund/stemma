@@ -26,7 +26,9 @@ The commands run in the folder of Stemma, on a project folder. Its answers fit t
 ### Rules
 
 - Never write the person's own file.
-- Make an edit as a proposal, show it, and accept it only after a yes. In the shell that takes `--propose`: without it, an edit applies at once. Or leave it open and save: the project folder and its `.stemma.zip` carry it, and the person decides in Stemma.
+- Make an edit as a proposal, show it, and accept it only after a yes. In the shell that takes `--propose`: without it, an edit applies at once. Or leave it open and save: the drawings stay as they were, and the project folder and its `.stemma.zip` carry the proposal.
+- With proposals still open, give the `.stemma.zip` back. The person opens it at https://stemma.nonoun.io/ (Stemma menu, **Open…**, **Open .stemma.zip…**) and decides in the Proposals tab.
+- If the font came as a `.stemma.zip`, tell them first: opening the file you give back takes the place of the same project in their browser, newer saved work included, and Stemma does not ask. They export that work before they open it.
 - Propose no edit to a glyph with quadratic curves. Stemma does not read them right yet; the page above says how to find them.
 - Say what was not checked. No warnings does not mean that the font is finished.
 
