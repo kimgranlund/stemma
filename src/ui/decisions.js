@@ -200,7 +200,7 @@ export function decisionReply(p, action, result = null, error = null) {
   if (error) return `I tried to ${action} ${what}, but it failed: ${error}`;
   if (action === 'reject') return `I rejected ${what}.`;
   if (p.kind === 'skill') return `I accepted ${what}: ${result?.action === 'delete' ? 'deleted' : 'saved'} the skill ${result?.skill ?? ''}.`.replace(' .', '.');
-  if (p.kind === 'export') return `I accepted ${what}: exported ${result?.exported ?? 'the file'}.`;
+  if (p.kind === 'export') return `I accepted ${what}: exported ${[`${result?.exported ?? 'the file'}.`, ...(result?.notes ?? [])].join(' ')}`;
   const verb = p.confirm ? 'confirmed' : 'accepted';
   const done = result?.accepted?.length ? `: applied to ${result.accepted.join(', ')}` : (result?.fields?.length || result?.kerningChanged || result?.changed?.length) ? ': applied' : ': nothing applied';
   const left = leftOutText(result), stale = left && `; ${left}`;

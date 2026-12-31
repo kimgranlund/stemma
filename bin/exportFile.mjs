@@ -14,7 +14,7 @@
 // Without the list (an older project, a clone, a cleared cache/) each source format there is refused, and the file the
 // project was made from is known by its bytes alone, from the record of the import in originals/.
 //
-// Exports: exportWriter, EXPORTED.
+// Exports: exportWriter, exportedLine, EXPORTED.
 
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -25,6 +25,8 @@ import { RECORD } from '../src/store/originals.js';
 export const EXPORTED = 'cache/exported.json';
 /** How many exports the list holds. */
 const MOST = 1000;
+/** What the shell says of one export. @param {string} path @param {Set<string>} same the files that held it already */
+export const exportedLine = (path, same) => (same.has(path) ? `${path} is this export already, so it was left as it is` : `wrote ${path}`);
 /** By format and not by the file's ending: several fonts of one export come in a zip too. */
 const isSource = (/** @type {string} */ format) => { const f = Object.entries(EXPORT_FORMATS).find(([id]) => id === format)?.[1]; return !f?.fonts && !f?.variable; };
 const isDigest = (/** @type {unknown} */ d) => typeof d === 'string' && /^sha256:[0-9a-f]{64}$/.test(d);
@@ -74,7 +76,7 @@ export function exportWriter({ disk, out, ci, replace }) {
       if (!(await stat(path)).isFile()) return;
       await keep({ ...await known(), from: { digest: await digestOf(new Uint8Array(await readFile(path))), path: await placeOf(path) } });
     },
-    /** Write one export, and answer its path. @param {Uint8Array} bytes @param {string} fileName @param {string} format @returns {Promise<string>} */
+    /** Write one export. wrote: false when the file held these bytes already and was left alone. @param {Uint8Array} bytes @param {string} fileName @param {string} format @returns {Promise<{ path: string, wrote: boolean }>} */
     async write(bytes, fileName, format) {
       const name = basename(fileName), dir = resolve(out), path = join(dir, name);
       await mkdir(dir, { recursive: true });
@@ -88,7 +90,7 @@ export function exportWriter({ disk, out, ci, replace }) {
         const old = await readFile(path).then((b) => digestOf(new Uint8Array(b)), () => { throw no('it cannot be read'); });
         const was = await textDigest(`${place} ${old}`);
         if (!mine.has(was) && !says.digests.includes(was)) {
-          if (was === digest) return path; // it holds these bytes already, and may be the source: not written, and not taken for ours
+          if (was === digest) return { path, wrote: false }; // it holds these bytes already, and may be the source: not written, and not taken for ours
           if (atSource || old === from?.digest || await imported(old)) throw no('it is the font this project was made from, or is in its place');
           if (!ci && isSource(format)) throw no('the project has no record of writing it as it is now (an export is kept on record in this copy of the project alone, in its cache/)');
         }
@@ -97,7 +99,7 @@ export function exportWriter({ disk, out, ci, replace }) {
       // Before the file: a stop between the two leaves a digest of nothing, and not a file that nobody knows.
       if (!ci && (isSource(format) || atSource)) await keep({ ...says, digests: [...says.digests.filter((d) => d !== digest), digest] });
       await replace(path, bytes);
-      return path;
+      return { path, wrote: true };
     },
   };
 }

@@ -100,12 +100,12 @@ test('the numbers of proposals are given anew in each run, as the skill warns, a
   assert.ok(LINES[accept - 1].endsWith('-e status'), 'the skill looks again right before it accepts');
 });
 
-test('what a .glyphs file loses is said by triage and not by the export, and an export can have the name of the font', async () => {
+test('what a .glyphs file loses is said by triage in full and by the export in short, and an export can have the name of the font', async () => {
   const { dir, run } = await copied('glyphs/MontserratStrippedDown.glyphs', 'Montserrat.glyphs');
   const triage = JSON.parse(run('node stemma/bin/stemma.mjs triage work/source.glyphs --json').stdout);
   assert.match(triage.problems.map((/** @type {{ problem: string }} */ p) => p.problem).join(' '), /license.*alignmentZones.*layer guideLines/, 'the whole list, not cut short');
   const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.glyphs --out work/out --json -e "export glyphs"');
-  assert.deepEqual(JSON.parse(out.stdout).result.notes, []);
+  assert.match(JSON.parse(out.stdout).result.notes.join(' '), /^Keep source\.glyphs: the import left out .* and [0-9]+ more\./);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
   const theirs = await bytes(join(dir, 'given'));
   assert.match(run('node stemma/bin/stemma.mjs work/font.stemma --out given -e "export glyphs"').stderr, /it is the font this project was made from/);

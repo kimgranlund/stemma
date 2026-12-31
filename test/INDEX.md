@@ -120,6 +120,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `idEpoch.test.js` | The mark of renamed point ids is saved with the layer and with an open proposal (#1034, src/core/idEpoch.js), so an accept after a reopen or a restore is refused where the … |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
+| `importNotes.test.js` | What an export says of the font the project was made from (#1333, src/store/importNotes.js). |
 | `inPlaceWrites.test.js` | A save killed while it writes a file in place, in a folder that takes no new file or no new name (#943, docs/design/stemma-project-folder.md, decision of 23 December 2026). |
 | `infoLimits.test.js` | Font info that a font's tables cannot hold is refused by its key, its value and where it is (#966, src/export/infoLimits.js), and what the libs of a designspace hold of another … |
 | `inlineThrough.test.js` | The inline run through its stroke ends (#519). |

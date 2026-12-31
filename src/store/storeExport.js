@@ -6,6 +6,7 @@ import { createMemoryFS } from './fs.js';
 import { loadProject } from './project.js';
 import { refuseDamage } from './unreadable.js';
 import { originalsNotes, isOriginals } from './originals.js';
+import { importNotes } from './importNotes.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -90,7 +91,7 @@ export async function zipProject({ tree, root }, projectId) {
  *   ufo     the designspace and its UFOs only, as Family-ufo.zip, for fontmake and other UFO tools
  *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/writeGlyphs.js)
  *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
- * Returns { bytes, fileName, files }.
+ * Returns { bytes, fileName, files }, and for UFOs and .glyphs brought: what the import left out of the font the project was made from (importNotes.js).
  * strict: for a CI run, refuse what is built from a font whose files are damaged (refuseDamage). A zip, and a UFO that is
  * not drawn on, are the files' own text, so they still have it as it was written.
  * @param {() => Promise<Outgoing>} read asked once
@@ -136,15 +137,15 @@ async function buildFile(readOutgoing, projectId, { format = 'zip', options = {}
     }
     if (drawnOut) check(); // those files are written from the font
     const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
-    return { bytes: await zipTree(out, { instead: LINK }), fileName: `${name}-ufo.zip`, files: out.size, notes };
+    return { bytes: await zipTree(out, { instead: LINK }), fileName: `${name}-ufo.zip`, files: out.size, notes, brought: importNotes(tree, root) };
   }
   if (format === 'glyphs' || format === 'glyphspackage') {
     const { font, check } = await read();
     check();
     const { text, doc, notes } = writeGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
-    if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
+    if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes, brought: importNotes(tree, root) };
     const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
-    return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };
+    return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes, brought: importNotes(tree, root) };
   }
   if (format === 'otf' || format === 'ttf') {
     const { font, check } = await read();

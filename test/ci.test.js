@@ -370,7 +370,7 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
 
 test('stemma eval runs the project\'s own cases as ci: a failing case is status 1, and a case cannot change the font', async () => {
   const { folder } = await sampleRepo();
-  assert.deepEqual(await runProjectEvals(folder), { cases: 0, failed: 0, results: [], exported: [] });
+  assert.deepEqual(await runProjectEvals(folder), { cases: 0, failed: 0, results: [], exported: [], same: new Set() });
   await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
   await writeFile(join(folder, 'eval', 'cases', 'a.json'), JSON.stringify({ id: 'clean', calls: ['check all'], expect: [{ result: 'warnings.length', atMost: 0 }, { result: 'glyphs', atLeast: 1 }] }));
   await writeFile(join(folder, 'eval', 'cases', 'b.json'), JSON.stringify({ cases: [

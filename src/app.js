@@ -541,7 +541,7 @@ async function acceptExport(id) {
     const r = await session.tools.project({ action: 'accept', id }, { by: 'person' });
     // Writing a file is never replayed: the script keeps a comment that says it happened.
     session.noteLine(`# accepted ${id}: ${r.skill ? `skill ${r.skill}` : `exported ${r.exported}`} (not replayed)`);
-    statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
+    statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : [`Exported ${r.exported}`, ...(r.notes ?? [])].join(' · ');
     tellAgent(asked, 'accept', r);
   } catch (err) {
     statusMsg = err.message; tellAgent(asked, 'accept', null, err.message);

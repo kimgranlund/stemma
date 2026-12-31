@@ -181,7 +181,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       const why = [...(leftOut.length ? [...leftOut, 'Set the place in Stemma, or with the stemma binary without --ci, and commit the result.'] : []), ...(unread.length ? [...unread, 'Give it a place Stemma reads, an xvalue or a uservalue for each axis, in the designspace file, and commit the result.'] : [])];
       throw new Error(`export ${format}: CI fails an export that is not whole, so nothing was written. ${why.join(' ')}`);
     }
-    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options, ...(keep ? {} : { strict: true }) });
+    const { bytes, fileName, files, notes, fonts, failed, builds, brought } = await store.exportFile({ projectId: projectId(), format, options, ...(keep ? {} : { strict: true }) });
     if (!keep && failed?.length) {
       const built = fonts?.length ?? 0;
       throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
@@ -201,6 +201,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
       ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest, ...(r.woff2 ? { woff2: true } : {}) })) } : {}),
       ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}),
+      ...(brought?.length ? { notes: brought } : {}), // here and not in the summary, so an accepted export has them too
     };
   }
 
@@ -235,7 +236,8 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     }
     // A caller refused every edit (a CI run) builds from the folder as it is and leaves no receipt in it.
     const keep = decide(caller, { glyphs: 0 }, settingsOf(session.font).agent).verdict !== 'refuse';
-    return { ...summary, ...(await writeExport(format, options, { keep })) };
+    const r = await writeExport(format, options, { keep });
+    return { ...summary, ...r, notes: [...summary.notes, ...(r.notes ?? [])] };
   }
 
   /**
