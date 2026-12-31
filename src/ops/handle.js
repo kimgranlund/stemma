@@ -1,7 +1,7 @@
 // handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle
 
 import { S } from '../core/schema.js';
-import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';
+import { asCubic, segmentWord, segmentsAtNode, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, dist, lerp, tunni } from '../core/geometry.js';
 import { isQuadratic } from '../core/quadratic.js';
 import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, setHandleLength, snap45, solveG2 } from './util.js';
@@ -74,8 +74,8 @@ export function register(registry) {
       const done = [];
       for (const segId of segments) {
         const { path, seg } = mustSegment(layer, segId, ctx);
-        if (seg.type !== 'cubic') { ctx.warn('notACurve', `${segId} is a ${seg.type}`, [segId]); continue; }
-        const c = segmentCubic(path, seg);
+        const c = asCubic(path, seg);
+        if (!c) { ctx.warn('notACurve', `${segId} is a ${segmentWord(seg)}`, [segId]); continue; }
         const tn = tunni(c);
         if (!tn) { ctx.warn('noTunni', `${segId} has no Tunni point (S-curve or parallel handles)`, [segId]); continue; }
         const mean = (tn.t1 + tn.t2) / 2;
@@ -103,8 +103,8 @@ export function register(registry) {
     run(layer, { segments, tension }, ctx) {
       for (const segId of segments) {
         const { path, seg } = mustSegment(layer, segId, ctx);
-        if (seg.type !== 'cubic') { ctx.warn('notACurve', `${segId} is a ${seg.type}`, [segId]); continue; }
-        const c = segmentCubic(path, seg);
+        const c = asCubic(path, seg);
+        if (!c) { ctx.warn('notACurve', `${segId} is a ${segmentWord(seg)}`, [segId]); continue; }
         const tn = tunni(c);
         if (!tn) { ctx.warn('noTunni', `${segId} has no Tunni point`, [segId]); continue; }
         setHandleLength(c[0], c[1], tension * dist(c[0], tn.point));
@@ -129,7 +129,7 @@ export function register(registry) {
         if (path.points[index].kind !== 'handle') { ctx.warn('notAHandle', `${id} is a node`, [id]); continue; }
         const own = handleOwner(path, index);
         if (!own) return path.points.every((p) => p.kind === 'handle') ? ctx.keepsQuadratic(path.id) : ctx.fail(`${id} belongs to no segment`);
-        if (isQuadratic(path, own.seg)) return ctx.keepsQuadratic(own.seg.id);
+        if (isQuadratic(own.seg)) return ctx.keepsQuadratic(own.seg.id);
         Object.assign(path.points[index], { x: path.points[own.nodeIndex].x, y: path.points[own.nodeIndex].y });
         const [a, b] = own.seg.handles.map((k) => path.points[k]);
         const [s, e] = [path.points[own.seg.start], path.points[own.seg.end]];
@@ -161,7 +161,7 @@ export function register(registry) {
       const { incoming, outgoing } = segmentsAtNode(path, index);
       const seg = side === 'in' ? incoming : outgoing;
       if (!seg) return ctx.fail(`${nodeId} has no ${side === 'in' ? 'incoming' : 'outgoing'} segment`);
-      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(seg)) return ctx.keepsQuadratic(seg.id);
       const P = path.points;
       let h;
       if (seg.type === 'line') {

@@ -40,7 +40,7 @@ function extractRuns(layer, selection) {
     const segs = segmentsOf(path);
     const picked = segs.map((s) => sel.has(P[s.start].id) && sel.has(P[s.end].id));
     for (let k = 0; k < segs.length; k++) if (picked[k]) for (const i of [segs[k].start, ...segs[k].handles, segs[k].end]) covered.add(P[i].id);
-    const curve = segs.find((s, k) => picked[k] && s.handles.length > 1 && isQuadratic(path, s));
+    const curve = segs.find((s, k) => picked[k] && s.handles.length > 1 && isQuadratic(s));
     if (curve) return { error: `${curve.id} is a quadratic curve, which a copy would change, so nothing was copied; select the rest without it` };
     const nodes = nodeIndices(path);
     if (path.closed && nodes.length && nodes.every((i) => sel.has(P[i].id))) {

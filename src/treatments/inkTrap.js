@@ -17,7 +17,7 @@
 // edits a draft layer in place. Both are pure geometry, so the live outline,
 // the bake operation and a worker all run the same code.
 
-import { findPoint, segmentsAtNode, segmentCubic, flattenPath, newId, unitsPerEmOf } from '../core/model.js';
+import { findPoint, segmentsAtNode, flattenPath, newId, unitsPerEmOf, firstCubic, lastCubic } from '../core/model.js';
 import {
   sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn, unitTangentIn, unitTangentOut,
 } from '../core/geometry.js';
@@ -111,9 +111,9 @@ function cornerGeometry(layer, nodeId) {
   if (!hit || hit.point.kind !== 'node') return { reason: `${nodeId} is not a node on this outline` };
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return { reason: `${nodeId} is the end of an open path, not a corner` };
-  const kept = quadraticSide(nodeId, hit.path, [incoming, outgoing]);
+  const kept = quadraticSide(nodeId, [incoming, outgoing]);
   if (kept) return { reason: kept };
-  const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
+  const cin = lastCubic(hit.path, incoming), cout = firstCubic(hit.path, outgoing);
   const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   if (!din || !dout) return { reason: `${nodeId} sits on a zero-length segment` };
   const u = norm(sub(din, dout));

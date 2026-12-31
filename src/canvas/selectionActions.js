@@ -13,7 +13,7 @@
 //   fitCurveTension(index)                -> tension of Fit Curve button 1 to 8
 //   invertSelection(layer, selection)     -> ids           (Cmd-Option-Shift-I)
 
-import { segmentsOf, segmentCubic, findPoint, segIdFor, layerInView, targetLabel } from '../core/model.js';
+import { segmentsOf, segmentCubic, segmentCubics, findPoint, segIdFor, layerInView, targetLabel } from '../core/model.js';
 import { tunni, cubicBBox, bboxOf } from '../core/geometry.js';
 
 /**
@@ -83,7 +83,7 @@ export function selectionBounds(layer, selection) {
     const P = path.points;
     for (const p of P) if (selection.has(p.id)) pts.push(p);
     for (const seg of segmentsOf(path)) {
-      if (selection.has(P[seg.start].id) && selection.has(P[seg.end].id)) boxes.push(cubicBBox(segmentCubic(path, seg)));
+      if (selection.has(P[seg.start].id) && selection.has(P[seg.end].id)) boxes.push(...segmentCubics(path, seg).map(cubicBBox));
     }
   }
   if (pts.length < 2) return null;

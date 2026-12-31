@@ -30,7 +30,7 @@
 // behind the corner (reversed traversal: reverse: true runs the source the
 // other way, never silently) and an endpoint past the end of its side.
 
-import { findPoint, segmentsAtNode, segmentCubic, newId } from '../core/model.js';
+import { findPoint, segmentsAtNode, newId, firstCubic, lastCubic } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 
 const FITS = ['entry', 'exit', 'shared'];
@@ -106,7 +106,7 @@ function cornerAt(layer, nodeId) {
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return { reason: `${nodeId} is the end of an open path, not a corner` };
   if (incoming.type !== 'line' || outgoing.type !== 'line') return { reason: `${nodeId} has a curved side; corner components fit straight sides only so far` };
-  const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
+  const cin = lastCubic(hit.path, incoming), cout = firstCubic(hit.path, outgoing);
   const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   if (!din || !dout) return { reason: `${nodeId} sits on a zero-length side` };
   return { hit, C: { x: hit.point.x, y: hit.point.y }, e1: scale(din, -1), e2: dout, lenIn: len(sub(cin[3], cin[0])), lenOut: len(sub(cout[3], cout[0])) };

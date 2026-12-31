@@ -4,7 +4,7 @@
 
 import { S } from '../core/schema.js';
 import {
-  findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
+  asCubic, isHandlesOnly, findPoint, findPath, segmentsOf, segmentCubic, segmentsAsCubics, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, snap, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
@@ -101,7 +101,7 @@ function planExtremes(layers, paths) {
     for (const path of layers[tg0].paths) {
       if (paths && !paths.includes(path.id)) continue;
       for (const s of segmentsOf(path)) {
-        if (s.type !== 'cubic') continue;
+        if (!asCubic(path, s)) continue;
         const segId = segIdFor(path.points[s.end].id);
         if (seen.has(segId)) continue;
         seen.add(segId);
@@ -112,8 +112,8 @@ function planExtremes(layers, paths) {
         /** @type {Cubic[]} */
         const cs = [];
         for (const tg of targets) {
-          const hit = segmentById(layers[tg], segId);
-          if (hit && hit.seg.type === 'cubic') { tgs.push(tg); cs.push(segmentCubic(hit.path, hit.seg)); }
+          const hit = segmentById(layers[tg], segId), c = hit && asCubic(hit.path, hit.seg);
+          if (c) { tgs.push(tg); cs.push(c); }
         }
         if (tgs.length >= 2) planSegment(segId, tgs, cs, plan);
       }
@@ -299,7 +299,7 @@ function checkExtremesPlan(plan, layers, paths) {
     for (const [tg, layer] of Object.entries(layers)) {
       const ts = /** @type {Record<string, number[]>} */ (per)[tg];
       const hit = segmentById(layer, segId);
-      const curve = hit && hit.seg.type === 'cubic';
+      const curve = hit && asCubic(hit.path, hit.seg);
       if (!curve) {
         if (ts) throw new Error(`addExtremes: plan.splits names ${segId}, which is not a curve segment in layer ${tg}; ${fix}`);
         continue;
@@ -377,7 +377,7 @@ export function breakPathAt(layer, hit, ctx) {
 function mergeEnds(before, after, stays) {
   const last = before.points[before.points.length - 1], first = after.points[0];
   const into = segmentsOf(before).find((g) => before.points[g.end] === last), from = segmentsOf(after).find((g) => after.points[g.start] === first);
-  const at = into && isQuadratic(before, into) ? last : from && isQuadratic(after, from) ? first : stays, word = last.ufoType;
+  const at = into && isQuadratic(into) ? last : from && isQuadratic(from) ? first : stays, word = last.ufoType;
   Object.assign(stays, { x: at.x, y: at.y });
   if (word) stays.ufoType = word; else delete stays.ufoType;
 }
@@ -594,6 +594,8 @@ export function register(registry) {
       const splitAt = (segId, ts) => {
         let hit = mustSegment(layer, segId, ctx);
         // Split from the end backward; the left piece keeps the parameterisation scaled by the last split.
+        // Passing over it with no word would make fewer points than an older saved script counts on (#1335).
+        if (ts.length && hit.seg.type === 'spline') return ctx.keepsQuadratic(segId);
         let span = 1;
         let current = segId;
         const pieces = [segId];
@@ -612,7 +614,7 @@ export function register(registry) {
       for (const path of layer.paths) {
         if (paths && !paths.includes(path.id)) continue;
         // Ids first: a split inserts points, so indices read after it would name the wrong segment.
-        const segIds = segmentsOf(path).filter((x) => x.type === 'cubic').map((x) => segIdFor(path.points[x.end].id));
+        const segIds = segmentsOf(path).filter((x) => asCubic(path, x)).map((x) => segIdFor(path.points[x.end].id));
         for (const segId of segIds) {
           const per = plan?.splits[segId];
           if (!per) { unplanned.push(segId); continue; }
@@ -626,7 +628,7 @@ export function register(registry) {
       // the planned splits, so the planned new ids stay equal across layers.
       for (const segId of unplanned) {
         const hit = mustSegment(layer, segId, ctx);
-        const ts = interiorExtrema(segmentCubic(hit.path, hit.seg)).map((e) => e.t)
+        const ts = interiorExtrema(/** @type {Cubic} */ (asCubic(hit.path, hit.seg))).map((e) => e.t)
           .sort((x, y) => y - x)
           .filter((t, k, arr) => k === 0 || Math.abs(arr[k - 1] - t) > MERGE_T);
         splitAt(segId, ts);
@@ -801,7 +803,7 @@ export function register(registry) {
       /** @type {string[]} */
       const moved = [];
       layer.paths.forEach((path, pi) => {
-        if (!path.closed || (only && !only.has(path.id)) || path.points.length < 3) return;
+        if (!path.closed || (only && !only.has(path.id)) || path.points.length < 3 || isHandlesOnly(path)) return;
         const dir = pathDirection(path);
         if (dir === 'undefined') return;
         // Ink is on the left of travel when the path runs the font's way (outer counterclockwise).
@@ -812,8 +814,8 @@ export function register(registry) {
         /** @type {({ x: number, y: number } | null)[]} */
         const shifts = pts.map(() => null);
         // A handle beside a node moves with it. Any other handle (the inner off-curves of a qcurve run) offsets
-        // as a corner of the control polygon, like a node. A path of handles only has no direction to read
-        // (pathDirection is undefined), so it was skipped above and is not listed in moved.
+        // as a corner of the control polygon, like a node. A path of handles only was skipped above and is not
+        // listed in moved: older saved scripts left it where it was.
         const node = (/** @type {number} */ i) => pts[i].kind !== 'handle';
         const isNode = (/** @type {number} */ i) => node(i) || !(node((i + n - 1) % n) || node((i + 1) % n));
         pts.forEach((p, i) => {
@@ -928,11 +930,11 @@ export function register(registry) {
       const centroid = scale(add(add(point, a), b), 1 / 3);
       if (windingNumber(layer.paths.filter((q) => q.closed).flatMap(pathCubics), centroid) === 0) return ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
       // The crossover's three new edges (corner to a, a to b, b to corner) must cross no other edge.
+      /** @type {[Vec, Vec, string][]} */
       const chords = [];
-      for (const q of layer.paths) for (const seg of segmentsOf(q)) {
-        if (q === path && (seg === incoming || seg === outgoing)) continue;
-        const c = /** @type {any} */ (segmentCubic(q, seg));
-        const n = seg.type === 'line' ? 1 : 16;
+      for (const q of layer.paths) for (const { seg, cubics } of segmentsAsCubics(q)) for (const c of cubics) {
+        if (q === path && (seg?.end === incoming.end || seg?.end === outgoing.end)) continue;
+        const n = seg?.type === 'line' ? 1 : 16;
         for (let k = 0; k < n; k++) chords.push([k === 0 ? c[0] : cubicAt(c, k / n), k === n - 1 ? c[3] : cubicAt(c, (k + 1) / n), q.id]);
       }
       for (const [u, v] of [[point, a], [a, b], [b, point]]) {

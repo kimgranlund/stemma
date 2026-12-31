@@ -2,7 +2,7 @@
 // transparent rect takes all input and asks this module what is under it.
 // Priority: selected point, node, handle, segment. Ties go to the nearest.
 
-import { segmentsOf, segmentCubic, segIdFor } from '../core/model.js';
+import { segmentsOf, segmentCubics, segmentsAsCubics, segIdFor } from '../core/model.js';
 import { dist, cubicNearest, lineNearest } from '../core/geometry.js';
 import { handleOwner } from '../ops/util.js';
 import { treatmentTargets, pickTarget } from '../treatments/targets.js';
@@ -30,7 +30,8 @@ export function activeHandles(layer, selection) {
  * pointer target (half of --target, 24 px; docs/design/ui-geometry.md), tried last: when no point is within r and no
  * segment within rs, the nearest point within reach wins, whatever its kind. So a node or handle is a 24 px target in
  * open space, and never steals a click from a nearer point or from the curve under the pointer.
- * Returns { kind: 'node'|'handle'|'segment', id, segment, path, t, distance } or null.
+ * Returns { kind: 'node'|'handle'|'segment', id, segment, path, t, piece, distance } or null; t is on a cubic of the
+ * segment, and piece says which, 0 but for a quadratic curve of two or more handles.
  * @param {any} layer @param {{ x: number, y: number }} pt
  * @param {{ r: number, rs: number, reach?: number, selection?: Set<string> }} opts
  */
@@ -57,13 +58,12 @@ export function hitTest(layer, pt, { r, rs, reach = r, selection = new Set() }) 
   if (best) return best;
   for (const path of layer.paths) {
     for (const seg of segmentsOf(path)) {
-      const c = segmentCubic(path, seg);
-      const hit = seg.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
-      if (hit.distance > rs) continue;
-      if (!best || hit.distance < best.distance) {
-        best = { kind: 'segment', id: segIdFor(path.points[seg.end].id), path: path.id, t: hit.t, distance: hit.distance, segType: seg.type,
+      segmentCubics(path, seg).forEach((c, piece) => {
+        const hit = seg.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
+        if (hit.distance > rs || (best && hit.distance >= best.distance)) return;
+        best = { kind: 'segment', id: segIdFor(path.points[seg.end].id), path: path.id, t: hit.t, piece, distance: hit.distance, segType: seg.type,
           nodes: [path.points[seg.start].id, path.points[seg.end].id] };
-      }
+      });
     }
   }
   return best ?? (reach > r ? pointWithin(reach, false) : null);
@@ -148,11 +148,10 @@ export function hitComponent(drawn, pt, rs) {
     const id = path.id.slice(0, i);
     const rec = by.get(id) ?? { winding: 0, near: Infinity };
     by.set(id, rec);
-    for (const seg of segmentsOf(path)) {
-      const c = segmentCubic(path, seg);
-      const hit = seg.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
+    for (const { seg, cubics } of segmentsAsCubics(path)) for (const c of cubics) {
+      const hit = seg?.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
       rec.near = Math.min(rec.near, hit.distance);
-      if (path.closed) rec.winding += windingOf(seg.type === 'line' ? [c[0], c[3]] : flatten(c), pt);
+      if (path.closed) rec.winding += windingOf(seg?.type === 'line' ? [c[0], c[3]] : flatten(c), pt);
     }
   }
   let best = null;

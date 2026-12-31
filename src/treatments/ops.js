@@ -7,6 +7,7 @@
 
 import { S, validate } from '../core/schema.js';
 import { localId, findPoint, findPath, segmentById, masterOfTarget, masterById } from '../core/model.js';
+import { firstQuadratic, quadraticName } from '../core/quadratic.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
 import { treatments, bakeLayer, targetId, junctionCrossings, treatmentEnv, SOURCED } from './index.js';
 import { shapePaths } from './fillLines.js';
@@ -259,6 +260,8 @@ export function register(registry) {
       if (paths) for (const id of paths) if (!layer.paths.some((p) => p.id === id)) ctx.fail(`no path ${id} on this layer`);
       const r = pathOps.union(chosen);
       if (!r.changed) { ctx.warn('noOverlap', 'no overlapping paths; nothing changed'); return { junctions: [] }; }
+      const curve = firstQuadratic({ paths: chosen });
+      if (curve) return ctx.keepsQuadratic(quadraticName(curve));
       const at = layer.paths.findIndex(pick);
       const rest = layer.paths.filter((p) => !pick(p));
       rest.splice(Math.max(0, Math.min(at, rest.length)), 0, ...r.paths);

@@ -11,7 +11,8 @@
 // A contour starts at its outline node with the lowest index, and contours are ordered by that
 // node, so masters whose openings match (openingsKey) give contours that pair point for point.
 
-import { segmentsOf } from '../core/model.js';
+import { segmentsAsCubics } from '../core/model.js';
+import { isQuadratic } from '../core/quadratic.js';
 import { polygonArea, pointInPolygon, round2 as round } from '../core/geometry.js';
 
 /** @import { Vec, Path, Point, Segment } from '../core/types.js' */
@@ -28,22 +29,22 @@ const ON_NODE = 0.01; // a crossing this near an outline node would double it
 /**
  * @typedef {{ x: number, y: number }} P
  * @typedef {{ points: P[], cum: number[], closed: boolean, ends: string[], median: number, usable: number[], events: { s: number, kind: string }[] }} Line the parts of a stroke an opening reads
- * @typedef {{ source: Path, segs: Segment[], flat: P[], from: { seg: number, t: number }[] }} Outline one path, flattened, with the segment and place each flat point came from
+ * @typedef {{ source: Path, segs: (Segment | null)[], flat: P[], from: { seg: number, t: number }[] }} Outline one path, flattened, with the segment and place each flat point came from
  * @typedef {{ path: number, seg: number, t: number, flat: number, pt: P }} Crossing where an edge leaves the ink: flat is the place along the flattened path
  * @typedef {{ k: number, e: 0 | 1, at: number, arrive: Crossing, leave: Crossing }} Opening one open end: the outline, ink on its left, arrives at one crossing and leaves at the other
  * @typedef {{ keep: Point } | { id?: string, x: number, y: number, kind: 'node' | 'handle' }} Spot a contour's point: an outline point kept, or a new one
  */
 
-/** A path flattened as flattenPath does, remembering where each point came from. @param {Path} path @param {number} steps @returns {Outline} */
+/** A path flattened as flattenPath does, remembering where each point came from; t is along the piece, which is the segment for any that an inline can open. @param {Path} path @param {number} steps @returns {Outline} */
 export function outlineOf(path, steps) {
-  const segs = segmentsOf(path);
+  const all = segmentsAsCubics(path), segs = all.map((s) => s.seg);
   /** @type {P[]} */
   const flat = [];
   /** @type {{ seg: number, t: number }[]} */
   const from = [];
-  for (const [seg, s] of segs.entries()) {
-    const c = controlsOf(path, s), n = c.length === 2 ? 1 : steps;
-    for (let i = 0; i < n; i++) { flat.push(i ? blossomPoint(c, i / n) : { x: c[0].x, y: c[0].y }); from.push({ seg, t: i / n }); }
+  for (const [seg, { seg: s, cubics }] of all.entries()) for (const cubic of cubics.length > 1 ? cubics : [s ? controlsOf(path, s) : cubics[0]]) {
+    const n = cubic.length === 2 ? 1 : steps;
+    for (let i = 0; i < n; i++) { flat.push(i ? blossomPoint(cubic, i / n) : { x: cubic[0].x, y: cubic[0].y }); from.push({ seg, t: i / n }); }
   }
   return { source: path, segs, flat, from };
 }
@@ -53,7 +54,7 @@ export function outlineOf(path, steps) {
  * along the stroke) and where its two edges cross the outline; or why an end cannot open.
  * @param {Line[]} strokes @param {Outline[]} outlines the part's outer path, then its counters
  * @param {{ w: number, off: number, need: number, shift: number[] }} o shift: each stroke's offset, to its left
- * @returns {{ openings: Opening[] } | { refused: 'room' | 'thin' | 'bent' | 'direction' | 'split' | 'node' | 'loose', at: P }}
+ * @returns {{ openings: Opening[] } | { refused: 'room' | 'thin' | 'bent' | 'direction' | 'split' | 'curve' | 'node' | 'loose', at: P }}
  */
 export function openEnds(strokes, outlines, { w, off, need, shift }) {
   const loops = outlines.map((o) => o.flat);
@@ -75,6 +76,7 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
       if (right.path !== left.path) return { refused: 'split', at: tip };
       const area = polygonArea(loops[right.path]);
       if (right.path ? area > 0 : area < 0) return { refused: 'direction', at: tip };
+      for (const h of [right, left]) { const o = outlines[h.path], s = o.segs[o.from[h.i].seg]; if (!s || isQuadratic(s)) return { refused: 'curve', at: tip }; }
       const [arrive, leave] = [right, left].map((h, i) => solve(outlines[h.path], h, edges[i], u));
       for (const x of [arrive, leave]) if (onNode(outlines[x.path], x)) return { refused: 'node', at: x.pt };
       const middle = { x: (edges[0].x + edges[1].x) / 2, y: (edges[0].y + edges[1].y) / 2 };
@@ -181,7 +183,7 @@ function leastInk(loops, p, u, run, side, w) {
 
 /** A crossing found on the flattened outline, solved on its own segment. @param {Outline} o @param {{ path: number, i: number, v: number }} hit @param {P} p @param {Vec} u @returns {Crossing} */
 function solve(o, { path, i, v }, p, u) {
-  const { seg, t } = o.from[i], c = controlsOf(o.source, o.segs[seg]), next = o.from[i + 1], end = next?.seg === seg ? next.t : 1;
+  const { seg, t } = o.from[i], c = controlsOf(o.source, segOf(o, seg)), next = o.from[i + 1], end = next?.seg === seg ? next.t : 1;
   const side = (/** @type {number} */ s) => { const q = blossomPoint(c, s); return u.x * (q.y - p.y) - u.y * (q.x - p.x); };
   let lo = t, hi = end;
   if (c.length === 2) lo = hi = v;
@@ -192,7 +194,7 @@ function solve(o, { path, i, v }, p, u) {
 
 /** Whether a crossing falls on a node of its segment. @param {Outline} o @param {Crossing} x */
 function onNode(o, x) {
-  const s = o.segs[x.seg], near = (/** @type {Point} */ n) => Math.abs(round(n.x) - x.pt.x) <= ON_NODE && Math.abs(round(n.y) - x.pt.y) <= ON_NODE;
+  const s = segOf(o, x.seg), near = (/** @type {Point} */ n) => Math.abs(round(n.x) - x.pt.x) <= ON_NODE && Math.abs(round(n.y) - x.pt.y) <= ON_NODE;
   return near(o.source.points[s.start]) || near(o.source.points[s.end]);
 }
 
@@ -331,7 +333,7 @@ function arcSpots(o, a, b) {
   put({ x: a.pt.x, y: a.pt.y, kind: 'node' }, 1, a.seg + a.t);
   const single = a.seg === b.seg && b.t > a.t, count = single ? 1 : ((b.seg - a.seg + n) % n || n) + 1;
   for (let i = 0; i < count; i++) {
-    const s = segs[(a.seg + i) % n], first = i === 0, last = i === count - 1;
+    const s = segOf(o, (a.seg + i) % n), first = i === 0, last = i === count - 1;
     if (!first && !last) for (const h of s.handles) put({ keep: pts[h] }, 2);
     else {
       const c = controlsOf(source, s), inner = blossomPiece(c, first ? a.t : 0, last ? b.t : 1).slice(1, -1);
@@ -344,6 +346,9 @@ function arcSpots(o, a, b) {
 }
 
 // ------------------------------------------------------------------ curves of any degree
+
+/** A segment of an outline that has a crossing, so one with nodes. @param {Outline} o @param {number} i */
+const segOf = (o, i) => /** @type {Segment} */ (o.segs[i]);
 
 /** A segment's control points: two for a line, three or four for a curve. @param {Path} path @param {Segment} s @returns {P[]} */
 function controlsOf(path, s) {

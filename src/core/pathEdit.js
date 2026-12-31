@@ -42,7 +42,7 @@ export function replaceBetween(path, a, b, inner) {
  * Split segment `seg` of `path` at t, inserting a new node. Returns the new node.
  * @param {Layer} layer
  * @param {Path} path
- * @param {Segment} seg
+ * @param {Segment} seg not a quadratic curve of several handles, which no operation splits
  * @param {number} t
  * @returns {Point}
  */
@@ -60,6 +60,7 @@ export function splitSegmentAt(layer, path, seg, t) {
     }
     return node;
   }
+  if (seg.type === 'spline') throw new Error(`${seg.id} is a quadratic curve and cannot be split`);
   const c = segmentCubic(path, seg);
   const a = lerp(c[0], c[1], t), b = lerp(c[1], c[2], t), cc = lerp(c[2], c[3], t);
   const d = lerp(a, b, t), e = lerp(b, cc, t), f = lerp(d, e, t);

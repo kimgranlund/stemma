@@ -16,9 +16,9 @@
 // filled (nonzero rule), at least as long as they are wide. Curved stems are not found;
 // tapered stems are found only with the taper option (degrees), which is off by default.
 
-import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds, masterById, defaultMasterOf } from '../core/model.js';
+import { segmentsOf, pathCubics, pathDirection, pathArea, pathProbe, layerBounds, masterById, defaultMasterOf, segmentCubic, firstCubic, lastCubic } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
-/** @import { Font, Layer, Vec } from '../core/types.js' */
+/** @import { Cubic, Font, Layer, Vec } from '../core/types.js' */
 
 const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l }; };
 const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
@@ -83,6 +83,7 @@ function sides(layer, flatTol, mergeDeg) {
     if (!path.closed) continue;
     const merged = [];
     for (const seg of segmentsOf(path)) {
+      if (seg.type === 'spline') continue; // a quadratic curve of several pieces is no straight side
       const c = segmentCubic(path, seg);
       if (len(sub(c[3], c[0])) === 0 || flatness(c) > flatTol) continue;
       const side = { path: path.id, from: path.points[seg.start].id, to: path.points[seg.end].id, a: { x: c[0].x, y: c[0].y }, b: { x: c[3].x, y: c[3].y } };
@@ -290,8 +291,8 @@ function endings(layer, { stems: st = null, upm = 1000 } = {}) {
       if (a.smooth || b.smooth) continue;
       const L = len(sub(b, a));
       if (L === 0 || L > limit) continue;
-      const before = segmentCubic(path, segs[(k - 1 + segs.length) % segs.length]);
-      const after = segmentCubic(path, segs[(k + 1) % segs.length]);
+      const before = lastCubic(path, segs[(k - 1 + segs.length) % segs.length]);
+      const after = firstCubic(path, segs[(k + 1) % segs.length]);
       const tin = unit(sub(before[3], nearestDistinct(before, 3, -1)));
       const tout = unit(sub(nearestDistinct(after, 0, 1), after[0]));
       if (dot(tin, tout) > -0.9) continue;

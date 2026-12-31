@@ -30,7 +30,7 @@
 // and the normal field", The Visual Computer 28 (2012), checked 14 December 2026; here in 2D, on
 // outline samples.
 
-import { segmentsOf, segmentCubic, flattenPath } from '../core/model.js';
+import { segmentsAsCubics, flattenPath } from '../core/model.js';
 import { cubicAt, polygonArea, EPS, JOIN_TURN } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -453,15 +453,14 @@ function sampleLoops(paths, spacing) {
   for (const [L, path] of paths.entries()) {
     /** @type {Vec[]} */ let pts = [];
     /** @type {number[]} */ let us = [];
-    const segs = segmentsOf(path);
-    for (const [k, seg] of segs.entries()) {
-      const c = segmentCubic(path, seg);
-      const steps = seg.type === 'line' ? 1 : STEPS;
+    const segs = segmentsAsCubics(path);
+    for (const [k, { seg, cubics }] of segs.entries()) for (const [piece, c] of cubics.entries()) {
+      const steps = seg?.type === 'line' ? 1 : STEPS;
       for (let i = 0; i < steps; i++) {
         const p = i ? cubicAt(c, i / steps) : { x: c[0].x, y: c[0].y };
         const last = pts[pts.length - 1];
         if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) continue;
-        pts.push(p); us.push(k + i / steps);
+        pts.push(p); us.push(k + (piece + i / steps) / cubics.length);
       }
     }
     while (pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-6) { pts.pop(); us.pop(); }

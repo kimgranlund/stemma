@@ -1,7 +1,7 @@
 // node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints
 
 import { S, validate } from '../core/schema.js';
-import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex, segIdFor } from '../core/model.js';
+import { asCubic, segmentsOf, segmentsAtNode, findPoint, pointIndex, segIdFor, segmentCubic, firstCubic, lastCubic } from '../core/model.js';
 import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, extremumSide, insideMargin, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
@@ -27,13 +27,13 @@ export function register(registry) {
     resolveArgs(layer, args) {
       if (validate(null, args.at).length) return args;
       const { path, seg } = segmentLookup(layer, args.segment);
-      if (!seg) return args;
+      if (!seg || isQuadratic(seg)) return args; // refused below
       const t = resolveT(segmentCubic(path, seg), args.at, seg.type === 'line');
       return t == null ? args : { ...args, at: { t } };
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (t == null) return ctx.fail(`segment ${segment} has no extremum on that axis`);
       if (t <= 0 || t >= 1) return ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
@@ -70,7 +70,7 @@ export function register(registry) {
     },
     run(layer, { segment, axis = 'any', at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
       const extrema = extremaOn(c, axis);
@@ -360,7 +360,7 @@ function deleteOneNode(layer, hit, ctx) {
     replaceBetween(path, a, b, []);
     return;
   }
-  const fit = fitTwoCubics(segmentCubic(path, incoming), segmentCubic(path, outgoing));
+  const fit = fitTwoCubics(lastCubic(path, incoming), firstCubic(path, outgoing));
   const h0 = incoming.type === 'cubic' ? P[incoming.handles[0]] : { id: newHandleId(layer), kind: 'handle' };
   const h1 = outgoing.type === 'cubic' ? P[outgoing.handles[1]] : { id: newHandleId(layer), kind: 'handle' };
   Object.assign(h0, { x: fit[1].x, y: fit[1].y });
@@ -387,7 +387,7 @@ function scaleNearbyHandles(layer, before, selected) {
     const O = before[pi];
     if (!O || O.length !== path.points.length) return;
     for (const seg of segmentsOf(path)) {
-      if (seg.type !== 'cubic') continue;
+      if (!asCubic(path, seg)) continue;
       const P = path.points;
       const [s, e] = [seg.start, seg.end];
       const sMoved = selected.has(P[s].id), eMoved = selected.has(P[e].id);

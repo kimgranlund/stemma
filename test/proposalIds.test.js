@@ -15,7 +15,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { registry } from '../src/kernel/index.js';
 import { committedLine } from '../src/agent/scriptCommitted.js';
 import { numbersIn, runStepsOnFont } from '../src/core/compose.js';
-import { replayScript, readScriptHeader, NEWEST_FORMAT, SCRIPT_FORMAT, SEQ_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, SKIP_FORMAT, SCRIPT_FORMAT, SEQ_FORMAT } from '../src/agent/scriptFile.js';
 
 /** @typedef {any} Any */
 const BOTH = ['m-light', 'm-bold'];
@@ -633,7 +633,7 @@ test('a restore writes no "# seq" line, so a script with one replays past it', a
   const f = await t.session.scriptFile();
   for (const text of [f.text, f.committed]) {
     assert.doesNotMatch(text, /# seq/);
-    assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT, 'the restores took numbers a replay skips');
+    assert.equal(readScriptHeader(text)?.format, SKIP_FORMAT, 'the restores took numbers a replay skips');
     const { s, failures } = await played(text, { font });
     assert.deepEqual([failures, s.font.glyphs.n.layers['m-light'].width], [[], 701]);
   }

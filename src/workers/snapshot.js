@@ -20,6 +20,8 @@ export function encodeLayers(entries) {
     const ids = new Array(n);
     const paths = [];
     const tags = /** @type {Record<string, any>} */ ({});
+    /** The nodes with the mark of a quadratic curve, by place. @type {number[]} */
+    const quadratic = [];
     let k = 0;
     for (const path of layer.paths) {
       paths.push({ id: path.id, closed: path.closed, count: path.points.length, ...(path.perMaster ? { perMaster: path.perMaster } : {}) });
@@ -29,13 +31,14 @@ export function encodeLayers(entries) {
         kinds[k] = KIND[p.kind];
         types[k] = TYPE[p.nodeType] ?? 0;
         ids[k] = p.id;
+        if (p.ufoType === 'qcurve') quadratic.push(k);
         if (p.tags?.length) tags[p.id] = p.tags;
         k++;
       }
     }
     // Components travel as plain records: the compatibility check compares their bases.
     const components = (layer.components ?? []).map((c) => ({ id: c.id, base: c.base }));
-    data.push({ glyph, master, width: layer.width, seq: layer.seq ?? 0, paths, ids, coords, kinds, types, tags, components });
+    data.push({ glyph, master, width: layer.width, seq: layer.seq ?? 0, paths, ids, coords, kinds, types, tags, components, ...(quadratic.length ? { quadratic } : {}) });
     transfer.push(coords.buffer, kinds.buffer, types.buffer);
   }
   return { data, transfer };
@@ -46,12 +49,15 @@ export function decodeLayer(rec) {
   // seq is the highest id number used, so ids a worker makes (a treatment's new nodes) don't collide.
   const layer = { glyph: rec.glyph, masterId: rec.master, width: rec.width, paths: [], seq: rec.seq ?? 0 };
   if (rec.components?.length) layer.components = rec.components;
+  const quadratic = new Set(rec.quadratic);
   let k = 0;
   for (const p of rec.paths) {
     const path = { id: p.id, closed: p.closed, points: [], ...(p.perMaster ? { perMaster: p.perMaster } : {}) };
     for (let i = 0; i < p.count; i++, k++) {
+      /** @type {{ id: string, x: number, y: number, kind: string, nodeType?: string, ufoType?: string, tags?: string[] }} */
       const point = { id: rec.ids[k], x: rec.coords[2 * k], y: rec.coords[2 * k + 1], kind: KINDS[rec.kinds[k]] };
       if (point.kind === 'node') point.nodeType = TYPES[rec.types[k]];
+      if (quadratic.has(k)) point.ufoType = 'qcurve';
       if (rec.tags?.[point.id]) point.tags = rec.tags[point.id];
       path.points.push(point);
     }

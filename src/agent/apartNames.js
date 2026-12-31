@@ -3,16 +3,17 @@
 // can give what that made (#1276), and an operation on the font could leave its kerning out (#1277, docs/design/foundation-gaps.md).
 //
 //   keepApart(act, names)          before the values of those glyphs are gathered (APART_MARK)
-//   keepNames(act, steps, font)    before steps run on a font that holds such a name, or that hold one themselves (KERN_MARK)
+//   keepNames(act, steps, font)    before steps run on a font that holds such a name, or that hold one themselves (KERN_MARK); asks readsQuadratics (quadraticReading.js) first
 //   actOf(shared)                  the act that runs, or the one a scratch session was made for
-//   stopsReplay(err)               throws such a stop on, where an error is otherwise taken for an answer
+//   stopsReplay(err)               throws such a stop, or one over quadratic curves, on, where an error is otherwise taken for an answer
 //
 // The stop has the name as sharedName. A replayed line that failed when it was saved, and has APART_MARK before it, fails by it again (scriptFile.js).
 
 import { registry } from '../kernel/index.js';
+import { readsQuadratics } from './quadraticReading.js';
 
 /** @import { Font } from '../core/types.js' */
-/** @typedef {{ replay?: boolean, script: { keepsApart: () => boolean, noteApart: () => void, keepsKern: () => boolean, noteKern: (quiet?: boolean) => void } }} ApartNames */
+/** @typedef {{ replay?: boolean, script: { keepsApart: () => boolean, noteApart: () => void, keepsKern: () => boolean, noteKern: (quiet?: boolean) => void } & import('./quadraticReading.js').QuadraticAct['script'] }} ApartNames */
 
 /** The names, __proto__ among them. */
 const SHARED = Object.getOwnPropertyNames(Object.prototype);
@@ -103,6 +104,7 @@ function nameInParts({ glyphs }) {
  * @param {{ quiet?: boolean }} [opts] quiet: a plan, which writes no line but where it failed, and a replay must fail there too
  */
 export function keepNames({ replay, script }, steps, font, { quiet = false } = {}) {
+  readsQuadratics({ replay, script }, steps, font);
   const onFont = steps.some((st) => registry.has(st?.op) && registry.get(st.op).scope === 'font'), args = steps.map((st) => heldBy(st?.args));
   const name = onFont ? args.find((a) => a.name)?.name ?? nameInFont(font) ?? nameInParts(font) : args.some((a) => a.entry) ? '__proto__' : nameInParts(font);
   if (name === undefined) return;
@@ -112,5 +114,5 @@ export function keepNames({ replay, script }, steps, font, { quiet = false } = {
 
 /** Throws a stop of a replay on; any other error is left to the caller. @param {unknown} err */
 export function stopsReplay(err) {
-  if (err instanceof Error && 'sharedName' in err) throw err;
+  if (err instanceof Error && ('sharedName' in err || 'oldReading' in err)) throw err;
 }

@@ -201,6 +201,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
 | `publicChatPage.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/publicChat.js`. |
 | `quadraticKept.test.js` | No operation changes a quadratic curve unasked (docs/design/bezier-editor-spec.md, the plan for #1335). |
+| `quadraticRead.test.js` | Every reader takes a quadratic curve as it is (docs/design/bezier-editor-spec.md, the plan for #1335). |
+| `quadraticScripts.test.js` | A saved script says that it reads quadratic curves as they are, and an older one stops at a font with such a curve (#1335, src/agent/quadraticReading.js). |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
@@ -322,6 +324,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `harfbuzz.js` | HarfBuzz in the tests: harfbuzzjs (dev dependency only, never shipped in src/), shaping the fonts Stemma exports so a test holds them to a real shaper rather than to Stemma's own … |
 | `problemKinds.js` | One problem of each kind an open finds, made by changing the files of a saved project: for the tests of the save's notice (test/savedAsRead.test.js) and of the places of a problem … |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
+| `quadratics.js` | Quadratic curves with one, two and three handles, and a path of handles only, for the tests that hold that they are kept (quadraticKept.test.js) and read as they are … |
 | `random.js` | Seeded random layers for property tests. |
 | `replacing.js` | An open over a project that is here with other work asks first (src/store/openHere.js); this gives the answer yes. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |

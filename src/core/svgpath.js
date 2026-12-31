@@ -1,8 +1,9 @@
 // Model -> SVG path data. M at the start node, L for a line node, C with the
-// two preceding handles for a curve node, Z when closed. Up to two decimals.
+// two preceding handles for a curve node, a C for each piece of a quadratic
+// curve of several handles (Q for one), Z when closed. Up to two decimals.
 // Smooth and G2 are editor constraints and leave no trace in SVG.
 
-import { segmentsOf, segmentCubic } from './model.js';
+import { segmentsAsCubics } from './model.js';
 import { escapeHtml } from './html.js';
 /** @import { Path } from './types.js' */
 
@@ -14,23 +15,22 @@ const n = (v) => String(Math.round(v * 100) / 100);
  * @param {Path} path
  */
 export function pathToD(path) {
-  const segs = segmentsOf(path);
+  const segs = segmentsAsCubics(path);
   const P = path.points;
   if (!P.length) return '';
   const first = P.findIndex((p) => p.kind === 'node');
-  if (first < 0) return '';
-  let d = `M${n(P[first].x)} ${n(P[first].y)}`;
-  for (const seg of segs) {
-    const end = P[seg.end];
-    if (seg.type === 'line') {
+  // A path of handles only starts at a node it implies.
+  const from = first < 0 ? segs[0]?.cubics[0][0] : P[first];
+  if (!from) return '';
+  let d = `M${n(from.x)} ${n(from.y)}`;
+  for (const { seg, cubics } of segs) {
+    const end = P[seg?.end ?? 0];
+    if (seg?.type === 'line') {
       // The closing line back to the start node is drawn by Z.
       if (!(path.closed && seg.end === first)) d += `L${n(end.x)} ${n(end.y)}`;
     }
-    else if (seg.type === 'quadratic' && seg.handles.length === 1) d += `Q${n(P[seg.handles[0]].x)} ${n(P[seg.handles[0]].y)} ${n(end.x)} ${n(end.y)}`;
-    else {
-      const [a, b] = seg.type === 'cubic' ? [P[seg.handles[0]], P[seg.handles[1]]] : segmentCubic(path, seg).slice(1, 3);
-      d += `C${n(a.x)} ${n(a.y)} ${n(b.x)} ${n(b.y)} ${n(end.x)} ${n(end.y)}`;
-    }
+    else if (seg?.type === 'quadratic' && seg.handles.length === 1) d += `Q${n(P[seg.handles[0]].x)} ${n(P[seg.handles[0]].y)} ${n(end.x)} ${n(end.y)}`;
+    else for (const [, a, b, to] of cubics) d += `C${n(a.x)} ${n(a.y)} ${n(b.x)} ${n(b.y)} ${n(to.x)} ${n(to.y)}`;
   }
   if (path.closed) d += 'Z';
   return d;

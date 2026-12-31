@@ -247,6 +247,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueApart: () => script.queueApart(),
     /** A replayed KERN_MARK: the next act may work on the font's kerning where a name every object has is in it (runCommand). */
     queueKern: () => script.queueKern(),
+    /** A replayed QUADRATIC_MARK (true) or script header (false): whether the lines after it say how they read quadratic curves (runCommand). @param {boolean} reads */
+    readQuadratics: (reads) => script.readQuadratics(reads),
     /** What a replay knows of its $p numbers: a line whose number, or whose proposal, is in doubt stops it (runCommand; replayNumbers.js). */
     replayNumbers: script.numbers,
     dropMarks: () => script.dropMarks(),

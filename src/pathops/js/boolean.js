@@ -17,10 +17,13 @@
 // segments that cross ('nx7x22' for segments s7 and s22) with both t values in
 // `source`. The same drawing in two compatible masters gives the same ids.
 
-import { segmentsOf, segmentCubic } from '../../core/model.js';
+import { segmentsAsCubics } from '../../core/model.js';
 import {
   sub, add, scale, cross, dot, len, dist, lerp, cubicAt, splitCubic, cubicDerivative, signedTurn, EPS,
 } from '../../core/geometry.js';
+
+/** @import { Cubic, Path, Segment } from '../../core/types.js' */
+/** A segment, or one piece of a quadratic curve of several. @typedef {Pick<Segment, 'type' | 'start' | 'end' | 'handles'> & { piece?: number, pieces?: number, nodes?: boolean }} Entry */
 
 const FLATNESS = 0.2; // font units: largest gap between a curve and its polyline
 const MERGE = 1e-4; // font units: vertices closer than this are one graph vertex
@@ -40,10 +43,25 @@ function flattenCubicTs(c, t0, t1, out, depth = 0) {
   flattenCubicTs(b, tm, t1, out, depth + 1);
 }
 
-/** A closed path as contour data: { path, segs, cubics, verts: [{ x, y, seg, t }] } (cyclic). */
+/**
+ * A closed path as contour data: { path, segs, cubics, verts: [{ x, y, seg, t }], stored } (cyclic). A quadratic curve of
+ * several cubics is one entry in segs for each: piece says which, of pieces, and nodes is false for a path of handles only.
+ * stored: the path has a quadratic curve, so where nothing crosses it, it comes back as it was.
+ * @param {Path} path @param {number} index @param {number} operand
+ */
 function contourOf(path, index, operand) {
-  const segs = segmentsOf(path);
-  const cubics = segs.map((s) => segmentCubic(path, s));
+  /** @type {Entry[]} */
+  const segs = [];
+  /** @type {Cubic[]} */
+  const cubics = [];
+  let stored = false;
+  for (const { seg, cubics: all } of segmentsAsCubics(path)) {
+    stored ||= !seg || seg.type === 'quadratic' || seg.type === 'spline';
+    all.forEach((c, piece) => {
+      segs.push(seg && all.length === 1 ? seg : { type: 'cubic', start: seg?.start ?? 0, end: seg?.end ?? 0, handles: [], piece, pieces: all.length, nodes: !!seg });
+      cubics.push(c);
+    });
+  }
   const verts = [];
   segs.forEach((seg, k) => {
     const c = cubics[k];
@@ -54,7 +72,7 @@ function contourOf(path, index, operand) {
     ts.pop(); // t = 1 is the next segment's start
     for (const t of ts) { const p = cubicAt(c, t); verts.push({ x: p.x, y: p.y, seg: k, t }); }
   });
-  return { path, index, operand, segs, cubics, verts };
+  return { path, index, operand, segs, cubics, verts, stored };
 }
 
 function edgesOf(contour) {
@@ -255,7 +273,7 @@ export function booleanOp(subject, clip = [], op = 'union') {
   const contours = [];
   for (const [paths, operand] of [[subject, 0], [clip, 1]]) {
     for (const path of paths) {
-      if (!path.closed || !path.points.some((p) => p.kind === 'node')) continue;
+      if (!path.closed || !path.points.length) continue;
       const c = contourOf(path, contours.length, operand);
       if (c.verts.length >= 2) contours.push(c);
     }
@@ -373,6 +391,18 @@ function subCubic(c, a, b) {
   return a <= b ? part : [part[3], part[2], part[1], part[0]];
 }
 
+/** How far along its segment a place is, 0 to 1, for one of several pieces too. */
+const placeOf = (/** @type {Entry} */ seg, /** @type {number} */ t) => (seg.pieces ? ((seg.piece ?? 0) + t) / seg.pieces : t);
+
+/** Whether the path has a node of its own at the start (0) or the end (1) of an entry of segs. */
+const isStored = (/** @type {Entry} */ seg, /** @type {0 | 1} */ end) => !seg.pieces || (seg.nodes && seg.piece === (end ? seg.pieces - 1 : 0));
+
+/** Whether a loop is all of a path that has a quadratic curve, in its own direction: nothing crosses it. @param {{ contour: { segs: Entry[], stored: boolean }, t0: number, t1: number }[]} runs */
+function isWhole(runs) {
+  const c = runs[0].contour;
+  return c.stored && runs.length === c.segs.length && runs.every((r) => r.contour === c && Math.abs(r.t0) < T_EPS && Math.abs(r.t1 - 1) < T_EPS);
+}
+
 function rebuild(loops, contours) {
   const source = new Map();
   const out = [];
@@ -405,10 +435,19 @@ function rebuild(loops, contours) {
     const pc = prev.contour, pseg = pc.segs[prev.seg];
     const P = c.path.points, PP = pc.path.points;
     let orig = null;
-    if (next.t0 <= T_EPS) orig = { contour: c, point: P[seg.start] };
-    else if (next.t0 >= 1 - T_EPS) orig = { contour: c, point: P[seg.end] };
-    else if (prev.t1 >= 1 - T_EPS) orig = { contour: pc, point: PP[pseg.end] };
-    else if (prev.t1 <= T_EPS) orig = { contour: pc, point: PP[pseg.start] };
+    if (next.t0 <= T_EPS) orig = isStored(seg, 0) && { contour: c, point: P[seg.start] };
+    else if (next.t0 >= 1 - T_EPS) orig = isStored(seg, 1) && { contour: c, point: P[seg.end] };
+    else if (prev.t1 >= 1 - T_EPS) orig = isStored(pseg, 1) && { contour: pc, point: PP[pseg.end] };
+    else if (prev.t1 <= T_EPS) orig = isStored(pseg, 0) && { contour: pc, point: PP[pseg.start] };
+    // Between two pieces of one quadratic curve: a node the file implies and does not have.
+    const gap = Math.abs(placeOf(pseg, prev.t1) - placeOf(seg, next.t0));
+    if (!orig && c === pc && seg.pieces && seg.end === pseg.end && (gap < T_EPS || (!seg.nodes && 1 - gap < T_EPS))) {
+      const at = cubicAt(c.cubics[next.seg], next.t0), of = P[seg.end].id.slice(1);
+      let k = Math.round(placeOf(seg, next.t0) * seg.pieces), id = `ni${of}_${k}`;
+      while (usedIds.has(id)) id = `ni${of}_${k += seg.pieces}`;
+      usedIds.add(id);
+      return { id, x: at.x, y: at.y, kind: 'node', nodeType: 'smooth', _src: { implied: `s${of}` } };
+    }
     if (orig && !usedIds.has(orig.point.id)) {
       usedIds.add(orig.point.id);
       // Keep the node type only when both sides are the node's own segments.
@@ -419,8 +458,8 @@ function rebuild(loops, contours) {
     const p = cubicAt(c.cubics[next.seg], next.t0);
     const swap = sb < sa;
     const junction = swap
-      ? { a: 's' + sb, ta: next.t0, b: 's' + sa, tb: prev.t1 }
-      : { a: 's' + sa, ta: prev.t1, b: 's' + sb, tb: next.t0 };
+      ? { a: 's' + sb, ta: placeOf(seg, next.t0), b: 's' + sa, tb: placeOf(pseg, prev.t1) }
+      : { a: 's' + sa, ta: placeOf(pseg, prev.t1), b: 's' + sb, tb: placeOf(seg, next.t0) };
     const base = `nx${swap ? sb : sa}x${swap ? sa : sb}`;
     const node = { id: base, x: p.x, y: p.y, kind: 'node', nodeType: 'corner', _src: { junction } };
     if (!junctionGroups.has(base)) junctionGroups.set(base, []);
@@ -430,6 +469,7 @@ function rebuild(loops, contours) {
 
   for (const runs of built) {
     if (!runs.length) continue;
+    if (isWhole(runs)) { for (const p of runs[0].contour.path.points) if (p.kind === 'node') usedIds.add(p.id); out.push({ runs, nodes: [], whole: true }); continue; }
     const nodes = runs.map((r, k) => nodeAt(runs[(k - 1 + runs.length) % runs.length], r));
     out.push({ runs, nodes });
   }
@@ -450,11 +490,17 @@ function rebuild(loops, contours) {
 
   const paths = [];
   let fresh = 0;
-  for (const { runs, nodes } of out) {
+  for (const { runs, nodes, whole } of out) {
     const pathContour = runs.reduce((m, r) => (r.contour.index < m.index ? r.contour : m), runs[0].contour);
     let id = pathContour.path.id;
     if (usedPathIds.has(id)) { do id = `px${++fresh}`; while (usedPathIds.has(id)); }
     usedPathIds.add(id);
+    if (whole) {
+      const points = pathContour.path.points.map((p) => ({ ...p }));
+      for (const p of points) if (p.kind === 'node') source.set(p.id, { node: p.id });
+      paths.push({ id, closed: true, points });
+      continue;
+    }
     const points = [];
     runs.forEach((r, k) => {
       const start = nodes[k], end = nodes[(k + 1) % nodes.length];

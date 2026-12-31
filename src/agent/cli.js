@@ -77,7 +77,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark, isApartMark, isKernMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark, isApartMark, isKernMark, isQuadraticMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1042,7 +1042,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // "# skip $p1 to $p3": numbers that steps outside a replay took; a header says a saved script starts here.
   if (running.replay) {
     const format = text.match(/^#\s*stemma-script\s+(\d+)$/)?.[1];
-    if (format) numbers?.starts(Number(format));
+    if (format) { numbers?.starts(Number(format)); session.readQuadratics?.(false); }
     if (numbers?.skip(text)) return null;
   }
   // The next act's redraw kept the corrections of the letters it names; without the line a replayed one draws over them, as it did when it was saved.
@@ -1061,6 +1061,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isApartMark(text)) { session.queueApart?.(); return null; }
   // The font holds such a name, or the act does; without the line a replayed act stops, as it could lose kerning then.
   if (running.replay && isKernMark(text)) { session.queueKern?.(); return null; }
+  // All lines after it read quadratic curves as they are; without it a replayed act on a font with one stops, as they were read otherwise then.
+  if (running.replay && isQuadraticMark(text)) { session.readQuadratics?.(true); return null; }
   // That a redraw waited says nothing to a replay, which holds it again by its caller; it must not end the marks before it.
   if (running.replay && isHoldsMark(text)) return null;
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
@@ -1258,8 +1260,8 @@ async function runOne(session, text, cmd, rest, record, who) {
         r = await run({ rest: taken.rest, plan: true });
       } catch (err) {
         if (err instanceof SurfaceRefusal) throw err; // ran nothing, so no line
-        const { message, sharedName } = /** @type {any} */ (err) ?? {};
-        refuse(String(message ?? err), sharedName === undefined ? {} : { sharedName });
+        const { message, sharedName, oldReading } = /** @type {any} */ (err) ?? {};
+        refuse(String(message ?? err), { ...(sharedName === undefined ? {} : { sharedName }), ...(oldReading ? { oldReading } : {}) });
       }
       // One comment line, so a body written over several lines stays commented.
       if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);

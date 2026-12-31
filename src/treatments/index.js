@@ -177,8 +177,8 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   if (hit && hit.env === env && same(hit.deps, deps) && (!hit.others || same(hit.others, otherLayers()))) return hit.result;
   const inked = list.some((t) => isJunction(t.target));
   const ink = inked ? inkOutline(layer) : null;
-  // A quadratic curve stays as it is stored (src/core/quadratic.js). The ink outline has lost it, so then no junction is cut and the
-  // stored paths are drawn; and a treatment that changes one is left out.
+  // A quadratic curve stays as it is stored (src/core/quadratic.js). Where another path crosses one, the ink outline has it as cubics,
+  // so then no junction is cut and the stored paths are drawn; and a treatment that changes one is left out.
   const curves = !!firstQuadratic(layer), inkLoses = curves && inked ? lostQuadratic(layer, ink.layer) : null;
   const keeps = (/** @type {import('../core/quadratic.js').QuadraticCurve} */ curve) => `it would change ${quadraticName(curve)}, a quadratic curve, which Stemma keeps as it is and does not edit`;
   const base = inked && !inkLoses ? ink.layer : layer;

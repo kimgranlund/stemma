@@ -20,7 +20,7 @@
 // layer in place. Both are pure geometry, so the live outline, baking and a worker run the
 // same code.
 
-import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId, unitsPerEmOf } from '../core/model.js';
+import { segmentById, segmentsOf, findPoint, segmentsAtNode, newId, unitsPerEmOf, firstCubic, lastCubic } from '../core/model.js';
 import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { quadraticSide } from '../core/quadratic.js';
@@ -65,9 +65,9 @@ export function endingGeometry(layer, segId) {
   if (segs.length < 3) return { reason: `${segId} is on a path with too few segments to be a stroke` };
   const k = segs.findIndex((s) => s.end === seg.end);
   const inc = segs[(k - 1 + segs.length) % segs.length], out = segs[(k + 1) % segs.length];
-  const kept = quadraticSide(segId, path, [inc, out]);
+  const kept = quadraticSide(segId, [inc, out]);
   if (kept) return { reason: kept };
-  const cin = segmentCubic(path, inc), cout = segmentCubic(path, out);
+  const cin = lastCubic(path, inc), cout = firstCubic(path, out);
   const tin = unitTangentIn(cin), tout = unitTangentOut(cout);
   const L = dist(A, B);
   if (!tin || !tout || L < 1e-6) return { reason: `${segId} sits next to a zero-length segment` };
@@ -187,7 +187,7 @@ function apply(draft, segId, r) {
   if (r.a) {
     const hit = findPoint(draft, A.id);
     const inc = segmentsAtNode(hit.path, hit.index).incoming;
-    const c = segmentCubic(hit.path, inc);
+    const c = lastCubic(hit.path, inc);
     const uCorner = solveIn(c, A0, n, r.thickness), uStart = solveIn(c, A0, n, reach);
     const corner = cubicAt(c, uCorner);
     const tangent = norm(cubicDerivative(c, uStart));

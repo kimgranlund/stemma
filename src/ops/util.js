@@ -1,7 +1,7 @@
 // Shared helpers for L0 operations. They work on a draft layer in place.
 
 import {
-  findPoint, segmentsOf, segmentsAtNode, segmentCubic, segmentById,
+  asCubic, findPoint, segmentsOf, segmentsAtNode, segmentById,
 } from '../core/model.js';
 import {
   sub, add, scale, len, norm, dot, dist, lerp, cubicAt, cubicCurvature, cubicTAtArc, cubicExtrema,
@@ -99,7 +99,7 @@ export function nodeSides(path, i) {
   const { incoming, outgoing } = segmentsAtNode(path, i);
   const side = (seg, which) => {
     if (!seg) return null;
-    if (seg.type === 'cubic') return { seg, handle: which === 'in' ? seg.handles[1] : seg.handles[0] };
+    if (asCubic(path, seg)) return { seg, handle: which === 'in' ? seg.handles[1] : seg.handles[0] };
     if (seg.type === 'line') return { seg, line: which === 'in' ? seg.start : seg.end };
     return { seg };
   };
@@ -117,7 +117,7 @@ export function nodeSidesTable(path) {
   const at = (i) => (table[i] ??= { in: null, out: null });
   for (const seg of segmentsOf(path)) {
     const tail = at(seg.start), head = at(seg.end);
-    if (seg.type === 'cubic') { tail.out = { seg, handle: seg.handles[0] }; head.in = { seg, handle: seg.handles[1] }; }
+    if (asCubic(path, seg)) { tail.out = { seg, handle: seg.handles[0] }; head.in = { seg, handle: seg.handles[1] }; }
     else if (seg.type === 'line') { tail.out = { seg, line: seg.end }; head.in = { seg, line: seg.start }; }
     else { tail.out = { seg }; head.in = { seg }; }
   }
@@ -202,12 +202,12 @@ export function solveG2(path, i) {
   const P = path.points;
   const node = P[i];
   const hin = P[s.in.handle], hout = P[s.out.handle];
-  const total = dist(hin, hout);
-  if (total < 0.02) return false;
+  const total = dist(hin, hout), cubicIn = asCubic(path, s.in.seg), cubicOut = asCubic(path, s.out.seg);
+  if (total < 0.02 || !cubicIn || !cubicOut) return false;
   const f = (u) => {
     const pos = lerp(hin, hout, u);
-    const cin = segmentCubic(path, s.in.seg).map((p, k) => (k === 3 ? pos : p));
-    const cout = segmentCubic(path, s.out.seg).map((p, k) => (k === 0 ? pos : p));
+    const cin = cubicIn.map((p, k) => (k === 3 ? pos : p));
+    const cout = cubicOut.map((p, k) => (k === 0 ? pos : p));
     return Math.abs(cubicCurvature(cin, 1)) - Math.abs(cubicCurvature(cout, 0));
   };
   let lo = 0.02, hi = 0.98;

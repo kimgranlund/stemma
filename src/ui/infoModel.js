@@ -48,7 +48,7 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
     if (rec?.isCorner) rows.push(['turn', `${round2(rec.turnAngle)}° (${rec.side})`], ['opening', `${round2(rec.cornerAngle)}°`]);
     else rows.push(['continuity', rec?.continuity ?? '']);
   } else if (rec) {
-    rows.push(['length', `${round2(rec.length)} u`], ['tension', rec.tension == null ? '—' : String(round2(rec.tension))]);
+    rows.push(['length', rec.length == null ? '—' : `${round2(rec.length)} u`], ['tension', rec.tension == null ? '—' : String(round2(rec.tension))]);
   }
   // The same point in the other masters (ids are shared across masters); with an intermediate
   // layer in view (#251) every master is another, its own master too.

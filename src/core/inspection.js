@@ -14,7 +14,7 @@
 //     { glyph, reference, compare, others, findings, sources, displaced, midpoint, node }
 
 import { correspondence } from './correspondence.js';
-import { defaultMasterOf, formatAddress, pathArea, segmentsOf, findPoint, masterOfTarget, glyphNamed } from './model.js';
+import { defaultMasterOf, formatAddress, pathArea, segmentsOf, segmentWord, findPoint, masterOfTarget, glyphNamed } from './model.js';
 /** @import { Layer, Master, Font, Point, Path } from './types.js' */
 /** Where a point sits, by address. @typedef {{ address: string, x: number, y: number }} PlacedPoint */
 /** A displaced point: the reference point it pairs with now, and the one its shape fits. @typedef {{ now: string | null, fits: string }} Displaced */
@@ -46,7 +46,7 @@ function sourcePaths(layer) {
       heading: len && next && first ? { dx: (next.x - first.x) / len, dy: (next.y - first.y) / len } : null,
       segments: segmentsOf(p).map((sg) => ({
         id: sg.id,
-        type: sg.type,
+        type: segmentWord(sg),
         points: [sg.start, ...sg.handles, sg.end].map((k) => ({ x: p.points[k].x, y: p.points[k].y })),
       })),
     };

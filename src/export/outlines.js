@@ -11,53 +11,32 @@
 // The layers are plain (treatments already drawn in, see sources.js), keyed by
 // glyph name, all with masterId 'export', so componentPaths can find bases.
 
-import { segmentsOf, componentPaths, pathRoles, pathArea } from '../core/model.js';
+import { segmentsAsCubics, segmentsOf, componentPaths, pathRoles, pathArea } from '../core/model.js';
 import { cubicBBox, lerp } from '../core/geometry.js';
 import { pathOps } from '../pathops/index.js';
 import { cubicToQuadratic } from './cu2qu.js';
 import { otRound, otRoundPoint } from './tables.js';
 
 /**
- * A path whose segments are all lines or cubics. A segment ending at a node read
- * from a UFO `qcurve` point, or with one handle, is a TrueType spline: its
- * handles are off-curve points with implied on-curve points between them, each
- * piece an exact quadratic, raised here to an exact cubic.
+ * A path whose segments are all lines or cubics. A quadratic curve becomes the
+ * exact cubics segmentsAsCubics (src/core/model.js) gives every reader.
  */
 function cubicPath(path, idPrefix = '') {
-  let pts = path.points;
-  if (!pts.length) return null;
-  if (!pts.some((p) => p.kind === 'node')) {
-    // An all-off-curve TrueType contour: its first on-curve point is implied between the last and first.
-    const a = pts[pts.length - 1], b = pts[0];
-    pts = [{ id: 'imp', kind: 'node', ufoType: 'qcurve', ...lerp(a, b, 0.5) }, ...pts];
-  }
-  const p = { ...path, points: pts };
-  const segs = segmentsOf(p);
+  const pts = path.points, segs = segmentsAsCubics(path);
   if (!segs.length) return null;
   let k = 0;
   const id = () => `${idPrefix}e${++k}`;
+  /** @type {{ id: string, kind: 'node' | 'handle', x: number, y: number }[]} */
   const out = [];
-  const first = pts[segs[0].start];
-  out.push({ id: id(), kind: 'node', x: first.x, y: first.y });
-  for (const s of segs) {
-    const end = pts[s.end];
-    const hs = s.handles.map((i) => pts[i]);
-    const spline = hs.length === 1 || (hs.length > 0 && end.ufoType === 'qcurve');
-    if (!hs.length) { /* line */ }
-    else if (!spline) { out.push({ id: id(), kind: 'handle', x: hs[0].x, y: hs[0].y }, { id: id(), kind: 'handle', x: hs[1].x, y: hs[1].y }); }
-    else {
-      let from = pts[s.start];
-      for (let i = 0; i < hs.length; i++) {
-        const c = hs[i];
-        const to = i === hs.length - 1 ? end : lerp(c, hs[i + 1], 0.5);
-        const c1 = lerp(from, c, 2 / 3), c2 = lerp(to, c, 2 / 3);
-        out.push({ id: id(), kind: 'handle', ...c1 }, { id: id(), kind: 'handle', ...c2 });
-        if (i < hs.length - 1) out.push({ id: id(), kind: 'node', ...to });
-        from = to;
-      }
-    }
-    if (path.closed && s === segs[segs.length - 1]) break; // the closing segment ends at the first node
-    out.push({ id: id(), kind: 'node', x: end.x, y: end.y });
+  const put = (/** @type {'node' | 'handle'} */ kind, /** @type {{ x: number, y: number }} */ { x, y }) => out.push({ id: id(), kind, x, y });
+  put('node', segs[0].cubics[0][0]);
+  for (const s of segs) for (const [i, [, a, b, to]] of s.cubics.entries()) {
+    const hs = s.seg?.handles ?? [];
+    // Three or more handles without the mark are not valid in a UFO: the first two are taken, as always.
+    if (s.seg?.type === 'quadratic' && hs.length > 2) { put('handle', pts[hs[0]]); put('handle', pts[hs[1]]); }
+    else if (s.seg?.type !== 'line') { put('handle', a); put('handle', b); }
+    if (path.closed && s === segs[segs.length - 1] && i === s.cubics.length - 1) break; // the closing segment ends at the first node
+    put('node', to);
   }
   return { id: path.id, closed: path.closed, points: out, ...(path.perMaster ? { perMaster: path.perMaster } : {}) };
 }

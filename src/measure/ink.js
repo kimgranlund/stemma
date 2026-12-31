@@ -6,7 +6,7 @@
 //   inkRuns(layer, { y: 250 }, font)  -> [[x0, x1], ...] left to right
 //   inkRuns(layer, { x: 300 }, font)  -> [[y0, y1], ...] bottom to top
 
-import { segmentsOf, segmentCubic, componentPaths } from '../core/model.js';
+import { segmentsAsCubics, componentPaths } from '../core/model.js';
 import { cubicAt } from '../core/geometry.js';
 
 const PIECES = 24;
@@ -19,18 +19,17 @@ const PIECES = 24;
  */
 function crossings(path, axis, at, out) {
   const other = axis === 'y' ? 'x' : 'y';
-  for (const seg of segmentsOf(path)) {
-    const c = segmentCubic(path, seg);
-    const n = seg.type === 'line' ? 1 : PIECES;
+  for (const { seg, cubics } of segmentsAsCubics(path)) for (const c of cubics) {
+    const line = seg?.type === 'line', n = line ? 1 : PIECES;
     let prev = c[0], tPrev = 0;
     for (let k = 1; k <= n; k++) {
       const t = k / n;
-      const cur = seg.type === 'line' ? c[3] : cubicAt(c, t);
+      const cur = line ? c[3] : cubicAt(c, t);
       const a = prev[axis], b = cur[axis];
       // Half-open rule, so a crossing at a shared end point counts once.
       if ((a <= at && at < b) || (b <= at && at < a)) {
         let lo = tPrev, hi = t;
-        if (seg.type === 'line') {
+        if (line) {
           const u = (at - a) / (b - a);
           out.push({ v: prev[other] + (cur[other] - prev[other]) * u, dir: b > a ? 1 : -1 });
         } else {

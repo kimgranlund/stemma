@@ -7,18 +7,18 @@
 
 import { segIdFor, segmentsOf } from './model.js';
 
-/** @import { Layer, Path, Point, Segment } from './types.js' */
+/** @import { Layer, OneCubic, Path, Point, Segment, Spline } from './types.js' */
 
 /** One curve: its points in order, and the node it ends at; null for a path of handles only, which is all of the curve. @typedef {{ path: Path, points: Point[], end: Point | null }} QuadraticCurve */
 /** What an operation may do with a curve: move the points it names, take it away, or take it when its whole path goes. Without a word it stays as it is. @typedef {'moves' | 'replaces' | 'withPath'} QuadraticRule */
 
 const isMarked = (/** @type {Point} */ p) => p.ufoType === 'qcurve';
 
-/** Whether a segment is a quadratic curve. @param {Path} path @param {Segment} seg */
-export const isQuadratic = (path, seg) => seg.handles.length === 1 || (seg.handles.length > 0 && isMarked(path.points[seg.end]));
+/** Whether a segment is a quadratic curve, as segmentsOf typed it: a spline, or a curve of one handle. @param {Segment} seg @returns {seg is Spline | (OneCubic & { handles: [number] })} */
+export const isQuadratic = (seg) => seg.type === 'spline' || seg.handles.length === 1;
 
-/** Why a treatment is not put at a corner or an ending: one of its sides is a quadratic curve. @param {string} id @param {Path} path @param {Segment[]} sides @returns {string | null} */
-export const quadraticSide = (id, path, sides) => (sides.some((seg) => isQuadratic(path, seg)) ? `${id} has a quadratic side, which Stemma keeps as it is and does not edit` : null);
+/** Why a treatment is not put at a corner or an ending: one of its sides is a quadratic curve. @param {string} id @param {Segment[]} sides @returns {string | null} */
+export const quadraticSide = (id, sides) => (sides.some(isQuadratic) ? `${id} has a quadratic side, which Stemma keeps as it is and does not edit` : null);
 
 /** Whether a path may hold a quadratic curve, without its segments: a drag asks this of every path on each move. @param {Path} path */
 function mayHoldQuadratic({ points: P }) {
@@ -37,7 +37,7 @@ function quadraticsOf(layer) {
     if (!mayHoldQuadratic(path)) continue;
     const P = path.points;
     if (P.every((p) => p.kind === 'handle')) { out.push({ path, points: P, end: null }); continue; }
-    for (const seg of segmentsOf(path)) if (isQuadratic(path, seg)) out.push({ path, points: [P[seg.start], ...seg.handles.map((i) => P[i]), P[seg.end]], end: P[seg.end] });
+    for (const seg of segmentsOf(path)) if (isQuadratic(seg)) out.push({ path, points: [P[seg.start], ...seg.handles.map((i) => P[i]), P[seg.end]], end: P[seg.end] });
   }
   return out;
 }

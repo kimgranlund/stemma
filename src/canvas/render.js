@@ -20,7 +20,7 @@
 // Node shapes differ by type as well as colour.
 
 import { pathToD } from '../core/svgpath.js';
-import { segmentsOf, segmentCubic } from '../core/model.js';
+import { segmentsOf, firstCubic } from '../core/model.js';
 import { sub, norm, lineIntersection } from '../core/geometry.js';
 import { activeHandles } from './hittest.js';
 import { createKeyed } from './keyed.js';
@@ -223,9 +223,9 @@ export function renderFrame(stage, st) {
     for (const path of layer.paths) {
       const P = path.points;
       for (const seg of segmentsOf(path)) {
-        if (seg.type !== 'cubic') continue;
+        if (seg.type !== 'cubic' && seg.type !== 'spline') continue;
         for (let k = 0; k < 2; k++) {
-          const n = P[k === 0 ? seg.start : seg.end], h = P[seg.handles[k]];
+          const n = P[k === 0 ? seg.start : seg.end], h = P[seg.handles[k === 0 ? 0 : seg.handles.length - 1]];
           const r = KH.get(`${n.id}>${h.id}`, 'line');
           const cls = active.has(h.id) ? 'handle-line' : 'handle-line faint';
           // Most points do not move in a drag frame: skip the formatting when nothing changed.
@@ -437,7 +437,7 @@ function startArrow(path, local) {
   const segs = segmentsOf(path);
   const first = segs.find((s) => s.start === 0);
   if (!first) return '';
-  const c = segmentCubic(path, first);
+  const c = firstCubic(path, first);
   const d = norm(sub(c[1].x === c[0].x && c[1].y === c[0].y ? c[3] : c[1], c[0]));
   const s = local(c[0].x, c[0].y);
   const dx = d.x, dy = -d.y; // screen y is down
