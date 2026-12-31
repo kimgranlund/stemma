@@ -41,17 +41,15 @@ test('a feed scrolled up is left alone also before the browser has told of it, a
   f.scroll(700, false);
   f.more(100);
   assert.deepEqual([f.log.scrollTop, f.button.hidden], [700, false]);
-  for (const [from, to] of [[1000, 1200], [300, 300]]) {
+  for (const [from, to] of [[900, 1000], [300, 300]]) {
     const c = stand();
-    c.more(100);
     c.scroll(from);
-    c.log.clientHeight = 0;
+    Object.assign(c.log, { clientHeight: 0, scrollHeight: 0, at: 0 }); // what a page gives of a feed that is not shown
     c.log.dispatchEvent(new Event('scroll'));
-    c.more(100);
-    c.log.clientHeight = 100;
-    c.log.at = from;
     c.feed.grew();
-    assert.equal(c.log.scrollTop, from === 1000 ? c.log.scrollHeight - 100 : to);
+    Object.assign(c.log, { clientHeight: 100, scrollHeight: 1100, at: from });
+    c.feed.grew();
+    assert.deepEqual([c.log.scrollTop, c.button.hidden], [to, from === 900]);
   }
 });
 
@@ -78,10 +76,14 @@ test('what a turn has to say is said once, when it ends', () => {
   h.spoken.say('A proposal waits for your answer.');
   h.spoken.say('A proposal waits for your answer.');
   h.pass();
+  h.spoken.say('');
   h.spoken.say('Done.');
   assert.deepEqual(h.told, []);
   h.spoken.release();
   assert.deepEqual(h.told, ['A proposal waits for your answer. Done.']);
+  h.spoken.say('');
+  h.pass();
+  assert.equal(h.told.length, 1, 'nothing to say');
   h.spoken.hold();
   h.spoken.release();
   assert.equal(h.told.length, 1, 'a turn with nothing to say says nothing');
