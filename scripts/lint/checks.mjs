@@ -739,12 +739,11 @@ const glossary = {
 
 /** Another type design or drawing app, by name. "Glyphs" is an everyday word here, the pane's among others, so it counts where it is most likely the app: it can stop a sentence on glyphs, such as "Glyphs 12 and 13 are selected", which then takes other words. */
 export const OTHER_APP = /\b(?:[Ff]ont[Ll]ab|[Rr]obo[Ff]ont|Fontra|[Ff]ont[Ff]orge|Fontographer|FontCreator|Fontself|Figma|Illustrator|Photoshop|InDesign|Inkscape|Affinity Designer)\b|(?<![\w.])Glyphs(?:[’'](?=\s)|[’']s\b|\.app\b| \d| (?:files?|font|app|handbook|brace|parameters?|metrics|does|calls|names|has|keeps|shows|gives|pairs)\b)|\b(?:[Aa]s|[Ll]ike) Glyphs\b|\b(?:imported from|exported from|model+ed on|made (?:in|with|by)|drawn in|opened in) Glyphs\b|\b(?:and|or|the) Glyphs (?:do|export|import)\b|\bin Glyphs(?=[,.;)]| and open)/;
-/** The pages and texts a person reads outside the app; the reference is every page of its folder. */
+/** The pages and texts a person reads outside the app; the reference and the skill for outside agents are every page of their folders. */
 const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
 
-const REFERENCE = 'docs/reference';
 /** @param {string} root */
-const referencePages = (root) => (existsSync(join(root, REFERENCE)) ? readdirSync(join(root, REFERENCE)).filter((f) => f.endsWith('.md')).map((f) => `${REFERENCE}/${f}`) : []);
+const referencePages = (root) => ['docs/reference', 'docs/check-font'].flatMap((dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`) : []));
 
 /** What the agent reads before it speaks: it repeats the words it is given. */
 const agentTexts = (/** @type {string} */ root) => ['gateway/system.md', ...readdirSync(join(root, 'src/skills/builtin')).filter((f) => f.endsWith('.md')).map((f) => `src/skills/builtin/${f}`)];

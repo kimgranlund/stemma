@@ -36,3 +36,4 @@ Each row has one meaning. **Aliases** are other spellings that mean the same thi
 | letter recipe | A letter written as parts at named positions and as relations to other letters (`{"like":"n","stems":3}` is an m). | `docs/design/lettering-seeds.md` | | |
 | named value | A named height or width in the system spec (`barHeight=H*0.5`) that skeletons and parts use by name. | `docs/design/lettering-seeds.md` | | |
 | skill | A chat skill: a short Markdown how-to the agent follows for a common request. The designer's word. | `src/vocab/schemes/model.json` | | |
+| outside skill | A folder with a `SKILL.md` for an agent outside the app, which runs the `stemma` binary on a copy of a font. Not a chat skill: Stemma's own agent never reads it. | `docs/check-font/SKILL.md` | | |

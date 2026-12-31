@@ -179,6 +179,16 @@ For this skill each segment must have zero or two handles, including across the 
 
 ## Decisions
 
+- **2026-12-31. An agent outside the app gets a skill of its own, `docs/check-font/SKILL.md` (#1320; a thread's call).** An agent in the cloud can run
+  the binary from a clone, but nothing told it how. It is not one of the built-in skills: Stemma's own agent does not read it, so what the model sees is
+  unchanged. It names `help` and `man` and repeats no list of commands. It works on a copy under a plain name, so no name of the person's goes into a shell, holds each edit as a proposal, and says what is not checked:
+  spacing, kerning and features. It says that a file it hands back can hold less than the person's own, an `.otf` without its kerning and features most of
+  all, that it never goes over theirs, and that a proposal's number is another one in the next run, so a yes is matched by its why. It warns against
+  the npm package of the same name, which is another program. *Checks:* `test/outsideSkill.test.js` runs every command as it is written, but for the clone,
+  and holds what it says of those numbers,
+  of a look at a proposal, of what a `.glyphs` file loses
+  and of its copy line, which takes one font and stops at a folder that is there.
+  *Left:* it has not been tried in Claude Duet. It needs a public repository to clone.
 - **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Thirteen guides say more, and two are new: `letter-system` and `inline-and-line-fills`. The tool calls they name were run on the sample font. What an app makes of a weight is from the [OpenType wght axis](https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxistag_wght): 1 to 1000, Regular at 400, compared with `usWeightClass` and CSS `font-weight` (checked 25 December 2026). A guide that applies a treatment also allows `cuts` and `tune` (26 December 2026): without them the agent could not change an inline that was there, which the paid run showed.
   - *Two lessons from a real chat.* The agent looks at every master before it says a letter is done, and it builds a letter from the ready-made parts (stem, bar, arch, bowl, leg, diagonal, round, arc) before it draws a curve of its own. `describe skeleton` lists those parts; nothing told the agent of them before.
   - *`draw` leaves the strokes overlapping.* Only when the designer asks for one outline does the agent join them, with `removeOverlap` as a second step.
