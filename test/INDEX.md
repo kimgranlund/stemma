@@ -167,6 +167,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `originalsFolders.test.js` | originals/ in a project's copies (src/store/originalsJoin.js, docs/design/originals.md, "The folder"): what a sync reads and gives each side, a folder that lost it, and a file … |
 | `originalsImport.test.js` | The record of an import (src/store/originals.js, importRecord; docs/design/originals.md, "The folder" and step 5): what a UFO, a Glyphs file and a compiled font each leave in … |
 | `outgoingTree.test.js` | What a project hands over (src/store/project.js, outgoingTree) and the one way to find its folder (projectRoot), for a save that was cut short: … |
+| `outsideSkill.test.js` | The skill for agents outside the app (docs/check-font/SKILL.md): every command it gives is run as it is written, with one shell, on a font it did not make, so a flag or an answer … |
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `ownNamesFiles.test.js` | A font's files may use the names every JavaScript object has as the name of an entry: __proto__ too (#1277). |
 | `ownValue.test.js` | A proposal that sets a project value to what it already was shows no change there. |

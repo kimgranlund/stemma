@@ -31,6 +31,12 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `screen.png` | An image shown in `README.md`. |
 | `voice.md` | One page for every text a person reads: labels, messages, the site, the README and the release notes. |
 
+### `check-font/`
+
+| File | What it is |
+|---|---|
+| `SKILL.md` | Check a font with Stemma and explain what is wrong with its drawing, or why it does not open. |
+
 ### `design/`
 
 | File | What it is |

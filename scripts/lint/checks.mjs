@@ -740,7 +740,7 @@ const glossary = {
 /** Another type design or drawing app, by name. "Glyphs" is an everyday word here, the pane's among others, so it counts where it is most likely the app: it can stop a sentence on glyphs, such as "Glyphs 12 and 13 are selected", which then takes other words. */
 export const OTHER_APP = /\b(?:[Ff]ont[Ll]ab|[Rr]obo[Ff]ont|Fontra|[Ff]ont[Ff]orge|Fontographer|FontCreator|Fontself|Figma|Illustrator|Photoshop|InDesign|Inkscape|Affinity Designer)\b|(?<![\w.])Glyphs(?:[’'](?=\s)|[’']s\b|\.app\b| \d| (?:files?|font|app|handbook|brace|parameters?|metrics|does|calls|names|has|keeps|shows|gives|pairs)\b)|\b(?:[Aa]s|[Ll]ike) Glyphs\b|\b(?:imported from|exported from|model+ed on|made (?:in|with|by)|drawn in|opened in) Glyphs\b|\b(?:and|or|the) Glyphs (?:do|export|import)\b|\bin Glyphs(?=[,.;)]| and open)/;
 /** The pages and texts a person reads outside the app; the reference is every page of its folder. */
-const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
+const PUBLIC_TEXTS = ['README.md', 'AGENTS.md', 'docs/INTENT.md', 'docs/releases.md', 'docs/check-font/SKILL.md', 'index.html', 'about.html', 'design-system/index.html', 'design-system/editors.html', 'design-system/key-sample.html'];
 
 const REFERENCE = 'docs/reference';
 /** @param {string} root */
