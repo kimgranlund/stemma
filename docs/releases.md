@@ -11,7 +11,7 @@ One fault is mended, and it is a reason to use this version: a `.stemma.zip` or 
 - **What the files of a project say reaches no other project** (#1322). A file made by hand could move or remove another project's files, take its folder at the next save, or run a script in the page. Every version up to 0.5.0 has this fault, so with an earlier one, open a `.stemma.zip` or a `.stemma` folder only from somebody you trust. Now:
   - A note of a save that was cut short that names a file outside its own project is refused. The project does not open, nothing is changed, and Stemma says why.
   - A save goes to the folder the project was opened from, or to a new one.
-  - A saved proposal with text for a glyph's width, height, coordinate, component's transform, code point or color label, or for a master's metric, zone or place, does not open. It is named, and its file stays.
+  - A saved proposal with text for a glyph's width, height, coordinate, component's transform, code point or color label does not open. It is named, and its file stays.
 
   As before, a `.stemma.zip` of a project that is here takes its place, and the one here goes to the trash.
 
@@ -25,12 +25,12 @@ One fault is mended, and it is a reason to use this version: a `.stemma.zip` or 
 
 What 0.5.0 lists still holds. Also:
 
-- A `restoreProject` step made by hand can still put a word in the place of a kerning value, or change what a master keeps of its UFO without a check (#1324).
+- A `restoreProject` step made by hand, alone or in a saved proposal, can still put a word in the place of a kerning value or a zone, or change what a master keeps of its UFO without a check (#1324).
 - The page does not yet tell the browser to run its own scripts alone, which would be a second guard (#1323).
 
 ### Not tried
 
-As before. Zips made by hand were opened on the page as it is published, in Chromium and in the engine of Safari, but not in Firefox or in a released Safari, and no such folder was opened in a browser.
+As before. Zips made by hand were opened in the editor, built as for the public page, in Chromium and in the engine of Safari, but not in Firefox or in a released Safari, and no such folder was opened in a browser.
 
 ## 0.5.0, 30 December 2026
 
