@@ -19,6 +19,7 @@ import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath,
 import { randomUUID } from 'node:crypto';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
 import { nodeCollections } from './collections.mjs';
+import { exportWriter } from './exportFile.mjs';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createFileService } from '../src/store/files.js';
@@ -520,7 +521,7 @@ async function readFolder(fs, prefix = '', { sweep = false, joined = true, onSto
  *   surface: the surface this door is (src/surfaces/manifests/); caller: who its lines run as.
  *   A CI run (caller 'ci') keeps the shell's surface: it is the same host with the same capabilities, and
  *   only the caller differs, whose row of the caller policy refuses what would change the font.
- *   out: where an export writes its files (default the current folder).
+ *   out: where an export writes its files (default the current folder); what it may write over there is in exportFile.mjs.
  *   onReread: given the problems found each time a save reads the folder again; the first open's are in opened.problems.
  *   onSlowKeep: called when a save has looked for a second for what it would lose of the files on disk.
  *   onStopped: told, once each, what was done with a file that a killed save may have left half written (#943); by default on stderr.
@@ -543,6 +544,8 @@ export async function openHost({ folder, from = null, family = null, surface = '
   const exported = [];
   /** The format each .woff2 was made by: a TrueType and an OpenType font packed have one name. @type {Map<string, string>} */
   const packedBy = new Map();
+  const disk = createNodeFS(target, { aside: true });
+  const exporting = exportWriter({ disk, out, ci: caller === 'ci', replace: (path, data) => replaceFile(path, data, async () => async () => {}) });
   const files = createFileService({
     store, session, collectionContext,
     download: async (/** @type {Uint8Array} */ bytes, /** @type {string} */ fileName, /** @type {string} */ format) => {
@@ -552,13 +555,10 @@ export async function openHost({ folder, from = null, family = null, surface = '
         if (by && by !== format) throw new Error(`export ${format}: ${basename(path)} is already the file that export ${by} --woff2 wrote in this run, so it was not written over. Run one of them on its own, in another run and with another --out folder.`);
         packedBy.set(path, format);
       }
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, bytes);
-      exported.push(path);
+      exported.push(await exporting.write(bytes, fileName, format));
     },
   });
   files.markSaved();
-  const disk = createNodeFS(target, { aside: true });
   // The file service's own open, kept before the lines that open another project are refused below.
   const openFolder = files.openFiles;
   let opened;
@@ -574,6 +574,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     else throw new Error(`${folder} does not exist. Make it with --new "Family Name", or bring a font in with --from Font.ufo (a UFO, a designspace's folder, a .glyphs file, a .glyphspackage, a .stemma.zip or an .otf font)`);
     await mkdir(target, { recursive: true });
     await files.link(disk, disk.name, { quiet: true }); // nobody reads this save's result, so the first save line says what it saved
+    if (from) await exporting.madeFrom(resolve(from));
     opened = { ...opened, created: target };
   }
   // The folder is this session's one project: a line that opens, starts, copies or deletes one would move

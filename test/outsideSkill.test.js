@@ -107,6 +107,9 @@ test('what a .glyphs file loses is said by triage and not by the export, and an 
   const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.glyphs --out work/out --json -e "export glyphs"');
   assert.deepEqual(JSON.parse(out.stdout).result.notes, []);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
+  const theirs = await bytes(join(dir, 'given'));
+  assert.match(run('node stemma/bin/stemma.mjs work/font.stemma --out given -e "export glyphs"').stderr, /this project was made from it/);
+  assert.deepEqual(await bytes(join(dir, 'given')), theirs);
 });
 
 test('a look at a proposal draws the glyph it changes and accepts nothing, and what an open leaves out unsaid is in the look at the file', async () => {
