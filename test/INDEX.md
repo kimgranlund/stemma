@@ -165,6 +165,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
 | `onePlace.test.js` | Layers of a glyph that sit at one place (#934; docs/design/masters-and-axes.md): the glyph blends nowhere, and so does no composite that places it. |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
+| `openHold.test.js` | Opening a zip or a folder of a project that is here already (src/store/storeImport.js, #1349): one hold of the project's lock from the look whether it is here to the last file … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `originals.test.js` | What a save would lose of the files on disk is kept in originals/ (src/store/originals.js, docs/design/originals.md): which files, byte for byte, by which record, in which order, … |
 | `originalsFolders.test.js` | originals/ in a project's copies (src/store/originalsJoin.js, docs/design/originals.md, "The folder"): what a sync reads and gives each side, a folder that lost it, and a file … |
