@@ -35,6 +35,12 @@ test('the promise is the same line in the title, in the picture and in its descr
   assert.ok(image.startsWith(product.site) && read(image.slice(product.site.length)).equals(png), image);
 });
 
+test('the address has the form the page and the previews workflow join paths to, and the texts that name it by hand follow it', () => {
+  assert.match(product.site, /^https:\/\/[a-z0-9.-]+\/$/);
+  assert.match(String(read('.github/workflows/previews.yml')), /^ +site_url=\$\(jq -er \.site src\/ui\/product\.json\)$/m);
+  for (const p of ['README.md', 'docs/reference/code.md', 'docs/design/model-gateway.md']) assert.ok(String(read(p)).includes(product.site), p);
+});
+
 test('the title, the description and the shared link say the same, and the marks in a text are escaped', () => {
   const page = pageTexts({ ...product, page: { ...product.page, title: 'A & "B" <c>' } });
   assert.match(page, /<title>A &amp; &quot;B&quot; &lt;c&gt;<\/title>/);
