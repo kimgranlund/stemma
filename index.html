@@ -140,14 +140,16 @@
         <div id="chat" class="chat-card">
           <div class="chat-head muted small" data-chat-mode></div>
           <div class="chat-start" role="group" aria-label="Local commands">
-            <p>Ask Stemma, the agent, below, or run a local command.</p>
+            <p>Ask Stemma, the agent, below, or run a local command. Reloading the page clears this chat.</p>
             <button type="button" data-start="status"><code>/status</code><span>Show the current glyph and master</span></button>
             <button type="button" data-start="inspect" hidden><code>/inspect</code><span>Inspect the selected points</span></button>
             <button type="button" data-start="metrics"><code>/metrics</code><span>Compare spacing across masters</span></button>
             <button type="button" data-start="check"><code>/check</code><span>Check the glyph’s outlines</span></button>
             <button type="button" data-references><code>/references</code><span>Compare three 2s with curled terminals</span></button>
           </div>
-          <div class="chat-log" data-chat-log aria-live="polite"></div>
+          <div class="chat-log" data-chat-log></div>
+          <button type="button" class="chip chat-newest" data-chat-newest hidden>Go to the newest line</button>
+          <div class="visually-hidden" role="status" data-chat-said></div>
           <div class="chat-working" data-chat-working hidden><span class="working-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-working-words></span><span class="working-time" data-working-time></span></div>
           <div class="open-chips" data-open-chips></div>
           <form class="composer">

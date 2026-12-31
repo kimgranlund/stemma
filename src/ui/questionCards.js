@@ -65,7 +65,6 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
         log.append(el);
         els.set(id, el);
         drafts.set(id, { choice: q.variants.length ? 0 : -1, fields: { ...q.fields }, comment: '' });
-        log.scrollTop = log.scrollHeight;
         if (q.variants.length) show(id, 0);
       }
       draw(id);

@@ -4,6 +4,8 @@
 
 /** What the visitor reads before the first message (Kim, 28 December 2026). */
 export const NOTICE = 'You can ask the agent to do almost anything. Selected objects on the canvas can be used as context. Stemma also has access to knowledge bases, various skills and workflows. What you write, and the parts of the font it looks at, are sent to Anthropic by way of Cloudflare.';
+/** What the public page says with the notice; the start of the chat (index.html) says it elsewhere. */
+export const RELOAD = 'Reloading the page clears this chat.';
 /** What stands under a message that a recording answers. */
 export const RECORDED = 'This is a recording, not a reply to you.';
 /** What the model reads where a tool made a picture. */

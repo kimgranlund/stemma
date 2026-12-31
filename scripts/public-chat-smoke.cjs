@@ -72,6 +72,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     await said(page, 'Answer 1.');
     state.slow = 0;
     assert.match((await lines(page))[0], /^You can ask the agent to do almost anything\..* are sent to Anthropic by way of Cloudflare\.$/);
+    assert.equal((await lines(page))[1], 'Reloading the page clears this chat.');
     assert.deepEqual([await page.textContent('[data-chat-mode]'), await page.$('[data-chat-image]'), await page.inputValue(box)], ['main · Sonnet 5.6 · Medium', null, '']);
     ok('the editor starts while the Worker is slow, and an early message is answered after the notice');
 

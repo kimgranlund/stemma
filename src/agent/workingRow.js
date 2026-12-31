@@ -6,6 +6,8 @@
 //   const working = createWorkingRow({ row, log, signal });
 //   working.start(); working.event({ type: 'delta' }); working.stop();
 
+import { atEnd } from './feed.js';
+
 /** Seconds before the row says how long the turn has run: a short wait needs no clock. */
 const CLOCK_AFTER_S = 5;
 /** Milliseconds without another word before "Replying" is "Working" again: the model is then thinking or writing a tool call. */
@@ -45,9 +47,9 @@ export function createWorkingRow({ row, log, signal, now = () => performance.now
   /** The row takes its height from the feed, so a feed read at its end stays at its end. @param {boolean} on */
   function show(on) {
     if (!row || row.hidden === !on) return;
-    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+    const stays = atEnd(log);
     row.hidden = !on;
-    if (atEnd) log.scrollTop = log.scrollHeight;
+    if (stays) log.scrollTop = log.scrollHeight;
   }
   function stop() {
     if (timer !== null) clear(timer);

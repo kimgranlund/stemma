@@ -31,6 +31,7 @@
     "chatReferences.js",
     "cli.js",
     "designspacePreview.js",
+    "feed.js",
     "glyphThumbs.js",
     "images.js",
     "markdown.js",

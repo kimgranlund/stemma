@@ -633,6 +633,9 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .open-chips { display: flex; gap: var(--gap-hosted); margin-top: var(--inset); }
 .open-chips:empty { display: none; }
 .chip { min-block-size: var(--control-h-inline); border-radius: calc(var(--control-h-inline) / 2); padding: 0 var(--field-pad); font-size: var(--text-ui); line-height: var(--line-ui); border-color: var(--accent); color: var(--accent-text); }
+/* Shown while the feed is scrolled up (feed.js). */
+.chat-newest { align-self: center; margin-block-start: var(--inset); }
+.chat-newest[hidden] { display: none; }
 /* The composer: one rounded box, the message on top and a row under it with the
    model and effort menu and Send at the bottom right. */
 /* The composer hosts controls in a d_c inset, so its corner is r + d_c, concentric with Send's. */

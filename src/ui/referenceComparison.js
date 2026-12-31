@@ -1,5 +1,6 @@
 // Chat owns the reference cards. The canvas borrows one card at a time, without changing the font or view.
 import { createReferenceReader } from '../agent/chatReferences.js';
+import { atEnd } from '../agent/feed.js';
 
 const example = 'Try “Find a 2 with a ball terminal curling inward” or “Find a 3 with an inline”.';
 const letters = 'ABCDEFGHI';
@@ -181,12 +182,14 @@ export function mountReferenceComparison(options) {
     const ticket = generation, startRev = rev;
     const card = document.createElement('section');
     card.className = 'ref-compare-chat';
+    card.setAttribute('aria-live', 'polite'); // the card is heard when it is filled; the feed itself is not read out
     card.textContent = 'Finding references…';
+    let stays = atEnd(log);
     log.append(card);
-    log.scrollTop = log.scrollHeight;
     try {
       if (phrase === 'help') { card.textContent = example; return; }
       const answer = await read(phrase, cursor);
+      stays = atEnd(log);
       if (!current() || !card.isConnected || !card.classList.contains('ref-compare-chat')) return;
       const { items } = answer;
       if (!items.length) {
@@ -246,7 +249,7 @@ export function mountReferenceComparison(options) {
     } catch (error) {
       if (current() && card.classList.contains('ref-compare-chat')) card.textContent = 'Could not read the approved references. Check the collection and try again.';
     } finally {
-      if (!signal.aborted) log.scrollTop = log.scrollHeight;
+      if (!signal.aborted && stays) log.scrollTop = log.scrollHeight;
     }
   }
 

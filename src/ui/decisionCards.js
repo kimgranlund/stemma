@@ -44,7 +44,6 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
       el.dataset.decision = id;
       log.append(el);
       els.set(id, el);
-      log.scrollTop = log.scrollHeight;
     }
     for (const id of els.keys()) draw(id);
     drawChips();
