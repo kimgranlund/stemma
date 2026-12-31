@@ -84,12 +84,36 @@ test('two sessions that go on after the same proposal give their own files other
   assert.notEqual(names[0], names[1]);
 });
 
-test('a held picture of the app is not saved with the others', async () => {
+test('a held picture of the app and a held skill are not saved with the others', async () => {
   const fs = createMemoryFS(), a = on(fs, () => NOW);
   a.edit('one');
   a.session.holdExport({ format: 'image', why: 'a picture' });
+  a.session.holdExport({ kind: 'skill', name: 'mine', why: 'a skill' });
   await a.hold('ufo');
   await a.files.save();
   const saved = await createProjectStore(fs).readFiles({ projectId: a.files.projectId, prefix: 'proposals/' });
-  assert.deepEqual(saved.sort().map(([, text]) => JSON.parse(text)).map((r) => r.format ?? r.why), ['one', 'ufo']);
+  const records = saved.sort().map(([, text]) => JSON.parse(text));
+  assert.deepEqual(records.map((r) => r.format ?? r.why), ['one', 'ufo']);
+  assert.deepEqual(records.map((r) => r.created), ['2026-12-31T00:00:00Z', '2026-12-31T00:00:00Z']);
+});
+
+test('proposals made or closed while a save writes the others', async () => {
+  const fs = createMemoryFS(), a = on(fs, () => NOW);
+  for (const why of ['1', '2', '3', '4']) a.edit(why);
+  await a.files.save();
+  const [first, , third] = [...a.session.state.proposals.values()];
+  /** @type {any} */
+  const extra = { extraFiles: {}, removeFiles: [] };
+  const writing = (async () => { for (const hook of a.files.hooks.beforeSave) await hook(extra); })();
+  // The record of the first is awaited now.
+  assert.ok(first.fileId);
+  a.edit('5');
+  await a.hold('ufo');
+  a.edit('7');
+  a.session.tools.commit(third.id, { reject: true });
+  await writing;
+  const files = Object.entries(extra.extraFiles).filter(([p]) => p.startsWith('proposals/')).sort();
+  assert.deepEqual(files.map(([, text]) => JSON.parse(text)).map((r) => r.format ?? r.why), ['1', '2', '4', '5', 'ufo', '7']);
+  for (const [path, text] of files) assert.equal(path, `proposals/${JSON.parse(text).id}.json`);
+  assert.deepEqual(extra.removeFiles.filter((/** @type {string} */ p) => p.startsWith('proposals/')), [`proposals/${third.fileId}.json`]);
 });

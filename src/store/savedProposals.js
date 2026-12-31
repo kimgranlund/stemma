@@ -45,13 +45,14 @@ function inFontDigits(on, font) {
   return { ...on, glyphs: Object.fromEntries(Object.entries(on.glyphs).map(([id, g]) => [id, inDigitsOf(g, now.get(id))])) };
 }
 
-/** A ULID that is not of the last millisecond there is, so there are later ones. */
+/** A ULID that is not of the last millisecond one can say, so there are later ones. */
 const FILE_ID = /^(?!Z{10})[0-9A-HJKMNP-TV-Z]{26}$/;
 
 /**
  * An id for a proposal's file that sorts after those of the others, since an open numbers the proposals in the order of their files (#1341).
- * One of the same millisecond, or of a clock set back, takes the millisecond after the last one's. Its random part is its own,
- * so it is never the name of a file that another process wrote or that this session could not open.
+ * One of the same millisecond, or of a clock set back, takes the millisecond after the last one's. Its random part is new,
+ * so that it is not the name of a file that another process wrote or that this session could not open.
+ * It passes over a name from elsewhere that is no ULID, or that is of the last millisecond a ULID can say.
  * @param {Iterable<string>} others @param {number} now
  */
 function idAfter(others, now) {
@@ -81,21 +82,20 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
   hooks.beforeSave.push(async (extra) => {
     /** @type {Set<string>} */
     const open = new Set();
-    // Named in the order they were made, edits and exports together, which is the order of their numbers.
-    const all = [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)].sort((a, b) => a.id.slice(2) - b.id.slice(2));
-    for (const p of all) {
+    // In the order they were made, edits and exports together, which is the order of their numbers. Read again for each,
+    // since one can be made or closed while the record of another is awaited.
+    const seen = new Set(), next = () => [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)]
+      .filter((p) => !seen.has(p)).sort((a, b) => a.id.slice(2) - b.id.slice(2))[0];
+    for (let p = next(); p; p = next()) {
+      seen.add(p);
       p.fileId ??= idAfter(open, now());
       p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
       open.add(p.fileId);
-    }
-    for (const p of session.state.proposals.values()) {
-      extra.extraFiles[proposalPath(p.fileId)] = proposalText(await proposalRecord(session.font, p, { now: now() }));
-    }
-    // A held export (issue #365): the request and who asked, not the files. It is built when it is
-    // accepted, from the font as it is then.
-    for (const p of session.state.exports.values()) {
-      if (!isKept(p)) continue;
-      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n';
+      // A held export (issue #365): the request and who asked, not the files. It is built when it is
+      // accepted, from the font as it is then.
+      extra.extraFiles[proposalPath(p.fileId)] = p.kind === 'export'
+        ? JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n'
+        : proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
     // Only files of proposals this session closed are removed; one that failed to open stays on disk.
     for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
