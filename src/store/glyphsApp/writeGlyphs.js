@@ -14,7 +14,7 @@
 //   bracket glyphs -> <glyph>.BRACKET.varAltNN glyphs made from bracket layers on import (glyph lib
 //                   com.stemma.bracketLayer) go back as bracket layers of their glyph, with their axis rules;
 //                   the ones that stood in for a master layer are left out, as glyphsLib's to_glyphs does
-//   instances    -> instances with axesValues (design), isBold / isItalic / linkStyle from the style map
+//   instances    -> instances with axesValues (design), isBold / isItalic / linkStyle from the style map, their classes (instanceClasses.js)
 //                   names, and familyNames / postscriptFontName properties when they differ from the font's
 // What does not go: Stemma's own lib data (glyph ids, anatomy, node types,
 // the treatment stack), background layers, guidelines, images, and UFO lib
@@ -32,6 +32,7 @@ import { readInstances, designAxes, readRules } from '../../formats/designspace.
 import { axisMap } from '../../core/designspace.js';
 import { BRACKET_LAYER_KEY } from './brackets.js';
 import { ORIGINAL_WIDTH_KEY } from './readGlyphs.js';
+import { classesOfInstance } from './instanceClasses.js';
 import { paramsFromInfo, selectionParams, variableSettingFromInfo } from './customParams.js';
 import { libFontInfo } from '../../export/variable.js';
 import { firstElement, sourceOf } from '../../formats/xml.js';
@@ -333,13 +334,17 @@ function axesAndInstances(font, axes, def, notes) {
     const fam = inst.familyName ?? familyName;
     const smf = inst.styleMapFamilyName;
     const linkStyle = smf && smf !== fam && smf.startsWith(`${fam} `) ? smf.slice(fam.length + 1) : undefined;
+    const classes = classesOfInstance(font.designspace?.instances?.find((/** @type {{ id: string }} */ r) => r.id === inst.instanceId)?.extra);
+    if (classes.left.length) notes.add(`The instance ${inst.styleName ?? inst.name ?? ''} loses a class that is no number a .glyphs file can hold: ${classes.left.join(', ')}.`);
     return {
       axesValues: axes.length ? axes.map((a) => r5(inst.location?.[a.tag] ?? 0)) : undefined,
+      customParameters: classes.customParameters.length ? classes.customParameters : undefined,
       isBold: /bold/.test(style) ? 1 : undefined,
       isItalic: /italic/.test(style) ? 1 : undefined,
       linkStyle,
       name: inst.styleName,
       properties: prop.length ? prop : undefined,
+      ...classes.fields,
     };
   }));
   instances.push(...variableSettings(font, axes, notes));
