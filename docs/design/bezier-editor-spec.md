@@ -74,36 +74,48 @@ Segment (derived) { type: 'line' | 'cubic' | 'quadratic', from, handles, to }
 
 Lane: deep. Written on 31 December 2026; nothing of it is built. It keeps the decision of 11 December 2026: a quadratic curve is read and preserved, and not edited.
 
-**What is wrong.** A UFO `qcurve` node ends a run of any number of handles, with a node implied midway between each pair. The export and the picture tool read it so (`src/export/outlines.js`, `src/reference/raster.js`). `segmentsOf` in `src/core/model.js` goes by the number of handles alone: two make a cubic, and three or more a straight line. So such a curve is drawn, measured and checked as another one, and a contour of handles only is not drawn at all. An operation that takes a run of two for a cubic rewrites it as one, and the node keeps its mark, so the file and the export get another shape. Each of these answered `applied: true` in a probe on main at 4f2b4c90, which compared the outline as the picture tool draws it before and after, with a cubic as control (the most a point moved, in units):
+**What is wrong.** In a UFO, a `qcurve` node ends a *run*: one or more handles, with a node implied midway between each pair ([glif, UFO 3](https://unifiedfontobject.org/versions/ufo3/glyphs/glif/), read on 31 December 2026). Stemma keeps the word on the node as `ufoType`, here called the mark. The export and the picture tool read a marked run so (`src/export/outlines.js`, `src/reference/raster.js`). `segmentsOf` in `src/core/model.js` goes by the number of handles alone: it calls two a cubic, and `segmentCubic` gives a straight line for three or more. So a run is drawn, measured and checked as another curve, a contour of handles only is not drawn at all, and operations rewrite a run without a word. Probes on main at 4f2b4c90 compared the outline as the export draws it, with a cubic as control (the most a point moved, in units; each answered `applied: true`):
 
 | Operation | Cubic | Two handles | Three handles |
 |---|---|---|---|
 | `insertNode`, `splitPath` | 0.2 | 39.3 | refused; 191 |
-| `insertNodeAtExtremum` | nothing to do | 6.6 | refused |
-| `addExtremes` | nothing to do | 39.7 | nothing done |
-| `reversePath` | 0 | 39.5 | 0 (its mark is on the wrong node, which three handles do not need there, but the file does) |
-| `removeOverlap` | nothing to do | nothing to do | 191.1 |
+| `insertNodeAtExtremum`, `addExtremes` | nothing to do | 6.6, 39.7 | refused, nothing done |
+| `reversePath` | 0 | 39.5 | 60.3 |
+| `decomposeComponents` | 0 | 39.5 | 72.5 |
+| `closePath`, `connectEnds`, with both ends at one place | 0 | 39.5 | 72.5 |
+| `removeOverlap`, with an overlap elsewhere in the glyph | 0 | 39.5 | 191.1 |
 
-With one handle a curve is read right, but `splitPath` and `deleteHandles` fail on it with an error of the language.
+The reviewer of this plan found the last three rows. `deleteNodes` beside a run, `deleteHandles`, `addHandle`, `setNodeType`, `setTension`, `balanceHandles`, `reshapeSegment` and `convertPathsToShadow` take a run for a cubic too, or fail with an error of the language. `setSidebearings` sets a wrong width.
 
-**First pull request: read it as it is.** A shared contract, so on its own.
+**First pull request: no operation changes a run unasked.** The registry holds the rule, so it is written once and covers an operation that does not exist yet.
 
-- `segmentsOf` calls a segment quadratic when it has one handle, three or more, or a `qcurve` end and at least one handle. Two handles before any other node stay a cubic.
-- `segmentCubics(path, seg)` gives the exact cubics of a segment: one for a line, a cubic and a single handle, one for each handle of a run. The export's `cubicPath` uses it, so the rule is written once. `pathCubics`, `layerBounds`, `flattenPath`, `pathToD`, hit testing, the overlay and the measures of length, area and ink go by it. `segmentCubic` stays for a segment that is one cubic, and refuses a run by name, so no caller can take a run for a line unseen; each caller is moved or skips runs.
-- A contour of handles only gets its implied first node in the same function, for drawing and measuring. It has no segment to select.
-- The snapshot a worker gets (`src/workers/snapshot.js`) carries the mark. Without it `check all` in the page would read other curves than the binary does.
-- `check all` names each run it cannot judge with a warning of its own, so that the answer says what was not checked. The checks for extremes and handles keep to cubics.
+- *The guard.* Every layer operation runs on a draft in one place (`define` in `src/core/registry.js`). After it, the runs of the layer before are looked up in the draft. A run is known by the ids of its handles and its two nodes; one handle counts, with or without the mark. By default each must be there with the same points in the same places and the same mark, or whole in the other direction with the mark on the node that now ends it. If not, the operation is refused whole: it names the run and says that a quadratic curve is kept and not edited.
+- *What is asked for* is declared beside the operation, as `quadratic`. `'moves'`: the points may be elsewhere, with their order and mark as before (`moveNodes`, `nudgeNodes`, `alignPoints`, `moveHandle`, `transformPoints`, `setSidebearings`, `offsetPaths`). `'replaces'`: the run may go (`curveToLine`, `deletePath`, `setLayerFrom`, `setDrawnOutline`). An operation that declares nothing is held to the default. Deleting every point of a path is allowed to `deleteNodes`.
+- *The mark goes with the run.* `reversedPoints` moves it to the node that ends the run, on copies of the points it changes, since `src/core/checks.js` passes it live ones. `decomposeComponents` keeps it, through the same function. `closePath` and `connectEnds` give it to the node that stays. `curveToLine` and a break at the node take it off a node that no longer ends a run; a `qcurve` node that came from the file with no handles keeps it, as a straight line that UFO allows.
+- *An error of the language* on a run (`splitPath`, `deleteHandles`, `addHandle`) becomes the same refusal, before the operation starts.
+- *Font operations and treatments* do not pass the guard. `decomposeComponents` and the font operations that carry layers get a test each. A treatment that would cut or replace a run is refused in its own plan, as `cornerCut` does for one handle, and baking goes through the guard.
 
-This alone stops `insertNode`, `insertNodeAtExtremum` and `addExtremes`, which leave or refuse a quadratic.
+*Its test* goes through the registry's list: every layer operation, on fixtures with one, two and three handles, the run in the middle of a path and closing it, a contour of handles only, a second pair of paths that overlap, an open path with both ends at one place, and a component. Each operation has a call that aims at the run (its end node, its start node, a handle, its segment) and a call beside it. An operation without a call fails the test. Every call:
 
-**Second pull request: the operations.**
+1. changes the cubic control, or the call is wrong;
+2. on a run gives the expected answer for that call, written in the table: kept, refused with the run named, or moved with the expected points. Any other error fails;
+3. is saved, read again and exported, and the export's outline is compared, so a lost mark shows.
 
-- *The rule:* an operation keeps the shape of a quadratic curve it was not asked to change, or refuses and says why. Moving, slanting, scaling and `curveToLine` are asked for.
-- `reversedPoints` moves each mark to the node that ends the run in the new direction.
-- `splitPath`, `deleteHandles`, `setNodeType` where it would turn a handle, and `removeOverlap` where a run is in it, refuse with the reason.
-- *The test* goes through the registry, not a list: every operation that changes outlines runs on a cubic, on one, two and three handles, with the run in the middle of the path and closing it, and on a contour of handles only. The outline before and after gives one of three answers: the same, refused, or asked to change, and a new operation without an answer fails the test. Treatments are in the table.
+The guard is switched off once in the test's fixture, and then the rows of the table above must fail.
 
-**Saved scripts.** A script that edited such a curve stops at that line with the reason, and one that reversed it draws the right shape now. A replay test holds both, and the decision goes below with the first pull request.
+**Second pull request: read it as it is.** A shared contract, on its own. Between the two, a run is still drawn and measured wrongly, as today, and `setSidebearings` is still wrong; nothing is worse.
+
+- *One function decides* what a segment is, for the readers, the export and both writers: a segment is quadratic with one handle, or with a marked end and at least one. Two handles without the mark are a cubic. Three or more without it are not valid UFO; they stay as today for reading, and the writers mark them, so that the file says what Stemma shows.
+- *`segmentCubics(path, seg)`* gives the exact cubics, one for each handle of a run. `outlineOf(path)` gives those of a whole path, with the implied first node of a contour of handles only; `pathCubics`, `layerBounds`, `flattenPath`, `pathToD` and the export's `cubicPath` go through it. `segmentCubic` takes only a segment that is one cubic, by its type, so a missed caller fails the type check.
+- *A place on a run* is the piece and `t` in it. Hit testing gives it. `skeleton.js`, `inlineThrough.js` and the path boolean pair segments with cubics by index: the first two leave a run out, and the boolean refuses one, which reaches path union, extrude and the edit tool's own union.
+- `resolveArgs` asks for the type before the curve, so a refusal is the operation's own.
+- *Workers:* the snapshot (`src/workers/snapshot.js`) carries the mark, and a test compares `check all` from the page's path with the binary's.
+- *Masters:* a segment that is a run in one master and a cubic in another gets a compatibility warning.
+- *`check all`* says which segments it did not judge, one handle included, with a warning of its own. Before it is built, `evals/modelView.mjs` says whether the app's model sees another text. If so, the warning waits for a paid run, which needs Kim's yes.
+- *Its test* walks the readers (drawing, hit testing, bounds, area, direction, measures, checks, every treatment's plan) over the same fixtures, against the export's outline.
+- The font check skill loses its workaround for these curves; its test fails until it does.
+
+**Saved scripts.** After the first pull request a line that changed a run stops with the reason, and `reversePath` draws the right shape. After the second, `addExtremes` leaves a run alone and goes on, so it makes fewer points than before and a later line could name another point. So a script of the format before the second pull request stops at an `addExtremes` on a path with a marked run of two, and says why. The format gets a new number for it. A replay test holds each case, and the decisions are dated with the pull request that makes them.
 
 **Not in it:** editing quadratic curves, or converting them to cubics.
 
