@@ -207,7 +207,7 @@ Two things are left as they are: another tab that opens the very same project fr
 
 **Where.** `writeProjects` and `readProjects` in a file of their own beside `src/store/store.js`, to which `writeBatch` is exported and the store gives its own answer on what is here, with a row in `test/roundTrip.test.js` (S3); the outgoing tree in `src/store/project.js`; the limits in `src/store/zip.js`; two calls in `src/store/client.js`; the button and the words in `src/ui/fileMenu.js`. The store tells the kind of the picked file by the names in the zip's list, unpacking nothing, before the window asks about unsaved changes, since a file of many projects drops none.
 
-**In three pull requests.** (1) The one way to find a project's folder, the outgoing tree for the two doors and the three other readers, and the zip's limits. (2) The file of all projects in the store. (3) The button: the File menu is a place Codex works in, so Codex hears of it before it is built, and it waits for any change of Codex's that is open there.
+**In three pull requests.** (1) The one way to find a project's folder, the outgoing tree for the two doors and the three other readers, and the zip's limits. (2) The file of all projects in the store. (3) The button in the **Open…** window.
 
 **Not in this plan.** The notice on the old address, a page there that reads the projects after the move, the change of the address and its date. Each has its own question to Kim. (Settled on 31 December: the page moved, with neither; see [model-gateway.md](model-gateway.md).)
 
@@ -239,38 +239,64 @@ Lane: deep. The plan for issue #1349, 31 December 2026. Not built.
 
 **Today.** `importTree` (`src/store/storeImport.js`) puts the project from a zip or a folder in place of the one with the same id in this browser. The one here goes to the trash, nothing asks, and nothing in the app brings it back. Work saved here since the file was made is gone from view. The import of all projects already leaves a project that is here as it is.
 
+**Also lost today, with no question possible.** The project's lock is let go between the move to the trash and the write of the new files. A save of another tab that waits for the lock runs in that gap, answers "saved" and is written over: it is in neither the project nor the trash. The review of this plan reproduced it with two stores. And the file is read only after the move, so a folder whose designspace a merge broke puts the good copy away and then does not open.
+
 **The rule.** An open never puts saved work away without a question that says so. There is no question when nothing can be lost:
 
 1. There is no project here under the id, or only what an unfinished import left (`noProject`).
-2. The two hand over the same files. Both go through `outgoingTree`, the one in the file from memory, and are compared by their paths inside the project's folder, since a zip can hold it at another depth.
-3. The file is a folder that will be linked, and each file here is as the linked folder last had it. `cache/linked.json` has those hashes from the open on. A file that the record names and that is gone here counts as work, as does one that a sync left as a conflict. `originals/` does not count, since an open joins it. A folder that changed on disk, by git or by an agent, so opens again as today with no question, and one that a save here never reached asks.
+2. The two have the same files.
+3. Nothing changed here since a file or folder outside had it: each file here is as the record says, and none that the record names is gone.
 
 Else the open asks. A copy here that cannot be read asks too, and the question says that it could not be compared.
 
+**What is compared.** On both sides what `outgoingTree` gives, so `cache/`, the temporary files of a save, what a Mac puts beside files and emptied records do not count, and a save that was cut short counts as finished. Paths are taken from the folder of `stemma.json`, since a zip can hold it at another depth. A source beside that folder counts, under its path with `../`: a sync leaves it out, so the copy here can be the only one. `originals/` does not count, in 2 and in 3, since every open joins it.
+
+**The record** is one of two files:
+
+- `cache/linked.json` where there is one. A sync keeps it up to date. An entry with `elsewhere:` holds when the hash after that word is the file's.
+- else `cache/opened-from.json`, which each open writes already for the folder's name. It gets `files`: each compared file with its hash, as the open wrote it. A save does not touch it, so the next save that changes a file makes the two differ. An export does not touch it either: nothing tells whether the person kept the download.
+
+A file here that the record does not name counts as work: a new glyph, a source beside the folder, or a file that a sync left as a conflict with no earlier entry. A name in the record that is not compared, such as `.DS_Store`, is passed over. Both records are this browser's word, so an import leaves out the ones that a file brings with it. A project from before this change has no `files`, so it asks unless the two are the same.
+
+So the same zip asks nothing a second time, a newer file over a copy that was never saved here asks nothing, and a folder that git or an agent changed opens as today. A save with no edit that still rewrote a file does ask, which the words of the question allow for.
+
 **How it runs.** Two requests, so nobody waits for a person while a lock is held.
 
-- `importZip` and `importFiles` compare in `importTree` under the lock of the project here, just before the step that moves it to the trash. When the open must ask, they write nothing and answer `{ here: { id, name, seen, times } }`. `seen` is a digest of the files here, or of their names where they cannot be read. `times` is when each of the two was last edited: the time in the newest id of its `history/index.jsonl`, or null.
-- The page asks and calls again with `replace: seen`. The store compares once more under the lock. If the copy here is no longer the one that was seen, because another tab saved, it answers `here` again and the page asks again.
-- With no Web Locks another tab can still save between the look and the move, as in every open today.
-- `openZip` and `openFiles` of the file service throw an error with `here` on it for a caller that does not ask. It says that nothing was opened, that the project here is as it was, and what to do. The open project, its unsaved changes and its undo stay as they are, since nothing is loaded before the answer.
+- One hold of the project's lock goes from the look, `exists(id)` included, to the last file written. `importTree` takes it with `hold(id)` and hands it to `writeProject`, which lets it go when the copy is written, or keeps it while the copy fails, as today. The trash's lock is taken inside it, in the order of today. A save of another tab waits until the new files are there and is then a save on them, as one that comes later is today.
+- The file is read before anything moves: it opens from memory, a journal in it finished there. One that does not open leaves the project here as it is.
+- When the open must ask, `importZip` and `importFiles` write nothing and answer `{ here: { id, name, seen, times, differs } }`. `seen` is a digest of the compared files here, or of all names where they cannot be read. `times` is when each of the two was last edited, from the newest id of its `history/index.jsonl`, or null. `differs` counts the glyphs and the other files that are not the same.
+- This answer goes around `imported` (`src/store/store.js`) and the client's hold of the font, so the font that is open keeps its base and its next save writes what it would have written.
+- The page asks and calls again with `replace: seen`. The store looks again under the lock. If the copy here is no longer the one that was seen, it answers `here` again and the page asks again.
+- With no Web Locks another tab can still save between the look and the write, as in every open today.
+- `openZip` and `openFiles` of the file service throw an error with `here` on it for a caller that does not ask. It says that nothing was opened, that the project here is as it was, and what to do. The open project, its unsaved changes and its undo stay as they are.
 - The binary reads its own linked folder again (`bin/host.mjs`), and after a refused save its memory holds what the folder does not. That is known there, so it says `replace: 'any'`. Its `--from` opens into an empty store, so it never asks.
 
-**The first pull request** has the store, the service and a plain question of the browser, asked after the file is picked: "This browser has Exp with saved work that Exp.stemma.zip does not have. Last edit here: 31 December 2026, 09:12. In the file: 30 December 2026, 17:40. Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first." Cancel changes nothing, and the status line says so. The words in the import of all projects that say what opening one by itself does (`byItself` in `src/store/storeProjects.js`) follow, and so does `docs/reference/files.md`.
+**The first pull request** mends the two losses under "Also lost today": one hold, and the file read before the move. It asks nothing yet.
 
-**The second pull request** has a window in place of that question, with **Keep both** first, then **Replace**, then **Cancel**. It is in the **Open…** window's file, which Codex also works in, so it waits until that is agreed. Keep both opens the file as a project of its own with a new id, for a zip or a folder that is not linked. It costs this: nothing comes over from the `originals/` of the one here, and both have the same name, so `open Exp` then asks for the id. A linked folder has no such choice, because the next save would write the new id into the person's folder.
+**The second pull request** has the comparison, the record and a plain question of the browser, asked after the file is picked, from one place for every way in, a zip picked as a .glyphs file included: "The Exp in this browser is not the same as the one in Exp.stemma.zip: 3 glyphs and 2 other files differ. It may have work that the file does not have. Last edit here: 31 December 2026, 09:12. In the file: 30 December 2026, 17:40. Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first." A line that is not known is left out. Cancel changes nothing, and the status line says so. The words in the import of all projects that say what opening one by itself does (`byItself` in `src/store/storeProjects.js`) follow, and so do `docs/reference/files.md` and the warning in `llms.txt`.
+
+The planted rule of the review broke 23 tests that open over a changed copy, in 10 files. Those that read a linked folder again say `replace: 'any'`, as the binary does. Each other one gives the answer first and then replaces, and none is changed to a copy that no longer differs.
+
+**The third pull request** has a window in place of that question, with **Keep both** first, then **Replace**, then **Cancel**. Keep both opens the file as a project of its own with a new id, for a zip or a folder that is not linked. It costs this: nothing comes over from the `originals/` of the one here, and both have the same name, so `open Exp` then asks for the id. A linked folder has no such choice, because the next save would write the new id into the person's folder.
 
 **Not in it:** bringing a project back from the trash, and taking in only the proposals of a file (#1350).
 
 **Done when**
 
-- in the store, for a zip, a linked folder and a folder that is not linked: a copy here with other work gives `here`, and storage has the same bytes as before the call, the trash included
-- a real `exportZip` of a project that did not change opens with no question, also from a copy that was itself opened from a zip, and with `originals/` in it
-- a linked folder that changed on disk opens with no question; after a save that did not reach it, after a glyph deleted here and not there, and after a conflict, it asks
-- a save between the look and the second request gives `here` again, and the save is kept
-- a copy with a cut save, one with a damaged journal and one with no `stemma.json` each give the answer above
-- the menu's test: cancel leaves the open project, its unsaved changes and its undo, and yes replaces. Planted: without the comparison, with the comparison outside the lock and with `replace` not checked, a test fails
-- a browser test does the issue's three steps in the published build, in Chromium and WebKit, answers the question itself and fails on main
-- the open of a linked folder of 3,000 glyphs is timed before and after, and the numbers are in the pull request
+- *(1)* with two stores on one storage and a lock that serves in turn, a save of the second that asks for the lock during an open is in the project afterwards, on top of the file's, or was refused aloud; also with `deferCopy`, and for a file with a journal. The test fails on main. Planted: the lock let go after the move, and `exists` asked before the lock
+- *(1)* a zip and a linked folder that do not open leave storage with the same bytes as before the call, the trash included
+- *(1)* an import whose copy fails still keeps its lock, is written again by the next request, and lets the lock go when the project is deleted
+- *(2)* for a zip, a linked folder and a folder that is not linked: a copy here with other work gives `here`, and storage has the same bytes as before the call, the trash included
+- *(2)* a real `exportZip` of a project that did not change opens with no question, also from a copy that was itself opened from a zip, with `originals/` in it, one level deeper, and with a Mac's files added
+- *(2)* no question either: the same zip after one yes; a zip from before an emptying; a newer and an older file over a copy that was never saved here; what an unfinished import left
+- *(2)* a linked folder that changed on disk opens with no question, also with `.DS_Store` and a temporary file in it. It asks after a save that did not reach it, after a glyph deleted here and not there, after a conflict on a file the record names and on one it does not, and for a project whose sources lie beside its folder. Planted, one each: a file without an entry passed over, a gone one passed over, the sources beside left out, `originals/` counted
+- *(2)* a record that a zip or a folder brings is not believed
+- *(2)* a save between the look and the second request gives `here` again, and the save is kept. Planted: `replace` not checked, and the comparison outside the lock
+- *(2)* a copy with a cut save, one with a damaged journal and one with no `stemma.json` each give the answer above
+- *(2)* the menu's test: cancel leaves the open project, its unsaved changes and its undo, and its next save writes the same files as without the question; yes replaces
+- *(2)* a browser test does the issue's three steps in the published build, in Chromium and WebKit, answers the question itself and fails on main
+- *(2)* the open of a linked folder and of a zip with 3,000 glyphs takes at most a tenth longer than on main, timed side by side, and the numbers are in the pull request
+- *(3)* keep both leaves the project here with the same bytes, and the new one has a new id and saves by itself; a linked folder is not offered it
 
 ## Provisioning offline reference collections
 
@@ -576,6 +602,7 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 
 ## Decisions
 
+- **2026-12-31. Opening a project that is here already asks before it replaces saved work (#1349; a thread's call, planned, not built).** Until now the one from the file took the place of the one here with a line in the status bar at most. The open asks unless nothing can be lost, by the plan above. The binary's own rereads replace without a question.
 - **2026-12-31. An export of the binary does not write over the font the project was made from (#1333, a thread's calls).** `stemma P.stemma --from Brisa.glyphs --out . -e 'export glyphs'` replaced `Brisa.glyphs` with a file that held less. A file that was both edited and moved since is not known, and is still written over by a font or by CI. The rule is in `bin/exportFile.mjs`, for the shell, an MCP client and CI.
   - **Source formats** (`zip`, `ufo`, `glyphs`, `glyphspackage`: every one in `src/export/formats.js` that builds no font) replace only a file whose digest is of an export of this project. That also keeps an export that somebody worked on in another app. It changes what a script gives that exports one of them over a file from elsewhere: it is refused, with the reason and exit code 1.
   - **Fonts** replace what is there, since a folder of builds is filled again and again, but never the file the project was made from.
