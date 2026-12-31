@@ -124,7 +124,7 @@ A decision is anything that waits for the person: a proposal (an agent edit over
 
 The cards' state (`src/ui/decisions.js`) is read from the session's own records: the open proposals and exports, the log of commits and the undo and redo stacks. A decision closed from the card, the Proposals tab, the command line or the agent therefore ends the same way. Undo is offered only while the decision's own undo step is the newest one; otherwise the link says later edits came first. Direct edits never make a card. Proposals reopened with a saved project wait in Proposals without a card, since they are not news.
 
-While another tab shows, new chat lines put a dot on the Chat tab, because the chat log's live region is hidden then.
+While another tab shows, new chat lines put a dot on the Chat tab, because the chat's status line for screen readers is hidden with the chat then.
 
 ## Questions and canvas threads
 
