@@ -2,7 +2,7 @@
 // GPOS and GDEF, merged with the features Stemma generates (kern, mark, mkmk, calt).
 //
 //   compileFeatures({ fea, file, include, gidOf, generated, gdef }) ->
-//     { GSUB, GPOS, GDEF, names: [{ nameID, platformID, encodingID, languageID, string }], maxContext, notes }
+//     { GSUB, GPOS, GDEF, names: [{ nameID, platformID, encodingID, languageID, string }], maxContext, notes, positioned }
 //
 // This ports the semantics of fontTools feaLib 4.69.1 (feaLib/builder.py and otlLib/builder.py):
 // how statements group into lookups (a new lookup when the rule type or lookupflag changes, or at

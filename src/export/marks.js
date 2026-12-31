@@ -16,6 +16,9 @@ import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
 
+/** The first five of a list, and how many more. @param {string[]} of */
+const firstOf = (of) => `${of.slice(0, 5).join(', ')}${of.length > 5 ? ` and ${of.length - 5} more` : ''}`;
+
 /** The glyphs that a font's own feature code places by such an anchor, by kind. @typedef {Record<'cursive' | 'ligature' | 'caret', Set<string>>} Positioned */
 /** @type {[keyof Positioned, RegExp][]} */
 const KINDS = [['cursive', /^(entry|exit)$/], ['caret', /^v?caret_/], ['ligature', /^[^_].*_\d+$/]];
@@ -35,8 +38,7 @@ export function anchorsLeftOut(names, layers, positioned) {
       for (const a of said) found.add(a);
     }
     if (!glyphs.length) return null;
-    const list = (/** @type {string[]} */ of) => `${of.slice(0, 5).join(', ')}${of.length > 5 ? ` and ${of.length - 5} more` : ''}`;
-    return `${kind} anchors (${list([...found].sort())}) on ${list(glyphs)}`;
+    return `${kind} anchors (${firstOf([...found].sort())}) on ${firstOf(glyphs)}`;
   }).filter((k) => k !== null);
   return kinds.length ? `The font is built without its ${kinds.join('; ')}. Stemma does not build these yet: feature code can position them.` : null;
 }
@@ -94,7 +96,7 @@ export function markAttachment(names, layers, gidOf, glyphs, categories) {
   const incomingOn = names.filter((n) => anchorsOf(n).some((a) => a.name.startsWith('_')));
   const isMark = new Set(incomingOn.filter((n) => !takesRoom(n, glyphs, layers[n]?.width, categories))), letters = incomingOn.filter((n) => !isMark.has(n));
   if (letters.length) {
-    const list = `${letters.slice(0, 5).join(', ')}${letters.length > 5 ? ` and ${letters.length - 5} more` : ''}`;
+    const list = firstOf(letters);
     notes.add(letters.length === 1
       ? `${list} has an incoming anchor, but takes room of its own, so its anchor does not make it a combining mark.`
       : `${list} have an incoming anchor, but take room of their own, so their anchors do not make them combining marks.`);

@@ -150,8 +150,18 @@ test('an anchor whose glyph the feature code places in the same way is not told 
   assert.equal(await withCode(curs('n')), `${all.k}; ${all.l}`);
   assert.equal(await withCode(curs('v')), `${all.c}; ${all.k}; ${all.l}`, 'another glyph joins');
   assert.equal(await withCode(lig), `${all.c}; ${all.k}`);
+  assert.equal(await withCode(lig.replace('mark @M; } mark;', 'mark @M; subtable; pos ligature v <anchor 1 1> mark @M; } mark;')), `${all.c}; ${all.k}`, 'before a subtable line');
   assert.equal(await withCode(caret), `${all.c}; ${all.l}`);
   assert.equal(await withCode(`${lig} ${curs('n')} ${caret}`), '');
+});
+
+test('fonts that differ are told apart by name, and a variable font goes by its default master', async () => {
+  const made = joining(), bold = 'm-bold', n = made.glyphs.n, plain = { ...n, layers: { ...n.layers, [bold]: { ...n.layers[bold], anchors: [] } } };
+  const font = { ...made, glyphs: { ...made.glyphs, n: plain } };
+  const { notes } = await compileFonts(font, { format: 'otf', masters: true });
+  const both = notes.filter((x) => /is built without its/.test(x));
+  assert.deepEqual(both.map((x) => x.replace(/ Stemma does.*$/, '')), ['Light: The font is built without its cursive anchors (entry, exit) on n; caret anchors (caret_1) on o; ligature anchors (top_1) on o.', 'Bold: The font is built without its caret anchors (caret_1) on o; ligature anchors (top_1) on o.']);
+  assert.match(told((await compileVariable(font, {})).notes).join(' '), /cursive anchors \(entry, exit\) on n/);
 });
 
 test('a glyph that is not in the font is not named, and a long list is cut', async () => {
