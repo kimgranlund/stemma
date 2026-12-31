@@ -137,15 +137,15 @@ async function buildFile(readOutgoing, projectId, { format = 'zip', options = {}
     }
     if (drawnOut) check(); // those files are written from the font
     const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
-    return { bytes: await zipTree(out, { instead: LINK }), fileName: `${name}-ufo.zip`, files: out.size, notes, brought: importNotes(tree) };
+    return { bytes: await zipTree(out, { instead: LINK }), fileName: `${name}-ufo.zip`, files: out.size, notes, brought: importNotes(tree, root) };
   }
   if (format === 'glyphs' || format === 'glyphspackage') {
     const { font, check } = await read();
     check();
     const { text, doc, notes } = writeGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
-    if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes, brought: importNotes(tree) };
+    if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes, brought: importNotes(tree, root) };
     const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
-    return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes, brought: importNotes(tree) };
+    return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes, brought: importNotes(tree, root) };
   }
   if (format === 'otf' || format === 'ttf') {
     const { font, check } = await read();

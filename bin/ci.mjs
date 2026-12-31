@@ -332,7 +332,7 @@ export function projectAssertion(a, { last, error }) {
  * @param {string} folder the .stemma folder
  * @param {{ out?: string | null, onOpened?: (problems: OpeningProblem[]) => void }} [opts]
  * @returns {Promise<{ cases: number, failed: number, results: { id: string, file: string, pass: boolean, failures: string[] }[], exported: string[], same: Set<string> }>}
- *   exported: the files of the cases' exports, as absolute paths; same: those that were there with the same bytes
+ *   exported: the files of the cases' exports, as absolute paths; same: those that were there before the run with the same bytes
  */
 export async function runProjectEvals(folder, { out = null, onOpened = () => {} } = {}) {
   const top = resolve(folder);
@@ -374,8 +374,9 @@ export async function runProjectEvals(folder, { out = null, onOpened = () => {} 
         // A pattern that is no regular expression fails its assertion, not the run.
         try { return projectAssertion(a, { last, error }); } catch (err) { return `assertion ${JSON.stringify(a)} could not be checked: ${/** @type {Error} */ (err).message}`; }
       }).filter(Boolean);
+      // A later case finds the file that an earlier one wrote: it is this run's own, and not one that was there.
+      for (const p of host.exported) if (!host.same.has(p)) same.delete(p); else if (!exported.includes(p)) same.add(p);
       exported.push(...host.exported);
-      for (const p of host.exported) if (host.same.has(p)) same.add(p); else same.delete(p);
       results.push({ id, file, pass: !failures.length, failures });
     }
   }

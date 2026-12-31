@@ -115,7 +115,7 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'accept $p1' -e 'check all' -e sa
 
 ## 6. Give the font back
 
-**The new file can hold less than the person's own.** What `problems` and `unsaid` named in step 2 was left out when the font came in. The export names the first few of `problems` again under `notes`, and nothing of `unsaid`. Neither list is always complete: a `.glyphs` file also loses the weight class of its instances. Tell the person what is missing before you hand the file over, and that they should keep their own. From an `.otf` all kerning and all features are missing, so ask for the source instead.
+**The new file can hold less than the person's own.** What `problems` and `unsaid` named in step 2 was left out when the font came in. The export says some of it again under `notes`: the first five things that were not imported, and how many more. It says nothing of `unsaid`. No list is always complete: a `.glyphs` file also loses the weight class of its instances. Tell the person what is missing before you hand the file over, and that they should keep their own. From an `.otf` all kerning and all features are missing, so ask for the source instead.
 
 Export into your own folder, in the kind they gave: `export ufo`, `export glyphs`, `export glyphspackage`, or `export zip` for a `.stemma.zip`. All but `export glyphs` give a zip.
 

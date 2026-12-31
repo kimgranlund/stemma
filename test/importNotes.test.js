@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { openHost } from '../bin/host.mjs';
 import { importNotes } from '../src/store/importNotes.js';
 import { decisionReply } from '../src/ui/decisions.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { setup } from './support/files.js';
 import { tempDir } from './support/tempDirs.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -23,6 +25,7 @@ async function made(name, caller = 'shell') {
 }
 /** @param {object} record @param {string} [name] @returns {Map<string, Uint8Array>} */
 const tree = (record, name = '01MB614T945YZDN4D3D5W7PMCY') => new Map([[`P.stemma/originals/${name}.json`, new TextEncoder().encode(JSON.stringify(record))]]);
+const notesOf = (/** @type {Map<string, Uint8Array>} */ t) => importNotes(t, 'P.stemma');
 const left = (/** @type {string[]} */ ...at) => ({ kind: 'left-out', file: 'A.glyphs', at });
 const record = (/** @type {object} */ more = {}) => ({ version: 1, from: { name: 'A.glyphs', sha256: null }, files: [], places: [left('font note')], morePlaces: 0, settled: [], ...more });
 
@@ -50,34 +53,37 @@ test('an emptied record says nothing', async () => {
   assert.ok(!(await host.run('export ufo')).notes.includes(NOTE));
   assert.ok(!(await (await open()).run('export ufo')).notes.includes(NOTE));
   const t = tree(record());
-  assert.equal(importNotes(t).length, 1);
+  assert.equal(notesOf(t).length, 1);
   t.set('P.stemma/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":["01MB614T945YZDN4D3D5W7PMCY"]}'));
-  assert.deepEqual(importNotes(t), []);
+  assert.deepEqual(notesOf(t), []);
+  const nested = new Map([['P.stemma/a/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":[]}')], ...t, ...[...tree(record())].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('/', '/a/'), d]))]);
+  assert.deepEqual(notesOf(nested), [], 'only the project\'s own originals/ counts');
 });
 
 test('the tables of a compiled font have words, a package has a note, and UFO files are named', () => {
-  assert.deepEqual(importNotes(tree(record({ from: { name: 'A.otf', sha256: null }, places: [left('GPOS'), left('GSUB'), left('Zapf')] }))),
+  assert.deepEqual(notesOf(tree(record({ from: { name: 'A.otf', sha256: null }, places: [left('GPOS'), left('GSUB'), left('Zapf')] }))),
     ['Keep A.otf: the import left out GPOS (kerning and mark positioning), GSUB (glyph substitution features), Zapf. triage lists all of it.']);
-  assert.match(importNotes(tree(record({ from: { name: null, sha256: null } })))[0], /^Keep the font this project was made from: the import left out font note\. /);
+  assert.match(notesOf(tree(record({ from: { name: null, sha256: null } })))[0], /^Keep the font this project was made from: the import left out font note\. /);
   const ufo = (/** @type {string} */ file) => ({ kind: 'dropped', file, at: [] });
-  assert.deepEqual(importNotes(tree(record({ from: null, places: [ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/fontinfo.plist')] }))),
+  assert.deepEqual(notesOf(tree(record({ from: null, places: [ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/fontinfo.plist')] }))),
     ['Keep the UFO files this project was made from: the import left out part of sources/A.ufo/lib.plist, sources/A.ufo/fontinfo.plist. triage lists all of it.']);
 });
 
 test('what is not a record of an import that left something out says nothing, whatever its shape', () => {
   const kept = { file: 'a.glif', sha256: 'a'.repeat(64), kept: true };
-  for (const r of [record({ places: [] }), record({ files: [kept] }), record({ places: [{ kind: 'unread', file: 'A.glyphs', at: ['x'], was: 'y' }] }), record({ places: [{ kind: 'left-out' }] }), record({ version: 2 }), [], null, 'x']) assert.deepEqual(importNotes(tree(/** @type {any} */ (r))), []);
-  assert.deepEqual(importNotes(new Map([['P.stemma/originals/01MB614T945YZDN4D3D5W7PMCY.json', new Uint8Array([123])]])), [], 'half a file');
+  for (const r of [record({ places: [] }), record({ files: [kept] }), record({ places: [{ kind: 'unread', file: 'A.glyphs', at: ['x'], was: 'y' }] }), record({ places: [{ kind: 'left-out' }] }), record({ version: 2 }), [], null, 'x']) assert.deepEqual(notesOf(tree(/** @type {any} */ (r))), []);
+  assert.deepEqual(notesOf(new Map([['P.stemma/originals/01MB614T945YZDN4D3D5W7PMCY.json', new Uint8Array([123])]])), [], 'half a file');
 });
 
 test('a record from elsewhere cannot fill the message: one line, a length, five things and three fonts', () => {
-  const [note] = importNotes(tree(record({ from: { name: `A\n${'b'.repeat(500)}`, sha256: null }, places: Array.from({ length: 9 }, () => left('c'.repeat(500))), morePlaces: 7 })));
+  const [note] = notesOf(tree(record({ from: { name: `A\n${'b'.repeat(500)}`, sha256: null }, places: Array.from({ length: 9 }, () => left('c'.repeat(500))), morePlaces: 7 })));
   assert.ok(note.length < 600 && !note.includes('\n') && note.includes(`A ${'b'.repeat(78)}…`), note);
-  assert.match(note, / and 11 more\. /);
-  for (const morePlaces of [-3, 'x', null, 1.5]) assert.match(importNotes(tree(record({ morePlaces })))[0], / left out font note\. /);
-  assert.match(importNotes(tree(record({ from: { name: 5 } })))[0], /the font this project was made from/);
+  assert.match(note, / and 11 more\. triage lists the first of them\.$/);
+  assert.deepEqual(notesOf(tree(record({ places: [left(), left(' ')] }))), [], 'a place that says nothing');
+  for (const morePlaces of [-3, 'x', null, 1.5]) assert.match(notesOf(tree(record({ morePlaces })))[0], / left out font note\. /);
+  assert.match(notesOf(tree(record({ from: { name: 5 } })))[0], /the font this project was made from/);
   const many = new Map(['A', 'B', 'C', 'D', 'E'].flatMap((x) => [...tree(record({ from: { name: x, sha256: null } }), `01MB614T945YZDN4D3D5W7PMC${x}`)]));
-  assert.equal(importNotes(many).length, 3);
+  assert.equal(notesOf(many).length, 3);
 });
 
 test('a file with the bytes of the export is not written again, and the shell says so and not wrote', async () => {
@@ -96,4 +102,23 @@ test('a file with the bytes of the export is not written again, and the shell sa
   const edited = run('--out', 'b', '-e', 'export ufo', '-e', 'edit setWidth width=700 --glyph A', '-e', 'export ufo');
   assert.equal(edited.status, 1, 'it was never this project\'s own, so an edited export does not replace it');
   assert.equal((await stat(join(dir, 'b', zip))).nlink, 2);
+});
+
+test('two cases of one eval run that export the same file wrote it, and a later run into the same folder did not', async () => {
+  const { dir } = await made('Brackets.glyphs');
+  await mkdir(join(dir, 'P.stemma/eval/cases'), { recursive: true });
+  for (const id of ['a', 'b']) await writeFile(join(dir, `P.stemma/eval/cases/${id}.json`), JSON.stringify({ id, calls: ['export otf'], expect: [{ result: 'format', equals: 'otf' }] }));
+  const run = () => spawnSync(process.execPath, [join(REPO, 'bin/stemma.mjs'), 'eval', 'P.stemma', '--out', 'out'], { cwd: dir, encoding: 'utf8', input: '' });
+  const first = run(), second = run();
+  assert.deepEqual([first.status, second.status], [0, 0], first.stderr + second.stderr);
+  assert.equal(first.stderr.match(/^wrote /gm)?.length, 2);
+  assert.doesNotMatch(first.stderr, /left as it is/);
+  assert.equal(second.stderr.match(/left as it is$/gm)?.length, 2);
+  assert.doesNotMatch(second.stderr, /^wrote /m);
+});
+
+test('an export right after the import, before its record is written, waits for it', async () => {
+  const { files } = await setup({ rootFS: createMemoryFS() });
+  await files.openGlyphs({ bytes: new Uint8Array(await readFile(join(FIXTURES, 'MontserratStrippedDown.glyphs'))), name: 'MontserratStrippedDown.glyphs' });
+  assert.ok((await files.export({ format: 'ufo', caller: 'person', direct: true })).notes.includes(NOTE));
 });

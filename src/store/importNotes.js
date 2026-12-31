@@ -4,8 +4,8 @@
 //
 // Exports: importNotes.
 
-import { basename, toText } from '../formats/filePaths.js';
-import { RECORD, emptiedIds, parsed, saysItsFiles } from './originals.js';
+import { join, basename, toText } from '../formats/filePaths.js';
+import { ORIGINALS, RECORD, emptiedIds, parsed, saysItsFiles } from './originals.js';
 import { TABLE_WORDS } from './fontFile.js';
 
 /** How many things one note names, and how many fonts have a note. */
@@ -27,28 +27,28 @@ function some(all, more) {
 /**
  * What to keep, first, since the app's status line cuts a long message: a note for each font that the project was made from and that held something the import left out.
  * Nothing for a record that a save made, one that was emptied, and one that cannot be read, since a zip or a clone may have none at all.
- * @param {Map<string, Uint8Array>} tree the project's files @returns {string[]}
+ * @param {Map<string, Uint8Array>} tree the project's files @param {string | null} root its folder in the tree @returns {string[]}
  */
-export function importNotes(tree) {
-  const list = [...tree].find(([p]) => /(^|\/)originals\/emptied\.json$/.test(p));
-  const emptied = new Set(emptiedIds(list ? toText(list[1]) : null)?.ids);
+export function importNotes(tree, root) {
+  const start = join(root ?? '', ORIGINALS), list = tree.get(join(start, 'emptied.json'));
+  const emptied = new Set(emptiedIds(list ? toText(list) : null)?.ids);
   /** @type {Set<string>} */
   const notes = new Set();
   for (const [path, bytes] of tree) {
-    if (!RECORD.test(path) || emptied.has(basename(path).slice(0, -'.json'.length))) continue;
+    if (!path.startsWith(`${start}/`) || !RECORD.test(path) || emptied.has(basename(path).slice(0, -'.json'.length))) continue;
     const record = parsed(toText(bytes));
     if (!saysItsFiles(record) || record.files.some((f) => f.kept)) continue;
     const { from, morePlaces } = /** @type {{ from?: { name?: unknown } | null, morePlaces?: unknown }} */ (record);
-    const left = record.places.filter((p) => p.kind === 'left-out' || p.kind === 'dropped');
+    const left = record.places.filter((p) => (p.kind === 'left-out' || p.kind === 'dropped') && said(from ? p.at.join(' ') : p.file));
     if (!left.length) continue;
-    const more = Number.isSafeInteger(morePlaces) ? Math.max(0, Number(morePlaces)) : 0;
+    const more = Number.isSafeInteger(morePlaces) ? Math.max(0, Number(morePlaces)) : 0, all = `triage lists ${more ? 'the first of them' : 'all of it'}.`;
     if (from) {
       const name = typeof from.name === 'string' && said(from.name) ? said(from.name) : 'the font this project was made from';
       const things = left.map(({ at }) => { const thing = at.join(' '); return Object.hasOwn(TABLE_WORDS, thing) ? `${thing.trim()} (${TABLE_WORDS[/** @type {keyof typeof TABLE_WORDS} */ (thing)]})` : said(thing); });
-      notes.add(`Keep ${name}: the import left out ${some(things, more)}. triage lists all of it.`);
+      notes.add(`Keep ${name}: the import left out ${some(things, more)}. ${all}`);
     } else {
       const files = [...new Set(left.map((p) => said(p.file)))];
-      notes.add(`Keep the UFO files this project was made from: the import left out part of ${some(files, 0)}. triage lists all of it.`);
+      notes.add(`Keep the UFO files this project was made from: the import left out part of ${some(files, 0)}. ${all}`);
     }
   }
   return [...notes].slice(0, FONTS);

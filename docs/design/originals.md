@@ -208,8 +208,9 @@ originals/
 
 - **2026-12-31. An export says what the import left out (#1333, a thread's calls).** Opening a `.glyphs` file named what was not imported, and an export of the same font said nothing. Now an export to UFO, `.glyphs` or a Glyphs package has one note for each record of an import (`src/store/importNotes.js`): to keep that file, by its name, then the first five things left out and how many more. What to keep comes first, since the app's status line has room for some 95 characters of it at 1280 px; the rest is in its title.
   - **It says what the import did, not what the export lacks.** The person may have set a license in Stemma since, and the record does not know.
-  - **Which places:** those of the kinds `left-out` and `dropped`. None of them can be settled, so none is said that somebody took off the list. A value that was read another way is not named, since triage has a step for it. For UFOs, whose record has no name, the note names the files.
-  - **Where it is said:** in the result's `notes`, after the export and also after an accepted one, so the File menu, the chat, an MCP client and the shell each have it. The chat's message about an accepted export says it too.
+  - **Which places:** those of the kinds `left-out` and `dropped`. Triage refuses to settle them, so none is said that somebody took off the list. A value that was read another way is not named, since triage has a step for it. For UFOs, whose record has no name, the note names the files, by their place in the project.
+  - **Where it is said:** in the result's `notes`, after the export and also after an accepted one, so the File menu, the chat, an MCP client and the shell each have it. In the app the status line says it for both, and so does the message to the chat when the proposal was the chat's.
+  - **The name is the one the import saw,** so of a copy it is the copy's, and in a zip from somebody else it is a file that the reader may never have had.
   - **When nothing is said:** for a record that was emptied, that a save made or that cannot be read; for a project without one; for a zip, which takes the records along; and for fonts, which are builds.
   - **A record can come with somebody's zip,** so a name or a thing goes on one line of at most 80 characters, and at most three fonts are named.
 

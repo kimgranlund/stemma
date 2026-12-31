@@ -504,7 +504,10 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
-    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) { return buildExportFile(() => outgoing(projectId), projectId, { format, options, strict }); },
+    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) {
+      await recordImport(projectId).catch(() => {}); // an export right after an import says what that left out
+      return buildExportFile(() => outgoing(projectId), projectId, { format, options, strict });
+    },
 
     /** A sample text in the saved source against the exact bytes of a build (storeExport.js, compareSavedSample). */
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(await outgoing(projectId), { text, bytes, targetId, active }); },
