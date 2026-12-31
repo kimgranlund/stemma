@@ -100,7 +100,7 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'edit addExtremes --glyph GLYPH -
 node stemma/bin/stemma.mjs work/font.stemma -e status
 ```
 
-An operation that needs points takes their ids. This lists the nodes of a glyph with them, and `handle` in place of `node` lists the handles, but not those of a quadratic curve:
+An operation that needs points takes their ids. This lists the nodes of a glyph with them, `path` in place of `node` lists the paths, and `handle` lists the handles, but not those of a quadratic curve:
 
 ```sh
 node stemma/bin/stemma.mjs work/font.stemma -e 'find "GLYPH / MASTER >> node" | inspect --full'

@@ -162,6 +162,7 @@ test('what the skill says that Stemma does not read, check or list is so', async
   const { run } = await copied('export', 'Exp');
   const count = (/** @type {string} */ glyph) => JSON.parse(/** @type {string} */ (run(`node stemma/bin/stemma.mjs work/other.stemma --json --from work/source -e 'find "${glyph} / Black >> handle"'`.replace('other', glyph)).stdout.trim())).result.count;
   assert.deepEqual([count('q'), count('O') > 0], [0, true]);
+  assert.match(run(`node stemma/bin/stemma.mjs work/O.stemma -e 'find "O / Black >> path" | inspect --full'`).stdout, /"id": "p\d+"/);
 });
 
 test('the copy takes one font under a plain name, keeps a designspace with its UFOs, and stops at what is not one font or at a folder that is there', async () => {
