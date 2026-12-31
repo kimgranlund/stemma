@@ -166,7 +166,7 @@ Sync to a linked folder writes only the files that changed. It keeps a hash per 
 
 Plan, 30 December 2026. Pull requests 1 and 2 of the three below are built; the button is not, so nobody can make or open the file yet.
 
-**Why.** Browser storage belongs to one origin: scheme, host and port ([MDN, Origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and [Origin](https://developer.mozilla.org/en-US/docs/Glossary/Origin), checked 2026-12-30). Kim agreed on 30 December to prepare a move of the public page to another address, and projects do not go along by themselves. Until now they come out one at a time, each opened first. The same file is a backup.
+**Why.** Browser storage belongs to one origin: scheme, host and port ([MDN, Origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and [Origin](https://developer.mozilla.org/en-US/docs/Glossary/Origin), checked 2026-12-30). Kim agreed on 30 December to prepare a move of the public page to another address, and projects do not go along by themselves. (The page moved on 31 December, before the button was built.) Until now they come out one at a time, each opened first. The same file is a backup.
 
 **What a person gets.** In the **Open…** window, under the saved fonts, **Download all projects**: one file, `stemma-projects.zip`. **Open .stemma.zip…** in the same window takes that file back and puts every project in it into this browser. The open font stays open.
 
@@ -209,7 +209,7 @@ Two things are left as they are: another tab that opens the very same project fr
 
 **In three pull requests.** (1) The one way to find a project's folder, the outgoing tree for the two doors and the three other readers, and the zip's limits. (2) The file of all projects in the store. (3) The button: the File menu is a place Codex works in, so Codex hears of it before it is built, and it waits for any change of Codex's that is open there.
 
-**Not in this plan.** The notice on the old address, a page there that reads the projects after the move, the change of the address and its date. Each has its own question to Kim.
+**Not in this plan.** The notice on the old address, a page there that reads the projects after the move, the change of the address and its date. Each has its own question to Kim. (Settled on 31 December: the page moved, with neither; see [model-gateway.md](model-gateway.md).)
 
 **Done when**
 - *(1)* a save stopped after each of its steps gives, from both doors, the same outgoing tree as is read after an open at the same stop, and the export leaves the storage with the same bytes. The project has a deeper `stemma.json` in place that the save does not write, and one stop is where the project's own is a temporary file alone

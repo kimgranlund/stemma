@@ -92,7 +92,7 @@ bin/           the stemma binary (Node): a session on a .stemma folder for the s
 
 ## Previews
 
-Every pull request gets a link to try it in the browser, posted as a comment on the pull request, and main is always at https://kimgranlund.github.io/stemma/ (pull request N at `.../pr/N/`). `.github/workflows/previews.yml` rebuilds them on every push to main and, through `preview-request.yml`, every pull request event, and publishes them with GitHub Pages; it needs Settings > Pages > Source set to **GitHub Actions**.
+Every pull request gets a link to try it in the browser, posted as a comment on the pull request, and main is always at https://stemma.nonoun.io/ (pull request N at `.../pr/N/`). `.github/workflows/previews.yml` rebuilds them on every push to main and, through `preview-request.yml`, every pull request event, and publishes them with GitHub Pages; it needs Settings > Pages > Source set to **GitHub Actions**.
 
 On main's page the chat asks Claude through a Worker of ours. A pull request's preview is the same app with no gateway and no key: the chat replays the recorded run (the four requests under [Replay and record](../../README.md#replay-and-record)), commands work as usual, and projects saved in a preview stay in that preview's own browser storage. `node scripts/build-preview.mjs --src . --out /tmp/site --scope main` builds one locally and `node scripts/preview-smoke.cjs /tmp/site` checks it in Chromium. Details and limits are in [the model gateway](../design/model-gateway.md#static-previews). A pull request from a fork gets no preview, and one branched before 11 December 2026 needs a rebase on main for its chat to replay.
 

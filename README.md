@@ -2,7 +2,7 @@
 
 A co-pilot for type designers. You draw, and it helps: ask it to measure, to find what is uneven or to try a change on the outline. A type design editor in the browser.
 
-[Try it in the browser](https://kimgranlund.github.io/stemma/). There is nothing to install. Fonts are kept in the browser's private file system. When you use the chat, your messages and what the agent reads of the font go to Anthropic, whose model Claude answers; on the page above they go by way of Cloudflare.
+[Try it in the browser](https://stemma.nonoun.io/). There is nothing to install. Fonts are kept in the browser's private file system. When you use the chat, your messages and what the agent reads of the font go to Anthropic, whose model Claude answers; on the page above they go by way of Cloudflare.
 
 ![Stemma: the glyphs on the left, the letter n on the canvas, the chat with a suggested change on the right](docs/screen.png)
 

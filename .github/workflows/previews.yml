@@ -1,4 +1,4 @@
-# Browser previews: main at https://<owner>.github.io/<repo>/ and each open pull
+# Browser previews: main at the address in src/ui/product.json (site) and each open pull
 # request at .../pr/<number>/, rebuilt together on every push to main and every
 # pull request event. The chat in a preview replays the recorded model run
 # (gateway/replay); there is no gateway and no key. Main's page alone asks Claude,
@@ -50,8 +50,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      OWNER: ${{ github.repository_owner }}
-      REPO_NAME: ${{ github.event.repository.name }}
       PUBLIC_CHAT_URL: ${{ vars.PUBLIC_CHAT_URL }}
     steps:
       - name: Check out main
@@ -68,7 +66,7 @@ jobs:
       - name: Build main and every open pull request
         run: |
           set -euo pipefail
-          site_url="https://${OWNER,,}.github.io/${REPO_NAME}/"
+          site_url=$(jq -er .site src/ui/product.json)
           echo "SITE_URL=$site_url" >> "$GITHUB_ENV"
           mkdir -p _site trees
           : > results.jsonl
