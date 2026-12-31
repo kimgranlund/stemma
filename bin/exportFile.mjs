@@ -7,15 +7,17 @@
 //   made from. A CI run keeps no list (it writes nothing in the folder), so this rule holds there for all formats.
 //
 // What it goes by is cache/exported.json in the project's folder: { version, digests, from }. digests: the newest exports of a
-// source format, and those written where the project's source was. from: the file --from read, by its digest and by the digest of
-// its path, so it is known when it was edited or when it was moved, but not when it was both. Neither names a file or a folder.
+// source format, and those written where the project's source was; each is one digest of the file's place and its bytes, since an
+// unedited export can have the very bytes of its source, and then only the place tells the two apart. from: the file --from read,
+// by its bytes and by its place, so it is known when it was edited or when it was moved, but not when it was both. A place is the
+// path from the project's folder, so a folder that holds both can be moved. Nothing in the list names a file or a folder.
 // Without the list (an older project, a clone, a cleared cache/) each source format there is refused, and the file the
 // project was made from is known by its bytes alone, from the record of the import in originals/.
 //
 // Exports: exportWriter, EXPORTED.
 
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { digestOf } from '../src/core/digest.js';
 import { EXPORT_FORMATS } from '../src/export/formats.js';
 import { RECORD } from '../src/store/originals.js';
@@ -28,7 +30,7 @@ const isSource = (/** @type {string} */ format) => { const f = Object.entries(EX
 const isDigest = (/** @type {unknown} */ d) => typeof d === 'string' && /^sha256:[0-9a-f]{64}$/.test(d);
 const json = (/** @type {Uint8Array | null} */ bytes) => { try { return bytes && JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; } }; // what is not JSON says nothing
 
-/** @typedef {{ list(prefix?: string): Promise<string[]>, read(p: string): Promise<Uint8Array | null>, write(p: string, data: string): Promise<void> }} Folder the project's folder on disk */
+/** @typedef {{ root: string, list(prefix?: string): Promise<string[]>, read(p: string): Promise<Uint8Array | null>, write(p: string, data: string): Promise<void> }} Folder the project's folder on disk */
 
 /**
  * @param {{ disk: Folder, out: string, ci: boolean, replace: (path: string, data: Uint8Array) => Promise<void> }} opts
@@ -51,8 +53,12 @@ export function exportWriter({ disk, out, ci, replace }) {
     await disk.write(EXPORTED, `${JSON.stringify({ version: 1, digests: digests.slice(-MOST), ...(from ? { from } : {}) }, null, 1)}\n`)
       .catch(() => {}); // without the list the next export over this one is refused, and nothing is lost
   };
+  const textDigest = (/** @type {string} */ text) => digestOf(new TextEncoder().encode(text));
   /** Of the file a link leads to; of a file that is not there, by its folder. @param {string} path */
-  const pathDigest = async (path) => digestOf(new TextEncoder().encode(await realpath(path).catch(async () => join(await realpath(dirname(path)), basename(path)))));
+  const placeOf = async (path) => {
+    const abs = await realpath(path).catch(async () => join(await realpath(dirname(path)), basename(path)));
+    return textDigest(relative(await realpath(disk.root), abs).split(sep).join('/'));
+  };
   /** Whether the project's import record names these bytes: of a project made before the list was, or after cache/ was cleared. @param {string} digest */
   const imported = async (digest) => {
     for (const p of (await disk.list('originals').catch(() => [])).filter((x) => RECORD.test(x))) {
@@ -66,26 +72,26 @@ export function exportWriter({ disk, out, ci, replace }) {
     /** The project was made from this file or folder. A folder is never replaced by a file. @param {string} path */
     async madeFrom(path) {
       if (!(await stat(path)).isFile()) return;
-      await keep({ ...await known(), from: { digest: await digestOf(new Uint8Array(await readFile(path))), path: await pathDigest(path) } });
+      await keep({ ...await known(), from: { digest: await digestOf(new Uint8Array(await readFile(path))), path: await placeOf(path) } });
     },
     /** Write one export, and answer its path. @param {Uint8Array} bytes @param {string} fileName @param {string} format @returns {Promise<string>} */
     async write(bytes, fileName, format) {
       const name = basename(fileName), dir = resolve(out), path = join(dir, name);
       await mkdir(dir, { recursive: true });
       const there = await stat(path).catch(() => null);
-      const says = await known(), { from } = says;
-      const atSource = !!from && await pathDigest(path) === from.path;
+      const says = await known(), { from } = says, place = await placeOf(path);
+      const atSource = place === from?.path;
       const no = (/** @type {string} */ why) => new Error(`export ${format}: ${name} is already in ${dir}, and ${why}, so nothing was written over. Give another folder (--out, where stemma is started), or give that ${there?.isDirectory() ? 'folder' : 'file'} another name.`);
       if (there?.isDirectory()) throw no('it is a folder');
       if (there) {
         const old = await readFile(path).then((b) => digestOf(new Uint8Array(b)), () => { throw no('it cannot be read'); });
-        // An export of a font nobody edited can be the very bytes of its source, so the source comes before what is ours.
-        const source = from ? old === from.digest && atSource : await imported(old);
-        const ours = mine.has(old) || says.digests.includes(old);
-        if (source || (!ours && (atSource || old === from?.digest))) throw no('this project was made from it');
-        if (!ours && !ci && isSource(format)) throw no('the project has no record of writing it as it is now (an export is kept on record in this copy of the project alone, in its cache/)');
+        const was = await textDigest(`${place} ${old}`);
+        if (!mine.has(was) && !says.digests.includes(was)) {
+          if (atSource || old === from?.digest || await imported(old)) throw no('it is the font this project was made from, or is in its place');
+          if (!ci && isSource(format)) throw no('the project has no record of writing it as it is now (an export is kept on record in this copy of the project alone, in its cache/)');
+        }
       }
-      const digest = await digestOf(/** @type {Uint8Array<ArrayBuffer>} */ (bytes));
+      const digest = await textDigest(`${place} ${await digestOf(/** @type {Uint8Array<ArrayBuffer>} */ (bytes))}`);
       mine.add(digest);
       // Before the file: a stop between the two leaves a digest of nothing, and not a file that nobody knows.
       if (!ci && (isSource(format) || atSource)) await keep({ ...says, digests: [...says.digests.filter((d) => d !== digest), digest] });

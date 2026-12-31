@@ -108,7 +108,7 @@ test('what a .glyphs file loses is said by triage and not by the export, and an 
   assert.deepEqual(JSON.parse(out.stdout).result.notes, []);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
   const theirs = await bytes(join(dir, 'given'));
-  assert.match(run('node stemma/bin/stemma.mjs work/font.stemma --out given -e "export glyphs"').stderr, /this project was made from it/);
+  assert.match(run('node stemma/bin/stemma.mjs work/font.stemma --out given -e "export glyphs"').stderr, /it is the font this project was made from/);
   assert.deepEqual(await bytes(join(dir, 'given')), theirs);
 });
 

@@ -31,11 +31,11 @@ An MCP client only proposes: every edit comes back as a proposal and the font is
 
 **What an export writes over.** `--out` is the current folder when it is left out, so an export can meet a file of its own name.
 
-- It does not write over the font the project was made from, also when that font was edited or moved since. One that was both edited and moved is not known any more.
+- It does not write over the font the project was made from, also when that font was edited, or moved, since. One that was both edited and moved is not known any more. Moved means to another place as seen from the project's folder, so a folder that holds both can be moved.
 - `zip`, `ufo`, `glyphs` and `glyphspackage` replace only a file that an export of this project wrote and nobody has changed since. Any other file stays, and the line says so: give another folder with `--out`, or give that file another name.
 - Fonts (`otf`, `ttf`, `variable`, `variable-otf`) replace whatever has their name, so a folder of builds can be filled again.
 
-The project keeps the digests of the newest 1,000 of its source exports in `cache/exported.json`, with no name and no path. A clone, or a project from before Stemma kept them, has none: there, an older source export has to be moved once. If the project's folder takes no write, each run needs a new `--out` folder for them. Without the list a `.glyphs` file or an `.otf` that the project was made from is known only while it is as it was brought in, and a zip is not known at all.
+The project keeps digests of the newest 1,000 of its source exports in `cache/exported.json`, each of the file and its place, with no name and no path to read. An export that you moved is no longer one it knows. The original is not told from an export either when you put it back where an unedited export of it has been since. A clone, or a project from before Stemma kept them, has none: there, an older source export has to be moved once. If the project's folder takes no write, each run needs a new `--out` folder for them. Without the list a `.glyphs` file or an `.otf` that the project was made from is known only while it is as it was brought in, and a zip is not known at all.
 
 A CI run writes no such list, so with `--ci` every format goes by the first rule and the last: in a fresh checkout, give `--out` a folder of its own.
 

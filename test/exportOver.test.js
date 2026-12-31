@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmod, copyFile, link, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +28,7 @@ async function project() {
   assert.equal(b.run('P.stemma', '--from', 'Brackets.glyphs', '-e', 'check all').status, 0);
   return b;
 }
-const MADE_FROM = /Brackets\.glyphs is already in .*, and this project was made from it, so nothing was written over\. Give another folder \(--out,/;
+const MADE_FROM = /Brackets\.glyphs is already in .*, and it is the font this project was made from, or is in its place, so nothing was written over\. Give another folder \(--out,/;
 const NOT_OURS = /is already in .*, and the project has no record of writing it as it is now/;
 const wide = (/** @type {number} */ n) => `edit setWidth width=${n} --glyph A`;
 
@@ -131,9 +130,13 @@ test('a folder of builds is filled again, a zip of fonts too, and only the font 
   assert.equal(run(...out, '-e', 'export otf').status, 0);
   const [name] = await readdir(join(dir, 'dist'));
   assert.match(name, /\.(zip|otf)$/);
-  await writeFile(join(dir, 'dist', name), 'built by something else');
-  assert.equal(run(...out, '-e', 'export otf').status, 0);
-  assert.notEqual(String(await read(`dist/${name}`)), 'built by something else');
+  for (const format of ['otf', 'ttf', 'variable', 'variable-otf']) {
+    assert.equal(run('P.stemma', '--out', format, '-e', `export ${format}`).status, 0);
+    const [built] = await readdir(join(dir, format));
+    await writeFile(join(dir, format, built), 'built by something else');
+    assert.equal(run('P.stemma', '--out', format, '-e', `export ${format}`).status, 0, format);
+    assert.notEqual(String(await read(`${format}/${built}`)), 'built by something else');
+  }
 
   assert.equal(run(...out, '-e', 'export otf --only Thin').status, 0);
   const single = (await readdir(join(dir, 'dist'))).find((f) => f.endsWith('.otf'));
@@ -145,7 +148,7 @@ test('a folder of builds is filled again, a zip of fonts too, and only the font 
   assert.equal(run('O.stemma', '--out', 'fresh', '-e', 'export otf').status, 0);
   await rename(join(dir, 'home', single), join(dir, 'home', built[0]));
   const source = await read(`home/${built[0]}`);
-  for (const ci of [[], ['--ci']]) assert.match(run('O.stemma', ...ci, '--out', 'home', '-e', 'export otf').stderr, /this project was made from it/);
+  for (const ci of [[], ['--ci']]) assert.match(run('O.stemma', ...ci, '--out', 'home', '-e', 'export otf').stderr, /it is the font this project was made from, or is in its place/);
   assert.deepEqual(await read(`home/${built[0]}`), source);
   assert.equal(run('S.stemma', '--from', `home/${built[0]}`, '-e', 'check all').status, 0);
   await rename(join(dir, 'home', built[0]), join(dir, 'home/original.otf'));
@@ -174,15 +177,39 @@ test('an unedited export has the bytes of its source, and the source stays all t
     const source = await read(`theirs/${name}`), folder = `${format}.stemma`;
     assert.equal(run(folder, '--from', `theirs/${name}`, '--out', `${format}-out`, '-e', `export ${format}`).status, 0);
     assert.deepEqual(await read(`${format}-out/${name}`), source, `${format}: the case this test is about`);
-    assert.match(run(folder, '--out', 'theirs', '-e', wide(700), '-e', `export ${format}`).stderr, /this project was made from it/, format);
+    assert.match(run(folder, '--out', 'theirs', '-e', wide(700), '-e', `export ${format}`).stderr, /it is the font this project was made from, or is in its place/, format);
     assert.deepEqual(await read(`theirs/${name}`), source);
     assert.equal(run(folder, '--out', `${format}-out`, '-e', wide(710), '-e', `export ${format}`).status, 0, 'its own copy it replaces');
   }
-  // A project from before the list was kept, which has since exported the same bytes. A .glyphs file has the time in it, so the list is written here.
-  const font = await read('Brackets.glyphs');
-  await writeFile(join(dir, LIST), JSON.stringify({ version: 1, digests: [`sha256:${createHash('sha256').update(font).digest('hex')}`] }));
-  assert.match(run('P.stemma', '-e', 'export glyphs').stderr, MADE_FROM);
-  assert.deepEqual(await read('Brackets.glyphs'), font);
+});
+
+test('the source is known by its bytes where it was moved to, and what is exported to the place it left can be replaced', async () => {
+  const { dir, run, read } = await project();
+  assert.equal(run('P.stemma', '--out', 'theirs', '-e', 'export zip').status, 0);
+  const [zip] = await readdir(join(dir, 'theirs')), source = await read(`theirs/${zip}`);
+  const go = (/** @type {string} */ out, /** @type {string[]} */ ...lines) => run('Z.stemma', '--out', out, ...lines.flatMap((l) => ['-e', l]), '-e', 'export zip');
+  assert.equal(run('Z.stemma', '--from', `theirs/${zip}`, '--out', 'dist', '-e', 'export zip').status, 0);
+  assert.deepEqual(await read(`dist/${zip}`), source, 'the case this test is about');
+  await mkdir(join(dir, 'archive'));
+  await rename(join(dir, 'theirs', zip), join(dir, 'archive', zip));
+  assert.match(go('archive', wide(700)).stderr, /it is the font this project was made from/);
+  assert.match(run('Z.stemma', '--ci', '--out', 'archive', '-e', 'export zip').stderr, /it is the font this project was made from/);
+  assert.deepEqual(await read(`archive/${zip}`), source);
+  assert.equal(run('Y.stemma', '--from', `archive/${zip}`, '-e', 'check all').status, 0);
+  await rename(join(dir, 'archive', zip), join(dir, 'archive/original.zip'));
+  for (const lines of [[], [], ['-e', wide(710)], []]) assert.equal(run('Y.stemma', '--out', 'archive', ...lines, '-e', 'export zip').status, 0, 'as the refusal advises');
+  assert.deepEqual(await read('archive/original.zip'), source);
+});
+
+test('a folder that holds the project, its source and its exports can be moved', async () => {
+  const { dir, run, read, font } = await project();
+  assert.equal(run('P.stemma', '--out', 'out', '-e', 'export glyphs').status, 0);
+  await mkdir(join(dir, 'family'));
+  for (const name of ['P.stemma', 'out', 'Brackets.glyphs']) await rename(join(dir, name), join(dir, 'family', name));
+  await writeFile(join(dir, 'family/Brackets.glyphs'), `${font}\n`);
+  assert.equal(run('family/P.stemma', '--out', 'family/out', '-e', wide(700), '-e', 'export glyphs').status, 0);
+  assert.match(run('family/P.stemma', '--ci', '--out', 'family', '-e', 'export glyphs').stderr, MADE_FROM);
+  assert.equal(String(await read('family/Brackets.glyphs')), `${font}\n`);
 });
 
 test('every source format keeps a file it did not write, and an export goes to a new file that takes the name', async () => {
@@ -222,7 +249,7 @@ test('a zip the project was made from is known where it was moved to, in CI too,
   const source = await read(`given/${zip}`);
   await mkdir(join(dir, 'moved'));
   await rename(join(dir, 'given', zip), join(dir, 'moved', zip));
-  assert.match(run('Z.stemma', '--ci', '--out', 'moved', '-e', 'export zip').stderr, /this project was made from it/);
+  assert.match(run('Z.stemma', '--ci', '--out', 'moved', '-e', 'export zip').stderr, /it is the font this project was made from, or is in its place/);
   assert.deepEqual(await read(`moved/${zip}`), source);
 });
 
