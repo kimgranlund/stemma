@@ -1,12 +1,11 @@
 // Files built from a saved project for the person: the .stemma.zip, the UFO zip, a .glyphs file or
 // package, OpenType fonts with a receipt for each, and a sample compared against a build's bytes.
-// Split from store.js; each function reads one project folder of the store, never the session.
+// Split from store.js; each function gets what one project folder of the store hands over (outgoingTree), never the session.
 
 import { createMemoryFS } from './fs.js';
-import { loadProject, exportTree, findProjectRoot } from './project.js';
+import { loadProject } from './project.js';
 import { refuseDamage } from './unreadable.js';
 import { originalsNotes, isOriginals } from './originals.js';
-import { withoutEmptied } from './originalsJoin.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -26,7 +25,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { postscriptName } from '../core/styleMap.js';
 import { ownIdAmong } from './masterIds.js';
 /** @import { Font } from '../core/types.js' */
-/** @import { ProjectFS } from './project.js' */
+/** What a project hands over (project.js, outgoingTree). @typedef {{ tree: Map<string, Uint8Array>, root: string | null }} Outgoing */
 
 /** A family's name as a file can have it on macOS and Windows, or null where a letter or a digit of it has nothing left (Ærø, Шрифт) or nothing is. @param {string} family */
 export function familyFileName(family) {
@@ -73,13 +72,10 @@ export async function handOver(built, { format, woff2, name, failed, notes }) {
 
 /**
  * The project as a .stemma.zip (cache/ left out). notes says what its originals/ lets whoever gets it read.
- * @param {any} fs the project's folder in the store
+ * @param {Outgoing} outgoing
  * @param {string} projectId
  */
-export async function zipProject(fs, projectId) {
-  const all = await exportTree(fs), root = findProjectRoot([...all.keys()]);
-  // Emptied records that still wait here, and their files, do not go with it.
-  const tree = await withoutEmptied(all, root ?? '');
+export async function zipProject({ tree, root }, projectId) {
   return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 
@@ -94,27 +90,26 @@ export async function zipProject(fs, projectId) {
  * Returns { bytes, fileName, files }.
  * strict: for a CI run, refuse what is built from a font whose files are damaged (refuseDamage). A zip, and a UFO that is
  * not drawn on, are the files' own text, so they still have it as it was written.
- * @param {any} fs the project's folder in the store
+ * @param {() => Promise<Outgoing>} read asked once
  * @param {string} projectId
  * @param {ExportRequest} req
  */
-export async function buildExportFile(fs, projectId, req) {
-  try { return await buildFile(fs, projectId, req); } catch (err) {
+export async function buildExportFile(read, projectId, req) {
+  try { return await buildFile(read, projectId, req); } catch (err) {
     // The build refuses two fonts of one name before they are packed, and names the file it would have packed.
     if (req.options?.woff2 && err instanceof Error) err.message = err.message.replace(/(?<=would both be written as .+)\.[ot]tf(?=; |\. )/g, '.woff2');
     throw err;
   }
 }
 
-/** @param {ProjectFS} fs @param {string} projectId @param {ExportRequest} req */
-async function buildFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
-  if (format === 'zip') { const r = await zipProject(fs, projectId); return { ...r, files: null }; }
+/** @param {() => Promise<Outgoing>} readOutgoing @param {string} projectId @param {ExportRequest} req */
+async function buildFile(readOutgoing, projectId, { format = 'zip', options = {}, strict = false }) {
+  if (format === 'zip') { const r = await zipProject(await readOutgoing(), projectId); return { ...r, files: null }; }
   // Started before the build, so an encoder that does not start is said at once.
   if (options.woff2) await startWoff2();
-  const tree = await exportTree(fs);
+  const { tree, root } = await readOutgoing();
   // The model is read from the same bytes, not from the file system a second time (issue #190).
   const saved = createMemoryFS([...tree]);
-  const root = findProjectRoot([...tree.keys()]);
   const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
   const dsPath = join(root, manifest.sources.designspace);
   const srcDir = dirname(dsPath);
@@ -205,14 +200,12 @@ async function buildVariable(font, { format, options, tree, srcDir, name }) {
  * A sample text in the saved source against the exact bytes of a built font
  * (src/export/proof.js). targetId is the master, instance or derived italic the build came
  * from; the default master when it is not given. A .woff2 is unpacked first, since the reader does not take one.
- * @param {any} fs the project's folder in the store
+ * @param {Outgoing} outgoing
  * @param {{ text: string, bytes: Uint8Array, targetId?: string | null, active?: number | null }} req
  */
-export async function compareSavedSample(fs, { text, bytes, targetId = null, active = null }) {
-  const tree = await exportTree(fs);
+export async function compareSavedSample({ tree, root }, { text, bytes, targetId = null, active = null }) {
   // The model is read from the same bytes, not from the file system a second time (issue #190).
   const saved = createMemoryFS([...tree]);
-  const root = findProjectRoot([...tree.keys()]);
   const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
   const srcDir = dirname(join(root, manifest.sources.designspace));
   const { font } = await loadProject(saved);

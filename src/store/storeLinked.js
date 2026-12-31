@@ -2,7 +2,7 @@
 // Access): only changed files are written, and a file changed on disk since the last sync is never
 // overwritten. Split from store.js.
 
-import { exportTree, findProjectRoot } from './project.js';
+import { exportTree, isCutShort, projectRoot } from './project.js';
 import { ORIGINALS, nameTakenText, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
@@ -25,7 +25,7 @@ const ELSEWHERE = 'elsewhere:';
  */
 export async function joinOnly(fs, linkedFS, { remove } = {}) {
   if ((await linkedFS.read('stemma.json')) == null) throw new Error('The folder holds no stemma.json');
-  const paths = await fs.list(), root = findProjectRoot(paths) ?? '', top = root ? `${root}/` : '';
+  const paths = await fs.list(), root = (await projectRoot(fs, paths)) ?? '', top = root ? `${root}/` : '';
   const stateFile = join(root, LINKED_STATE), last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');
   const folder = await originalsIn(linkedFS, '', { notes: stampsIn(last) });
   if (folder.taken) throw new Error(nameTakenText(folder.taken, 'what was said of a place', 'the folder'));
@@ -45,13 +45,16 @@ export async function joinOnly(fs, linkedFS, { remove } = {}) {
  * its stamp in cache/linked.json is the one on disk. `restored`: kept files
  * somebody had changed there, which are written again as they were. `spoiled`:
  * those that no copy has whole any more. `emptied`: what an emptying came to here (originalsJoin.js).
+ * While a save that was cut short is still to be finished it throws with cutShort and writes nothing on either side: the
+ * files of that save are not all in place, so one that is not would look like one Stemma removed.
  * @param {any} fs the project's folder in the store
  * @param {any} linkedFS the linked folder, as an fs over its directory handle; guard(path, kept, bytes), when it writes later: a source it is to replace, and the kept file that has its bytes
  * @param {{ remove?: (path: string) => Promise<void> }} [opts] as for joinOnly
  */
 export async function syncToLinked(fs, linkedFS, { remove } = {}) {
-  const paths = (/** @type {string[]} */ (await fs.list())).filter((p) => !p.endsWith('.stemma-tmp'));
-  const root = findProjectRoot(paths);
+  const all = /** @type {string[]} */ (await fs.list()), root = await projectRoot(fs, all);
+  if (await isCutShort(fs, root)) throw Object.assign(new Error('another save of this project was cut short, so nothing was written to the folder. Save again'), { cutShort: true });
+  const paths = all.filter((p) => !p.endsWith('.stemma-tmp'));
   const own = (/** @type {string} */ full) => (root ? full.slice(root.length + 1) : full), inRoot = (/** @type {string} */ full) => !root || full.startsWith(`${root}/`);
   const joined = paths.filter((p) => inRoot(p) && isJoined(own(p)));
   const tree = await exportTree(fs, new Set(joined));

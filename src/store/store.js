@@ -11,7 +11,7 @@
 // stemma.json for a moment (an import, a copy, a save, a delete) holds that folder's Web Lock, so
 // freeStorage() in another tab removes a folder with no manifest only when no worker is writing it.
 // Opening one (which may finish a batch left part way, and is what a remembering store's memory is
-// read from) and reading it whole (readFiles, copy, exportZip, syncLinked) hold it too, so none sees
+// read from) and reading it whole (readFiles, copy, exportZip, exportFile, compareSample, syncLinked) hold it too, a build only while its files are read, so none sees
 // half of another tab's batch. The locks are not re-entrant: no method nests one name.
 //
 // With remember (the store worker), the store keeps the project it last opened, imported or saved:
@@ -22,7 +22,7 @@
 
 import { collectionFiles } from './collectionFiles.js';
 import { subFS, eachFile, holdsFile } from './fs.js';
-import { loadProject, saveProject, exportTree, findProjectRoot, cutSaveRoot, manifestText, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
+import { loadProject, saveProject, outgoingTree, projectRoot, writtenMarks, manifestText, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
@@ -174,7 +174,26 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   const isOlderProject = async (id) => typeof id === 'string' && /^\w[\w .-]*$/.test(id) && id !== 'trash' && exists(id);
 
   /** Whether a project folder has no stemma.json, not even one that a save cut short was putting in place. @param {string} id @param {string[]} paths its files */
-  const noProject = async (id, paths) => findProjectRoot(paths) == null && (await cutSaveRoot(projectFS(id), paths)) == null;
+  const noProject = async (id, paths) => (await projectRoot(projectFS(id), paths)) == null;
+
+  /**
+   * What a project hands over (project.js, outgoingTree), read under its lock. With no Web Locks a save of another tab can
+   * land while it is read: the token and the journal say so, and then it is read once more.
+   * @param {string} id
+   */
+  async function outgoing(id) {
+    const fs = projectFS(id);
+    if (locks) return holding(id, () => outgoingTree(fs));
+    const marks = async () => writtenMarks(fs, await shallowRoot(fs));
+    for (let i = 0; i < 2; i++) {
+      const before = await marks();
+      const { out, failed } = await outgoingTree(fs).then((out) => ({ out, failed: null }), (/** @type {unknown} */ failed) => ({ out: null, failed }));
+      if (before !== await marks()) continue;
+      if (out) return out;
+      throw failed;
+    }
+    throw new Error('This project is being saved in another tab, so its files were not read. Try again when that save is done');
+  }
 
   /** Project folders with no stemma.json: an import cut short (a closed tab), or one being written now. */
   async function unfinished() {
@@ -422,9 +441,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async copy({ projectId, familyName, now = Date.now() }) {
       const name = String(familyName ?? '').trim();
       if (!name) throw new Error('copy: give the copy a family name');
-      // Read under the original's lock, so never half of a batch another tab is writing there.
-      const tree = await holding(projectId, () => exportTree(projectFS(projectId)));
-      const root = findProjectRoot([...tree.keys()]);
+      // As last saved, so never half of a batch another tab is writing there.
+      const { tree, root } = await outgoing(projectId);
       if (root == null) throw new Error(`copy: ${projectId} has no stemma.json`);
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
       const id = ulid(now);
@@ -458,7 +476,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** The project as a .stemma.zip (cache/ left out). @param {{ projectId: string }} req */
-    async exportZip({ projectId }) { return holding(projectId, () => zipProject(projectFS(projectId), projectId)); },
+    async exportZip({ projectId }) { return zipProject(await outgoing(projectId), projectId); },
 
     async importZip(req) { return imported(await importer.importZip(req)); },
     async importGlyphs(req) { return imported(await importer.importGlyphs(req)); },
@@ -474,10 +492,10 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
-    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) { return buildExportFile(projectFS(projectId), projectId, { format, options, strict }); },
+    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) { return buildExportFile(() => outgoing(projectId), projectId, { format, options, strict }); },
 
     /** A sample text in the saved source against the exact bytes of a build (storeExport.js, compareSavedSample). */
-    async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(projectFS(projectId), { text, bytes, targetId, active }); },
+    async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(await outgoing(projectId), { text, bytes, targetId, active }); },
 
     async importFiles(req) { return imported(await importer.importFiles(req)); },
 
@@ -540,11 +558,11 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
 /**
  * readFiles' reads, on a project folder: [[path relative to the project folder, text or bytes]].
- * @param {{ list: () => Promise<string[]>, read: (path: string) => Promise<Uint8Array | string | null> }} fs @param {{ prefix: string | null, ending: string, paths: string[] | null, bytes: boolean }} ask
+ * @param {Pick<import('./project.js').ProjectFS, 'list' | 'read'>} fs @param {{ prefix: string | null, ending: string, paths: string[] | null, bytes: boolean }} ask
  */
 async function readFilesNow(fs, { prefix, ending, paths, bytes }) {
   const all = await fs.list();
-  const root = findProjectRoot(all);
+  const root = await projectRoot(fs, all);
   if (paths) return readPaths(fs, root, paths, bytes);
   const strip = (/** @type {string} */ p) => (root ? p.slice(root.length + 1) : p);
   return readEach(fs, all.filter((p) => strip(p).startsWith(prefix ?? '') && p.endsWith(ending)).map((p) => [strip(p), p]), bytes);
@@ -565,26 +583,25 @@ async function readEach(fs, pairs, bytes) {
 }
 
 /**
- * findProjectRoot of a project folder, found level by level with fs.children, so the thousands of
+ * projectRoot of a project folder, found level by level with fs.children, so the thousands of
  * .glif files below the manifest are never listed: the shallowest stemma.json, and of several at that
- * depth the one whose path sorts first, as findProjectRoot picks from a sorted list. With none, the folder
- * of a save cut short while it put stemma.json in place (cutSaveRoot).
+ * depth the one whose path sorts first. One that a save cut short was putting in place counts as there, and
+ * a journal is read only where its temp file is seen.
  * @param {any} fs @returns {Promise<string | null>}
  */
 async function shallowRoot(fs) {
   let level = [''];
-  const cut = [];
   while (level.length) {
     const hits = [], next = [];
     for (const dir of level) {
       for (const name of await fs.children(dir)) {
-        if (name === 'stemma.json') hits.push(join(dir, name));
-        else if (name.startsWith('stemma.json.')) cut.push(join(dir, name));
+        if (name === 'stemma.json' || name.startsWith('stemma.json.')) hits.push(join(dir, name));
         else if (name.endsWith('/')) next.push(join(dir, name.slice(0, -1)));
       }
     }
-    if (hits.length) return dirname(hits.sort()[0]);
+    const root = hits.length ? await projectRoot(fs, hits) : null;
+    if (root != null) return root;
     level = next;
   }
-  return cutSaveRoot(fs, cut);
+  return null;
 }

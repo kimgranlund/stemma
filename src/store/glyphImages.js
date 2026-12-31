@@ -43,7 +43,7 @@ export async function glyphImagesFile(drawings, { metrics, zipName = 'glyphs SVG
   const taken = new Set();
   const files = drawings.map(({ name, layer, note }) => {
     const fileName = glyphFileName(name, taken, '.svg');
-    return [fileName, enc.encode(layerToSVG(layer, { metrics, desc: note }))];
+    return /** @type {[string, Uint8Array]} */ ([fileName, enc.encode(layerToSVG(layer, { metrics, desc: note }))]);
   });
   if (!files.length) return null;
   if (files.length === 1) return { fileName: /** @type {string} */ (files[0][0]), bytes: /** @type {Uint8Array} */ (files[0][1]), count: 1 };

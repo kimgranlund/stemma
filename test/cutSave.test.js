@@ -7,6 +7,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
 import { createProjectStore } from '../src/store/store.js';
+import { stopping } from './support/stopping.js';
 
 const ROOT = 'StemmaTest.stemma', DIR = `${ROOT}/sources/StemmaTest-Light.ufo/glyphs`;
 const MINE = '<?xml version="1.0"?>\n<glyph name="mine" format="2"/>\n';
@@ -14,25 +15,6 @@ const SKILL = '---\nname: slab-serifs\ndescription: Put slab serifs on the stems
 const bytes = (/** @type {string} */ t) => new TextEncoder().encode(t);
 const text = (/** @type {any} */ fs, /** @type {string} */ p) => { const d = fs.files.get(p); return d && new TextDecoder().decode(d); };
 const temps = (/** @type {any} */ fs) => [...fs.files.keys()].filter((p) => /\.stemma-tmp$|journal\.jsonl$/.test(p));
-
-/**
- * A file system that stops for good before its step number `at`. A rename over a file takes two, as in the browser
- * (createDirectoryFS in src/store/fs.js): the old file goes, then the new one takes its name.
- * @param {any} fs @param {number} at @param {string[]} [log] each step taken
- */
-function stopping(fs, at, log = []) {
-  const step = (/** @type {string} */ what) => { if (log.length >= at) throw new Error('stopped'); log.push(what); };
-  return {
-    ...fs,
-    async write(/** @type {string} */ p, /** @type {any} */ d) { step(`write ${p}`); return fs.write(p, d); },
-    async remove(/** @type {string} */ p) { step(`remove ${p}`); return fs.remove(p); },
-    async rename(/** @type {string} */ a, /** @type {string} */ b) {
-      if (fs.files.has(b)) { step(`clear ${b}`); await fs.remove(b); }
-      step(`rename ${b}`);
-      return fs.rename(a, b);
-    },
-  };
-}
 
 /** A saved project with an unlisted file in its UFO, and the font of one save that changes n, adds w, deletes v and renames the family. */
 async function project() {

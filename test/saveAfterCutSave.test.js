@@ -405,7 +405,7 @@ test('landed: an error says whether what the save sent will be on disk', async (
   })), undefined, 'the journal cannot be read back: words may count twice, and none is lost');
 });
 
-test('landed crosses the real store worker to the page', async () => {
+test('landed and cutShort cross the real store worker to the page', async () => {
   const root = dirHandle(), scope = /** @type {any} */ (globalThis);
   /** @type {any} */
   const worker = { onmessage: null, onerror: null };
@@ -414,7 +414,12 @@ test('landed crosses the real store worker to the page', async () => {
   scope.self = { location: { href: 'https://stemma.test/src/store/storeWorker.js' }, onmessage: null, postMessage: (/** @type {any} */ data) => worker.onmessage({ data: structuredClone(data) }) };
   try {
     await import('../src/store/storeWorker.js');
-    worker.postMessage = (/** @type {any} */ data) => scope.self.onmessage({ data: structuredClone(data) });
+    // A folder's handle is cloned by a browser, and this one, made of functions, is handed on as it is.
+    worker.postMessage = (/** @type {any} */ data) => {
+      const { handle, ...args } = data.args ?? {}, copy = structuredClone({ ...data, args });
+      if (handle) copy.args.handle = handle;
+      return scope.self.onmessage({ data: copy });
+    };
     const client = createStoreClient({ factory: () => worker });
     const { projectId } = await client.save({ font: createSampleFont() });
     const { font } = await client.load({ projectId });
@@ -428,6 +433,9 @@ test('landed crosses the real store worker to the page', async () => {
     const err = await client.save({ font: wide(font, 777) }).then(() => null, (/** @type {any} */ e) => e);
     assert.deepEqual([err?.message, err?.side, err?.landed], ['disk', 'worker', true]);
     dir.removeEntry = removeEntry;
+    // That save's journal is still there, so a sync waits for the next save.
+    const waits = await client.syncLinked({ projectId, handle: dirHandle() }).then(() => null, (/** @type {any} */ e) => e);
+    assert.deepEqual([waits?.side, waits?.cutShort, waits?.landed], ['worker', true, undefined]);
     const no = await client.save({ font: { ...font, project: { ...font.project, readOnly: true } } }).then(() => null, (/** @type {any} */ e) => e);
     assert.deepEqual([no?.side, no?.landed], ['worker', undefined]);
   } finally {

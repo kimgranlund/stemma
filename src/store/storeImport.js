@@ -4,7 +4,7 @@
 
 import { createMemoryFS, eachFile } from './fs.js';
 import { placesInProject, settlePlaces } from './places.js';
-import { loadProject, saveProject, findProjectRoot, findSources, savedState, checkJournals } from './project.js';
+import { loadProject, saveProject, projectRoot, findSources, savedState, checkJournals, manifestText } from './project.js';
 import { unzipTree } from './zip.js';
 import { takesName, freeName, countOriginals } from './originals.js';
 import { finishEmptied, joinOriginals, originalsIn } from './originalsJoin.js';
@@ -146,10 +146,12 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     // Where a tree says it was opened from is another browser's word, at any depth.
     if ([...tree.keys()].some((p) => isToken(p) || isOpenedFrom(p))) tree = new Map([...tree].filter(([p]) => !isToken(p) && !isOpenedFrom(p)));
     let paths = [...tree.keys()];
-    let root = findProjectRoot(paths);
-    if (root != null) {
+    const asFS = createMemoryFS(tree, { copies: false });
+    const holds = await projectRoot(asFS, paths);
+    if (holds != null) {
+      let root = holds;
       let manifest = null;
-      try { manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json')))); } catch { /* checked on load */ }
+      try { manifest = JSON.parse(await manifestText(asFS, root)); } catch { /* checked on load */ }
       const place = openedFrom && root !== openedFrom && !root.startsWith(`${openedFrom}/`) ? join(openedFrom, root) : root || null; // where it was, as the person picked it
       if (root === '') {
         // The person picked the .stemma folder itself: keep it as a folder inside the project, as on disk.
@@ -298,7 +300,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     async importFiles({ files, linked = false, name = null }) {
       const r = await importTree(new Map(files), { linked, name });
       if (linked) {
-        const pickedRoot = findProjectRoot(files.map(([p]) => p)) ?? '';
+        const pickedRoot = (await projectRoot(createMemoryFS(files, { copies: false }), files.map(([p]) => p))) ?? '';
         const baseline = {};
         for (const [p, d] of files) {
           if (pickedRoot && !p.startsWith(pickedRoot + '/')) continue;

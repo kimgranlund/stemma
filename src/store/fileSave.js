@@ -187,7 +187,11 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     if (folder) {
       // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
       // what was saved and what was not (#491).
-      const s = await store.syncLinked({ projectId: r.projectId, handle: folder.handle }).catch((err) => { throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: folder.name }); });
+      const s = await store.syncLinked({ projectId: r.projectId, handle: folder.handle }).catch((err) => {
+        // A save of another tab was cut short, which this one, with nothing to write, did not bring: the folder lacks it all the same.
+        if (err?.cutShort) { folder.behind = true; session.notify?.('link'); }
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: folder.name });
+      });
       folder.behind = false;
       wrote = touchesSources(s); // the folder is the source; the browser's is a copy
       keptThere = s.written.some(isOriginals);

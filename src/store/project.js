@@ -40,6 +40,8 @@ import { fileError, readOf } from './fileFaults.js';
 import { escapeAttr } from '../formats/xml.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
+import { isMacLitter } from './zip.js';
+import { withoutEmptied } from './originalsJoin.js';
 import { glyphFilesOnDisk, glyphOfFile, layersOf } from './glyphFiles.js';
 import { parseCheckpoint } from './checkpoints.js';
 import { settlePlaces } from './places.js';
@@ -149,7 +151,7 @@ export function designspaceOf(ufos) {
  */
 export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null, faults = undefined } = {}) {
   let paths = await fs.list();
-  const root = findProjectRoot(paths) ?? await cutSaveRoot(fs, paths);
+  const root = await projectRoot(fs, paths);
   const recovered = root == null ? null : await recoverJournal(fs, root);
   // The recovery puts files in place and takes others away, so what was listed before it is out of date.
   if (recovered || (root != null && paths.includes(join(root, JOURNAL)))) paths = await fs.list();
@@ -666,7 +668,7 @@ async function writeBatch(fs, root, changes, removals, { first = null, batch = n
   await fs.remove(journal);
 }
 
-/** The batch a save journal names, and whether its files were all written; null with no journal. @param {ProjectFS} fs @param {string} root */
+/** The batch a save journal names, and whether its files were all written; null with no journal. @param {Pick<ProjectFS, 'read'>} fs @param {string} root */
 async function readJournal(fs, root) {
   const text = toText(await fs.read(join(root, JOURNAL)));
   if (text == null) return null;
@@ -675,30 +677,40 @@ async function readJournal(fs, root) {
 }
 
 /**
- * The project folder of a save cut short while it put stemma.json in place: a rename can take the old file away
- * first (fs.js), so for that moment only the temp file is there. Null where none is, where the save had not
- * written every temp file, since then stemma.json was not touched, or where the journal names another folder's.
- * @param {ProjectFS} fs @param {string[]} paths every path that may be such a temp file
+ * The stemma.json files that a save cut short was putting in place: a rename can take the old file away first
+ * (fs.js), so for that moment only the temp file is there. Not one whose save had not written every temp file,
+ * since then stemma.json was not touched, nor one whose journal names another folder's.
+ * @param {Pick<ProjectFS, 'read'>} fs @param {string[]} paths every path that may be such a temp file @returns {Promise<string[]>}
  */
-export async function cutSaveRoot(fs, paths) {
+async function cutManifests(fs, paths) {
+  const out = [];
   for (const p of paths) {
     if (basename(p) !== `stemma.json${TMP}`) continue;
-    const left = await readJournal(fs, dirname(p));
-    if (left?.ready && left.begin?.files?.includes(join(dirname(p), 'stemma.json'))) return dirname(p);
+    const path = join(dirname(p), 'stemma.json'), left = await readJournal(fs, dirname(p));
+    if (left?.ready && left.begin?.files?.includes(path)) out.push(path);
   }
-  return null;
+  return out;
 }
 
-/** The text of a project's stemma.json, or of the one a save cut short was putting in place (cutSaveRoot). @param {ProjectFS} fs @param {string} root */
+/**
+ * The project's folder, or null: findProjectRoot, where a stemma.json that a save cut short was putting in place
+ * counts as there. Else a deeper folder with a stemma.json of its own would be taken for the project.
+ * @param {Pick<ProjectFS, 'read'>} fs @param {string[]} paths its files, or those of one level of it @returns {Promise<string | null>}
+ */
+export async function projectRoot(fs, paths) {
+  return findProjectRoot([...paths, ...await cutManifests(fs, paths)]);
+}
+
+/** The text of a project's stemma.json, or of the one a save cut short was putting in place (projectRoot). @param {ProjectFS} fs @param {string} root */
 export async function manifestText(fs, root) {
   const path = join(root, 'stemma.json');
   return toText((await fs.read(path)) ?? (await fs.read(path + TMP)));
 }
 
-/** Refuse a journal that names a path outside the project, before anything is moved. No save of Stemma's writes one; a file made by hand can (#1322). @param {string} journal @param {{ files?: string[], remove?: string[] }} begin */
-function journalStaysInside(journal, begin) {
+/** Refuse a journal that names a path outside the project, before anything is moved. No save of Stemma's writes one; a file made by hand can (#1322). @param {string} journal @param {{ files?: string[], remove?: string[] }} begin @param {string} [not] what is not done with the project */
+function journalStaysInside(journal, begin, not = 'opened') {
   const away = [...(begin.files ?? []), ...(begin.remove ?? [])].find((p) => normalize(String(p)).split('/')[0] === '..');
-  if (away !== undefined) throw new Error(`${journal} is a note of a save that was cut short, and it names ${away}, which is outside the project. The project was not opened, and nothing was changed. Stemma never writes such a note: ask whoever gave you the project for a new copy`);
+  if (away !== undefined) throw new Error(`${journal} is a note of a save that was cut short, and it names ${away}, which is outside the project. The project was not ${not}, and nothing was changed. Stemma never writes such a note: ask whoever gave you the project for a new copy`);
 }
 
 /** The same check for files that are not written yet: every journal among them, since the open finds the project's folder anew. @param {ProjectFS} fs */
@@ -740,9 +752,45 @@ export async function readTree(fs, paths) {
   return new Map(paths.filter((p) => read.has(p)).map((p) => [p, /** @type {Uint8Array} */ (read.get(p))]));
 }
 
-/** Every file of the workspace except cache/ and temp files, and those in except: what a zip or a linked folder gets. @param {ProjectFS} fs @param {Set<string>} [except] */
+/** Whether a save cut short left its journal in a project's folder, to be finished or undone. @param {ProjectFS} fs @param {string | null} root */
+export const isCutShort = async (fs, root) => root != null && (await fs.read(join(root, JOURNAL))) != null;
+
+/** What says that a project's folder was written: its place, the last save's token and the journal of one that is not finished. @param {ProjectFS} fs @param {string | null} root */
+export const writtenMarks = async (fs, root) => (root == null ? '' : JSON.stringify([root, toText(await fs.read(join(root, SAVE_TOKEN))), toText(await fs.read(join(root, JOURNAL)))]));
+
+/**
+ * What a project hands over, with nothing written: every file as it was last saved but cache/, the temp files of a
+ * save, emptied records with the files only they name, and what a Mac puts beside files. A save cut short is
+ * finished here as recoverJournal would on disk, or left out where its journal is not ready
+ * (docs/design/stemma-project-folder.md, "All projects in one file").
+ * @param {ProjectFS} fs @returns {Promise<{ tree: Map<string, Uint8Array>, root: string | null }>}
+ */
+export async function outgoingTree(fs) {
+  const paths = await fs.list(), root = await projectRoot(fs, paths);
+  const left = root == null ? null : await readJournal(fs, root);
+  if (left?.begin) journalStaysInside(join(/** @type {string} */ (root), JOURNAL), left.begin, 'read');
+  const there = new Set(paths);
+  /** @type {Map<string, string>} each file, and where its bytes are */
+  const from = new Map(paths.map((p) => [p, p]));
+  if (left?.ready) {
+    for (const p of left.begin?.files ?? []) if (there.has(p + TMP)) from.set(p, p + TMP);
+    for (const p of left.begin?.remove ?? []) from.delete(p);
+  }
+  const wanted = [...from.keys()].filter((p) => !isCacheOrTemp(p) && !isMacLitter(p)).sort();
+  /** @type {Map<string, Uint8Array>} */
+  const read = new Map();
+  // A temp file that is gone by now has been put in place.
+  await eachFile(wanted, async (p) => { const d = (await fs.read(/** @type {string} */ (from.get(p)))) ?? (await fs.read(p)); if (d != null) read.set(p, d); });
+  // Emptied records go last: the cut save may have written the record that still names a kept file.
+  return { tree: await withoutEmptied(new Map(wanted.filter((p) => read.has(p)).map((p) => [p, /** @type {Uint8Array} */ (read.get(p))])), root ?? ''), root };
+}
+
+/** A file that never leaves the browser's copy. @param {string} p */
+const isCacheOrTemp = (p) => /(^|\/)cache\//.test(p) || p.endsWith(TMP);
+
+/** Every file of the workspace except cache/ and temp files, and those in except: what a linked folder gets. @param {ProjectFS} fs @param {Set<string>} [except] */
 export async function exportTree(fs, except = new Set()) {
-  const paths = (await fs.list()).filter((p) => !/(^|\/)cache\//.test(p) && !p.endsWith(TMP) && !except.has(p));
+  const paths = (await fs.list()).filter((p) => !isCacheOrTemp(p) && !except.has(p));
   return readTree(fs, paths);
 }
 
