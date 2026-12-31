@@ -29,13 +29,15 @@ async function through(from, change = () => {}) {
 
 const given = parseOpenStep(text);
 const NUMBERS = /** @type {Record<string, string>} */ ({ Thin: '100', ExtraLight: '200', Light: '300', Medium: '500', SemiBold: '600', Bold: '700', ExtraBold: '800', Black: '900' });
-/** The same with each name as its number, as format 3 has it. @param {any} doc */
-const numbered = (doc) => classes(doc).map(([name, weight, ...rest]) => [name, NUMBERS[weight] ?? weight, ...rest]);
+/** The same with each name as its number, and the parameter's number where there is one, as format 3 has it. @param {any} doc */
+const numbered = (doc) => classes(doc).map(([name, weight, width, params]) => [name, params[0]?.[1] ?? NUMBERS[weight] ?? weight, width, params]);
 
 test('a .glyphs file keeps the class of every instance through an import and an export, a name as the number format 3 has for it', async () => {
   assert.equal(classes(given).filter((/** @type {any} */ c) => c[1] || c[3].length).length, 16, 'the fixture has classes to lose');
   const { doc, out } = await through(text);
   assert.match(out, /\.formatVersion = 3;/);
+  assert.deepEqual(classes(doc)[1], ['ExtraLight', '275', undefined, [['weightClass', '275']]], 'the exact class, not the name\'s 200');
+  for (const i of doc.instances) assert.deepEqual(Object.keys(i), Object.keys(i).sort());
   assert.deepEqual(classes(doc), numbered(given));
   // And once more, from the file that came out.
   assert.deepEqual(classes((await through(out)).doc), numbered(given));
@@ -82,6 +84,9 @@ test('what does not come in is named: a class that is off or no name, an instanc
   assert.deepEqual(classLib({ weightClass: '250', widthClass: 'Infinity', customParameters: [{ name: 'weightClass', value: '275' }] }), { 'com.schriftgestaltung.weight': 250, 'com.schriftgestaltung.width': 'Infinity', 'com.schriftgestaltung.customParameters': [['weightClass', 275]] });
   const setting = text.replace('weightClass = Light;', 'type = variable;\nweightClass = Light;');
   assert.equal(readGlyphs(setting, { fileName: 'M.glyphs' }).report.notImported['variable font setting weightClass'], 1);
+  const lists = readGlyphs(text.replace('weightClass = Light;', 'weightClass = (1,2);\nwidthClass = (3);'), { fileName: 'M.glyphs' }).report.notImported;
+  assert.deepEqual(['weightClass', 'widthClass'].map((f) => lists[`instance ${f} that is no name or number`]), [1, 1]);
+  assert.equal(readGlyphs(setting.replace('type = variable;', 'type = variable;\nwidthClass = Condensed;'), { fileName: 'M.glyphs' }).report.notImported['variable font setting widthClass'], 1);
   const settingOff = text.replace('weightClass = Light;', 'type = variable;\nactive = 0;\nweightClass = Light;'), said = readGlyphs(settingOff, { fileName: 'M.glyphs' }).report.notImported;
   assert.deepEqual([said['variable font settings that are off'], said['variable font setting weightClass'], said['instances that are off']], [1, undefined, undefined]);
 });
@@ -97,20 +102,30 @@ test('an instance with no lib, a lib of another app or one that cannot be read h
 
 test('a class from a designspace of another app is written where the file can hold it, and else left out by name', async () => {
   const lib = (/** @type {string} */ v) => [`<lib><dict><key>com.schriftgestaltung.weight</key>${v}<key>com.schriftgestaltung.customParameters</key><array><array><string>weightClass</string>${v}</array></array></dict></lib>`];
+  const at = (/** @type {'weight' | 'width'} */ of, /** @type {string} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.${of}</key>${v}</dict></lib>`]);
   for (const [v, field, param] of /** @type {[string, number, unknown][]} */ ([['<real>600</real>', 600, 600], ['<integer>250</integer>', 250, 250], ['<string>Semi Bold</string>', 600, 'Semi Bold']])) {
     assert.deepEqual(classesOfInstance(lib(v)), { fields: { weightClass: field }, customParameters: [{ name: 'weightClass', value: param }], left: [] }, v);
   }
-  for (const v of ['<real>nan</real>', '<integer>abc</integer>', '<real>1e999</real>']) assert.deepEqual([classesOfInstance(lib(v)).fields, classesOfInstance(lib(v)).customParameters, classesOfInstance(lib(v)).left.length], [{}, [], 1], v);
-  for (const v of ['<string>Chunky</string>', '<real>250.5</real>', '<integer>-1</integer>', '<integer>70000</integer>', '<array/>']) assert.deepEqual([classesOfInstance(lib(v)).fields, classesOfInstance(lib(v)).left.length], [{}, 1], v);
+  for (const v of ['<real>nan</real>', '<integer>abc</integer>', '<real>1e999</real>']) assert.deepEqual([classesOfInstance(lib(v)).fields, classesOfInstance(lib(v)).customParameters, classesOfInstance(lib(v)).left.length], [{}, [], 2], v);
+  for (const v of ['<string>Chunky</string>', '<real>250.5</real>', '<integer>-1</integer>', '<integer>70000</integer>', '<array/>']) assert.deepEqual([at('weight', v).fields, at('weight', v).left.length], [{}, 1], v);
   const width = (/** @type {string} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.width</key><string>${v}</string></dict></lib>`]).fields;
   assert.deepEqual([width('Medium'), width('Medium (normal)'), width('Semi Expanded')], [{ widthClass: 5 }, { widthClass: 5 }, { widthClass: 6 }]);
+  const named = (/** @type {'weight' | 'width'} */ of, /** @type {string[]} */ names) => names.map((n) => Object.values(at(of, `<string>${n}</string>`).fields)[0]);
+  assert.deepEqual(named('weight', ['Thin', 'ExtraLight', 'UltraLight', 'Light', 'Normal', 'Regular', 'Medium', 'DemiBold', 'SemiBold', 'Bold', 'UltraBold', 'ExtraBold', 'Black', 'Heavy']), [100, 200, 200, 300, 400, 400, 500, 600, 600, 700, 800, 800, 900, 900]);
+  assert.deepEqual(named('width', ['Ultra Condensed', 'Extra Condensed', 'Condensed', 'SemiCondensed', 'Medium (normal)', 'Semi Expanded', 'Expanded', 'Extra Expanded', 'Ultra Expanded']), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(named('weight', ['250.0', '0250', '65535', '0', '65536']), [250, 250, 65535, 0, undefined]);
+  assert.deepEqual(at('weight', '<array><string>Bold</string></array>'), { fields: {}, customParameters: [], left: ['weightClass ["Bold"]'] });
+  // A parameter that is no class is named too, and one with half a unit leaves the field to the name.
+  const both = (/** @type {string} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.weight</key><string>Bold</string><key>com.schriftgestaltung.customParameters</key><array><array><string>weightClass</string>${v}</array></array></dict></lib>`]);
+  for (const [v, said] of [['<real>nan</real>', '"NaN"'], ['<real>1e+21</real>', '"1e+21"'], ['<true/>', 'true'], ['<integer>-5</integer>', '"-5"']]) assert.deepEqual(both(v), { fields: { weightClass: 700 }, customParameters: [], left: [`weightClass ${said}`] }, v);
+  assert.deepEqual(both('<real>712.5</real>'), { fields: { weightClass: 700 }, customParameters: [{ name: 'weightClass', value: 712.5 }], left: [] });
   // The export goes through, and says it.
   const { r, doc } = await through(text, (s) => {
-    const [at, bytesOf] = [...s.rootFS.files].find(([p]) => p.endsWith('.designspace')), was = new TextDecoder().decode(bytesOf), now = was.replace('<string>ExtraLight</string>', '<real>nan</real>');
+    const [at, bytesOf] = [...s.rootFS.files].find(([p]) => p.endsWith('.designspace')), was = new TextDecoder().decode(bytesOf), now = was.replace('<string>SemiBold</string>', '<real>nan</real>');
     assert.notEqual(now, was);
     s.rootFS.files.set(at, bytes(now));
   });
-  assert.equal(classes(doc)[1][1], undefined);
+  assert.deepEqual(classes(doc)[5], ['SemiBold', undefined, undefined, []]);
   assert.match(r.written.join(' '), /The instance .+ loses a class that is no number a \.glyphs file can hold: weightClass "NaN"\./);
 });
 

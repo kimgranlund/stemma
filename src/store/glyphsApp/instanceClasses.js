@@ -2,8 +2,8 @@
 //
 // Glyphs has each class twice: a field, and a custom parameter with a number. The field is a name in format 2
 // (weightClass = SemiBold) and a whole number in format 3, which is what is written (GlyphsFileFormatv2.md and
-// GlyphsFileFormatv3.md of Glyphs' GlyphsSDK, checked 31 December 2026). Neither is worked out from the instance's place, so both are kept as they were written. The lib keys
-// are the ones glyphsLib 6.17.2 writes and reads (builder/instances.py and constants.py, read 31 December 2026).
+// GlyphsFileFormatv3.md of Glyphs' GlyphsSDK, checked 31 December 2026). Neither is worked out from
+// the instance's place, so both are kept as they were written. The lib keys are the ones glyphsLib 6.17.2 writes and reads (builder/instances.py and constants.py, read 31 December 2026).
 //
 //   classLib(inst)        -> the lib of an instance of the parsed file, or null
 //   classesOfInstance(xml) -> { fields, customParameters, left } for writeGlyphs.js, from the elements inside an <instance>
@@ -31,18 +31,23 @@ export function classOfName(field, name) {
   const close = (/** @type {unknown} */ v) => String(v).replace(/\s+/g, '');
   return Object.entries(field === 'weightClass' ? WEIGHT_CODES : WIDTH_CODES).find(([k]) => close(k) === close(name))?.[1];
 }
+const fits = (/** @type {unknown} */ v) => typeof v === 'number' && v >= 0 && v <= 0xffff;
 /** A class as a field of format 3 can hold it, a whole number of 16 bits, or undefined. "Medium" is also a width in format 2. @param {'weightClass' | 'widthClass'} field @param {unknown} v */
 function fieldNumber(field, v) {
-  const n = plain(v), at = typeof n === 'number' ? n : field === 'widthClass' && n === 'Medium' ? 5 : classOfName(field, n);
-  return at !== undefined && Number.isInteger(at) && at >= 0 && at <= 0xffff ? at : undefined;
+  const at = typeof v !== 'string' ? v : /^\d+(\.0*)?$/.test(v) ? Number(v) : field === 'widthClass' && v === 'Medium' ? 5 : classOfName(field, v);
+  return Number.isInteger(at) && fits(at) ? /** @type {number} */ (at) : undefined;
 }
 
-const isClass = (/** @type {unknown} */ v) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
+/** A name or a number. */
+export const isClass = (/** @type {unknown} */ v) => typeof v === 'string' || typeof v === 'number';
 /** A number where the text says no more than the number does. @param {unknown} v */
 const plain = (v) => (typeof v === 'string' && v !== '' && String(Number(v)) === v && Number.isFinite(Number(v)) ? Number(v) : v);
 
 /** Whether an instance's custom parameter is a class that classLib keeps: one that is on, with a name or a number. @param {GlyphsParam} p */
 export const isKeptClass = (p) => NAMES.has(p.name) && String(p.disabled ?? '0') !== '1' && isClass(p.value);
+
+/** The class fields an instance has. @param {GlyphsInstance} inst */
+export const classFields = (inst) => CLASSES.map(([name]) => name).filter((name) => inst[name] != null);
 
 /** @param {GlyphsInstance} inst @returns {Record<string, unknown> | null} */
 export function classLib(inst) {
@@ -62,14 +67,21 @@ export function classesOfInstance(children) {
   /** @type {Record<string, unknown>} */
   let lib;
   try { const dict = firstElement(parseXML(xml), 'dict'); lib = dict ? plainNumbers(fromElement(dict)) : {}; } catch { return none; }
-  const params = /** @type {unknown[]} */ (Array.isArray(lib[PARAMS]) ? lib[PARAMS] : []);
+  /** @type {GlyphsParam[]} */
+  const customParameters = [];
   /** @type {Record<string, number>} */
   const fields = {};
   /** @type {string[]} */
   const left = [];
-  for (const [name, key] of CLASSES) if (lib[key] !== undefined) { const n = fieldNumber(name, lib[key]); if (n === undefined) left.push(`${name} ${JSON.stringify(typeof lib[key] === 'number' ? String(lib[key]) : lib[key])}`); else fields[name] = n; }
-  return {
-    fields, left,
-    customParameters: params.flatMap((p) => (Array.isArray(p) && isKeptClass({ name: p[0], value: p[1] }) ? [{ name: p[0], value: p[1] }] : [])),
-  };
+  const leave = (/** @type {string} */ name, /** @type {unknown} */ v) => left.push(`${name} ${JSON.stringify(typeof v === 'number' ? String(v) : v)}`);
+  for (const p of /** @type {unknown[]} */ (Array.isArray(lib[PARAMS]) ? lib[PARAMS] : [])) {
+    if (!Array.isArray(p) || !NAMES.has(p[0])) continue;
+    if (isKeptClass({ name: p[0], value: p[1] }) && (typeof p[1] === 'string' || fits(p[1]))) customParameters.push({ name: p[0], value: p[1] }); else leave(p[0], p[1]);
+  }
+  for (const [name, key] of CLASSES) {
+    // The parameter says the class more exactly than the name beside it, and format 3 has that number in the field.
+    const n = fieldNumber(name, customParameters.find((p) => p.name === name)?.value) ?? fieldNumber(name, lib[key]);
+    if (n !== undefined) fields[name] = n; else if (lib[key] !== undefined) leave(name, lib[key]);
+  }
+  return { fields, customParameters, left };
 }

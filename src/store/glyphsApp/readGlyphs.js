@@ -38,7 +38,7 @@ import { designspaceAxes, designspaceInstances, variableFontSettings } from './a
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
-import { isKeptClass } from './instanceClasses.js';
+import { classFields, isClass, isKeptClass } from './instanceClasses.js';
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import { featureLabels } from './featureLabels.js';
@@ -206,7 +206,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const inst of src.instances ?? []) {
     if (String(inst.exports ?? '1') === '0' || String(inst.active ?? '1') === '0') { skip(inst.type === 'variable' ? 'variable font settings that are off' : 'instances that are off'); continue; }
     const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
-    if (inst.type === 'variable') for (const f of /** @type {const} */ (['weightClass', 'widthClass'])) if (inst[f] != null) skip(`variable font setting ${f}`);
+    for (const f of classFields(inst)) if (inst.type === 'variable') skip(`variable font setting ${f}`); else if (!isClass(inst[f])) skip(`instance ${f} that is no name or number`);
     for (const p of inst.customParameters ?? []) {
       if (vf ? vf.mapped.has(p.name) : ['Axis Location', 'familyName', 'postscriptFontName'].includes(p.name) || isKeptClass(p)) continue;
       skip(`${inst.type === 'variable' ? 'variable font setting' : 'instance'} custom parameter ${p.name}`);
