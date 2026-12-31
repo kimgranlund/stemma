@@ -10,7 +10,7 @@ import { defaultMasterOf } from '../src/core/model.js';
 import { readSfnt } from '../src/export/sfnt.js';
 import { makeGPOS } from '../src/export/tables.js';
 import { compileVariable } from '../src/export/variable.js';
-import { categoriesOf, takesRoom } from '../src/export/marks.js';
+import { anchorsLeftOut, categoriesOf, takesRoom } from '../src/export/marks.js';
 import { calledMark, markKind } from '../src/export/markNames.js';
 import { guessCategory } from '../src/core/unicode.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
@@ -111,6 +111,67 @@ test('a mark with no matching base anchor, and ligature anchors, are reported', 
   const { notes } = await light(s, 'otf');
   assert.ok(notes.some((n) => /_topright have nothing to attach to/.test(n)), notes.join(' | '));
   assert.ok(notes.some((n) => /_top_1 are not attachment chains/.test(n)), notes.join(' | '));
+});
+
+/** n and o with the four kinds of anchor that no lookup is built from. */
+function joining() {
+  const { session: s } = setup();
+  s.tools.edit([
+    { op: 'addAnchor', glyph: 'n', args: { name: 'entry', x: 0, y: 100 } }, { op: 'addAnchor', glyph: 'n', args: { name: 'exit', x: 500, y: 100 } },
+    { op: 'addAnchor', glyph: 'o', args: { name: 'top_1', x: 100, y: 500 } }, { op: 'addAnchor', glyph: 'o', args: { name: 'caret_1', x: 250, y: 0 } },
+  ], { why: 'Joining' });
+  return s.font;
+}
+const told = (/** @type {string[]} */ notes) => notes.filter((n) => /The font is built without its/.test(n));
+
+test('cursive, ligature and caret anchors are named with their glyphs, in a static and a variable font (#1304)', async () => {
+  const font = joining(), all = 'The font is built without its cursive anchors (entry, exit) on n; caret anchors (caret_1) on o; ligature anchors (top_1) on o. Stemma does not build these yet: feature code can position them.';
+  assert.deepEqual(told((await compileFonts(font, { format: 'otf', masters: true })).notes), [all]);
+  assert.deepEqual(told((await compileFonts(font, { format: 'ttf', masters: true })).notes), [all]);
+  assert.deepEqual(told((await compileVariable(font, {})).notes), [all]);
+  assert.deepEqual(told((await compileFonts(setup().session.font, { format: 'otf', masters: true })).notes), []);
+  assert.deepEqual(told((await light(fixture(), 'otf')).notes), [], 'top and _top are built');
+});
+
+test('an anchor whose glyph the feature code places in the same way is not told of', async () => {
+  const made = joining(), def = defaultMasterOf(made);
+  const font = { ...made, masters: made.masters.map((m) => (m.id === def.id ? { ...m, ufo: { ...m.ufo, dir: 'A.ufo' } } : m)) };
+  const withCode = async (/** @type {string} */ fea) => {
+    const opts = { tree: new Map([['src/A.ufo/features.fea', new TextEncoder().encode(fea)]]), srcDir: 'src' };
+    const fixed = await compileFonts(font, { format: 'otf', masters: true, ...opts }), varies = await compileVariable(font, opts);
+    assert.deepEqual([fixed.failed ?? [], told(varies.notes)], [[], told(fixed.notes)]);
+    return told(fixed.notes).join(' ').replace(/^The font is built without its (.*)\. Stemma does.*$/, '$1');
+  };
+  const curs = (/** @type {string} */ g) => `feature curs { pos cursive ${g} <anchor 0 100> <anchor 500 100>; } curs;`;
+  const lig = 'markClass v <anchor 0 0> @M; feature mark { pos ligature o <anchor 100 500> mark @M; } mark;';
+  const caret = 'table GDEF { LigatureCaretByPos o 250; } GDEF;';
+  const all = { c: 'cursive anchors (entry, exit) on n', k: 'caret anchors (caret_1) on o', l: 'ligature anchors (top_1) on o' };
+  assert.equal(await withCode('languagesystem DFLT dflt;'), `${all.c}; ${all.k}; ${all.l}`);
+  assert.equal(await withCode(curs('n')), `${all.k}; ${all.l}`);
+  assert.equal(await withCode(curs('v')), `${all.c}; ${all.k}; ${all.l}`, 'another glyph joins');
+  assert.equal(await withCode(lig), `${all.c}; ${all.k}`);
+  assert.equal(await withCode(lig.replace('mark @M; } mark;', 'mark @M; subtable; pos ligature v <anchor 1 1> mark @M; } mark;')), `${all.c}; ${all.k}`, 'before a subtable line');
+  assert.equal(await withCode(caret), `${all.c}; ${all.l}`);
+  assert.equal(await withCode(`${lig} ${curs('n')} ${caret}`), '');
+});
+
+test('fonts that differ are told apart by name, and a variable font goes by its default master', async () => {
+  const made = joining(), bold = 'm-bold', n = made.glyphs.n, plain = { ...n, layers: { ...n.layers, [bold]: { ...n.layers[bold], anchors: [] } } };
+  const font = { ...made, glyphs: { ...made.glyphs, n: plain } };
+  const { notes } = await compileFonts(font, { format: 'otf', masters: true });
+  const both = notes.filter((x) => /is built without its/.test(x));
+  assert.deepEqual(both.map((x) => x.replace(/ Stemma does.*$/, '')), ['Light: The font is built without its cursive anchors (entry, exit) on n; caret anchors (caret_1) on o; ligature anchors (top_1) on o.', 'Bold: The font is built without its caret anchors (caret_1) on o; ligature anchors (top_1) on o.']);
+  // A font with none of them says nothing, and the other is still named.
+  const o = made.glyphs.o, bare = { ...font, glyphs: { ...font.glyphs, o: { ...o, layers: { ...o.layers, [bold]: { ...o.layers[bold], anchors: [] } } } } };
+  assert.deepEqual((await compileFonts(bare, { format: 'otf', masters: true })).notes.filter((x) => /is built without its/.test(x)).map((x) => x.split(':')[0]), ['Light']);
+  assert.match(told((await compileVariable(font, {})).notes).join(' '), /cursive anchors \(entry, exit\) on n/);
+});
+
+test('a glyph that is not in the font is not named, and a long list is cut', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g'], none = { cursive: new Set(), ligature: new Set(), caret: new Set() };
+  const layers = Object.fromEntries([...names, 'gone'].map((n) => [n, { anchors: [{ name: 'exit' }, { name: '_top_1' }, { name: 'top' }, { name: 'vcaret_2' }] }]));
+  assert.equal(anchorsLeftOut(names, layers, none), 'The font is built without its cursive anchors (exit) on a, b, c, d, e and 2 more; caret anchors (vcaret_2) on a, b, c, d, e and 2 more. Stemma does not build these yet: feature code can position them.');
+  assert.equal(anchorsLeftOut(['gone', 'x'], { x: {} }, none), null);
 });
 
 test('variable: mark and mkmk anchors vary with the masters, through device tables into GDEF\'s store', async () => {

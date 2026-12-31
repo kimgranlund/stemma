@@ -17,7 +17,7 @@ import { componentLoop, glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
-import { categoriesOf, markAttachment } from './marks.js';
+import { anchorsLeftOut, categoriesOf, markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { checkInfoNumbers, checkInfoValues, gaspRanges, infoList, openEndedGasp } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
@@ -426,7 +426,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
   const own = fileStemOf(target);
   if (own && 'problem' in own) throw new Error(`${target.styleName}: ${own.problem}`);
-  return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, hinted: autohint, notes: [...notes] };
+  return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, hinted: autohint, notes: [...notes], anchorNote: anchorsLeftOut(glyphs.map((g) => g.name), resolved.layers, layout.positioned) };
 }
 
 /** The export note when a .ttf leaves its glyph names out (post format 3.0): the .ttf's own limit, apart from any other format's. */
@@ -505,6 +505,9 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   // Two fonts with one file name would overwrite each other in the zip (or on disk): refuse, naming both.
   const clashes = fileNameClashes(fonts);
   if (clashes.length) throw new Error(clashMessage(clashes));
+  // What the fonts are built without, once where they agree, else with the names of those it is true of.
+  const said = [...new Set(fonts.map((f) => f.anchorNote))];
+  for (const n of said) if (n) notes.add(said.length === 1 ? n : `${fonts.filter((f) => f.anchorNote === n).map((f) => f.target.styleName).join(', ')}: ${n}`);
   const stray = strayLinkNote(done);
   if (stray) notes.add(stray);
   notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');

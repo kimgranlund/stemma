@@ -8,12 +8,40 @@
 //   mark  (MarkBasePos)  marks with _X onto non-mark glyphs with X
 //   mkmk  (MarkMarkPos)  marks with _X onto marks with X, so stacks build up
 // Names that are not attachment chains are left out with a note: ligature
-// anchors (top_1), carets (caret_1) and cursive entry/exit.
+// anchors (top_1), carets (caret_1) and cursive entry/exit; anchorsLeftOut
+// names the glyphs that have one.
 
 import { attaches, calledMark, formKind } from './markNames.js';
 import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
+
+/** The first five of a list, and how many more. @param {string[]} of */
+const firstOf = (of) => `${of.slice(0, 5).join(', ')}${of.length > 5 ? ` and ${of.length - 5} more` : ''}`;
+
+/** The glyphs that a font's own feature code places by such an anchor, by kind. @typedef {Record<'cursive' | 'ligature' | 'caret', Set<string>>} Positioned */
+/** @type {[keyof Positioned, RegExp][]} */
+const KINDS = [['cursive', /^(entry|exit)$/], ['caret', /^v?caret_/], ['ligature', /^[^_].*_\d+$/]];
+
+/**
+ * What to say of the cursive, caret and ligature anchors that the font is built without (#1304), or null. A glyph whose
+ * own feature code (features.fea) has the same kind of position loses nothing, so it is not named.
+ * @param {string[]} names the glyphs in the font @param {Record<string, { anchors?: { name: string }[] }>} layers @param {Positioned} positioned
+ */
+export function anchorsLeftOut(names, layers, positioned) {
+  const kinds = KINDS.map(([kind], i) => {
+    const glyphs = [], found = new Set();
+    for (const n of names) {
+      const said = (layers[n]?.anchors ?? []).map((a) => a.name).filter((a) => KINDS.findIndex(([, is]) => is.test(a)) === i);
+      if (!said.length || positioned[kind].has(n)) continue;
+      glyphs.push(n);
+      for (const a of said) found.add(a);
+    }
+    if (!glyphs.length) return null;
+    return `${kind} anchors (${firstOf([...found].sort())}) on ${firstOf(glyphs)}`;
+  }).filter((k) => k !== null);
+  return kinds.length ? `The font is built without its ${kinds.join('; ')}. Stemma does not build these yet: feature code can position them.` : null;
+}
 
 /** A row [gid, x, y], carrying the glyph and anchor it came from for the variable writer. */
 function anchorRow(gid, glyph, a) {
@@ -68,7 +96,7 @@ export function markAttachment(names, layers, gidOf, glyphs, categories) {
   const incomingOn = names.filter((n) => anchorsOf(n).some((a) => a.name.startsWith('_')));
   const isMark = new Set(incomingOn.filter((n) => !takesRoom(n, glyphs, layers[n]?.width, categories))), letters = incomingOn.filter((n) => !isMark.has(n));
   if (letters.length) {
-    const list = `${letters.slice(0, 5).join(', ')}${letters.length > 5 ? ` and ${letters.length - 5} more` : ''}`;
+    const list = firstOf(letters);
     notes.add(letters.length === 1
       ? `${list} has an incoming anchor, but takes room of its own, so its anchor does not make it a combining mark.`
       : `${list} have an incoming anchor, but take room of their own, so their anchors do not make them combining marks.`);
