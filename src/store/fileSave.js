@@ -187,7 +187,11 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     if (folder) {
       // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
       // what was saved and what was not (#491).
-      const s = await store.syncLinked({ projectId: r.projectId, handle: folder.handle }).catch((err) => { throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: folder.name }); });
+      const s = await store.syncLinked({ projectId: r.projectId, handle: folder.handle }).catch((err) => {
+        // A save of another tab was cut short, which this one, with nothing to write, did not bring: the folder lacks it all the same.
+        if (err?.cutShort) { folder.behind = true; session.notify?.('link'); }
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: folder.name });
+      });
       folder.behind = false;
       wrote = touchesSources(s); // the folder is the source; the browser's is a copy
       keptThere = s.written.some(isOriginals);
@@ -246,13 +250,15 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const mine = linked;
     session.notify?.('link');
     // Put back only the link this call made: an open that finished meanwhile has set its own.
-    try { return await save({ quiet }); } catch (err) {
+    try { return await save({ quiet }); } catch (thrown) {
+      const err = /** @type {Error & { cutShort?: boolean }} */ (thrown);
       if (linked === mine) {
         linked = before;
         // What this save wrote to the browser's copy, the folder linked before does not have.
-        if (before && mine.stored) before.behind = true;
+        if (before && (mine.stored || err?.cutShort)) before.behind = true;
         session.notify?.('link'); // the mark and the question read dirty again
       }
+      if (err?.cutShort) err.message += ', then link the folder again';
       throw err;
     }
   }

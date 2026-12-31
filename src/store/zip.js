@@ -30,17 +30,33 @@ async function streamBytes(bytes, transform) {
 const deflate = (b) => streamBytes(b, new CompressionStream('deflate-raw'));
 const inflate = (b) => streamBytes(b, new DecompressionStream('deflate-raw'));
 
+/**
+ * The most a zip without ZIP64 has room for: one more of either says that the true number is in a ZIP64 record, which
+ * is not written or read here (APPNOTE 6.3.11, 4.4.1.4, checked 2026-12-30).
+ */
+export const ZIP_MOST = { files: 65534, bytes: 4294967294 };
+
+/** What a Mac puts beside files, which no zip here is read with. @param {string} path */
+export const isMacLitter = (path) => path.startsWith('__MACOSX/') || path.endsWith('.DS_Store');
+
 const DOS_TIME = 0, DOS_DATE = (0 << 9) | (1 << 5) | 1; // 1980-01-01 00:00
 
-/** Zip a Map (or iterable of [path, data]) of files. Paths are sorted. */
-export async function zipTree(files) {
+/** Refuse what a zip has no room for, before a file of it reads back short. @param {string} what @param {number} most @param {number} has @param {string} [instead] what to do, after a full stop */
+function refuseTooMuch(what, most, has, instead = '') {
+  if (has > most) throw new Error(`A zip file has room for ${most.toLocaleString('en-US')} ${what}, and this one would have ${has.toLocaleString('en-US')}. No zip was made${instead}`);
+}
+
+/** Zip a Map (or iterable of [path, data]) of files. Paths are sorted. most: for a test, in place of ZIP_MOST. instead: what a person can do when there is no room. @param {Iterable<[string, Uint8Array | string]>} files @param {{ most?: { files: number, bytes: number }, instead?: string }} [opts] */
+export async function zipTree(files, { most = ZIP_MOST, instead } = {}) {
   const enc = new TextEncoder();
   const entries = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  refuseTooMuch('files', most.files, entries.length, instead);
   const chunks = [];
   const central = [];
   let offset = 0;
   for (const [path, data] of entries) {
     const raw = toBytes(data);
+    refuseTooMuch('bytes', most.bytes, raw.length, instead);
     const name = enc.encode(path);
     const crc = crc32(raw);
     let body = raw, method = 0;
@@ -77,8 +93,10 @@ export async function zipTree(files) {
     c.setUint32(42, offset, true);
     central.push(new Uint8Array(c.buffer), name);
     offset += 30 + name.length + body.length;
+    refuseTooMuch('bytes', most.bytes, offset, instead);
   }
   const centralSize = central.reduce((s, b) => s + b.length, 0);
+  refuseTooMuch('bytes', most.bytes, centralSize, instead);
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, entries.length, true);
@@ -101,6 +119,7 @@ export async function unzipTree(bytes) {
   if (eocd < 0) throw new Error('This is not a zip file.');
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
+  const listEnd = p + dv.getUint32(eocd + 12, true);
   const dec = new TextDecoder();
   const out = new Map();
   for (let k = 0; k < count; k++) {
@@ -123,8 +142,10 @@ export async function unzipTree(bytes) {
     if (crc32(data) !== crc) throw new Error(`${name} is damaged (checksum mismatch).`);
     const clean = name.replace(/\\/g, '/');
     if (clean.split('/').includes('..') || clean.startsWith('/')) throw new Error(`${name} points outside the project.`);
-    if (clean.startsWith('__MACOSX/') || clean.endsWith('.DS_Store')) continue;
+    if (isMacLitter(clean)) continue;
     out.set(clean, data);
   }
+  // A count that does not fit (65,536 files say 0) would give some of the files and say nothing.
+  if (p !== listEnd) throw new Error('The list of files in this zip does not end where the zip says, so some of its files would be missing. Nothing was opened. It may hold more files than a zip has room for: ask for the project as a folder');
   return out;
 }

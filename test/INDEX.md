@@ -165,6 +165,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `originals.test.js` | What a save would lose of the files on disk is kept in originals/ (src/store/originals.js, docs/design/originals.md): which files, byte for byte, by which record, in which order, … |
 | `originalsFolders.test.js` | originals/ in a project's copies (src/store/originalsJoin.js, docs/design/originals.md, "The folder"): what a sync reads and gives each side, a folder that lost it, and a file … |
 | `originalsImport.test.js` | The record of an import (src/store/originals.js, importRecord; docs/design/originals.md, "The folder" and step 5): what a UFO, a Glyphs file and a compiled font each leave in … |
+| `outgoingTree.test.js` | What a project hands over (src/store/project.js, outgoingTree) and the one way to find its folder (projectRoot), for a save that was cut short: … |
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `ownNamesFiles.test.js` | A font's files may use the names every JavaScript object has as the name of an entry: __proto__ too (#1277). |
 | `ownValue.test.js` | A proposal that sets a project value to what it already was shows no change there. |
@@ -311,6 +312,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |
+| `stopping.js` | A file system that stops part way, for the tests of a save that was cut short. |
 | `tempDirs.js` | Temporary folders that a test removes when it ends, also when it fails: `const dir = await tempDir('stemma-ci-')`. |
 | `variableFont.js` | Readers of a variable font for the tests, of their own and through the vendored opentype.js: its outlines, advances, kerning and metrics at a location, and the comparison with … |
 

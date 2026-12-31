@@ -8,6 +8,7 @@ import { saveProject, loadProject, savedState, SAVE_TOKEN } from '../src/store/p
 import { createStoreClient } from '../src/store/client.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { modelDigest } from '../src/core/digest.js';
+import { unzipTree } from '../src/store/zip.js';
 import { fakeWorker, page } from './fixtures/storePage.js';
 
 const GLIF = /\.glif(\.stemma-tmp)?$/;
@@ -589,7 +590,7 @@ const folderWithRecord = () => createMemoryFS([['stemma.json', new TextEncoder()
  * Every store method, by whether it runs under its project folder's lock. A method that reads or
  * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
  */
-const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked', 'emptyOriginals'];
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'exportFile', 'compareSample', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked', 'emptyOriginals'];
 const UNLOCKED = {
   removeCollection: 'holds the package digest lock outside projects/',
   readCollection: 'holds the package digest lock outside projects/',
@@ -598,8 +599,6 @@ const UNLOCKED = {
   storage: 'counts files; remembers nothing',
   freeStorage: 'takes each unfinished folder\'s lock itself, ifAvailable',
   digest: 'memory only',
-  exportFile: 'reads only and remembers nothing; a build would hold the lock for its whole compile',
-  compareSample: 'reads only and remembers nothing; the same',
   importGlyphs: 'writes through importTree, as importZip, which is checked',
   importFont: 'writes through importTree, as importZip, which is checked',
   ensureGlyphIds: 'no file system',
@@ -626,6 +625,7 @@ test('every store method that reads or writes a project folder or what the store
   assert.deepEqual(methods.filter((m) => !LOCKED.includes(m) && !(m in UNLOCKED)), [], 'each method is classified');
   const { projectId } = await store.save({ font: createSampleFont() });
   const zip = (await store.exportZip({ projectId })).bytes;
+  const otf = [...(await unzipTree((await store.exportFile({ projectId, format: 'otf' })).bytes)).values()][0];
   const files = (await store.readFiles({ projectId, prefix: '', bytes: true })).map(([p, d]) => [`X.stemma/${p}`, d]);
   // A folder picked with a save left part way: imported by writing it and finishing the batch there.
   const n = files.find(([p]) => LIGHT_N.test(p));
@@ -638,6 +638,8 @@ test('every store method that reads or writes a project folder or what the store
     remove: async () => { const c = await store.copy({ projectId, familyName: 'Gone' }); locks.names.length = 0; await store.remove({ projectId: c.projectId }); return c.projectId; },
     copy: async () => { await store.copy({ projectId, familyName: 'Copy' }); },
     exportZip: () => store.exportZip({ projectId }),
+    exportFile: () => store.exportFile({ projectId, format: 'ufo' }),
+    compareSample: async () => { await store.compareSample({ projectId, text: 'n', bytes: otf }); },
     syncLinked: () => store.syncLinked({ projectId, linkedFS: createMemoryFS() }),
     sayOfPlaces: async () => { assert.ok((await store.sayOfPlaces({ projectId, words: [WORD], now: 1 })).said[0], 'it wrote one'); },
     joinLinked: () => store.joinLinked({ projectId, linkedFS: folderWithRecord() }),
@@ -1003,4 +1005,14 @@ test('a folder where two glyphs have one glyph id opens with two, says so, and k
   const back = await createProjectStore(root, { locks: null }).load({ projectId });
   assert.deepEqual(ids(back.font), first, 'the folder holds the ids the page has');
   assert.deepEqual(back.report.problems.filter((/** @type {any} */ q) => /glyph id/.test(q.problem)), []);
+});
+
+test('a font export holds the project\'s lock while it reads the files, and not while it builds', async () => {
+  const locks = sharedLocks(), store = createProjectStore(createMemoryFS(), { remember: true, locks });
+  const { projectId } = await store.save({ font: createSampleFont() }), seen = [];
+  locks.names.length = 0;
+  // The build asks for its options.
+  const options = new Proxy({}, { get: () => { seen.push(locks.held.size); } });
+  await store.exportFile({ projectId, format: 'otf', options });
+  assert.deepEqual([locks.names, seen.length > 0, Math.max(...seen)], [[`stemma-store:${projectId}`], true, 0]);
 });

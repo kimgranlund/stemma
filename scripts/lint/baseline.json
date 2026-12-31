@@ -192,7 +192,6 @@
     "src/store/savedReferences.js": 7,
     "src/store/savedView.js": 6,
     "src/store/store.js": 5,
-    "src/store/storeExport.js": 3,
     "src/store/storeImport.js": 10,
     "src/store/storeLinked.js": 2,
     "src/store/storedIds.js": 2,
@@ -798,7 +797,7 @@
     "src/store/storeExport.js TS18047": 3,
     "src/store/storeExport.js TS7005": 1,
     "src/store/storeExport.js TS2322": 2,
-    "src/store/storeImport.js TS7031": 14,
+    "src/store/storeImport.js TS7031": 13,
     "src/store/storeImport.js TS7034": 2,
     "src/store/storeImport.js TS7006": 3,
     "src/store/storeImport.js TS7023": 2,
@@ -813,10 +812,9 @@
     "src/store/storeImport.js TS7053": 1,
     "src/store/storeLinked.js TS7053": 7,
     "src/store/storeWorker.js TS2345": 2,
-    "src/store/storeWorker.js TS18046": 4,
     "src/store/storeWorker.js TS7006": 1,
     "src/store/storedIds.js TS7006": 7,
-    "src/store/zip.js TS7006": 7,
+    "src/store/zip.js TS7006": 6,
     "src/tools/commands.js TS7006": 1,
     "src/tools/modelTools.js TS7006": 91,
     "src/treatments/cornerComponent.js TS7006": 34,
@@ -1006,5 +1004,6 @@
     "src/workers/worker.js TS18046": 3
   },
   "unique-exports": {},
-  "unused-exports": {}
+  "unused-exports": {},
+  "voice": {}
 }
