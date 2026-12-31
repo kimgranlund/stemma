@@ -26,10 +26,10 @@ Stemma opens a UFO, a folder with a designspace and its UFOs, a `.glyphs` file, 
 Work in a folder of your own, never in the person's. First copy the font there under a plain name. This line does it without the font's name in the shell. `DIR` is a folder with that one font and nothing else, or a designspace with its UFOs:
 
 ```sh
-node -e 'const fs = require("fs"), [, dir, work] = process.argv, names = fs.readdirSync(dir).filter((n) => !n.startsWith(".")), family = names.some((n) => /\.designspace$/i.test(n)); if (fs.existsSync(work)) throw new Error(work + " is there already: take another name"); if (!family && names.length !== 1) throw new Error("not one font: " + JSON.stringify(names)); const from = fs.realpathSync(family ? dir : dir + "/" + names[0]), to = work + "/source" + (family ? "" : /(\.stemma\.zip|\.zip|\.ufo|\.glyphs|\.glyphspackage|\.otf|\.ttf|\.woff2?|)$/i.exec(names[0])[0].toLowerCase()); fs.mkdirSync(work); fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true }); console.log(to);' DIR work
+node -e 'const fs = require("fs"), [, dir, work] = process.argv, names = fs.readdirSync(dir).filter((n) => !n.startsWith(".") && n !== "__MACOSX"), family = names.some((n) => /\.designspace$/i.test(n)); if (fs.existsSync(work)) throw new Error(work + " is there already: take another name"); if (!family && names.length !== 1) throw new Error("not one font: " + JSON.stringify(names)); const from = family ? dir : dir + "/" + names[0]; if (!family && fs.lstatSync(from).isSymbolicLink()) throw new Error("a link, not a font"); const to = work + "/source" + (family ? "" : /(\.stemma\.zip|\.zip|\.ufo|\.glyphs|\.glyphspackage|\.otf|\.ttf|\.woff2?|)$/i.exec(names[0])[0].toLowerCase()); fs.mkdirSync(work); fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true }); console.log(to);' DIR work
 ```
 
-It prints the copy, such as `work/source.glyphs`. `FONT` below is that copy, never the person's own path. When it stops with "not one font", put each font in a folder of its own and run it for each. **Every font, and every new try, takes another folder in place of `work` in all lines below,** such as `work2`. For a zip with a `.glyphs` file in it, unpack it and give the folder that holds the file.
+It prints the copy, such as `work/source.glyphs`, or an error whose last lines say why it stopped. `FONT` below is that copy, never the person's own path. When it stops with "not one font", put each font in a folder of its own and run it for each. **Every font, and every new try, takes another folder in place of `work` in all lines below,** such as `work2`. For a zip with a `.glyphs` file in it, unpack it and give the folder that holds the file.
 
 ```sh
 node stemma/bin/stemma.mjs triage FONT --json
@@ -92,14 +92,14 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'edit addExtremes --glyph GLYPH -
 node stemma/bin/stemma.mjs work/font.stemma -e status
 ```
 
-Values are written as `name=value`, as in `edit setWidth width=640 --glyph GLYPH --master Black`. `man` shows them, and with `"masters"` where an operation runs: `all` is every master, also those without a warning, and `local` is one, so name it with `--master`. Widths and sidebearings are the new value, not a difference. "Wider" can mean the space on one side, on both, or the drawing: say which you took.
+Values are written as `name=value`, as in `edit setWidth width=640 --glyph GLYPH --master "MASTER"`. `man` shows them, and with `"masters"` where an operation runs: `all` is every master, also those without a warning, and `local` is one, so name it with `--master`. Widths and sidebearings are the new value, not a difference. "Wider" can mean the space on one side, on both, or the drawing: say which you took.
 
 `status` lists the open proposals as `$p1`, `$p2` and so on. **These numbers are given anew in every run:** when `$p1` is accepted, the old `$p2` is `$p1` in the next run. Within one run they stay. A `.stemma.zip` can also bring proposals of its own. So know a proposal by its `why` and its glyphs, never by its number, also when you speak of it to the person.
 
 See what a proposal would do before you ask. These lines accept nothing: `check $p1` gives the warnings that would be left in the glyphs it changes, and `render` prints its first glyph as SVG in one master, so repeat it for each master that matters:
 
 ```sh
-node stemma/bin/stemma.mjs work/font.stemma -e status -e 'check $p1' -e 'master Black' -e 'render $p1'
+node stemma/bin/stemma.mjs work/font.stemma -e status -e 'check $p1' -e 'master "MASTER"' -e 'render $p1'
 ```
 
 `render` with a glyph's name does not draw that glyph. To see the font as it is, use `-e 'glyph GLYPH' -e render`.

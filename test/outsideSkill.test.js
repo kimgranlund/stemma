@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, lstat, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './support/tempDirs.js';
@@ -18,7 +18,7 @@ async function bench(font, name) {
   const dir = await tempDir('stemma-outside-');
   await symlink(REPO, join(dir, 'stemma'));
   await cp(join(REPO, 'test/fixtures', font), join(dir, 'given', name), { recursive: true });
-  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', 'work/source').replace(/DIR work$/, 'given work').replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
+  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', 'work/source').replace(/DIR work$/, 'given work').replaceAll('GLYPH', 'O').replaceAll('MASTER', 'BlackCondensed').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
 }
 
 /** The same, with the font copied by the skill's own line. @param {string} font @param {string} name */
@@ -143,8 +143,10 @@ test('the copy takes one font under a plain name, keeps a designspace with its U
   await symlink('../linked.ufo', join(dir, 'two/B.ufo'));
   assert.match(copy('two', 'work4').stderr, /not one font: \["A.ufo","B.ufo"\]/);
   await rm(join(dir, 'two/A.ufo'), { recursive: true });
-  assert.equal(copy('two', 'work4').status, 0);
-  assert.ok((await lstat(join(dir, 'work4/source.ufo'))).isDirectory(), 'a copy, also of a link');
+  assert.match(copy('two', 'work4').stderr, /a link, not a font/);
+  await symlink('../elsewhere.fea', join(dir, 'given/Exp/features.fea'));
+  assert.equal(copy('given/Exp', 'work5').status, 0);
+  assert.equal(await readlink(join(dir, 'work5/source/features.fea')), '../elsewhere.fea', 'a link inside a font is not followed');
 });
 
 test('an edit in one master, as the skill writes it, is in that master alone', async () => {
@@ -154,5 +156,5 @@ test('an edit in one master, as the skill writes it, is in that master alone', a
   assert.ok(edit);
   const { stdout } = run(`node stemma/bin/stemma.mjs work/font.stemma --json -e '${edit}' -e 'metrics O'`);
   const widths = Object.entries(JSON.parse(/** @type {string} */ (stdout.trim().split('\n').at(-1))).result.glyphs.O);
-  assert.deepEqual(widths.filter(([, m]) => m.width === 640).map(([name]) => name), ['Black']);
+  assert.deepEqual(widths.filter(([, m]) => m.width === 640).map(([name]) => name), ['BlackCondensed']);
 });
