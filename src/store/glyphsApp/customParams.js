@@ -84,7 +84,7 @@ export function paramsFromInfo(info) {
   const out = [];
   for (const [key, param] of Object.entries(INFO_PARAM).reverse()) {
     const v = info?.[key];
-    // An empty list says as much as none, but where Glyphs has a default: an empty fsType gives every embedding right.
+    // An empty list says as much as none, but where a file without the parameter has Glyphs' default: an empty fsType is not [3].
     if (v == null || (Array.isArray(v) && !v.length && !(key in GLYPHS_DEFAULT_INFO))) continue;
     if (key in GLYPHS_DEFAULT_INFO && sameValue(GLYPHS_DEFAULT_INFO[key], v)) continue;
     out.push({ name: param, value: v });

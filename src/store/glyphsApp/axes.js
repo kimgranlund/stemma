@@ -16,7 +16,7 @@ import { putOwn } from '../../core/model.js';
 import { stylemapNames } from '../../core/styleMap.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
-import { classLib } from './instanceClasses.js';
+import { classLib, classOfName } from './instanceClasses.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
 
 /** @import { GlyphsAxis, GlyphsDoc, GlyphsInstance, GlyphsMaster, GlyphsParam, GlyphsProperty } from './types.js' */
@@ -25,10 +25,6 @@ import { propertyValue, variableSettingInfo } from './customParams.js';
 /** User location -> design location. @typedef {Record<string, number>} Mapping */
 /** An axis as the designspace has it, in user space. @typedef {{ name: string, tag: string, hidden?: unknown, min: number, max: number, default: number, map: [number, number][] | null }} BuiltAxis */
 
-/** @type {Record<string, number>} */
-const WEIGHT_CODES = { Thin: 100, ExtraLight: 200, UltraLight: 200, Light: 300, Normal: 400, Regular: 400, Medium: 500, DemiBold: 600, SemiBold: 600, Bold: 700, UltraBold: 800, ExtraBold: 800, Black: 900, Heavy: 900 };
-/** @type {Record<string, number>} */
-const WIDTH_CODES = { 'Ultra Condensed': 1, 'Extra Condensed': 2, Condensed: 3, SemiCondensed: 4, 'Medium (normal)': 5, 'Semi Expanded': 6, Expanded: 7, 'Extra Expanded': 8, 'Ultra Expanded': 9 };
 /** @type {Record<string, number>} */
 const WIDTH_CLASS_TO_VALUE = { 1: 50, 2: 62.5, 3: 75, 4: 87.5, 5: 100, 6: 112.5, 7: 125, 8: 150, 9: 200 };
 
@@ -59,12 +55,11 @@ export function piecewiseLinearMap(v, mapping) {
 
 /** A Glyphs weight or width string (or number) -> user location; null when the string is not one of Glyphs'. @param {string} tag @param {unknown} value @returns {number | null} */
 function userLocFromCode(tag, value) {
-  const lookup = (/** @type {Record<string, number>} */ codes, /** @type {unknown} */ v) => codes[/** @type {string} */ (v)] ?? codes[String(v).split(/\s+/).join('')] ?? Object.entries(codes).find(([k]) => k.replace(/\s+/g, '') === String(v).replace(/\s+/g, ''))?.[1];
   if (tag === 'wght') {
-    const n = value === undefined || value === null ? 400 : /^-?\d+(\.\d+)?$/.test(String(value)) ? Math.trunc(Number(value)) : lookup(WEIGHT_CODES, value);
+    const n = value === undefined || value === null ? 400 : /^-?\d+(\.\d+)?$/.test(String(value)) ? Math.trunc(Number(value)) : classOfName('weightClass', value);
     return Number.isFinite(n) ? /** @type {number} */ (n) : null;
   }
-  const c = value === undefined || value === null ? 5 : /^\d+$/.test(String(value)) ? Number(value) : lookup(WIDTH_CODES, value);
+  const c = value === undefined || value === null ? 5 : /^\d+$/.test(String(value)) ? Number(value) : classOfName('widthClass', value);
   return c == null ? null : WIDTH_CLASS_TO_VALUE[c] ?? null;
 }
 

@@ -28,21 +28,25 @@ async function through(from, change = () => {}) {
 }
 
 const given = parseOpenStep(text);
+const NUMBERS = /** @type {Record<string, string>} */ ({ Thin: '100', ExtraLight: '200', Light: '300', Medium: '500', SemiBold: '600', Bold: '700', ExtraBold: '800', Black: '900' });
+/** The same with each name as its number, as format 3 has it. @param {any} doc */
+const numbered = (doc) => classes(doc).map(([name, weight, ...rest]) => [name, NUMBERS[weight] ?? weight, ...rest]);
 
-test('a .glyphs file keeps the class of every instance through an import and an export, names and numbers', async () => {
+test('a .glyphs file keeps the class of every instance through an import and an export, a name as the number format 3 has for it', async () => {
   assert.equal(classes(given).filter((/** @type {any} */ c) => c[1] || c[3].length).length, 16, 'the fixture has classes to lose');
   const { doc, out } = await through(text);
-  assert.deepEqual(classes(doc), classes(given));
+  assert.match(out, /\.formatVersion = 3;/);
+  assert.deepEqual(classes(doc), numbered(given));
   // And once more, from the file that came out.
-  assert.deepEqual(classes((await through(out)).doc), classes(given));
+  assert.deepEqual(classes((await through(out)).doc), numbered(given));
 });
 
 test('width classes, a class as a number, one with half a unit and one with a zero before it go through as written', async () => {
   const more = text.replace('weightClass = Thin;', 'weightClass = 250;\nwidthClass = "Semi Expanded";').replace('name = weightClass;\nvalue = 275;', 'name = widthClass;\nvalue = "087.5";');
   assert.notEqual(more, text);
   const { doc } = await through(more);
-  assert.deepEqual(classes(doc), classes(parseOpenStep(more)));
-  assert.deepEqual(classes(doc)[0].slice(1, 3), ['250', 'Semi Expanded']);
+  assert.deepEqual(classes(doc).map((/** @type {any} */ c) => c[3]), classes(parseOpenStep(more)).map((/** @type {any} */ c) => c[3]));
+  assert.deepEqual(classes(doc)[0].slice(1, 3), ['250', '6']);
 });
 
 test('the classes are still there after a save, and on an instance that was moved', async () => {
@@ -54,7 +58,7 @@ test('the classes are still there after a save, and on an instance that was move
     const again = await createProjectStore(createMemoryFS(s.rootFS.files), { locks: null }).load({ projectId: s.session.font.project.manifest.id });
     assert.ok(again.font.designspace.instances[1].extra.some((/** @type {string} */ x) => /com\.schriftgestaltung\.weight</.test(x)));
   });
-  assert.deepEqual(classes(doc), classes(given));
+  assert.deepEqual(classes(doc), numbered(given));
 });
 
 test('an empty fsType stays empty, and Glyphs\' own default is still left out', async () => {
@@ -74,13 +78,45 @@ test('what does not come in is named: a class that is off or no name, an instanc
   assert.match((await through(off)).r.notes.join(' '), /and 20 more/);
   assert.equal(classLib({ customParameters: [{ name: 'weightClass', value: { a: 1 } }] }), null);
   assert.equal(classLib({}), null);
+  // A number stays one in the lib, and what is no number a name.
+  assert.deepEqual(classLib({ weightClass: '250', widthClass: 'Infinity', customParameters: [{ name: 'weightClass', value: '275' }] }), { 'com.schriftgestaltung.weight': 250, 'com.schriftgestaltung.width': 'Infinity', 'com.schriftgestaltung.customParameters': [['weightClass', 275]] });
+  const setting = text.replace('weightClass = Light;', 'type = variable;\nweightClass = Light;');
+  assert.equal(readGlyphs(setting, { fileName: 'M.glyphs' }).report.notImported['variable font setting weightClass'], 1);
+  const settingOff = text.replace('weightClass = Light;', 'type = variable;\nactive = 0;\nweightClass = Light;'), said = readGlyphs(settingOff, { fileName: 'M.glyphs' }).report.notImported;
+  assert.deepEqual([said['variable font settings that are off'], said['variable font setting weightClass'], said['instances that are off']], [1, undefined, undefined]);
 });
 
 test('an instance with no lib, a lib of another app or one that cannot be read has no class', () => {
-  const none = { fields: {}, customParameters: [] };
+  const none = { fields: {}, customParameters: [], left: [] };
   assert.deepEqual(classesOfInstance(undefined), none);
   assert.deepEqual(classesOfInstance(['<kerning/>']), none);
   assert.deepEqual(classesOfInstance(['<lib><dict><key>other</key><string>x</string></dict></lib>']), none);
   assert.deepEqual(classesOfInstance(['<lib><dict><key>com.schriftgestaltung.weight']), none);
   assert.deepEqual(classesOfInstance(['<lib><dict><key>com.schriftgestaltung.customParameters</key><array><string>weightClass</string><array><string>Filter</string><string>a</string></array></array></dict></lib>']), none);
+});
+
+test('a class from a designspace of another app is written where the file can hold it, and else left out by name', async () => {
+  const lib = (/** @type {string} */ v) => [`<lib><dict><key>com.schriftgestaltung.weight</key>${v}<key>com.schriftgestaltung.customParameters</key><array><array><string>weightClass</string>${v}</array></array></dict></lib>`];
+  for (const [v, field, param] of /** @type {[string, number, unknown][]} */ ([['<real>600</real>', 600, 600], ['<integer>250</integer>', 250, 250], ['<string>Semi Bold</string>', 600, 'Semi Bold']])) {
+    assert.deepEqual(classesOfInstance(lib(v)), { fields: { weightClass: field }, customParameters: [{ name: 'weightClass', value: param }], left: [] }, v);
+  }
+  for (const v of ['<real>nan</real>', '<integer>abc</integer>', '<real>1e999</real>']) assert.deepEqual([classesOfInstance(lib(v)).fields, classesOfInstance(lib(v)).customParameters, classesOfInstance(lib(v)).left.length], [{}, [], 1], v);
+  for (const v of ['<string>Chunky</string>', '<real>250.5</real>', '<integer>-1</integer>', '<integer>70000</integer>', '<array/>']) assert.deepEqual([classesOfInstance(lib(v)).fields, classesOfInstance(lib(v)).left.length], [{}, 1], v);
+  const width = (/** @type {string} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.width</key><string>${v}</string></dict></lib>`]).fields;
+  assert.deepEqual([width('Medium'), width('Medium (normal)'), width('Semi Expanded')], [{ widthClass: 5 }, { widthClass: 5 }, { widthClass: 6 }]);
+  // The export goes through, and says it.
+  const { r, doc } = await through(text, (s) => {
+    const [at, bytesOf] = [...s.rootFS.files].find(([p]) => p.endsWith('.designspace')), was = new TextDecoder().decode(bytesOf), now = was.replace('<string>ExtraLight</string>', '<real>nan</real>');
+    assert.notEqual(now, was);
+    s.rootFS.files.set(at, bytes(now));
+  });
+  assert.equal(classes(doc)[1][1], undefined);
+  assert.match(r.written.join(' '), /The instance .+ loses a class that is no number a \.glyphs file can hold: weightClass "NaN"\./);
+});
+
+test('the names of weight and width classes still place an axis in user space', async () => {
+  const two = await readFile(fileURLToPath(new URL('./fixtures/glyphs/InstanceFamilyName-G3.glyphs', import.meta.url)), 'utf8');
+  const axis = (/** @type {string} */ from) => /<axis [^>]*>/.exec(String([...readGlyphs(from, { fileName: 'M.glyphs' }).tree].find(([p]) => p.endsWith('.designspace'))?.[1]))?.[0] ?? '';
+  assert.match(axis(two.replace(/weightClass = 100;/g, 'weightClass = Light;').replace(/weightClass = 900;/g, 'weightClass = "Extra Bold";')), /minimum="300" maximum="800"/);
+  assert.match(axis(two.replace(/tag = wght;/, 'tag = wdth;').replace(/weightClass = 100;/g, 'widthClass = Condensed;').replace(/weightClass = 900;/g, 'widthClass = "Extra Expanded";')), /minimum="75" maximum="150"/);
 });

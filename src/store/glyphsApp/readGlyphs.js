@@ -206,6 +206,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const inst of src.instances ?? []) {
     if (String(inst.exports ?? '1') === '0' || String(inst.active ?? '1') === '0') { skip(inst.type === 'variable' ? 'variable font settings that are off' : 'instances that are off'); continue; }
     const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
+    if (inst.type === 'variable') for (const f of /** @type {const} */ (['weightClass', 'widthClass'])) if (inst[f] != null) skip(`variable font setting ${f}`);
     for (const p of inst.customParameters ?? []) {
       if (vf ? vf.mapped.has(p.name) : ['Axis Location', 'familyName', 'postscriptFontName'].includes(p.name) || isKeptClass(p)) continue;
       skip(`${inst.type === 'variable' ? 'variable font setting' : 'instance'} custom parameter ${p.name}`);

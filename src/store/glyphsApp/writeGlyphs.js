@@ -335,15 +335,16 @@ function axesAndInstances(font, axes, def, notes) {
     const smf = inst.styleMapFamilyName;
     const linkStyle = smf && smf !== fam && smf.startsWith(`${fam} `) ? smf.slice(fam.length + 1) : undefined;
     const classes = classesOfInstance(font.designspace?.instances?.find((/** @type {{ id: string }} */ r) => r.id === inst.instanceId)?.extra);
+    if (classes.left.length) notes.add(`The instance ${inst.styleName ?? inst.name ?? ''} loses a class that is no number a .glyphs file can hold: ${classes.left.join(', ')}.`);
     return {
-      ...classes.fields,
-      customParameters: classes.customParameters.length ? classes.customParameters : undefined,
       axesValues: axes.length ? axes.map((a) => r5(inst.location?.[a.tag] ?? 0)) : undefined,
+      customParameters: classes.customParameters.length ? classes.customParameters : undefined,
       isBold: /bold/.test(style) ? 1 : undefined,
       isItalic: /italic/.test(style) ? 1 : undefined,
       linkStyle,
       name: inst.styleName,
       properties: prop.length ? prop : undefined,
+      ...classes.fields,
     };
   }));
   instances.push(...variableSettings(font, axes, notes));
