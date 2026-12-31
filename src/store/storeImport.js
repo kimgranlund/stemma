@@ -128,7 +128,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     /** @type {string | null} */
     let from = null;
     for (const entry of await rootFS.children('trash')) {
-      if (!entry.startsWith(`${id}-`)) continue;
+      if (!entry.startsWith(`${id}-`) || !/^\d+\/$/.test(entry.slice(id.length + 1))) continue; // `<id>-1` can be another project's id
       for (const dir of await copiesIn(`trash/${entry.slice(0, -1)}`, id)) {
         const copy = await originalsIn(rootFS, dir, { into: false });
         if (copy.names.size) copies.push(copy);

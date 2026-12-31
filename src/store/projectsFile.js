@@ -50,10 +50,10 @@ export async function writeProjects(projects, read, { most = MOST } = {}) {
     try {
       const out = await read(was);
       if (out.root == null) throw new Error('It is no longer in this browser');
-      for (const d of out.tree.values()) size += d.length;
-      if (size > most) break;
       ({ bytes } = await zipProject(out, was));
+      for (const d of out.tree.values()) size += d.length; // only of one that goes along
     } catch (err) { missing.push({ id: was, name, why: reasonOf(err) }); continue; }
+    if (size > most) break;
     const id = isFolderId(was) ? was : ulid(), file = `projects/${entries.length + 1}.stemma.zip`;
     if (id !== was) renamed.push({ id, name, was });
     entries.push({ id, name, file, sha256: await sha256Hex(bytes) });
@@ -68,7 +68,7 @@ export async function writeProjects(projects, read, { most = MOST } = {}) {
 
 /** The index of a file of projects, checked: a file that breaks one of its rules is refused whole. @param {Uint8Array | undefined} bytes @returns {{ projects: Entry[], missing: Left[] }} */
 function readIndex(bytes) {
-  const refuse = (/** @type {string} */ why) => new Error(`${why}. Nothing was imported, and the projects in this browser are as they were. Unpack the file: each .stemma.zip in its projects folder opens on its own`);
+  const refuse = (/** @type {string} */ why) => new Error(`${why}. Nothing was imported, and the projects in this browser are as they were. Unpack the file: each .stemma.zip in its projects folder opens on its own. One with the id of a project here takes its place, and the one here goes to the trash`);
   /** @type {Record<string, unknown>} */
   let index;
   try { index = JSON.parse(toText(bytes) ?? ''); } catch { throw refuse(`${INDEX} in this file cannot be read`); }

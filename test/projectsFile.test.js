@@ -118,8 +118,8 @@ test('a project that cannot be read, one past the limits and one that another ta
   assert.deepEqual(back?.missing, r.missing);
   assert.deepEqual(names(back?.brought ?? []), ['Stemma Test']);
 
-  const many = new Map(Array.from({ length: 65535 }, (_, i) => /** @type {[string, Uint8Array]} */ ([`X.stemma/${i}`, new Uint8Array(0)]))), small = { tree: await saved(), root: ROOT };
-  const w = await writeProjects([{ id: B, name: 'Many' }, { id: A, name: 'Small' }], async (id) => (id === B ? { tree: many, root: 'X.stemma' } : small));
+  const many = new Map(Array.from({ length: 65535 }, (_, i) => /** @type {[string, Uint8Array]} */ ([`X.stemma/${i}`, new Uint8Array(1)]))), small = { tree: await saved(), root: ROOT };
+  const w = await writeProjects([{ id: B, name: 'Many' }, { id: A, name: 'Small' }], async (id) => (id === B ? { tree: many, root: 'X.stemma' } : small), { most: [...small.tree.values()].reduce((n, d) => n + d.length, 0) }); // one that is not in the file does not count
   assert.deepEqual([names(w.projects), names(w.missing)], [['Small'], ['Many']]);
   assert.match(w.missing[0].why, /65,534 files.*Chrome or Edge, link a folder.*Firefox and Safari cannot/);
   // With no project to put in, there is no file.
@@ -237,7 +237,7 @@ test('a write that fails before the journal is ready leaves nothing of the proje
     const fs = failing(root, (s, d) => (fails(s, d) ? (failed = true) : stuck && failed && s.startsWith(`clear ${AT.slice(0, -1)}`)));
     const r = await storeOn(fs).importProjects({ bytes });
     assert.deepEqual([names(r?.failed ?? []), names(r?.brought ?? [])], [['Stemma Test'], ['Two']], what);
-    assert.match(r?.failed[0].why ?? '', stuck ? /disk full.*Part of it is left/ : /disk full.*Nothing of it is left here/, what);
+    assert.match(r?.failed[0].why ?? '', stuck ? /disk full.*Part of it is left.*the next import or Free storage takes away.*Then import the file again$/ : /disk full.*Nothing of it is left here/, what);
     if (!stuck) assert.deepEqual(of(root, A), {}, what);
     assert.deepEqual(names(await storeOn(root).list()), ['Two'], `${what}, removal ${stuck ? 'fails' : 'works'}`);
     assert.equal((await storeOn(root).importProjects({ bytes }))?.brought.length, 1, what);
@@ -338,6 +338,7 @@ test('a project that cannot come out of the file is named with the reason, and t
   const d = await storeOn(root0).importProjects({ bytes: damagedZip });
   assert.deepEqual([names(d?.failed ?? []), names(d?.brought ?? [])], [['Stemma Test'], ['Two']]);
   assert.match(d?.failed[0].why ?? '', /damaged/);
+  assert.deepEqual(of(root0, A), {});
   for (const [words, change] of broken) {
     const root = createMemoryFS(), r = await storeOn(root).importProjects({ bytes: await changed(bytes, change) });
     assert.deepEqual([names(r?.failed ?? []), names(r?.brought ?? [])], [['Stemma Test'], ['Two']], String(words));
@@ -435,4 +436,51 @@ test('a save over a project that was brought keeps what it would lose of that on
   assert.equal((await store.importProjects({ bytes: await fileOf({ [A]: theirs }) }))?.brought.length, 1);
   const r = await store.save({ font });
   assert.ok([...root.files].some(([p, d]) => p.startsWith(`${AT}${ROOT}/originals/`) && dec(d).includes('6OO')), JSON.stringify(r.originals));
+});
+
+test('a project whose name is no text goes out under its id, and the file comes back', async () => {
+  const files = await saved(), manifest = JSON.parse(dec(files.get(`${ROOT}/stemma.json`)));
+  for (const name of [7, true, ['x'], { a: 1 }]) {
+    const odd = new Map([...files, [`${ROOT}/stemma.json`, enc(JSON.stringify({ ...manifest, name }))]]), root = createMemoryFS();
+    const r = await storeOn(root).importProjects({ bytes: await fileOf({ [A]: odd, [B]: await saved(B, 'Two') }) });
+    assert.deepEqual(names(r?.brought ?? []), [A, 'Two']);
+    assert.deepEqual(of(root, A), await handed(inStore({ [A]: odd }), A));
+  }
+});
+
+test('with no Web Locks, what a failed write leaves and a project that is here get the way that works', async () => {
+  const files = await saved(), other = new Map([...files, [`${ROOT}/more.txt`, enc('more')]]), bytes = await fileOf({ [A]: files });
+  const zip = /** @type {Uint8Array} */ ((await unzipTree(bytes)).get('projects/1.stemma.zip'));
+  const root = createMemoryFS();
+  let failed = false;
+  const fs = failing(root, (s) => (s.endsWith('/n.glif') && s.startsWith('write') ? (failed = true) : failed && s.startsWith('clear ')));
+  const r = await createProjectStore(fs, { locks: null }).importProjects({ bytes }), why = r?.failed[0].why ?? '';
+  assert.match(why, /Part of it is left here, which is no project\. .*open the project's own \.stemma\.zip$/);
+  assert.doesNotMatch(why, /import the file again|Free storage/);
+  const store = createProjectStore(root, { locks: null });
+  assert.equal((await store.importProjects({ bytes }))?.failed.length, 1, 'an import again does not help');
+  await store.importZip({ bytes: zip });
+  assert.equal((await store.importProjects({ bytes }))?.same.length, 1);
+  // One that is here in another version: the zip takes its place, and it is in the trash.
+  const root2 = inStore({ [A]: other }), store2 = createProjectStore(root2, { locks: null });
+  assert.match((await store2.importProjects({ bytes }))?.failed[0].why ?? '', /takes the place of the one here, which goes to the trash$/);
+  await store2.importZip({ bytes: zip });
+  assert.equal((await store2.list()).length, 1);
+  assert.ok([...root2.files.keys()].some((p) => p.startsWith(`trash/${A}-`) && p.endsWith('/more.txt')));
+});
+
+test('a project here that cannot be read is kept, and an id that is no text in the file\'s own missing is left out', async () => {
+  const files = await saved(), cut = new Map([...files, [`${ROOT}/cache/journal.jsonl`, enc('{"begin":1,"files":["../../x"],"remove":[]}\n{"ready":true}\n')]]), root = inStore({ [A]: cut }), before = of(root, A);
+  const bytes = await changed(await fileOf({ [A]: files }), (i) => { i.missing = [{ id: 7, name: 'Gone', why: 'no' }]; }), r = await storeOn(root).importProjects({ bytes });
+  assert.deepEqual([names(r?.kept ?? []), r?.same, r?.missing], [['Stemma Test'], [], [{ id: null, name: 'Gone', why: 'no' }]]);
+  assert.deepEqual(of(root, A), before);
+});
+
+test('a project under the id of another with -1 behind it gives that one nothing from the trash', async () => {
+  const files = await saved(), root = createMemoryFS(), store = storeOn(root), next = `${A}-1`;
+  const theirs = new Map([...files, [`${ROOT}/stemma.json`, enc(JSON.stringify({ ...JSON.parse(dec(files.get(`${ROOT}/stemma.json`))), id: undefined }))], [`${ROOT}/originals/01KC6YT7AGQ7FDMNS9NPY36HPA.json`, enc(JSON.stringify({ version: 1, id: '01KC6YT7AGQ7FDMNS9NPY36HPA', t: '2025-12-11T15:00:02Z', from: null, files: [], places: [], morePlaces: 0, settled: [] }))]]);
+  assert.equal((await store.importProjects({ bytes: await fileOf({ [next]: theirs }) }))?.brought[0].id, next);
+  await store.remove({ projectId: next });
+  await store.importZip({ bytes: await zipTree(files) });
+  assert.deepEqual(Object.keys(of(root, A)).filter((p) => p.includes('/originals/')), []);
 });

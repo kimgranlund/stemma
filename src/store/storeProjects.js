@@ -21,10 +21,10 @@ class NotBrought extends Error {}
 /**
  * Write a project that is not here, whatever a cut import or save left in its folder: no project until the journal that
  * puts every stemma.json in place is ready, and a whole one from then on. Returns what to say of one that its next open
- * finishes, or null.
- * @param {ProjectFS & { removeTree: (path: string) => Promise<void> }} fs @param {{ tree: Tree, root: string }} project
+ * finishes, or null. clears: whether the next import and Free storage may remove what is left here, which needs Web Locks.
+ * @param {ProjectFS & { removeTree: (path: string) => Promise<void> }} fs @param {{ tree: Tree, root: string }} project @param {boolean} clears
  */
-async function writeNew(fs, { tree, root }) {
+async function writeNew(fs, { tree, root }, clears) {
   const isManifest = (/** @type {string} */ p) => basename(p) === 'stemma.json';
   /** @type {Batch} */
   const batch = { landed: false };
@@ -42,7 +42,8 @@ async function writeNew(fs, { tree, root }) {
       try { await fs.remove(join(root, JOURNAL)); } catch { throw new NotBrought(`It could not be written to the end (${reasonOf(err)}), and it may be here whole. Import the file again, which tells`); }
     }
     const cleared = await fs.removeTree('').then(() => true, () => false);
-    throw new NotBrought(`It could not be written (${reasonOf(err)}). ${cleared ? 'Nothing of it is left here' : 'Part of it is left here, which is no project and which the next import or Free storage takes away'}. Make room and import the file again`);
+    const left = cleared ? 'Nothing of it is left here' : `Part of it is left here, which is no project${clears ? ' and which the next import or Free storage takes away' : ''}`;
+    throw new NotBrought(`It could not be written (${reasonOf(err)}). ${left}. If this browser is out of room, make some. Then ${cleared || clears ? 'import the file again' : 'unpack the file and open the project\'s own .stemma.zip'}`);
   }
 }
 
@@ -84,18 +85,17 @@ export function projectsFile({ projectFS, list, ifFree, outgoing, noProject, dro
       const brought = /** @type {(Named & { note: string | null })[]} */ ([]), same = /** @type {Named[]} */ ([]), kept = /** @type {Named[]} */ ([]), failed = /** @type {Left[]} */ ([]);
       for (const { id, name, open } of file.projects) {
         const one = async () => {
-          const fs = projectFS(id), paths = await fs.list();
-          const project = await open();
+          const project = await open(), fs = projectFS(id), paths = await fs.list(); // listed last: with no Web Locks another tab may be writing
           if (!await noProject(id, paths)) {
             const here = await (ifFree ? outgoingTree(fs) : outgoing(id)).catch(() => null);
             if (here && isSame(here.tree, project.tree)) same.push({ id, name });
             else if (ifFree) kept.push({ id, name });
-            else throw new NotBrought('This browser has a project under the same id, and it cannot tell whether another tab is writing it, so that one was left as it is. To have the one in the file too, unpack the file and open its .stemma.zip');
+            else throw new NotBrought('This browser has a project under the same id, and it cannot tell whether another tab is writing it, so that one was left as it is. To take the one from the file, unpack the file and open its .stemma.zip: it takes the place of the one here, which goes to the trash');
             return;
           }
           if (!ifFree && paths.length) throw new NotBrought('Part of a project is here under the same id, and this browser cannot tell whether another tab is writing it, so it was left as it is. Unpack the file and open the project\'s own .stemma.zip');
           drop(id);
-          brought.push({ id, name, note: await writeNew(fs, project) });
+          brought.push({ id, name, note: await writeNew(fs, project, !!ifFree) });
         };
         try {
           if (!ifFree) await one();

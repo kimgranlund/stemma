@@ -199,8 +199,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   /** Run fn under a project's lock unless another tab holds it; says whether it ran. null with no Web Locks. @type {((id: string, fn: () => Promise<void>) => Promise<boolean>) | null} */
   const ifFree = locks ? (id, fn) => locks.request(lockName(id), { ifAvailable: true }, async (/** @type {unknown} */ lock) => { if (lock) await fn(); return !!lock; }) : null;
 
-  /** Forget what this store remembers of a project that is written anew. @param {string} id */
-  const drop = (id) => { if (held?.id === id) held = null; opens.delete(id); toRecord.delete(id); ufoDirs.delete(id); };
+  /** Forget what this store remembers of the files of a project that is written anew. ufoDirs stays: it is of a font, not of the files. @param {string} id */
+  const drop = (id) => { if (held?.id === id) held = null; opens.delete(id); toRecord.delete(id); };
 
   /** Every project in the store (list below). */
   async function projects() {
@@ -214,6 +214,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       if (root == null) continue;
       let name = id;
       try { name = JSON.parse(await manifestText(fs, root)).name ?? id; } catch { /* unreadable manifest */ }
+      if (typeof name !== 'string') name = id; // a manifest made by hand
       out.push({ id, name, root });
     }
     return out;
