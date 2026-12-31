@@ -18,7 +18,7 @@ const inTrash = async (/** @type {any} */ root) => [...new Set((await root.list(
 /** The font on disk, read by a store of its own. */
 const onDisk = async (/** @type {any} */ root, /** @type {string} */ projectId) => (await createProjectStore(createMemoryFS(root.files), { locks: null }).load({ projectId })).font;
 
-/** A project saved here after a zip of it was made, n 40 wider in it; cut: the zip is of a save that stopped, whose journal is ready. */
+/** A project saved here after a zip of it was made, n 40 wider in it. replace: the answer that opens the zip in its place; cut: the zip is of a save that stopped, whose journal is ready. */
 async function here({ cut = false } = {}) {
   const root = createMemoryFS(), store = createProjectStore(root, { locks: null });
   const { projectId } = await store.save({ font: createSampleFont() });
@@ -34,25 +34,26 @@ async function here({ cut = false } = {}) {
   const tree = new Map(files.map(([p, d]) => [p.slice(`projects/${projectId}/`.length), d]));
   const { font } = await store.load({ projectId });
   await store.save({ font: wider(font, 40) });
-  return { root, projectId, tree, bytes: await zipTree(tree) };
+  const bytes = await zipTree(tree), { seen } = /** @type {any} */ (await store.importZip({ bytes })).here;
+  return { root, projectId, tree, bytes, replace: /** @type {string} */ (seen) };
 }
 
 for (const deferCopy of [false, true]) for (const cut of [false, true]) {
   test(`a save of another tab during an open lands on the new files${deferCopy ? ', written after the answer' : ''}${cut ? ', with a journal in the file' : ''}`, async () => {
     // The save asks for the lock at each step the open takes on storage, one step in each round.
     const steps = /** @type {string[]} */ ([]);
-    { const { root, bytes } = await here({ cut }); await createProjectStore(stopping(root, Infinity, steps), { locks: null }).importZip({ bytes }); }
+    { const { root, bytes, replace } = await here({ cut }); await createProjectStore(stopping(root, Infinity, steps), { locks: null }).importZip({ bytes, replace }); }
     const lost = [];
     const moves = steps.map((s, i) => [s, i]).filter(([s]) => /** @type {string} */ (s).startsWith('rename')).map(([, i]) => /** @type {number} */ (i));
     assert.ok(moves.length > 5, 'the project here goes to the trash');
     for (const at of [0, moves[1], /** @type {number} */ (moves.at(-1)), /** @type {number} */ (moves.at(-1)) + 1, /** @type {number} */ (moves.at(-1)) + 3, steps.length - 1]) {
-      const { root, projectId, bytes } = await here({ cut }), locks = tabLocks();
+      const { root, projectId, bytes, replace } = await here({ cut }), locks = tabLocks();
       const other = createProjectStore(root, { locks, remember: true });
       const { font } = await other.load({ projectId });
       /** @type {Promise<any> | null} */
       let saved = null;
       const tab = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === at) await asks(locks, () => { saved = other.save({ font: wider(font, 1000) }); }); }), { locks, deferCopy });
-      const r = await tab.importZip({ bytes });
+      const r = await tab.importZip({ bytes, replace });
       await tab.settle();
       assert.ok(saved, 'the other tab saved in the middle');
       await saved;
@@ -65,8 +66,8 @@ for (const deferCopy of [false, true]) for (const cut of [false, true]) {
 
 test('the save that a file was cut in is finished before the file is written here', async () => {
   for (const deferCopy of [false, true]) {
-    const { root, projectId, bytes } = await here({ cut: true }), store = createProjectStore(root, { locks: tabLocks(), deferCopy });
-    const { report } = await store.importZip({ bytes });
+    const { root, projectId, bytes, replace } = await here({ cut: true }), store = createProjectStore(root, { locks: tabLocks(), deferCopy });
+    const { report } = await store.importZip({ bytes, replace });
     await store.settle();
     assert.equal(report.recovered, 'finished');
     assert.deepEqual([...root.files.keys()].filter((p) => p.startsWith('projects/') && /journal\.jsonl$|\.stemma-tmp$/.test(p)), []);
@@ -74,7 +75,7 @@ test('the save that a file was cut in is finished before the file is written her
   }
 });
 
-test('a project that another tab makes while an open waits for it goes to the trash whole', async () => {
+test('a project that another tab makes while an open waits for it is asked about, and goes to the trash whole', async () => {
   const { root: from, projectId, bytes } = await here(), font = wider(await onDisk(from, projectId), 500);
   const root = createMemoryFS(), locks = tabLocks();
   const tab = createProjectStore(root, { locks });
@@ -83,7 +84,9 @@ test('a project that another tab makes while an open waits for it goes to the tr
   // The other tab writes it for the first time and holds its lock; the open starts then.
   const other = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === 0) await asks(locks, () => { opened = tab.importZip({ bytes }); }); }), { locks });
   await other.save({ font });
-  await opened;
+  const { here: made } = await /** @type {Promise<any>} */ (/** @type {unknown} */ (opened));
+  assert.deepEqual([made.id, await inTrash(root), width(await onDisk(root, projectId))], [projectId, [], width(font)], 'nothing is written before the answer');
+  await tab.importZip({ bytes, replace: made.seen });
   const [entry] = await inTrash(root);
   assert.ok(entry, 'it is in the trash');
   const kept = createMemoryFS([...root.files].filter(([p]) => p.startsWith(`trash/${entry}/`)).map(([p, d]) => [p.replace(`trash/${entry}`, `projects/${projectId}`), d]));
@@ -103,12 +106,12 @@ test('a file that does not open leaves the project here, and the trash, as they 
 
 test('an open that fails at any step on storage lets the project go: another tab saves', async () => {
   const steps = /** @type {string[]} */ ([]);
-  { const { root, bytes } = await here(); await createProjectStore(stopping(root, Infinity, steps), { locks: null }).importZip({ bytes }); }
+  { const { root, bytes, replace } = await here(); await createProjectStore(stopping(root, Infinity, steps), { locks: null }).importZip({ bytes, replace }); }
   const stuck = [];
   for (let at = 0; at < steps.length; at += 3) {
-    const { root, projectId, bytes } = await here(), locks = tabLocks();
+    const { root, projectId, bytes, replace } = await here(), locks = tabLocks();
     const font = await onDisk(root, projectId);
-    await assert.rejects(createProjectStore(stopping(root, at), { locks }).importZip({ bytes }), /stopped/);
+    await assert.rejects(createProjectStore(stopping(root, at), { locks }).importZip({ bytes, replace }), /stopped/);
     const done = createProjectStore(root, { locks }).save({ font: wider(font, 3) }).then(() => true);
     if (!await Promise.race([done, new Promise((r) => { setTimeout(r, 500, false); })])) stuck.push(steps[at]);
   }
@@ -116,11 +119,11 @@ test('an open that fails at any step on storage lets the project go: another tab
 });
 
 test('a copy that fails after the answer keeps the project until the next request writes it: another tab waits, and then saves on it', async () => {
-  const { root, projectId, bytes } = await here(), locks = tabLocks(), font = await onDisk(root, projectId);
+  const { root, projectId, bytes, replace } = await here(), locks = tabLocks(), font = await onDisk(root, projectId);
   let full = true;
   const fs = Object.assign(Object.create(root), { write: async (/** @type {string} */ p, /** @type {any} */ d) => { if (full && p.startsWith('projects/')) throw new Error('no room'); return root.write(p, d); } });
   const tab = createProjectStore(fs, { locks, deferCopy: true });
-  await tab.importZip({ bytes });
+  await tab.importZip({ bytes, replace });
   await assert.rejects(tab.settle(), /no room/);
   let done = false;
   /** @type {Promise<void> | null} */
@@ -134,9 +137,9 @@ test('a copy that fails after the answer keeps the project until the next reques
 });
 
 test('an open that cannot look into the trash lets the project go too', async () => {
-  const { root, projectId, bytes } = await here(), locks = tabLocks(), font = await onDisk(root, projectId);
+  const { root, projectId, bytes, replace } = await here(), locks = tabLocks(), font = await onDisk(root, projectId);
   const blind = Object.assign(Object.create(root), { children: async (/** @type {string} */ p) => { if (p === 'trash') throw new Error('no look'); return root.children(p); } });
-  for (const deferCopy of [false, true]) await assert.rejects(createProjectStore(blind, { locks, deferCopy }).importZip({ bytes }), /no look/);
+  for (const deferCopy of [false, true]) await assert.rejects(createProjectStore(blind, { locks, deferCopy }).importZip({ bytes, replace }), /no look/);
   const done = createProjectStore(root, { locks }).save({ font: wider(font, 3) }).then(() => true);
   assert.ok(await Promise.race([done, new Promise((r) => { setTimeout(r, 500, false); })]));
 });

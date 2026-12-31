@@ -92,6 +92,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    */
   /** @param {any} r */
   const imported = ({ known = null, brought = null, ...r }) => {
+    if (r.here) return { here: r.here }; // nothing was opened (storeImport.js, importTree), so what is held stays
     markOpening(r.projectId, r.font);
     if (brought) toRecord.set(r.projectId, { brought, root: r.font.project.dir, writing: null });
     return { ...r, base: keep(r.projectId, r.font, known ?? savedState()) };

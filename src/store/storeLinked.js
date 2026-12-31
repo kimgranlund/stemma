@@ -2,7 +2,7 @@
 // Access): only changed files are written, and a file changed on disk since the last sync is never
 // overwritten. Split from store.js.
 
-import { exportTree, isCutShort, projectRoot } from './project.js';
+import { SAVE_TOKEN, exportTree, isCutShort, projectRoot } from './project.js';
 import { ORIGINALS, nameTakenText, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
@@ -10,13 +10,15 @@ import { join, hashBytes, toText } from '../formats/filePaths.js';
 /** As much of a folder (fs.js) as a join of originals/ asks for by itself. @typedef {{ read: (path: string) => Promise<Uint8Array | null>, list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} FolderFS */
 /** Which files the project's folder had when it was last in step with the linked one, with a stamp or a hash. */
 export const LINKED_STATE = 'cache/linked.json';
+/** What a project was opened from, beside its files (openHere.js, openedFrom). */
+export const OPENED_FROM = 'cache/opened-from.json';
 /** The stamps of kept files in it, by name. @param {Record<string, string>} state */
 const stampsIn = (state) => Object.fromEntries(Object.entries(state).filter(([p]) => p.startsWith(`${ORIGINALS}/`)).map(([p, note]) => [p.slice(ORIGINALS.length + 1), note]));
 /** The entries for what a copy has in originals/ now. @param {import('./originalsJoin.js').Copy} folder @param {string[]} written */
 const stampsOf = (folder, written) => Object.fromEntries([...new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])].map((p) => [p, folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '']));
 
 /** The note of a file that the folder had under another name, before its hash: it is not written there, also when that one is gone. */
-const ELSEWHERE = 'elsewhere:';
+export const ELSEWHERE = 'elsewhere:';
 
 /**
  * Join originals/ with the linked folder's and touch nothing else there: for a word on a place and for an emptying, which no save has to bring.
@@ -120,5 +122,12 @@ export async function syncToLinked(fs, linkedFS, { remove } = {}) {
   const removed = [];
   for (const p of gone) if (!await changedSince(p)) { await guard(p); await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));
+  // The folder has every file as it is here, so an open has nothing to ask about until the next save (openHere.js, isUnsaved).
+  if (!conflicts.length && !skipped.length) {
+    const from = join(root, OPENED_FROM);
+    let was = {};
+    try { was = JSON.parse(toText(await fs.read(from)) ?? '{}'); } catch { /* a damaged record says nothing, and must not stop a sync */ }
+    await fs.write(from, JSON.stringify({ ...was, saved: toText(await fs.read(join(root, SAVE_TOKEN))) }));
+  }
   return { written, conflicts, skipped, removed, restored, spoiled, emptied };
 }

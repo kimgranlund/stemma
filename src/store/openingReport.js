@@ -37,3 +37,37 @@ export function problemLine({ glyph, file, problem }) {
 export function openedMessage({ opened, from, notes, problems }) {
   return [`Opened ${opened} from ${from}`, ...notes, ...problems.map(problemLine)].join(' · ');
 }
+
+/**
+ * The project that is in the way of an open (openHere.js). name: null where its stemma.json does not say. seen: names what was compared, so
+ * that an answer to the question is one to what is there. times: when each of the two was last edited, in milliseconds.
+ * differs: how many glyphs and other files are not the same, or null where the project here could not be read.
+ * @typedef {{ name: string | null, seen: string, times: { here: number | null, file: number | null }, differs: { glyphs: number, files: number } | null }} InTheWay
+ */
+
+/** The same, with its id. @typedef {InTheWay & { id: string }} ProjectHere */
+
+/** @param {number} n @param {string} one */
+const count = (n, one) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+
+/** What is not the same in the two, as a sentence. @param {ProjectHere['differs']} differs */
+function differsText(differs) {
+  if (!differs) return 'The one here could not be read, so the two were not compared.';
+  const { glyphs, files } = differs, parts = [glyphs && count(glyphs, 'glyph'), files && count(files, glyphs ? 'other file' : 'file')].filter(Boolean);
+  return `${parts.join(' and ')} ${glyphs + files === 1 ? 'differs' : 'differ'}.`;
+}
+
+/**
+ * The question before an open takes the place of a project that may have work the file does not have (#1349).
+ * @param {ProjectHere} here @param {string} from the name of the file or folder @param {(at: number) => string} [when] a time in words
+ */
+export function replaceQuestion({ name, times, differs }, from, when = (at) => new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })) {
+  return [
+    `The ${name ?? 'project'} in this browser is not the same as the one in ${from}. ${differsText(differs)} It may have work that ${from} does not have.`,
+    [times.here !== null && `Last edit here: ${when(times.here)}.`, times.file !== null && `In ${from}: ${when(times.file)}.`].filter(Boolean).join(' '),
+    'Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first.',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** What a caller that asks nothing says of the same. @param {ProjectHere} here @param {string} from */
+export const notOpenedText = ({ name, differs }, from) => `${from} was not opened: this browser has ${name ?? 'the same project'} already, and it may have work that ${from} does not have. ${differsText(differs)} It is as it was. Export it, or delete it if you do not need it, then open ${from} again.`;

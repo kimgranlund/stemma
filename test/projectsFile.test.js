@@ -12,6 +12,7 @@ import { createProjectStore } from '../src/store/store.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
 import { fakeWorker, page } from './fixtures/storePage.js';
 import { stopping, tabLocks } from './support/stopping.js';
+import { replacing } from './support/replacing.js';
 
 /** @typedef {ReturnType<typeof createMemoryFS>} MemoryFS */
 /** @typedef {Iterable<[string, Uint8Array]>} Files */
@@ -20,8 +21,10 @@ const A = '01KC6YT7AGQ7FDMNS9NPY36HPT', B = '01KC6YT7AGQ7FDMNS9NPY36HPV', ROOT =
 const enc = (/** @type {string} */ t) => new TextEncoder().encode(t), dec = (/** @type {Uint8Array | null | undefined} */ d) => new TextDecoder().decode(d ?? undefined);
 /** Files as text, to compare. @param {Files} files */
 const shown = (files) => Object.fromEntries([...files].map(([p, d]) => [p, dec(d)]).sort(([a], [b]) => (a < b ? -1 : 1)));
-/** The files of one project in a store, as text. @param {MemoryFS} root @param {string} id */
-const of = (root, id) => shown([...root.files].filter(([p]) => p.startsWith(`projects/${id}/`)).map(([p, d]) => [p.slice(`projects/${id}/`.length), d]));
+/** The record of what a project was opened from (src/store/openHere.js), which every way in writes beside the files. @param {string} p */
+const isRecord = (p) => p.endsWith('/cache/opened-from.json');
+/** The files of one project in a store, as text, without that record. @param {MemoryFS} root @param {string} id */
+const of = (root, id) => shown([...root.files].filter(([p]) => p.startsWith(`projects/${id}/`) && !isRecord(p)).map(([p, d]) => [p.slice(`projects/${id}/`.length), d]));
 /** What a project of a store hands over, as text. @param {MemoryFS} root @param {string} id */
 const handed = async (root, id) => shown((await outgoingTree(createMemoryFS([...root.files].filter(([p]) => p.startsWith(`projects/${id}/`)).map(([p, d]) => [p.slice(`projects/${id}/`.length), d])))).tree);
 const names = (/** @type {{ name: string }[]} */ list) => list.map((p) => p.name);
@@ -463,8 +466,8 @@ test('with no Web Locks, what a failed write leaves and a project that is here g
   assert.equal((await store.importProjects({ bytes }))?.same.length, 1);
   // One that is here in another version: the zip takes its place, and it is in the trash.
   const root2 = inStore({ [A]: other }), store2 = createProjectStore(root2, { locks: null });
-  assert.match((await store2.importProjects({ bytes }))?.failed[0].why ?? '', /takes the place of the one here, which goes to the trash$/);
-  await store2.importZip({ bytes: zip });
+  assert.match((await store2.importProjects({ bytes }))?.failed[0].why ?? '', /takes the place of the one here, and Stemma asks first where that could lose work$/);
+  await replacing(store2.importZip, { bytes: zip });
   assert.equal((await store2.list()).length, 1);
   assert.ok([...root2.files.keys()].some((p) => p.startsWith(`trash/${A}-`) && p.endsWith('/more.txt')));
 });
@@ -472,15 +475,15 @@ test('with no Web Locks, what a failed write leaves and a project that is here g
 test('the way to take the one from the file says what its own zip does to the projects here, with Web Locks and without', async () => {
   const files = await saved(), withId = (/** @type {string | undefined} */ id) => new Map([...files, [`${ROOT}/stemma.json`, enc(JSON.stringify({ ...JSON.parse(dec(files.get(`${ROOT}/stemma.json`))), id }))]]);
   for (const [folder, id, words, left] of /** @type {[string, string | undefined, RegExp, string[]][]} */ ([
-    [A, A, /it takes the place of the one here, which goes to the trash$/, [B]],
+    [A, A, /it takes the place of the one here, and Stemma asks first where that could lose work$/, [B]],
     ['my-font.v1', 'my-font.v1', /it opens beside the one here$/, ['my-font.v1', B]],
     [A, undefined, /it opens beside the one here$/, [A, B]],
-    [A, B, new RegExp(`it opens under another id, ${B}, and a project here with that id goes to the trash$`), [A]],
+    [A, B, new RegExp(`it opens under another id, ${B}, where it takes the place of a project that is here, and Stemma asks first where that could lose work$`), [A]],
   ])) for (const locks of [tabLocks(), null]) {
     const bytes = await fileOf({ [folder]: withId(id) }), root = inStore({ [folder]: new Map([...withId(id), [`${ROOT}/more.txt`, enc('more')]]), [B]: await saved(B, 'Two') }), store = createProjectStore(root, { locks });
     const r = await store.importProjects({ bytes });
     assert.match((locks ? r?.kept[0].way : r?.failed[0].why) ?? '', words);
-    await store.importZip({ bytes: /** @type {Uint8Array} */ ((await unzipTree(bytes)).get('projects/1.stemma.zip')) });
+    await replacing(store.importZip, { bytes: /** @type {Uint8Array} */ ((await unzipTree(bytes)).get('projects/1.stemma.zip')) }, { asks: id === A || id === B });
     // Those that were here and still are, as they were.
     assert.deepEqual((await store.list()).map((p) => p.id).filter((p) => [folder, B].includes(p) && (`more.txt` in Object.fromEntries(Object.keys(of(root, p)).map((f) => [f.split('/').pop(), 1])) || p === B && id !== B)).sort(), left.sort());
   }

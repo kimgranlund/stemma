@@ -164,6 +164,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `numerals.test.js` | Labelled numeral extraction (#791), from measured pages to revision-bound observations. |
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
 | `onePlace.test.js` | Layers of a glyph that sit at one place (#934; docs/design/masters-and-axes.md): the glyph blends nowhere, and so does no composite that places it. |
+| `openAsks.test.js` | An open asks before it takes the place of a project here that may have work the file does not have (src/store/openHere.js, #1349). |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `openHold.test.js` | Opening a zip or a folder of a project that is here already (src/store/storeImport.js, #1349): one hold of the project's lock from the look whether it is here to the last file … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
@@ -321,6 +322,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `problemKinds.js` | One problem of each kind an open finds, made by changing the files of a saved project: for the tests of the save's notice (test/savedAsRead.test.js) and of the places of a problem … |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
+| `replacing.js` | An open over a project that is here with other work asks first (src/store/openHere.js); this gives the answer yes. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |
 | `stopping.js` | A file system that stops part way, for the tests of a save or an import that was cut short, and the locks of several tabs. |
 | `tempDirs.js` | Temporary folders that a test removes when it ends, also when it fails: `const dir = await tempDir('stemma-ci-')`. |

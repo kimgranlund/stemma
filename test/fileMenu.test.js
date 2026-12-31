@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { runCommand } from '../src/agent/cli.js';
 import { createSession } from '../src/agent/session.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -266,4 +267,41 @@ test('the Open window writes a project\'s id as text, never as markup (#1322)', 
   await row.onclick(); await settled();
   for (const at of ['project', 'delete', 'download']) assert.ok(list.innerHTML.includes(`data-${at}="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"`), at);
   assert.doesNotMatch(list.innerHTML, /<img/);
+});
+
+test('a file that would put away work saved here is asked about, by every button: a no changes nothing, a yes opens it (#1349)', async (t) => {
+  const store = createProjectStore(createMemoryFS()), { projectId } = await store.save({ font: createSampleFont() });
+  const { bytes } = await store.exportZip({ projectId }), f = { name: 'Exp.stemma.zip', arrayBuffer: async () => bytes.slice().buffer };
+  const picked = [...await unzipTree(bytes)].map(([p, d]) => ({ name: p, webkitRelativePath: `fonts/${p}`, arrayBuffer: async () => d.slice().buffer }));
+  const asked = /** @type {string[]} */ ([]), said = /** @type {string[]} */ ([]), failed = /** @type {any[]} */ ([]);
+  let yes = (/** @type {string} */ _m) => true;
+  /** @type {Promise<any> | null} */
+  let other = null; // what another tab does, which every later request waits for
+  globals(t, { window: Object.assign(new EventTarget(), { confirm: (/** @type {string} */ m) => { asked.push(m); return yes(m); } }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf({ request: async (/** @type {any[]} */ ...a) => { await other; return (/** @type {any} */ (store)).request(...a); } }) });
+  t.mock.method(console, 'info', () => {});
+  const el = fakeElement(), session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el, onStatus: (m) => said.push(m), onFailed: (x) => failed.push(x) });
+  t.after(() => menu.dispose());
+  const width = () => /** @type {any} */ (session.font).glyphs.n.layers['m-light'].width;
+  const pick = (/** @type {string} */ act) => el.querySelector(`[data-act="${act}"]`).onchange({ target: { files: act === 'dir-input' ? picked : [f], value: 'x' } });
+  await pick('zip-input');
+  assert.deepEqual([asked, width()], [[], 560], 'the same files: no question');
+  for (const act of ['zip-input', 'glyphs-input', 'dir-input']) {
+    await runCommand(session, 'edit setWidth width=640 --glyph n');
+    await el.querySelector('[data-act="save"]').onclick();
+    await runCommand(session, 'edit setWidth width=650 --glyph n');
+    const { font } = session;
+    asked.length = 0; yes = () => false;
+    await pick(act);
+    assert.equal(asked.length, 1, act);
+    assert.match(asked[0], act === 'dir-input' ? /is not the same as the one in fonts\. / : /^The Stemma Test in this browser is not the same as the one in Exp\.stemma\.zip\. 1 glyph and \d+ other files differ\./);
+    assert.ok(session.font === font && width() === 650, act);
+    assert.equal(said.at(-1), 'Not opened. Stemma Test in this browser is as it was.');
+    assert.deepEqual(failed, [], 'a no is no problem to report');
+    // Another tab saves while the question is on screen: it comes again.
+    asked.length = 0;
+    yes = () => { if (asked.length === 1) other = store.load({ projectId }).then((/** @type {any} */ r) => store.save({ font: { ...r.font, familyName: `Mine ${act}` } })); return true; };
+    await pick(act);
+    assert.deepEqual([asked.length, width()], [2, 560], act);
+  }
 });
