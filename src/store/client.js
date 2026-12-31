@@ -192,10 +192,11 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     readCollection: (args) => call('readCollection', args),
     writeCollection: (args) => call('writeCollection', args),
     readFiles: (args) => call('readFiles', args),
-    importZip: async (args) => holds(await call('importZip', args)),
+    // One that answers here opened nothing (openHere.js), so the worker still holds the font it held.
+    importZip: async (args) => { const r = await call('importZip', args); return r?.here ? r : holds(r); },
     importGlyphs: async (args) => holds(await call('importGlyphs', args)),
     importFont,
-    importFiles: async (args) => holds(await call('importFiles', args)),
+    importFiles: async (args) => { const r = await call('importFiles', args); return r?.here ? r : holds(r); },
     recordImport: (args) => call('recordImport', args),
     sayOfPlaces: (/** @type {object} */ args) => call('sayOfPlaces', args),
     joinLinked: (/** @type {object} */ args) => call('joinLinked', args),

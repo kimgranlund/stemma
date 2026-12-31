@@ -613,7 +613,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     if (!there.has('stemma.json')) throw new Error(`${target} no longer holds a stemma.json`);
     noteFiles();
     const rejected = state.log.filter((/** @type {any} */ e) => e.tool === 'commit' && e.rejected && fileOf.has(e.proposal)).map((/** @type {any} */ e) => `proposals/${fileOf.get(e.proposal)}.json`);
-    const again = await openFolder({ files: folderFiles, handle: disk, name: disk.name, discard: true, keepHandles: true, closedProposals: rejected.filter((p) => there.has(p)) });
+    const again = await openFolder({ files: folderFiles, handle: disk, name: disk.name, discard: true, replace: 'any', keepHandles: true, closedProposals: rejected.filter((p) => there.has(p)) });
     onReread(again.problems);
     // Proposals this session had not written to the folder: lost with a refused save, so rebuilt here.
     const unsaved = await files.reopenProposals(records.filter(([p]) => !there.has(p) && !(p in baseline)));

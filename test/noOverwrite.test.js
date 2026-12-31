@@ -14,6 +14,7 @@ import { openHost } from '../bin/host.mjs';
 import { craftedFont } from './fixtures/craftedFont.js';
 import { dirHandle } from './fixtures/dirHandle.js';
 import { page } from './fixtures/storePage.js';
+import { replacing } from './support/replacing.js';
 
 const text = (/** @type {any} */ d) => new TextDecoder().decode(d);
 const bytes = (/** @type {string} */ t) => new TextEncoder().encode(t);
@@ -291,8 +292,8 @@ test('which folders are the masters\' own is asked anew when the project comes i
     files.push(['StemmaTest.stemma/sources/StemmaTest-Black.ufo/features.fea', bytes('# mine\n')]);
     if (zip) {
       const other = createMemoryFS(files.map(([f, d]) => [`projects/${p.id}/${f}`, d]));
-      await p.files.openZip({ bytes: (await createProjectStore(other, { locks: null }).exportZip({ projectId: p.id })).bytes });
-    } else await p.files.openFiles({ files });
+      await replacing(p.files.openZip, { bytes: (await createProjectStore(other, { locks: null }).exportZip({ projectId: p.id })).bytes });
+    } else await replacing(p.files.openFiles, { files });
     widen(p, 'n', 901);
     await p.files.save();
     const ufos = new Set([...p.fs.files.keys()].filter((f) => f.startsWith(p.sources)).map((f) => /[^/]*\.ufo/.exec(f)?.[0]).filter(Boolean));
@@ -314,7 +315,7 @@ async function blackGone() {
 
 test('a folder a master had before the project came in again, or was opened again, is somebody else\'s', async () => {
   const p = await blackGone();
-  await p.files.openFiles({ files: p.before });
+  await replacing(p.files.openFiles, { files: p.before });
   add(p);
   await p.files.save();
   assert.equal(p.theirs(), 'theirs', 'imported');
@@ -333,7 +334,7 @@ test('a folder a master had before the project came in again, or was opened agai
 test('a save of the font from before an import, answered after it, says nothing of the imported one\'s folders', async () => {
   const p = await blackGone();
   const old = p.session.font;
-  await p.files.openFiles({ files: p.before });
+  await replacing(p.files.openFiles, { files: p.before });
   await p.client.save({ font: old }); // as one that waited its turn behind the import
   const n = `${p.sources}StemmaTest-Black.ufo/glyphs/n.glif`;
   p.fs.files.set(n, bytes('theirs'));

@@ -23,6 +23,7 @@ import { createModelTools } from '../src/tools/modelTools.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 import { losses } from './support/firstSave.js';
 import { KINDS, LIGHT, MORE, listing, openBroken, richFont } from './support/problemKinds.js';
+import { replacing } from './support/replacing.js';
 
 const ROOT = 'StemmaTest.stemma', N = `${LIGHT}glyphs/n.glif`;
 const enc = (/** @type {string} */ t) => new TextEncoder().encode(t);
@@ -141,7 +142,7 @@ test('the same project brought in again by another tab is another copy: what a l
   const root = createMemoryFS(), store = createProjectStore(root, { remember: true, locks: null }), tree = await files({});
   const first = await store.importFiles({ files: [...tree] });
   await store.save({ font: wider(first.font) });
-  await createProjectStore(root, { locks: null }).importFiles({ files: [...tree].map(([p, d]) => [p, p.endsWith(N) ? enc(COMMENT(/** @type {string} */ (dec(d)))) : d]) });
+  await replacing(createProjectStore(root, { locks: null }).importFiles, { files: [...tree].map(([p, d]) => [p, p.endsWith(N) ? enc(COMMENT(/** @type {string} */ (dec(d)))) : d]) });
   assert.equal((await store.save({ font: wider(first.font, 'o') })).originals?.files, 1);
 });
 
@@ -392,7 +393,7 @@ test('pins changed after they were read lose nothing, and a kept file that is wh
 
   const root = createMemoryFS(), before = await files({ [N]: COMMENT });
   for (const width of [777, 778]) { // the second time the file is as it was again, and loses the same
-    const store = createProjectStore(root, { locks: null }), { font, projectId } = await store.importFiles({ files: [...before] });
+    const store = createProjectStore(root, { locks: null }), { font, projectId } = await replacing(store.importFiles, { files: [...before] }, { asks: width === 778 });
     const { write } = root, wrote = /** @type {string[]} */ ([]); // the second import took the kept file over from the trash
     root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (/originals\/[0-9a-f]{64}/.test(p)) wrote.push(p); return write.call(root, p, d); };
     const { originals: kept } = await store.save({ font: wider(font, 'n', width) });

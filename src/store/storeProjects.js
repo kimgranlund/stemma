@@ -1,9 +1,11 @@
 // The store's two methods for the file of all projects (projectsFile.js): every project out, and those that are not
 // here yet back in. Nothing that is here is written over (docs/design/stemma-project-folder.md, "All projects in one file").
 
-import { basename, join, toText } from '../formats/filePaths.js';
-import { eachFile } from './fs.js';
+import { basename, join, toBytes, toText } from '../formats/filePaths.js';
+import { createMemoryFS, eachFile } from './fs.js';
 import { JOURNAL, outgoingTree, writeBatch } from './project.js';
+import { comparedFiles, openedFrom } from './openHere.js';
+import { OPENED_FROM } from './storeLinked.js';
 import { INDEX, readProjects, reasonOf, writeProjects } from './projectsFile.js';
 import { isProjectId } from './storeImport.js';
 /** @import { ProjectFS, Batch } from './project.js' */
@@ -24,8 +26,8 @@ function byItself({ tree, root }, id) {
   /** @type {unknown} */
   let own;
   try { own = JSON.parse(toText(tree.get(join(root, 'stemma.json'))) ?? '').id; } catch { /* it opens under a new one */ }
-  return `To take the one from the file, unpack the file and open its .stemma.zip: ${!isProjectId(own) ? 'it opens beside the one here' : own === id ? 'it takes the place of the one here, which goes to the trash'
-    : `it opens under another id, ${own}, and a project here with that id goes to the trash`}`;
+  return `To take the one from the file, unpack the file and open its .stemma.zip: ${!isProjectId(own) ? 'it opens beside the one here' : own === id ? 'it takes the place of the one here, and Stemma asks first where that could lose work'
+    : `it opens under another id, ${own}, where it takes the place of a project that is here, and Stemma asks first where that could lose work`}`;
 }
 
 /** A failure with the words to say of it. */
@@ -37,7 +39,10 @@ class NotBrought extends Error {}
  * finishes, or null. clears: whether the next import and Free storage may remove what is left here, which needs Web Locks.
  * @param {ProjectFS & { removeTree: (path: string) => Promise<void> }} fs @param {{ tree: Tree, root: string }} project @param {boolean} clears
  */
-async function writeNew(fs, { tree, root }, clears) {
+async function writeNew(fs, { tree: brought, root }, clears) {
+  // With the record that an open writes, so that a later open knows whether anything changed here since (openHere.js).
+  const files = await comparedFiles(createMemoryFS(brought, { copies: false })).then((r) => r.files, () => null);
+  const tree = files ? new Map([...brought, /** @type {[string, Uint8Array]} */ ([join(root, OPENED_FROM), toBytes(openedFrom(null, files))])]) : brought;
   const isManifest = (/** @type {string} */ p) => basename(p) === 'stemma.json';
   /** @type {Batch} */
   const batch = { landed: false };

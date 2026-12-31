@@ -17,6 +17,7 @@ import { unzipTree, zipTree } from '../src/store/zip.js';
 import { useSurface } from '../src/surfaces/index.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 import { setup } from './support/files.js';
+import { replacing } from './support/replacing.js';
 
 const ROOT = 'StemmaTest.stemma', GLYPHS = 'sources/StemmaTest-Light.ufo/glyphs/', N = `${GLYPHS}n.glif`, O = `${GLYPHS}o.glif`;
 const enc = (/** @type {string} */ t) => new TextEncoder().encode(t), dec = (/** @type {any} */ d) => new TextDecoder().decode(d);
@@ -359,9 +360,9 @@ test('the app: an open that stops after the copy before went to the trash loses 
     const fs = createMemoryFS(before);
     let left = stop;
     for (const what of /** @type {const} */ (['write', 'rename', 'removeTree'])) { const own = /** @type {any} */ (fs)[what]; /** @type {any} */ (fs)[what] = async (/** @type {any[]} */ ...a) => { if (left-- <= 0) throw new Error('stopped'); return own(...a); }; }
-    done = await createProjectStore(fs, { locks: null }).importFiles({ files: disk, linked: true }).then(() => true, () => { stops++; return false; });
+    done = await createProjectStore(fs, { locks: null }).importFiles({ files: disk, linked: true, replace: 'any' }).then(() => true, () => { stops++; return false; });
     left = Infinity;
-    const { projectId } = await createProjectStore(fs, { locks: null }).importFiles({ files: disk, linked: true }); // the page again, and the folder opened again
+    const { projectId } = await createProjectStore(fs, { locks: null }).importFiles({ files: disk, linked: true, replace: 'any' }); // the page again, and the folder opened again
     assert.deepEqual(originals(fs.files, `projects/${projectId}/${ROOT}/originals/`), all, `after ${stop} steps`);
   }
   assert.ok(stops > disk.length, 'also between the trash and the first file of the new copy');
@@ -372,14 +373,14 @@ test('the app: a project under any folder name takes its originals over from the
   const kept = (/** @type {any} */ s, /** @type {string} */ id) => [...s.rootFS.files.keys()].filter((/** @type {string} */ p) => p.startsWith(`projects/${id}/`) && p.endsWith(name)).length;
   for (const dir of ['MyFont', 'My.Stemma', 'repo-branch', 'repo-branch/fonts/MyFont', ROOT, '']) for (const as of ['zip', 'files']) for (const how of ['again', 'deleted']) {
     const s = setup(), tree = /** @type {Tree} */ (files.map(([p, d]) => [dir ? `${dir}/${p}` : p, d]));
-    const open = async () => (as === 'zip' ? s.files.openZip({ bytes: await zipTree(new Map(tree)), name: 'F.zip', discard: true }) : s.files.openFiles({ files: tree, name: 'F', discard: true }));
+    const open = async (asks = false) => (as === 'zip' ? replacing(s.files.openZip, { bytes: await zipTree(new Map(tree)), name: 'F.zip', discard: true }, { asks }) : replacing(s.files.openFiles, { files: tree, name: 'F', discard: true }, { asks }));
     const { projectId } = await open(), what = `${dir} ${as} ${how}`;
     await s.run('edit setWidth width=640 -- Wider');
     await s.run('save');
     assert.equal(kept(s, projectId), 1, what);
     if (how === 'deleted') await s.store.remove({ projectId });
     const inTrash = () => JSON.stringify([...s.rootFS.files].filter(([p]) => p.startsWith('trash/') && p.includes('/originals/')).map(([p, d]) => [p.slice(p.indexOf('/originals/')), dec(d)]).sort());
-    const before = inTrash(), opened = await open();
+    const before = inTrash(), opened = await open(how === 'again');
     assert.equal(kept(s, projectId), 1, what);
     if (how === 'deleted') { assert.equal(inTrash(), before, 'nothing is written there'); assert.ok(before.length > 9); }
     assert.deepEqual(opened.notes.filter((/** @type {string} */ n) => /originals/.test(n)), how === 'deleted' ? ['1 file in originals/ came back from the trash, with a copy of this project that had been deleted']

@@ -23,7 +23,7 @@ import { sectionNamed } from './imageSections.js';
 import { sectionFile } from './sectionImage.js';
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
-import { openedMessage } from '../store/openingReport.js';
+import { openedMessage, replaceQuestion } from '../store/openingReport.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
 import { quoteWord } from '../core/words.js';
@@ -250,6 +250,24 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return r;
   }
 
+  /**
+   * Open files from this computer, and ask before that puts away work saved here that they do not have (#1349). A no opens
+   * nothing. The one here is looked at again after a yes, so where another tab saved it meanwhile the question comes again.
+   * @template T @param {(req: never) => Promise<T>} open files.openFiles, openZip or openGlyphs @param {Record<string, unknown>} req @param {string} from the name of the file or folder
+   */
+  async function openAsking(open, req, from) {
+    /** @type {string | null} */
+    let replace = null;
+    for (;;) {
+      try { return await open(/** @type {never} */ ({ ...req, discard: true, replace })); } catch (err) {
+        const { here } = /** @type {{ here?: import('../store/openingReport.js').ProjectHere }} */ (err);
+        if (!here) throw err;
+        if (!window.confirm(replaceQuestion(here, from))) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
+        replace = here.seen;
+      }
+    }
+  }
+
   /** Actions under way, and those of them that open a font. */
   let running = 0, landing = 0;
   /** What the Open window says while an action runs. */
@@ -279,10 +297,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       refreshProjects();
       showState();
       return r;
-    } catch (err) {
+    } catch (thrown) {
+      const err = /** @type {Error & { side?: string, declined?: boolean }} */ (thrown);
       // A cancelled picker is the page's AbortError; a worker's refusal named AbortError is still a failure.
       if (openDialog.open) q('open-said').textContent = '';
-      if (err.name !== 'AbortError' || err.side === 'worker') {
+      if (err.declined) status(err.message);
+      else if (err.name !== 'AbortError' || err.side === 'worker') {
         status(err.message);
         if (failure) onFailed({ action: failure.action, file: typeof failure.file === 'function' ? failure.file() : failure.file, error: err });
       }
@@ -412,11 +432,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       const handle = await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' });
       folder = handle.name;
       // A .stemma folder stays linked: saves go back to it. A plain UFO folder is copied, never written.
-      return noted(files.openFiles({ files: await readDirectoryHandle(handle), handle, discard: true }), () => `# opened the folder ${handle.name} from disk (not replayed)`);
+      return noted(openAsking(files.openFiles, { files: await readDirectoryHandle(handle), handle }, handle.name), () => `# opened the folder ${handle.name} from disk (not replayed)`);
     }, openedMsg, opening(() => folder));
   };
   q('dir-input').onchange = async (e) => {
-    await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg, opening(() => e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder'));
+    await run(async () => noted(openAsking(files.openFiles, { files: await readFileList(e.target.files) }, e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder'), () => '# opened a folder from disk (not replayed)'), openedMsg, opening(() => e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder'));
     e.target.value = '';
   };
   // The theme rows are radios (APG menuitemradio, as the View menu's rows are checkboxes): the one checked is the theme
@@ -441,7 +461,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('open-zip').onclick = () => { closeMenus(); if (confirmDiscard()) q('zip-input').click(); };
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];
-    if (f) await run(async () => noted(files.openZip({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
+    if (f) await run(async () => noted(openAsking(files.openZip, { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }, f.name), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
     e.target.value = '';
   };
   q('open-glyphs').onclick = () => { closeMenus(); if (confirmDiscard()) q('glyphs-input').click(); };
@@ -449,7 +469,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const f = e.target.files[0];
     // A zipped .glyphspackage opens like any zip: the store finds the package in it.
     const open = f && /\.zip$/i.test(f.name) ? files.openZip : files.openGlyphs;
-    if (f) await run(async () => noted(open({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
+    if (f) await run(async () => noted(openAsking(open, { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }, f.name), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
     e.target.value = '';
   };
   q('open-font').onclick = () => { closeMenus(); if (confirmDiscard()) q('font-input').click(); };

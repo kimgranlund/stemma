@@ -9,6 +9,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { hidePlaces } from './places.js';
+import { notOpenedText } from './openingReport.js';
 import { stuckText } from './originalsJoin.js';
 import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
@@ -236,6 +237,9 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     }
   }
 
+  /** An open that would put work away and has no answer yet. @param {import('./openingReport.js').ProjectHere} here @param {string} from */
+  const inThePlace = (here, from) => Object.assign(new Error(notOpenedText(here, from)), { here });
+
   /**
    * Open a project saved in this browser, by id or name.
    * @param {{ project?: string, discard?: boolean }} [options]
@@ -254,13 +258,15 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
    * Files from a picked folder. A picked .stemma folder with a handle stays linked. keepHandles: the same
    * folder read again (the Node host, after it changed on disk), so $p handles go on counting; then
    * closedProposals names the proposal files this session closed that are still in the folder, which are
-   * not rebuilt and go with the next save.
+   * not rebuilt and go with the next save. replace: the answer where a project here may have work the folder does not have
+   * (openHere.js); without it such an open throws with here, and nothing changed.
    */
-  async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false, closedProposals = [] }) {
+  async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false, closedProposals = [], replace = null }) {
     refuseUnsaved(discard, 'open');
-    const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
+    const isProject = !!handle && files.some(([p]) => p === 'stemma.json'), from = name ?? /** @type {{ name: string } | null} */ (handle)?.name ?? null;
     const ticket = ++requested;
-    const r = await store.importFiles({ files, linked: isProject, name: name ?? handle?.name ?? null });
+    const r = await store.importFiles({ files, linked: isProject, name: from, replace });
+    if (r.here) throw inThePlace(r.here, from ?? 'the folder');
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
     return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
   }
@@ -281,10 +287,12 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     return broughtIn(ticket, imported, name);
   }
 
-  async function openZip({ bytes, name = null, discard = false }) {
+  /** A zip of a project, of UFOs or of a .glyphspackage. replace: as openFiles has it. */
+  async function openZip({ bytes, name = null, discard = false, replace = null }) {
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
-    const imported = await store.importZip({ bytes, name });
+    const imported = await store.importZip({ bytes, name, replace });
+    if (imported.here) throw inThePlace(imported.here, name ?? 'the zip');
     return broughtIn(ticket, imported, name ?? 'a zip');
   }
 

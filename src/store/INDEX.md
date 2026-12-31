@@ -30,6 +30,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `masterIds.js` | A master's id as the font has it. |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `olderCheckpoint.js` | What a restore does with intermediate and smart layers when the checkpoint was made before they were kept (version 3, #1032). |
+| `openHere.js` | What an open would put away: whether the project here has work that the file brought in its place does not have (docs/design/stemma-project-folder.md, "Opening a project that is … |
 | `openingReport.js` | What an open found, in words: the line for one problem, and the app's whole message. |
 | `originals.js` | What a save would lose of the files on disk, kept in the project's originals/ folder (docs/design/originals.md). |
 | `originalsJoin.js` | Two or more copies of a project's originals/ folder made one (docs/design/originals.md, "The folder"): the store's and the linked folder's at each sync (storeLinked.js), and an … |
