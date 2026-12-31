@@ -5,6 +5,9 @@ import { lostQuadratic } from '../src/core/quadratic.js';
 import { runsAsSteps } from '../src/core/runs.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { commitAt } from '../src/canvas/editPlace.js';
+import { editPlace } from '../src/core/editPlace.js';
+import { QuadraticRefusal } from '../src/core/registry.js';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { polygonsOf } from '../src/reference/raster.js';
@@ -354,6 +357,24 @@ test('changing the type of a node beside a curve goes through where rounding lea
   assert.deepEqual(light(s).paths[0].points.slice(4).map(({ x, y }) => [x, y]), [[497, -68], [600, 200], [0, 300]]);
   // Two units off the line turns the handle by more than rounding takes back.
   assert.throws(() => alone(beside('corner', -135), 'setNodeType', { ids: ['n2'], type: 'smooth' }, { closed: true }), /s\d is a quadratic curve/);
+});
+
+test('a drag let go after another glyph came into view is refused in every master, whichever has the curve', () => {
+  const stem = (more) => [{ id: 'p1', closed: true, points: [N('n1', 0, 0), N('n2', 0, 400, { nodeType: 'tangent' }), H('h1', 0, 500), H('h2', 100, 600), N('n3', 200, 600, more), N('n4', 200, 0)] }];
+  const step = [{ op: 'moveNodes', args: { ids: ['n1'], dx: 10, dy: 0 } }];
+  for (const [here, there] of [[Q, {}], [{}, Q], [Q, Q], [{}, {}]]) {
+    const s = sessionWith(stem(here), { bold: stem(there) });
+    s.canvas.setGlyph('n'); s.canvas.setAllMasters(true);
+    const at = editPlace(s), was = JSON.stringify(s.font.glyphs.n), steps = s.state.undoStack.length;
+    s.canvas.setGlyph('o');
+    if (here === Q || there === Q) {
+      assert.throws(() => commitAt(s, at, step, 'Move'), QuadraticRefusal);
+      assert.deepEqual([JSON.stringify(s.font.glyphs.n), s.state.undoStack.length], [was, steps]);
+    } else {
+      commitAt(s, at, step, 'Move');
+      assert.deepEqual(['m-light', 'm-bold'].map((m) => s.font.glyphs.n.layers[m].paths[0].points[0].x), [10, 10]);
+    }
+  }
 });
 
 test('a refusal says which layer has the curve when it is not the one in view, and names paths only where that helps', () => {

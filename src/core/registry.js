@@ -112,7 +112,6 @@ export class QuadraticRefusal extends OperationError {
   /** @param {string} op @param {string} segment @param {{ next?: string, where?: string }} [more] next: what to do instead; where: the layer that has it, when it is not the one in view */
   constructor(op, segment, { next, where } = {}) {
     super(op, [`${segment} is a quadratic curve${where ? ` in ${where}` : ''}, which Stemma keeps as it is and does not edit, so nothing was changed${next ? `; ${next}` : ''}`]);
-    this.name = 'QuadraticRefusal';
     this.segment = segment;
     this.next = next;
   }
