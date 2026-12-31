@@ -114,7 +114,6 @@ async function run(browser, scheme) {
   check(await page.textContent('#chat [data-question="$q3"] [role="status"]') === 'Not now', `${scheme}: a refused answer says why in the card`);
   await page.click('#chat [data-question="$q3"] [data-choice="1"]');
   await page.waitForTimeout(150);
-  check(await page.locator('[data-chat-newest]').isHidden(), `${scheme}: a press on a choice leaves the chat at its end`);
   check(await page.evaluate(() => stemma.session.state.questions.get('$q3').answer?.choice) === 2, `${scheme}: one click on a plain question's choice answers it`);
   check(/^Answer to \$q3 \(Which corner\?\): 2\. The right one$/.test(await said()), `${scheme}: the click's answer goes to the agent ("${await said()}")`);
   check(await page.inputValue('#chat form.composer textarea') === 'a draft of mine', `${scheme}: the composer's draft is left alone`);

@@ -7,7 +7,7 @@
 export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
 
 /** What unfolds in the feed on a press: a summary, a trace and a long line of one. */
-const UNFOLDS = 'summary, .trace-summary, .trace-line.long';
+const UNFOLDS = 'summary, .trace-summary, .long .trace-line';
 
 /**
  * onAdded: hears of each element added to the feed, whoever added it.

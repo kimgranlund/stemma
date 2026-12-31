@@ -32,6 +32,8 @@ async function reading(browser, check) {
     pieces(turnEvents([{ type: 'text', text }])),
     pieces(turnEvents([{ type: 'text', text: 'Another line of the answer.\n\n'.repeat(60) }])),
     pieces(turnEvents([{ type: 'text', text: 'A short one.\n\n'.repeat(30) }])),
+    turnEvents([{ type: 'tool_use', id: 't2', name: 'edit', input: { steps: [{ op: 'setWidth', args: { width: 620 } }], why: 'Wider, since the letter looked narrow beside the o. '.repeat(12) } }], { stopReason: 'tool_use' }),
+    turnEvents([{ type: 'text', text: 'Done.' }]),
   ];
   /** Each text in pieces of four letters. @param {any[]} events */
   function pieces(events) {
@@ -112,6 +114,27 @@ async function reading(browser, check) {
   await log.hover();
   for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -1); await page.waitForTimeout(17); }
   check((await place()).left > 5 && await newest.isVisible(), `a slow scroll up leaves the end: ${JSON.stringify(await place())}`);
+  // A trace in view near the end: its long line, and the trace itself once folded, unfold and the feed does not
+  // go to its end. Chromium keeps the line under the trace in its place, so the feed's own place may change.
+  await send('wider');
+  await log.getByText('Done.', { exact: true }).waitFor();
+  await idle();
+  const toEnd = () => page.locator('[data-chat-newest]').evaluate((el) => el.click()), press = (/** @type {string} */ part) => log.locator(part).last().evaluate((el) => el.click());
+  for (const part of ['.trace-step.long .trace-line', '.trace-summary']) {
+    if (part === '.trace-summary') await press(part); // folded first
+    await toEnd();
+    await page.waitForTimeout(100);
+    const at = await place();
+    await press(part);
+    await page.waitForTimeout(100);
+    const then = await place();
+    check(at.left < 2 && then.left > 5, `${part} unfolds and the feed does not go to its end: ${JSON.stringify([at, then])}`);
+  }
+  // Any other press, as on a card's button that sends, leaves the feed following the line it brings.
+  await toEnd();
+  await log.evaluate((el) => { el.querySelector('.user').click(); el.append(Object.assign(document.createElement('div'), { style: 'height: 300px; flex: none' })); });
+  await page.waitForTimeout(100);
+  check((await place()).left < 2, `a line that a press brings is followed: ${JSON.stringify(await place())}`);
   // What the reader opens at the end of the feed stays where they are.
   await newest.click();
   await log.evaluate((el) => { const d = document.createElement('details'); d.innerHTML = '<summary>More</summary><div style="height: 900px"></div>'; el.append(d); });
