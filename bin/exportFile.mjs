@@ -83,15 +83,16 @@ export function exportWriter({ disk, out, ci, replace }) {
       const atSource = place === from?.path;
       const no = (/** @type {string} */ why) => new Error(`export ${format}: ${name} is already in ${dir}, and ${why}, so nothing was written over. Give another folder (--out, where stemma is started), or give that ${there?.isDirectory() ? 'folder' : 'file'} another name.`);
       if (there?.isDirectory()) throw no('it is a folder');
+      const digest = await textDigest(`${place} ${await digestOf(/** @type {Uint8Array<ArrayBuffer>} */ (bytes))}`);
       if (there) {
         const old = await readFile(path).then((b) => digestOf(new Uint8Array(b)), () => { throw no('it cannot be read'); });
         const was = await textDigest(`${place} ${old}`);
         if (!mine.has(was) && !says.digests.includes(was)) {
+          if (was === digest) return path; // it holds these bytes already, and may be the source: not written, and not taken for ours
           if (atSource || old === from?.digest || await imported(old)) throw no('it is the font this project was made from, or is in its place');
           if (!ci && isSource(format)) throw no('the project has no record of writing it as it is now (an export is kept on record in this copy of the project alone, in its cache/)');
         }
       }
-      const digest = await textDigest(`${place} ${await digestOf(/** @type {Uint8Array<ArrayBuffer>} */ (bytes))}`);
       mine.add(digest);
       // Before the file: a stop between the two leaves a digest of nothing, and not a file that nobody knows.
       if (!ci && (isSource(format) || atSource)) await keep({ ...says, digests: [...says.digests.filter((d) => d !== digest), digest] });

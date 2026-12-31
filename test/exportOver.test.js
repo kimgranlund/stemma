@@ -78,6 +78,7 @@ test('an exported file that somebody changed since is kept, and so is one of ano
   const go = () => run('P.stemma', '--out', 'out', '-e', 'export glyphs');
   assert.equal(go().status, 0);
   const ours = await read('out/Brackets.glyphs');
+  assert.equal(run('P.stemma', '-e', wide(690), '-e', 'save').status, 0); // so that no later export has the same bytes
   await writeFile(join(dir, 'out/Brackets.glyphs'), `${ours}\n`);
   const no = go();
   assert.equal(no.status, 1);
@@ -106,7 +107,7 @@ test('where the list cannot be written the export goes ahead, and the next one o
   await mkdir(join(dir, LIST)); // a folder of that name refuses the write for everybody, root too
   const go = () => run('P.stemma', '--out', 'out', '-e', 'export glyphs');
   assert.equal(run('P.stemma', '--out', 'out', '-e', 'export glyphs', '-e', wide(700), '-e', 'export glyphs').status, 0, 'what the run itself wrote it knows');
-  assert.match(go().stderr, NOT_OURS);
+  assert.match(run('P.stemma', '--out', 'out', '-e', wide(720), '-e', 'export glyphs').stderr, NOT_OURS);
 });
 
 test('a refused accept leaves the export open, and it goes through when the file is out of the way', async () => {
@@ -142,11 +143,13 @@ test('a folder of builds is filled again, a zip of fonts too, and only the font 
   const single = (await readdir(join(dir, 'dist'))).find((f) => f.endsWith('.otf'));
   assert.ok(single);
   await mkdir(join(dir, 'home'));
-  await copyFile(join(dir, 'dist', single), join(dir, 'home', single));
-  assert.equal(run('O.stemma', '--from', `home/${single}`, '--out', 'fresh', '-e', 'export otf').status, 0);
+  await copyFile(join(dir, 'dist', single), join(dir, 'home/source.otf'));
+  assert.equal(run('O.stemma', '--from', 'home/source.otf', '--out', 'fresh', '-e', 'export otf').status, 0);
   const built = await readdir(join(dir, 'fresh'));
   assert.equal(run('O.stemma', '--out', 'fresh', '-e', 'export otf').status, 0);
-  await rename(join(dir, 'home', single), join(dir, 'home', built[0]));
+  await writeFile(join(dir, 'home', built[0]), 'built by something else');
+  assert.equal(run('O.stemma', '--out', 'home', '-e', 'export otf').status, 0, 'a font beside the original is no original');
+  await rename(join(dir, 'home/source.otf'), join(dir, 'home', built[0]));
   const source = await read(`home/${built[0]}`);
   for (const ci of [[], ['--ci']]) assert.match(run('O.stemma', ...ci, '--out', 'home', '-e', 'export otf').stderr, /it is the font this project was made from, or is in its place/);
   assert.deepEqual(await read(`home/${built[0]}`), source);
@@ -157,6 +160,11 @@ test('a folder of builds is filled again, a zip of fonts too, and only the font 
 
 test('a CI run keeps the original too, fills its own folder again, and writes no list', async () => {
   const { dir, run, read, font } = await project();
+  await rename(join(dir, 'Brackets.glyphs'), join(dir, 'aside'));
+  assert.equal(run('P.stemma', '-e', 'export glyphs').status, 0);
+  assert.equal(run('P.stemma', '-e', wide(690), '-e', 'save').status, 0);
+  assert.equal(run('P.stemma', '--ci', '-e', 'export glyphs').status, 0, 'CI knows what the shell wrote where the original was');
+  await rename(join(dir, 'aside'), join(dir, 'Brackets.glyphs'));
   const list = await read(LIST);
   assert.match(run('P.stemma', '--ci', '--out', '.', '-e', 'export glyphs').stderr, MADE_FROM);
   assert.deepEqual(await read('Brackets.glyphs'), font);
@@ -192,6 +200,7 @@ test('the source is known by its bytes where it was moved to, and what is export
   assert.deepEqual(await read(`dist/${zip}`), source, 'the case this test is about');
   await mkdir(join(dir, 'archive'));
   await rename(join(dir, 'theirs', zip), join(dir, 'archive', zip));
+  assert.equal(run('Z.stemma', '--out', 'archive', '-e', 'export zip').status, 0, 'the same bytes: nothing to write, and that does not make the file ours');
   assert.match(go('archive', wide(700)).stderr, /it is the font this project was made from/);
   assert.match(run('Z.stemma', '--ci', '--out', 'archive', '-e', 'export zip').stderr, /it is the font this project was made from/);
   assert.deepEqual(await read(`archive/${zip}`), source);
