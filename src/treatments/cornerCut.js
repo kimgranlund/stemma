@@ -15,6 +15,7 @@ import {
   sub, add, scale, norm, dot, cross, dist, cubicTAtArc, cubicLength, cubicAt, cubicDerivative, signedTurn, unitTangentIn, unitTangentOut, round1 as round,
 } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
+import { quadraticSide } from '../core/quadratic.js';
 import { measureLayer } from '../measure/index.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
 
@@ -48,7 +49,8 @@ function sidesAt(layer, nodeId) {
   if (!hit || hit.point.kind !== 'node') return `${nodeId} is not a node on this outline`;
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return `${nodeId} is the end of an open path, not a corner`;
-  if (incoming.type === 'quadratic' || outgoing.type === 'quadratic') return `${nodeId} has a quadratic side, which is read and kept but not edited; convert the path to cubic first`;
+  const kept = quadraticSide(nodeId, hit.path, [incoming, outgoing]);
+  if (kept) return kept;
   const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
   const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   const lenIn = segLength(incoming, cin), lenOut = segLength(outgoing, cout);

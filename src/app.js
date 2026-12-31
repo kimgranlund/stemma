@@ -71,7 +71,7 @@ const preview = previewConfig(document); // null unless this is a static preview
 
 // The problems buffer comes first, so the worker pool and anything that fails while booting reports into it.
 const diagnostics = createDiagnostics();
-installGlobalCapture(diagnostics, window);
+installGlobalCapture(diagnostics, window, (message) => { statusMsg = message; updateStatus(); });
 
 let pool = null;
 try {

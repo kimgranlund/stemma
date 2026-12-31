@@ -39,6 +39,7 @@ export function register(registry) {
 
   registry.define({
     name: 'setSidebearings',
+    quadratic: 'moves',
     namespace: 'metrics',
     summary: 'Set the left sidebearing, the right one, or both. Setting the left moves the outline and keeps the right; setting the right changes the width.',
     args: {

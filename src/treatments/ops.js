@@ -218,7 +218,7 @@ export function register(registry) {
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
       if (r.skipped.length) {
         const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');
-        ctx.fail(`cannot bake ${list}: its target is no longer on the outline, or is ambiguous. Undo the edit that removed it, attach it again at the crossing or node meant, remove it with detachTreatment ids=${r.skipped.map((s) => s.id).join(',')}, or bake only the others with ids`);
+        ctx.fail(`cannot bake ${list}, so nothing was changed. If an edit removed its target, undo that edit or attach it again at the crossing or node meant; otherwise remove it with detachTreatment ids=${r.skipped.map((s) => s.id).join(',')}, or bake only the others with ids`);
       }
       for (const k of Object.keys(layer)) delete layer[k];
       Object.assign(layer, r.layer);

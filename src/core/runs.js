@@ -10,9 +10,10 @@
 // of selected segments is an open run, walked across the start seam of a closed
 // path, and separate chains stay separate. A selected handle whose segment is
 // not selected, or a node with no selected segment, is refused with a reason:
-// copy never guesses what was meant.
+// copy never guesses what was meant. A quadratic curve of two or more handles is refused too: addPath makes cubics.
 
 import { segmentsOf, nodeIndices, masterOfTarget, targetLabel, layerInView, sourceTargets, masterById } from './model.js';
+import { isQuadratic } from './quadratic.js';
 /** @import { Point, Layer, Glyph, Font } from './types.js' */
 
 /** A point as addPath takes it: x, y and its type ('o' for a handle). @typedef {[number, number, string]} RunPoint */
@@ -39,6 +40,8 @@ function extractRuns(layer, selection) {
     const segs = segmentsOf(path);
     const picked = segs.map((s) => sel.has(P[s.start].id) && sel.has(P[s.end].id));
     for (let k = 0; k < segs.length; k++) if (picked[k]) for (const i of [segs[k].start, ...segs[k].handles, segs[k].end]) covered.add(P[i].id);
+    const curve = segs.find((s, k) => picked[k] && s.handles.length > 1 && isQuadratic(path, s));
+    if (curve) return { error: `${curve.id} is a quadratic curve, which a copy would change, so nothing was copied; select the rest without it` };
     const nodes = nodeIndices(path);
     if (path.closed && nodes.length && nodes.every((i) => sel.has(P[i].id))) {
       runs.push({ path: path.id, closed: true, points: P.map(row) });

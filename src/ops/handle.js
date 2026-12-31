@@ -3,6 +3,7 @@
 import { S } from '../core/schema.js';
 import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, dist, lerp, tunni } from '../core/geometry.js';
+import { isQuadratic } from '../core/quadratic.js';
 import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, setHandleLength, snap45, solveG2 } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -10,6 +11,7 @@ import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, setHandleL
 export function register(registry) {
   registry.define({
     name: 'moveHandle',
+    quadratic: 'moves',
     namespace: 'handle',
     summary: 'Move a handle to x, y (or by dx, dy). The node constraint then fixes the opposite handle: smooth rotates it to stay collinear, keeping its length.',
     args: {
@@ -126,6 +128,8 @@ export function register(registry) {
         const { path, index } = mustPoint(layer, id, ctx);
         if (path.points[index].kind !== 'handle') { ctx.warn('notAHandle', `${id} is a node`, [id]); continue; }
         const own = handleOwner(path, index);
+        if (!own) return path.points.every((p) => p.kind === 'handle') ? ctx.keepsQuadratic(path.id) : ctx.fail(`${id} belongs to no segment`);
+        if (isQuadratic(path, own.seg)) return ctx.keepsQuadratic(own.seg.id);
         Object.assign(path.points[index], { x: path.points[own.nodeIndex].x, y: path.points[own.nodeIndex].y });
         const [a, b] = own.seg.handles.map((k) => path.points[k]);
         const [s, e] = [path.points[own.seg.start], path.points[own.seg.end]];
@@ -157,6 +161,7 @@ export function register(registry) {
       const { incoming, outgoing } = segmentsAtNode(path, index);
       const seg = side === 'in' ? incoming : outgoing;
       if (!seg) return ctx.fail(`${nodeId} has no ${side === 'in' ? 'incoming' : 'outgoing'} segment`);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       const P = path.points;
       let h;
       if (seg.type === 'line') {

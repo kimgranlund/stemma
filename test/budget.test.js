@@ -539,3 +539,19 @@ test('a point put in from the canvas costs the same under 40 proposals on 2,000 
   inside(t, 'an insert under 40 open proposals on 2,000 glyphs', under, 60);
   assert.ok(under / alone < 3, `40 proposals cost ${(under / alone).toFixed(1)} times what none do`);
 });
+
+// Every layer operation is followed by a look at the quadratic curves of the layer (#1335), so a drag pays for it on each frame.
+test('a drag frame on a glyph of 480 points with quadratic curves looks them all up inside the budget', (t) => {
+  const ring = (/** @type {boolean} */ mark) => {
+    const layer = makeLayer('ring', 'm1', 1000, [{ closed: true, points: Array.from({ length: 480 }, (_, i) => {
+      const a = (i / 480) * Math.PI * 2;
+      return [500 + 400 * Math.cos(a), 400 + 400 * Math.sin(a), ...(i % 3 ? ['o'] : [])];
+    }) }]);
+    if (mark) for (const p of layer.paths[0].points) if (p.kind === 'node') p.ufoType = 'qcurve';
+    return layer;
+  };
+  // The operation itself is timed here, which the frames above leave out.
+  const drag = (/** @type {any} */ layer) => medianFrame((/** @type {number} */ i) => ({ op: 'moveNodes', args: { ids: [layer.paths[0].points[0].id], dx: i % 2 ? -1 : 1, dy: 0 } }), (/** @type {any} */ step) => { layer = registry.apply(layer, step).layer; });
+  t.diagnostic(`the same drag on cubics took ${drag(ring(false)).toFixed(2)} ms`);
+  inside(t, 'a drag beside 160 quadratic curves', drag(ring(true)));
+});

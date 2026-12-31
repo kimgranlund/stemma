@@ -40,6 +40,7 @@
     "problemIds.js",
     "projectFields.js",
     "proposedOn.js",
+    "quadratic.js",
     "redrawShown.js",
     "registry.js",
     "runs.js",

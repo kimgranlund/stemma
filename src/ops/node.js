@@ -7,6 +7,7 @@ import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
 } from './util.js';
 import { splitSegmentAt, replaceBetween } from '../core/pathEdit.js';
+import { isQuadratic } from '../core/quadratic.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Cubic, Layer } from '../core/types.js' */
 
@@ -32,7 +33,7 @@ export function register(registry) {
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (seg.type === 'quadratic') return ctx.fail('quadratic segments are read and preserved but not editable in v1');
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (t == null) return ctx.fail(`segment ${segment} has no extremum on that axis`);
       if (t <= 0 || t >= 1) return ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
@@ -69,6 +70,7 @@ export function register(registry) {
     },
     run(layer, { segment, axis = 'any', at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
       const extrema = extremaOn(c, axis);
@@ -87,6 +89,7 @@ export function register(registry) {
 
   registry.define({
     name: 'deleteNodes',
+    quadratic: 'withPath',
     namespace: 'node',
     summary: 'Delete nodes, keep the path closed and refit one curve through the removed span (least squares on 32 samples).',
     args: { type: 'object', properties: { ids: S.ids }, required: ['ids'], additionalProperties: false },
@@ -179,6 +182,7 @@ export function register(registry) {
 
   registry.define({
     name: 'moveNodes',
+    quadratic: 'moves',
     namespace: 'node',
     summary: 'Move points by dx, dy. Nodes carry their handles unless keepHandles is false; a selected handle moves once.',
     args: moveArgs,
@@ -190,6 +194,7 @@ export function register(registry) {
 
   registry.define({
     name: 'nudgeNodes',
+    quadratic: 'moves',
     aliases: ['nudge'],
     namespace: 'node',
     summary: 'Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.',
@@ -267,6 +272,7 @@ export function register(registry) {
 
   registry.define({
     name: 'alignPoints',
+    quadratic: 'moves',
     namespace: 'node',
     summary: 'Align points on one axis to their mean position.',
     args: { type: 'object', properties: { ids: S.ids, axis: { enum: ['x', 'y'] } }, required: ['ids', 'axis'], additionalProperties: false },

@@ -3,6 +3,7 @@
 
 import { runStepsOnGlyph } from '../core/compose.js';
 import { layerInView, sourceTargets } from '../core/model.js';
+import { QuadraticRefusal } from '../core/registry.js';
 import { editPlace, nameAt, samePlace } from '../core/editPlace.js';
 
 /**
@@ -36,7 +37,10 @@ export function commitAt(session, at, steps, label) {
   if (!layerInView(glyph, at.master)) return null;
   // All masters as the gesture has it: each source that can take the step, where the scope "all" would refuse one that cannot.
   const takes = (/** @type {{ op: string, args: Record<string, any> }} */ step, /** @type {string} */ master) => {
-    try { runStepsOnGlyph(session.registry, glyph, master, [step], { allMasters: false, env: { font }, blend: 'font' }); return true; } catch { return false; }
+    try { runStepsOnGlyph(session.registry, glyph, master, [step], { allMasters: false, env: { font }, blend: 'font' }); return true; } catch (err) {
+      if (err instanceof QuadraticRefusal) throw err; // refused in every master, as with the place in view
+      return false;
+    }
   };
   const named = steps.flatMap((step) => {
     const masters = s.allMasters ? sourceTargets(glyph).filter((master) => takes(step, master)) : [];

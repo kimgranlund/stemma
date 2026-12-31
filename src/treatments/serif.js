@@ -23,6 +23,7 @@
 import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId, unitsPerEmOf } from '../core/model.js';
 import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
+import { quadraticSide } from '../core/quadratic.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
 
 const SIDES = ['both', 'left', 'right', 'above', 'below'];
@@ -64,6 +65,8 @@ export function endingGeometry(layer, segId) {
   if (segs.length < 3) return { reason: `${segId} is on a path with too few segments to be a stroke` };
   const k = segs.findIndex((s) => s.end === seg.end);
   const inc = segs[(k - 1 + segs.length) % segs.length], out = segs[(k + 1) % segs.length];
+  const kept = quadraticSide(segId, path, [inc, out]);
+  if (kept) return { reason: kept };
   const cin = segmentCubic(path, inc), cout = segmentCubic(path, out);
   const tin = unitTangentIn(cin), tout = unitTangentOut(cout);
   const L = dist(A, B);

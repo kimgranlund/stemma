@@ -9,6 +9,7 @@
 // The input layer is never mutated.
 
 import { clone } from './model.js';
+import { dropBareMarks, firstQuadratic, lostQuadratic, quadraticName, settleQuadratics } from './quadratic.js';
 import { validate } from './schema.js';
 import { canonicalJSON, textHash } from './digest.js';
 
@@ -26,6 +27,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @property {string[]} [needs] the surface capabilities the op cannot run without, as "workers" or "images:all" (src/surfaces/); most need none
  * @property {'all' | 'local'} [masters]
  * @property {boolean} [strictMasters] a master where it cannot run fails the whole step, instead of being skipped
+ * @property {import('./quadratic.js').QuadraticRule} [quadratic] what the op may do with a quadratic curve (quadratic.js); without it an op that changes one is refused
  * @property {Record<string, any>} [example]
  * @property {string} [inverse]
  * @property {(string | { name: string, args?: Record<string, string> })[]} [aliases]
@@ -103,6 +105,19 @@ export class OperationError extends Error {
     this.problems = problems;
     this.example = example;
   }
+}
+
+/** An operation would change a quadratic curve, which Stemma keeps as it is. It fails the whole step, in every master (compose.js). */
+export class QuadraticRefusal extends OperationError {
+  /** @param {string} op @param {string} segment @param {{ next?: string, where?: string }} [more] next: what to do instead; where: the layer that has it, when it is not the one in view */
+  constructor(op, segment, { next, where } = {}) {
+    super(op, [`${segment} is a quadratic curve${where ? ` in ${where}` : ''}, which Stemma keeps as it is and does not edit, so nothing was changed${next ? `; ${next}` : ''}`]);
+    this.segment = segment;
+    this.next = next;
+  }
+
+  /** The same, with the layer that has the curve. @param {string} where */
+  inLayer(where) { return new QuadraticRefusal(this.op, this.segment, { next: this.next, where }); }
 }
 
 /**
@@ -205,11 +220,12 @@ export function createRegistry({ gate } = {}) {
       warnings.push({ code: 'renamed', message: `${full.name}: ${moved.map(([k, v]) => `${k} is now ${v}`).join(', ')}; the old argument name works until the next release`, ids: [], op: full.name });
       return Object.fromEntries(Object.entries(args).map(([k, v]) => [formerArgs[k] ?? k, v]));
     };
-    /** @type {(warnings: OpWarning[], env: Record<string, any> | undefined) => OpContext} */
-    const makeCtx = (warnings, env) => ({
+    /** @type {(warnings: OpWarning[], env: Record<string, any> | undefined, next?: () => string | undefined) => OpContext} */
+    const makeCtx = (warnings, env, next = () => undefined) => ({
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
       fail(message) { throw new OperationError(full.name, [message], full.example); },
+      keepsQuadratic(segment) { throw new QuadraticRefusal(full.name, segment, { next: next() }); },
     });
     // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
     // An op with no needs (most) costs nothing here.
@@ -245,7 +261,16 @@ export function createRegistry({ gate } = {}) {
         args = upgrade(args, warnings);
         check(args);
         const draft = clone(layer);
-        const info = run(draft, args, makeCtx(warnings, env)) ?? {};
+        // Naming the other paths helps where the op takes paths, got none, and one has no such curve.
+        const ctx = makeCtx(warnings, env, () => (full.args.properties?.paths && !args.paths && layer.paths.some((p) => !firstQuadratic({ paths: [p] })) ? 'name the other paths in paths' : undefined));
+        const info = run(draft, args, ctx) ?? {};
+        if (full.quadratic !== 'replaces') dropBareMarks(layer, draft);
+        // Under 'moves' a curve with a point the step names may move, and with none named every one may.
+        const moves = full.quadratic === 'moves', given = args.ids ?? (args.id ? [args.id] : null), named = moves && given ? new Set(/** @type {string[]} */ (given)) : null;
+        if (full.quadratic !== 'replaces' && (!moves || named)) settleQuadratics(layer, draft, named);
+        const lost = lostQuadratic(layer, draft, full.quadratic, named);
+        if (lost && named) throw new QuadraticRefusal(full.name, quadraticName(lost), { next: 'the move would turn its handle, so make the node between them a corner first, or move the curve\'s own points too' });
+        if (lost) ctx.keepsQuadratic(quadraticName(lost));
         return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
       };
       registered = { ...full, scope: 'layer', run, fn };

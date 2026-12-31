@@ -136,7 +136,7 @@ test('convertPathsToShadow extrudes only the paths it is given', () => {
 
 test('convertPathsToShadow refuses a TrueType curve and a shadow with no area, and changes nothing', () => {
   const tt = drawn([[[0, 0], [100, -50, 'o'], [200, 0, 'o'], [250, 100, 'o'], [200, 200], [0, 200]]]);
-  assert.throws(() => run(tt, 'o', { offset: 40 }), /TrueType/);
+  assert.throws(() => run(tt, 'o', { offset: 40 }), /is a quadratic curve/);
   // Far below a unit, the sweep less the shape is slivers only: refused rather than an empty glyph.
   assert.throws(() => run(drawn([rect(0, 0, 200, 200)]), 'o', { offset: 0.001 }), /no area/);
   assert.throws(() => run(drawn([rect(0, 0, 200, 200)]), 'o', { offset: 0.001, angle: 45 }), /no area/);

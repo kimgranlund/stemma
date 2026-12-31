@@ -152,6 +152,7 @@
  * @property {Record<string, any>} env
  * @property {(code: string, message: string, ids?: string[]) => void} warn
  * @property {(message: string) => never} fail
+ * @property {(segment: string) => never} keepsQuadratic refuses the step, in every master, since the segment is a quadratic curve
  */
 
 export {};
