@@ -27,38 +27,44 @@ Stemma opens a UFO, a folder with a designspace and its UFOs, a `.glyphs` file, 
 node stemma/bin/stemma.mjs triage FONT
 ```
 
-- **Exit 0:** it opens. "Had no Stemma glyph id" is normal for a font from elsewhere: leave it out of your answer.
+- **Exit 0:** it opens. "Had no Stemma glyph id" is normal for a font from elsewhere: leave it out of your answer. Pass on every other line, such as what was not imported or not read.
 - **Exit 1:** something in it stops it from opening. Tell the person each file and what is wrong with it, and stop.
 - **Exit 2:** Stemma does not take this kind of file, and the message says what it takes. For a `.ttf`, `.woff` or `.woff2`, ask for the font's source (UFO, designspace or `.glyphs`), or else its `.otf`. Do not convert the file yourself: that changes the curves you were asked to check.
 
 ## 3. Check it
 
-Make a project from the font in a folder of your own. The project is a copy, and the font stays as it is.
+Make a project from the font in a folder of your own. The project is a copy, and the font stays as it is. With more than one font, give each its own folder in place of `work`.
 
 ```sh
 mkdir -p work
 node stemma/bin/stemma.mjs work/font.stemma --from FONT -e 'check all' --json > work/check.json
 ```
 
-Read what it prints beside the file: that is what did not come into the copy. `--from` works once; after that, leave it out:
+It prints again what did not come into the copy, as `triage` did. `--from` works once; after that, leave it out:
 
 ```sh
 node stemma/bin/stemma.mjs work/font.stemma -e 'check all' --json > work/check.json
 ```
 
-The exit code is 0 also when there are warnings. They are in `result.warnings`, each with `glyph`, `master`, `code` and `message`. A whole font can have hundreds, so count them by code first:
+The exit code is 0 also when there are warnings. They are in `result.warnings`, each with `glyph`, `master`, `code` and `message`, and `result.glyphs` is how many glyphs were checked. It can be more than the file seems to have, since an alternate drawing of a glyph counts as a glyph. A whole font can have hundreds of warnings, so count them by code first, with the masters and the first glyphs of each:
 
 ```sh
-node -e 'const { result } = JSON.parse(require("fs").readFileSync("work/check.json", "utf8")); const by = {}; for (const w of result.warnings) (by[w.code] ??= new Set()).add(w.glyph); for (const [code, glyphs] of Object.entries(by)) console.log(code, result.warnings.filter((w) => w.code === code).length, [...glyphs].join(" "))'
+node -e 'const { result } = JSON.parse(require("fs").readFileSync("work/check.json", "utf8")); const names = (ws, key) => [...new Set(ws.map((w) => w[key]))]; console.log(result.glyphs, "glyphs checked"); for (const code of names(result.warnings, "code")) { const ws = result.warnings.filter((w) => w.code === code), glyphs = names(ws, "glyph"); console.log(code, ws.length, "in", names(ws, "master").join(", ") + ":", glyphs.length, "glyphs,", glyphs.slice(0, 20).join(" ")); }'
+```
+
+`man` says what a code means:
+
+```sh
+node stemma/bin/stemma.mjs work/font.stemma -e 'man CODE'
 ```
 
 ## 4. Explain it
 
 - Start with the answer: how many glyphs were checked, how many warnings there are, and of which kinds.
 - Say each kind once, in plain words, with what it does to the letter and the glyphs it is in. Give what stops the font from working, such as masters that do not match, before what is a matter of care.
-- A warning is something to look at, not always a fault. Say so where a designer may have meant it.
+- A warning is something to look at, not always a fault. Say so where a designer may have meant it. Stemma does not say how large a fault is: if you measured that yourself, say that you did.
 - Say what was not checked. `check all` looks at outlines. It does not judge spacing, kerning or features. From an `.otf` Stemma does not read kerning, features and hints at all.
-- No warnings means that these checks found nothing, not that the font is finished.
+- No warnings means that these checks found nothing, not that the font is finished or the shapes are right.
 
 ## 5. Propose edits, when asked
 
@@ -76,7 +82,15 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'edit addExtremes --glyph GLYPH -
 node stemma/bin/stemma.mjs work/font.stemma -e status
 ```
 
-`status` lists the open proposals as `$p1`, `$p2` and so on. Tell the person what each one changes. Accept one only after a clear yes to it, then check again:
+`status` lists the open proposals as `$p1`, `$p2` and so on. To see what one would do, accept it in a run that does not save. The proposal is still open after it:
+
+```sh
+node stemma/bin/stemma.mjs work/font.stemma -e 'accept $p1' -e 'check all'
+```
+
+Tell the person what each proposal changes and what it leaves. Some operations run in every master, also in those without a warning: `man` shows `"masters": "all"`. An edit can also silence a warning and keep an uneven shape: nodes added at the extremes do not mend a handle in the wrong place.
+
+Accept one only after a clear yes to it, and save:
 
 ```sh
 node stemma/bin/stemma.mjs work/font.stemma -e 'accept $p1' -e 'check all' -e save

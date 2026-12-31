@@ -18,7 +18,7 @@ async function bench(font, name) {
   const dir = await tempDir('stemma-outside-');
   await symlink(REPO, join(dir, 'stemma'));
   await cp(join(REPO, 'test/fixtures', font), join(dir, name), { recursive: true });
-  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', name).replaceAll('GLYPH', 'O')], { cwd: dir, encoding: 'utf8', input: '' }) };
+  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', name).replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
 }
 
 /** Each file of a folder and its bytes. @param {string} dir */
@@ -42,9 +42,12 @@ test('every command of the skill for outside agents runs as it is written, and t
   const { result } = JSON.parse(await readFile(join(dir, 'work/check.json'), 'utf8'));
   assert.deepEqual([result.glyphs, result.warnings.length > 0], [12, true]);
   assert.deepEqual(Object.keys(result.warnings[0]).sort(), ['code', 'glyph', 'master', 'message']);
-  assert.match(of('node -e'), /^handleTriangle \d+ .*\bO\b/m, 'the count names each kind, how many and the glyphs');
+  assert.match(of('node -e'), /^12 glyphs checked\nhandleTriangle \d+ in Black, BlackCondensed: 1 glyphs, O$/m, 'the count names each kind, how many, the masters and the glyphs');
+  assert.match(of('man CODE'), /"definition"/);
+  assert.match(of('man addExtremes'), /"masters": "all"/);
   assert.match(of('-e status'), /"id": "\$p1"/, 'the proposal is there in the next command');
-  assert.match(of('accept $p1'), /"saved"/);
+  const accepts = [...out].filter(([line]) => line.includes('accept $p1')).map(([, said]) => said);
+  assert.deepEqual([accepts.length, ...accepts.map((said) => said.includes('"saved"'))], [2, false, true], 'tried without a save, and still open to be accepted');
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Exp-ufo.zip']);
   assert.deepEqual(await bytes(join(dir, 'Exp')), before);
 });
