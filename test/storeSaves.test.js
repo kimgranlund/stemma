@@ -1006,3 +1006,13 @@ test('a folder where two glyphs have one glyph id opens with two, says so, and k
   assert.deepEqual(ids(back.font), first, 'the folder holds the ids the page has');
   assert.deepEqual(back.report.problems.filter((/** @type {any} */ q) => /glyph id/.test(q.problem)), []);
 });
+
+test('a font export holds the project\'s lock while it reads the files, and not while it builds', async () => {
+  const locks = sharedLocks(), store = createProjectStore(createMemoryFS(), { remember: true, locks });
+  const { projectId } = await store.save({ font: createSampleFont() }), seen = [];
+  locks.names.length = 0;
+  // The build asks for its options.
+  const options = new Proxy({}, { get: () => { seen.push(locks.held.size); } });
+  await store.exportFile({ projectId, format: 'otf', options });
+  assert.deepEqual([locks.names, seen.length > 0, Math.max(...seen)], [[`stemma-store:${projectId}`], true, 0]);
+});

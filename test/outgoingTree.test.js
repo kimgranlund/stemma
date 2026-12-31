@@ -91,7 +91,16 @@ for (const [where, other] of [['deeper', `${ROOT}/kept/Deeper.stemma`], ['as dee
   assert.equal(JSON.parse((await store.readFiles({ projectId: ID, paths: ['stemma.json.stemma-tmp'] }))[0][1]).name, 'Stemma Sans');
   // An import of that very folder finds it too, and so does the open.
   const imported = await createProjectStore(createMemoryFS(), { locks }).importFiles({ files: [...cut.files] });
+  // Linked, its baseline names the files from the project's folder, as the first sync does.
+  const root = createMemoryFS(), linked = createProjectStore(root, { locks }), brought = await linked.importFiles({ files: [...cut.files], linked: true });
+  const baseline = Object.keys(JSON.parse(dec((await linked.readFiles({ projectId: brought.projectId, paths: ['cache/linked.json'], bytes: true }))[0][1])));
+  assert.ok(baseline.includes('sources/StemmaTest-Light.ufo/glyphs/n.glif') && !baseline.some((p) => p.startsWith(`${ROOT}/`)));
   assert.deepEqual([imported.projectId, imported.font.familyName, imported.report.recovered], [ID, 'Stemma Sans', 'finished']);
+  // What a linked folder kept joins the project's own originals/.
+  const kept = 'originals/01KC6YT7AG0000000000000001.json', word = JSON.stringify({ version: 1, id: '01KC6YT7AG0000000000000001', t: '2026-12-23T00:00:00Z', from: null, files: [], places: [], morePlaces: 0, settled: [] });
+  const rootFS = inStore(cut.files);
+  await createProjectStore(rootFS, { locks }).joinLinked({ projectId: ID, linkedFS: createMemoryFS([['stemma.json', enc('{}')], [kept, enc(word)]]) });
+  assert.deepEqual([...rootFS.files.keys()].filter((p) => p.endsWith(kept)), [`${AT}${ROOT}/${kept}`]);
   const { font, report } = await store.load({ projectId: ID });
   assert.deepEqual([font.familyName, font.project.dir, report.recovered], ['Stemma Sans', ROOT, 'finished']);
 });
@@ -131,6 +140,10 @@ test('a kept file that only a cut save\'s record still names goes out with it', 
   const opts = { extraFiles: { [`originals/${fresh}.json`]: record(fresh) } }, steps = await stepsOf(had, next, opts);
   const cut = await cutAt(had, next, steps.indexOf(`rename ${at}${fresh}.json`), opts);
   assert.ok(!cut.files.has(`${at}${fresh}.json`));
+  // Names as another program may write them: the same files.
+  const loose = createMemoryFS(cut.files), journal = `${ROOT}/cache/journal.jsonl`;
+  loose.files.set(journal, enc(dec(cut.files.get(journal)).replaceAll(`"${ROOT}/`, `"${ROOT}/./`)));
+  assert.deepEqual(shown((await outgoingTree(loose)).tree), shown((await outgoingTree(cut)).tree));
   const store = createProjectStore(inStore(cut.files), { locks });
   for (const { bytes } of [await store.exportZip({ projectId: ID }), await store.exportFile({ projectId: ID })]) {
     const tree = shown(await unzipTree(bytes));
@@ -186,7 +199,7 @@ test('a sync to a linked folder waits for a cut save: nothing is written or remo
     if (!cut.files.has(`${ROOT}/cache/journal.jsonl`)) continue;
     stopped++;
     const store = createProjectStore(rootFS, { locks }), disk = createMemoryFS(linked.files);
-    await assert.rejects(store.syncLinked({ projectId: ID, linkedFS: disk }), (/** @type {any} */ e) => e.cutShort === true && /cut short, so nothing was written to the folder\. Save again/.test(e.message), steps[at]);
+    await assert.rejects(store.syncLinked({ projectId: ID, linkedFS: disk }), (/** @type {any} */ e) => e.cutShort === true && /cut short, or is still running in another tab, so nothing was written to the folder\. Save again$/.test(e.message), steps[at]);
     assert.deepEqual([shown(disk.files), shown(rootFS.files)], [state, before], steps[at]);
     if (steps[at] !== MANIFEST) continue;
     await store.save({ font: next });
@@ -221,6 +234,22 @@ test('on the page, such a sync leaves the folder behind also where the save befo
   cut = false;
   await p.files.save();
   assert.equal(p.files.dirty(), false);
+  // Another folder in its place: refused, and the one linked before lacks that save too.
+  cut = true;
+  await assert.rejects(p.files.link({ name: 'Other' }), /or is still running in another tab.*Save again, then link the folder again$/);
+  assert.deepEqual([p.files.linked?.name, p.files.dirty()], ['Desk', true]);
+});
+
+test('a picked project folder whose stemma.json is only a temp file at its top is brought in as before, and the project here stays', async () => {
+  const { files, next } = await project(), rootFS = inStore(files), store = createProjectStore(rootFS, { locks }), before = shown(rootFS.files);
+  const cut = await cutAt(files, next, (await stepsOf(files, next)).indexOf(MANIFEST));
+  const own = [...cut.files].filter(([p]) => p.startsWith(`${ROOT}/`) && !p.includes('/kept/')).map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.slice(ROOT.length + 1), p.endsWith('journal.jsonl') ? enc(dec(d).replaceAll(`${ROOT}/`, '')) : d]));
+  // Also where another such file, which no journal names, is deeper in it.
+  for (const more of [[], [/** @type {[string, Uint8Array]} */ (['kept/Other.stemma/stemma.json.stemma-tmp', enc('{}')])]]) {
+    const r = await store.importFiles({ files: [...own, ...more] });
+    assert.notEqual(r.projectId, ID);
+    assert.deepEqual(shown([...rootFS.files].filter(([p]) => p.startsWith(AT) || p.startsWith('trash/'))), before);
+  }
 });
 
 test('a zip has room for 65,534 files, and one that would pass a limit is refused when it is made and when it is read', async () => {

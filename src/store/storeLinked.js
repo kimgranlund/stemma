@@ -53,7 +53,7 @@ export async function joinOnly(fs, linkedFS, { remove } = {}) {
  */
 export async function syncToLinked(fs, linkedFS, { remove } = {}) {
   const all = /** @type {string[]} */ (await fs.list()), root = await projectRoot(fs, all);
-  if (await isCutShort(fs, root)) throw Object.assign(new Error('another save of this project was cut short, so nothing was written to the folder. Save again'), { cutShort: true });
+  if (await isCutShort(fs, root)) throw Object.assign(new Error('another save of this project was cut short, or is still running in another tab, so nothing was written to the folder. Save again'), { cutShort: true });
   const paths = all.filter((p) => !p.endsWith('.stemma-tmp'));
   const own = (/** @type {string} */ full) => (root ? full.slice(root.length + 1) : full), inRoot = (/** @type {string} */ full) => !root || full.startsWith(`${root}/`);
   const joined = paths.filter((p) => inRoot(p) && isJoined(own(p)));

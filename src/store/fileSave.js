@@ -250,13 +250,15 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const mine = linked;
     session.notify?.('link');
     // Put back only the link this call made: an open that finished meanwhile has set its own.
-    try { return await save({ quiet }); } catch (err) {
+    try { return await save({ quiet }); } catch (thrown) {
+      const err = /** @type {Error & { cutShort?: boolean }} */ (thrown);
       if (linked === mine) {
         linked = before;
         // What this save wrote to the browser's copy, the folder linked before does not have.
-        if (before && mine.stored) before.behind = true;
+        if (before && (mine.stored || err.cutShort)) before.behind = true;
         session.notify?.('link'); // the mark and the question read dirty again
       }
+      if (err.cutShort) err.message += ', then link the folder again';
       throw err;
     }
   }

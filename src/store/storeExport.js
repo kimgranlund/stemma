@@ -27,6 +27,9 @@ import { ownIdAmong } from './masterIds.js';
 /** @import { Font } from '../core/types.js' */
 /** What a project hands over (project.js, outgoingTree). @typedef {{ tree: Map<string, Uint8Array>, root: string | null }} Outgoing */
 
+/** What to do instead where a zip of a whole project has no room. */
+const LINK = '. In Chrome or Edge, link a folder for saving instead: it has no such limit';
+
 /** A family's name as a file can have it on macOS and Windows, or null where a letter or a digit of it has nothing left (Ærø, Шрифт) or nothing is. @param {string} family */
 export function familyFileName(family) {
   if ([...family].some((c) => /[\p{L}\p{N}]/u.test(c) && !postscriptName(c))) return null;
@@ -76,7 +79,7 @@ export async function handOver(built, { format, woff2, name, failed, notes }) {
  * @param {string} projectId
  */
 export async function zipProject({ tree, root }, projectId) {
-  return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
+  return { bytes: await zipTree(tree, { instead: LINK }), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 
 /** @typedef {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, woff2?: boolean }, strict?: boolean }} ExportRequest */
@@ -133,7 +136,7 @@ async function buildFile(readOutgoing, projectId, { format = 'zip', options = {}
     }
     if (drawnOut) check(); // those files are written from the font
     const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
-    return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size, notes };
+    return { bytes: await zipTree(out, { instead: LINK }), fileName: `${name}-ufo.zip`, files: out.size, notes };
   }
   if (format === 'glyphs' || format === 'glyphspackage') {
     const { font, check } = await read();

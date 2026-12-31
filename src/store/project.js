@@ -687,7 +687,8 @@ async function cutManifests(fs, paths) {
   for (const p of paths) {
     if (basename(p) !== `stemma.json${TMP}`) continue;
     const path = join(dirname(p), 'stemma.json'), left = await readJournal(fs, dirname(p));
-    if (left?.ready && left.begin?.files?.includes(path)) out.push(path);
+    const files = left?.ready ? left.begin?.files : null;
+    if (Array.isArray(files) && files.some((f) => normalize(String(f)) === path)) out.push(path);
   }
   return out;
 }
@@ -773,8 +774,9 @@ export async function outgoingTree(fs) {
   /** @type {Map<string, string>} each file, and where its bytes are */
   const from = new Map(paths.map((p) => [p, p]));
   if (left?.ready) {
-    for (const p of left.begin?.files ?? []) if (there.has(p + TMP)) from.set(p, p + TMP);
-    for (const p of left.begin?.remove ?? []) from.delete(p);
+    // By the names a file system would use, as recoverJournal's are.
+    for (const p of (left.begin?.files ?? []).map((/** @type {string} */ f) => normalize(String(f)))) if (there.has(p + TMP)) from.set(p, p + TMP);
+    for (const p of (left.begin?.remove ?? []).map((/** @type {string} */ f) => normalize(String(f)))) from.delete(p);
   }
   const wanted = [...from.keys()].filter((p) => !isCacheOrTemp(p) && !isMacLitter(p)).sort();
   /** @type {Map<string, Uint8Array>} */

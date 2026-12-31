@@ -41,22 +41,22 @@ export const isMacLitter = (path) => path.startsWith('__MACOSX/') || path.endsWi
 
 const DOS_TIME = 0, DOS_DATE = (0 << 9) | (1 << 5) | 1; // 1980-01-01 00:00
 
-/** Refuse what a zip has no room for, before a file of it reads back short. @param {string} what @param {number} most @param {number} has */
-function refuseTooMuch(what, most, has) {
-  if (has > most) throw new Error(`A zip file has room for ${most.toLocaleString('en-US')} ${what}, and this one would have ${has.toLocaleString('en-US')}. No zip was made. In Chrome or Edge, link a folder for saving instead: it has no such limit`);
+/** Refuse what a zip has no room for, before a file of it reads back short. @param {string} what @param {number} most @param {number} has @param {string} [instead] what to do, after a full stop */
+function refuseTooMuch(what, most, has, instead = '') {
+  if (has > most) throw new Error(`A zip file has room for ${most.toLocaleString('en-US')} ${what}, and this one would have ${has.toLocaleString('en-US')}. No zip was made${instead}`);
 }
 
-/** Zip a Map (or iterable of [path, data]) of files. Paths are sorted. most: for a test, in place of ZIP_MOST. @param {Iterable<[string, Uint8Array | string]>} files @param {{ most?: { files: number, bytes: number } }} [opts] */
-export async function zipTree(files, { most = ZIP_MOST } = {}) {
+/** Zip a Map (or iterable of [path, data]) of files. Paths are sorted. most: for a test, in place of ZIP_MOST. instead: what a person can do when there is no room. @param {Iterable<[string, Uint8Array | string]>} files @param {{ most?: { files: number, bytes: number }, instead?: string }} [opts] */
+export async function zipTree(files, { most = ZIP_MOST, instead } = {}) {
   const enc = new TextEncoder();
   const entries = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  refuseTooMuch('files', most.files, entries.length);
+  refuseTooMuch('files', most.files, entries.length, instead);
   const chunks = [];
   const central = [];
   let offset = 0;
   for (const [path, data] of entries) {
     const raw = toBytes(data);
-    refuseTooMuch('bytes', most.bytes, raw.length);
+    refuseTooMuch('bytes', most.bytes, raw.length, instead);
     const name = enc.encode(path);
     const crc = crc32(raw);
     let body = raw, method = 0;
@@ -93,10 +93,10 @@ export async function zipTree(files, { most = ZIP_MOST } = {}) {
     c.setUint32(42, offset, true);
     central.push(new Uint8Array(c.buffer), name);
     offset += 30 + name.length + body.length;
-    refuseTooMuch('bytes', most.bytes, offset);
+    refuseTooMuch('bytes', most.bytes, offset, instead);
   }
   const centralSize = central.reduce((s, b) => s + b.length, 0);
-  refuseTooMuch('bytes', most.bytes, centralSize);
+  refuseTooMuch('bytes', most.bytes, centralSize, instead);
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, entries.length, true);
