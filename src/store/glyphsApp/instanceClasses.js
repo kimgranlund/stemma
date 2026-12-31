@@ -38,6 +38,12 @@ function fieldNumber(field, v) {
   return Number.isInteger(at) && fits(at) ? /** @type {number} */ (at) : undefined;
 }
 
+/** The number a parameter gives, read as axes.js reads it: whole units of a number, and nothing for a name. @param {unknown} v */
+function parameterNumber(v) {
+  const at = v === undefined || v === '' ? NaN : Math.trunc(Number(v));
+  return fits(at) ? at : undefined;
+}
+
 /** A name or a number. */
 export const isClass = (/** @type {unknown} */ v) => typeof v === 'string' || typeof v === 'number';
 /** A number where the text says no more than the number does. @param {unknown} v */
@@ -45,6 +51,9 @@ const plain = (v) => (typeof v === 'string' && v !== '' && String(Number(v)) ===
 
 /** Whether an instance's custom parameter is a class that classLib keeps: one that is on, with a name or a number. @param {GlyphsParam} p */
 export const isKeptClass = (p) => NAMES.has(p.name) && String(p.disabled ?? '0') !== '1' && isClass(p.value);
+
+/** A name, or a number as text that a class can have. @param {unknown} v */
+const isText = (v) => typeof v === 'string' && v !== '' && (Number.isNaN(Number(v)) || fits(Number(v)));
 
 /** The class fields an instance has. @param {GlyphsInstance} inst */
 export const classFields = (inst) => CLASSES.map(([name]) => name).filter((name) => inst[name] != null);
@@ -76,11 +85,11 @@ export function classesOfInstance(children) {
   const leave = (/** @type {string} */ name, /** @type {unknown} */ v) => left.push(`${name} ${JSON.stringify(typeof v === 'number' ? String(v) : v)}`);
   for (const p of /** @type {unknown[]} */ (Array.isArray(lib[PARAMS]) ? lib[PARAMS] : [])) {
     if (!Array.isArray(p) || !NAMES.has(p[0])) continue;
-    if (isKeptClass({ name: p[0], value: p[1] }) && (typeof p[1] === 'string' || fits(p[1]))) customParameters.push({ name: p[0], value: p[1] }); else leave(p[0], p[1]);
+    if (isKeptClass({ name: p[0], value: p[1] }) && (fits(p[1]) || isText(p[1]))) customParameters.push({ name: p[0], value: p[1] }); else leave(p[0], p[1]);
   }
   for (const [name, key] of CLASSES) {
     // The parameter says the class more exactly than the name beside it, and format 3 has that number in the field.
-    const n = fieldNumber(name, customParameters.find((p) => p.name === name)?.value) ?? fieldNumber(name, lib[key]);
+    const n = parameterNumber(customParameters.find((p) => p.name === name)?.value) ?? fieldNumber(name, lib[key]);
     if (n !== undefined) fields[name] = n; else if (lib[key] !== undefined) leave(name, lib[key]);
   }
   return { fields, customParameters, left };

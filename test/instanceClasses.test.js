@@ -115,10 +115,12 @@ test('a class from a designspace of another app is written where the file can ho
   assert.deepEqual(named('width', ['Ultra Condensed', 'Extra Condensed', 'Condensed', 'SemiCondensed', 'Medium (normal)', 'Semi Expanded', 'Expanded', 'Extra Expanded', 'Ultra Expanded']), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(named('weight', ['250.0', '0250', '65535', '0', '65536']), [250, 250, 65535, 0, undefined]);
   assert.deepEqual(at('weight', '<array><string>Bold</string></array>'), { fields: {}, customParameters: [], left: ['weightClass ["Bold"]'] });
-  // A parameter that is no class is named too, and one with half a unit leaves the field to the name.
+  // A parameter that is no class is named too, and one that is a name leaves the field to the field, as the import reads them.
   const both = (/** @type {string} */ v) => classesOfInstance([`<lib><dict><key>com.schriftgestaltung.weight</key><string>Bold</string><key>com.schriftgestaltung.customParameters</key><array><array><string>weightClass</string>${v}</array></array></dict></lib>`]);
   for (const [v, said] of [['<real>nan</real>', '"NaN"'], ['<real>1e+21</real>', '"1e+21"'], ['<true/>', 'true'], ['<integer>-5</integer>', '"-5"']]) assert.deepEqual(both(v), { fields: { weightClass: 700 }, customParameters: [], left: [`weightClass ${said}`] }, v);
-  assert.deepEqual(both('<real>712.5</real>'), { fields: { weightClass: 700 }, customParameters: [{ name: 'weightClass', value: 712.5 }], left: [] });
+  for (const v of ['70000', '-5', '']) assert.deepEqual(both(`<string>${v}</string>`), { fields: { weightClass: 700 }, customParameters: [], left: [`weightClass "${v}"`] }, v);
+  for (const [v, value, field] of /** @type {[string, unknown, number][]} */ ([['<real>712.5</real>', 712.5, 712], ['<string>650</string>', '650', 650], ['<string>Light</string>', 'Light', 700]])) assert.deepEqual(both(v), { fields: { weightClass: field }, customParameters: [{ name: 'weightClass', value }], left: [] }, v);
+  assert.deepEqual(both('<integer>720</integer></array><array><string>weightClass</string><integer>740</integer>').fields, { weightClass: 720 }, 'the first of two');
   // The export goes through, and says it.
   const { r, doc } = await through(text, (s) => {
     const [at, bytesOf] = [...s.rootFS.files].find(([p]) => p.endsWith('.designspace')), was = new TextDecoder().decode(bytesOf), now = was.replace('<string>SemiBold</string>', '<real>nan</real>');
