@@ -61,7 +61,7 @@ async function reading(browser, check) {
   check(told.length === 2 && told[0] === 'Send now stops the agent' && told[1] === `${recording} ${text} 1 edit`, `an answer in ${Math.ceil(text.length / 4)} pieces is told once, with its edits: ${JSON.stringify(told)}`);
   await send('/metrics');
   await page.waitForTimeout(150);
-  check((await place()).left < 2, `a command's result is in sight: ${JSON.stringify(await place())}`);
+  check((await place()).left < 2 && (await page.evaluate(() => window.told.splice(0))).join() === 'The result is in the chat.', `a command's result is in sight, and told: ${JSON.stringify(await place())}`);
   // How far the end is out of sight, in each frame in which a line grew: this observer runs after the feed's own.
   await page.evaluate(() => {
     const el = document.querySelector('[data-chat-log]');

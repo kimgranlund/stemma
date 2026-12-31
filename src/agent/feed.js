@@ -14,19 +14,21 @@ export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeigh
  */
 export function createFeed({ log, button = null, onPress = () => {}, onAdded = () => {}, signal }) {
   let follows = true, top = log.scrollTop, height = log.clientHeight;
+  /** The button takes its height from the feed, which the browser may move then: so it comes first, and the place is read after. */
   function see() {
+    if (button && button.hidden !== follows) button.hidden = follows;
+    if (follows) log.scrollTop = log.scrollHeight;
     height = log.clientHeight;
     top = log.scrollTop;
-    if (button && button.hidden !== follows) button.hidden = follows;
   }
   /** The reader's own doing: at the end, or no higher than the feed was left, since a line may have come after its last move, whose event comes late. */
   const followed = () => atEnd(log) || (follows && log.scrollTop >= top - 1);
-  function end() { follows = true; log.scrollTop = log.scrollHeight; see(); }
+  function end() { follows = true; see(); }
   const sizes = new ResizeObserver(() => {
     if (!log.clientHeight) { height = 0; return; } // a closed tab: the feed keeps what it was
     // Shown again, it stands where it was read, also where the browser forgot the place.
     if (!height) { if (!follows) log.scrollTop = top; } else follows = followed();
-    if (follows) end(); else see();
+    see();
   });
   const lines = new MutationObserver((list) => {
     for (const m of list) {

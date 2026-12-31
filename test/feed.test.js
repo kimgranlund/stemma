@@ -25,7 +25,13 @@ function stand(/** @type {{ after: (run: () => void) => void }} */ t, clientHeig
   Object.assign(g, fakes);
   t.after(() => { for (const [k, v] of was) g[k] = v; });
   const log = new Log(), added = /** @type {any[]} */ ([]);
-  const button = Object.assign(new EventTarget(), { hidden: true }), ac = new AbortController();
+  // The button takes 26 of the feed's height, and the browser caps the place at once.
+  class Button extends EventTarget {
+    shown = false; takes = 0;
+    get hidden() { return !this.shown; }
+    set hidden(h) { this.shown = !h; log.clientHeight += h ? this.takes : -this.takes; log.scrollTop = log.scrollTop; }
+  }
+  const button = new Button(), ac = new AbortController();
   let pressed = 0;
   const feed = createFeed({ log: /** @type {any} */ (log), button: /** @type {any} */ (button), onPress: () => { pressed++; }, onAdded: (el) => added.push(el), signal: ac.signal });
   const frame = () => { for (const run of frames.splice(0)) run(); sized(); };
@@ -55,6 +61,16 @@ test('a feed read at its end stays there, and one scrolled up stays where it is 
   f.scroll(1349);
   f.more(50);
   assert.equal(f.log.scrollTop, 1400, 'scrolled back to the end by hand, it follows too, and a page that rounds is at its end');
+});
+
+test('the button that goes gives the feed its height back, and a line that comes at that moment is followed', (t) => {
+  const f = stand(t);
+  f.button.takes = 26;
+  f.scroll(400);
+  assert.equal(f.log.clientHeight, 74);
+  f.button.dispatchEvent(new Event('click'));
+  f.more(200);
+  assert.deepEqual([f.log.scrollTop, f.log.clientHeight, f.button.hidden], [1100, 100, true]);
 });
 
 test('a line that comes before the browser tells of the last move does not look like a reader who scrolled up', (t) => {
