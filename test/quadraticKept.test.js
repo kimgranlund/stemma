@@ -1,6 +1,8 @@
 // No operation changes a quadratic curve unasked (docs/design/bezier-editor-spec.md, the plan for #1335). Every layer operation
 // of the registry has calls here, on curves with one, two and three handles and on a path of handles only, with a cubic as the
 // control. What came out is saved, read again and compared, as the export draws it, with the curve worked out here.
+import { lostQuadratic } from '../src/core/quadratic.js';
+import { runsAsSteps } from '../src/core/runs.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
@@ -334,6 +336,24 @@ test('a refusal says which layer has the curve when it is not the one in view, a
 test('closing a path on a node with a mark that said nothing there leaves the cubic that ends at it a cubic', () => {
   const { layer } = alone([N('n1', 0, 0, Q), N('n2', 300, 0), H('h1', 300, 200), H('h2', 100, 200), N('n3', 0, 0)], 'closePath', { path: 'p1' });
   assert.deepEqual([layer.paths[0].closed, layer.paths[0].points.filter((p) => p.ufoType)], [true, []]);
+});
+
+test('an operation that may move a curve may not take a point from it, or its mark', () => {
+  const was = { paths: [curved('2')] }, less = structuredClone(was), bare = structuredClone(was);
+  less.paths[0].points = less.paths[0].points.filter((p) => p.id !== 'h1');
+  for (const p of bare.paths[0].points) delete p.ufoType;
+  for (const draft of [less, bare]) for (const named of [null, new Set(['h1', 'n3'])]) assert.equal(lostQuadratic(was, draft, 'moves', named)?.end?.id, 'n3');
+  assert.equal(lostQuadratic(was, was, 'moves', new Set(['n1'])), null);
+});
+
+test('a copy refuses a curve that the paste would draw as another, and takes one of one handle and what is beside it', () => {
+  const copy = (kind, ids) => { const { font } = sessionWith([curved(kind)]); return { font, r: runsAsSteps(font, font.glyphs.n, ids) }; };
+  for (const kind of ['2', '3']) for (const ids of [['n2', 'n3'], ['n1', 'n2', 'n3']]) assert.match(copy(kind, ids).r.error, /^s3 is a quadratic curve, which a copy would change, so nothing was copied; .* \(in /, `${kind} ${ids}`);
+  assert.equal(copy('2', ['n1', 'n2']).r.steps.length, 1);
+  assert.equal(copy('cubic', ['n2', 'n3']).r.steps.length, 1);
+  const { r } = copy('1', ['n2', 'n3']), s = sessionWith([]);
+  edit(s, 'addPath', { closed: false, points: r.steps[0].args.points });
+  assert.ok(away(sampled(runOf('1')), drawn(s.font, light(s))) < NEAR);
 });
 
 test('a handle that belongs to no segment is not called a quadratic curve', () => {
