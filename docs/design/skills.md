@@ -179,6 +179,10 @@ For this skill each segment must have zero or two handles, including across the 
 
 ## Decisions
 
+- **2026-12-31. The public page has an `llms.txt`, a signpost for agents (a thread's call on a peer's draft).** It says which way in fits an agent, links
+  the outside skill and the reference, and names `help` and `man`. It repeats no list of commands and no step of the skill, so there is one text to keep right.
+  `scripts/build-preview.mjs` copies it to main's page alone. It says that it gives no access to a font and that an edit is a proposal. The form follows
+  [llmstxt.org](https://llmstxt.org/), read that day. *Check:* `test/llmsPage.test.js` runs its commands and looks up its links in the repository.
 - **2026-12-31. An agent outside the app gets a skill of its own, `docs/check-font/SKILL.md` (#1320; a thread's call).** An agent in the cloud can run
   the binary from a clone, but nothing told it how. It is not one of the built-in skills: Stemma's own agent does not read it, so what the model sees is
   unchanged. It names `help` and `man` and repeats no list of commands. It works on a copy under a plain name, so no name of the person's goes into a shell, holds each edit as a proposal, and says what is not checked:

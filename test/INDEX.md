@@ -142,6 +142,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
+| `llmsPage.test.js` | The page for agents, llms.txt: its commands run as written, its links lead to files of the repository, and main's page alone has it. |
 | `lookupCli.test.js` | CLI privacy and replay for reference reads, including failures before dispatch (#796). |
 | `lookupTools.test.js` | The read-only session tool over approved, synthetic observations (#796). |
 | `loosened.test.js` | What counts as loosening a limit (scripts/loosened.mjs), and which changes the browser jobs of the Check workflow skip (scripts/ci-scope.mjs). |
