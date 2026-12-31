@@ -28,7 +28,7 @@ import { ownIdAmong } from './masterIds.js';
 /** What a project hands over (project.js, outgoingTree). @typedef {{ tree: Map<string, Uint8Array>, root: string | null }} Outgoing */
 
 /** What to do instead where a zip of a whole project has no room. */
-const LINK = '. In Chrome or Edge, link a folder for saving instead: it has no such limit';
+const LINK = '. In Chrome or Edge, link a folder for saving instead: it has no such limit. Firefox and Safari cannot link a folder, so there the project has to be made smaller';
 
 /** A family's name as a file can have it on macOS and Windows, or null where a letter or a digit of it has nothing left (Ærø, Шрифт) or nothing is. @param {string} family */
 export function familyFileName(family) {

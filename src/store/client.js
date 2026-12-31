@@ -178,6 +178,14 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     freeStorage: () => call('freeStorage'),
     copy: (args) => call('copy', args),
     exportZip: (args) => call('exportZip', args),
+    exportProjects: () => call('exportProjects'),
+    /** @param {{ bytes: Uint8Array }} args */
+    importProjects: async (args) => {
+      const r = await call('importProjects', args);
+      // Here and not in the store: a worker has no persist() (MDN, StorageManager.persist, checked 2026-12-30).
+      if (r?.brought.length) askPersist();
+      return r;
+    },
     exportFile: (args) => call('exportFile', args),
     compareSample: (args) => call('compareSample', args),
     removeCollection: (args) => call('removeCollection', args),

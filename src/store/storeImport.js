@@ -40,6 +40,9 @@ const isOpenedFrom = (/** @type {string} */ p) => p === OPENED_FROM || p.endsWit
 /** Whether an id has the form Stemma gives a project. The browser keeps a project in a folder of that name. @param {unknown} id */
 export const isProjectId = (id) => typeof id === 'string' && /^[0-9A-Z]{26}$/.test(id);
 
+/** Whether a project's folder may have this name: an id in Stemma's form, or in the form that a project of an earlier version can have. @param {unknown} id */
+export const isFolderId = (id) => isProjectId(id) || (typeof id === 'string' && /^\w[\w .-]*$/.test(id) && id !== 'trash');
+
 /**
  * A font opened from a project folder carries that folder's name as its id, whatever its stemma.json says: a save goes
  * to the folder of the id, and a file may name another project's (#1322). @param {{ project?: { manifest?: { id?: string } | null } | null }} font @param {string} id
@@ -125,7 +128,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     /** @type {string | null} */
     let from = null;
     for (const entry of await rootFS.children('trash')) {
-      if (!entry.startsWith(`${id}-`)) continue;
+      if (!entry.startsWith(`${id}-`) || !/^\d+\/$/.test(entry.slice(id.length + 1))) continue; // `<id>-1` can be another project's id
       for (const dir of await copiesIn(`trash/${entry.slice(0, -1)}`, id)) {
         const copy = await originalsIn(rootFS, dir, { into: false });
         if (copy.names.size) copies.push(copy);

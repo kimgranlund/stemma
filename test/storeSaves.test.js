@@ -590,7 +590,7 @@ const folderWithRecord = () => createMemoryFS([['stemma.json', new TextEncoder()
  * Every store method, by whether it runs under its project folder's lock. A method that reads or
  * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
  */
-const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'exportFile', 'compareSample', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked', 'emptyOriginals'];
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'exportFile', 'compareSample', 'syncLinked', 'importZip', 'importFiles', 'recordImport', 'sayOfPlaces', 'joinLinked', 'emptyOriginals', 'exportProjects', 'importProjects'];
 const UNLOCKED = {
   removeCollection: 'holds the package digest lock outside projects/',
   readCollection: 'holds the package digest lock outside projects/',
@@ -620,6 +620,14 @@ test('every store method that reads or writes a project folder or what the store
       return f(path, ...rest);
     };
   }
+  // The file of all projects takes each lock for a moment, so what it reads of a project is looked at too.
+  const read = root.read.bind(root);
+  let reading = false;
+  root.read = (path) => {
+    const id = /^projects\/([^/]+)\/.*\.glif$/.exec(path)?.[1];
+    if (reading && id && !locks.held.has(`stemma-store:${id}`)) unheld.push(`read ${path}`);
+    return read(path);
+  };
   const store = createProjectStore(root, { remember: true, locks });
   const methods = Object.keys(store).filter((k) => typeof store[k] === 'function');
   assert.deepEqual(methods.filter((m) => !LOCKED.includes(m) && !(m in UNLOCKED)), [], 'each method is classified');
@@ -644,6 +652,16 @@ test('every store method that reads or writes a project folder or what the store
     sayOfPlaces: async () => { assert.ok((await store.sayOfPlaces({ projectId, words: [WORD], now: 1 })).said[0], 'it wrote one'); },
     joinLinked: () => store.joinLinked({ projectId, linkedFS: folderWithRecord() }),
     emptyOriginals: () => store.emptyOriginals({ projectId }),
+    exportProjects: async () => { reading = true; assert.ok((await store.exportProjects()).projects.length); reading = false; },
+    importProjects: async () => {
+      const c = await store.copy({ projectId, familyName: 'Another' }), { bytes } = await store.exportProjects();
+      await store.remove({ projectId: c.projectId });
+      locks.names.length = 0; reading = true;
+      const r = await store.importProjects({ bytes });
+      reading = false;
+      assert.deepEqual(r.brought.map((p) => p.id), [c.projectId]);
+      return c.projectId;
+    },
     importZip: async () => (await store.importZip({ bytes: zip })).projectId,
     importFiles: async () => {
       const r = await store.importFiles({ files, linked: true });
@@ -851,6 +869,7 @@ const TOKEN = {
   remove: 'the folder goes, and its token with it',
   importZip: 'a new folder, or one put in place of a folder with the same project id, never with a token copied in',
   importFiles: 'the same',
+  importProjects: 'a new folder with no token in place of one that held no project; one that holds a project is only read',
   importGlyphs: 'a new folder, with a token of its own',
   importFont: 'the same',
   copy: 'a new folder under a new id, with no token',
@@ -871,7 +890,7 @@ const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
   readCollection: 'reads outside projects/', writeCollection: 'writes only to collections/',
   freeStorage: 'removes only folders with no stemma.json, which no store holds',
-  list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportFile: 'reads',
+  list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportProjects: 'reads', exportFile: 'reads',
   compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',
 };
 

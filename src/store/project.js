@@ -85,7 +85,7 @@ const json = (/** @type {unknown} */ v) => JSON.stringify(v, null, 2) + '\n';
 export const SAVE_TOKEN = 'cache/saved.json';
 
 /** The save journal: listed while a batch is being written, or was left part way. */
-const JOURNAL = 'cache/journal.jsonl';
+export const JOURNAL = 'cache/journal.jsonl';
 
 /**
  * What a store remembers of one project's files between saves (docs/design/stemma-project-folder.md,
@@ -649,7 +649,7 @@ function sourcesDirOf(font, root) {
  * words are at worst counted twice, never lost.
  * @param {ProjectFS} fs @param {string} root @param {Map<string, Uint8Array>} changes @param {string[]} removals @param {{ first?: string | null, batch?: Batch | null }} [opts]
  */
-async function writeBatch(fs, root, changes, removals, { first = null, batch = null } = {}) {
+export async function writeBatch(fs, root, changes, removals, { first = null, batch = null } = {}) {
   if (!changes.size && !removals.length) return;
   const journal = join(root, JOURNAL);
   const files = [...changes.keys()];
@@ -789,7 +789,7 @@ export async function outgoingTree(fs) {
 }
 
 /** A file that never leaves the browser's copy. @param {string} p */
-const isCacheOrTemp = (p) => /(^|\/)cache\//.test(p) || p.endsWith(TMP);
+export const isCacheOrTemp = (p) => /(^|\/)cache\//.test(p) || p.endsWith(TMP);
 
 /** Every file of the workspace except cache/ and temp files, and those in except: what a linked folder gets. @param {ProjectFS} fs @param {Set<string>} [except] */
 export async function exportTree(fs, except = new Set()) {

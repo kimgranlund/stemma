@@ -35,6 +35,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `places.js` | The places of the problems an open found (src/core/problemIds.js), from the reader that made each to the open font. |
 | `plistTypes.js` | What a UFO's plists hold where the format has another type: a list for a dictionary, a text for a number. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
+| `projectsFile.js` | All projects of this browser in one file, stemma-projects.zip, out and in (docs/design/stemma-project-folder.md, "All projects in one file"): stemma-projects.json the index: { … |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `reopenCache.js` | The reopen cache of a large project: the files under its sources folder, end to end in a few part files, so an open reads those instead of every .glif … |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
@@ -45,6 +46,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeExport.js` | Files built from a saved project for the person: the .stemma.zip, the UFO zip, a .glyphs file or package, OpenType fonts with a receipt for each, and a sample compared against a … |
 | `storeImport.js` | Importing into the project store: picked folders, zips and .glyphs files become projects. |
 | `storeLinked.js` | A linked folder on disk kept in step with the project in the store (Chromium's File System Access): only changed files are written, and a file changed on disk since the last sync … |
+| `storeProjects.js` | The store's two methods for the file of all projects (projectsFile.js): every project out, and those that are not here yet back in. |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `triage.js` | triage: what opening the font found, in this open and in the records that saves left in originals/, each place with how it is now, and for one place the step that mends it … |
