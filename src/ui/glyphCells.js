@@ -133,7 +133,7 @@ export function cellHtml({ name, glyph, svg, as, note = '' }) {
   return `${svg}${as === 'row' ? `<span class="glyph-row-text">${text}</span>` : text}${labelMark(glyph.label)}${note ? `<i class="cell-note icon icon-warning" role="img" aria-label="${escapeHtml(note)}" title="${escapeHtml(note)}"></i>` : ''}`;
 }
 
-const u4 = (/** @type {number} */ u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`;
+const u4 = (/** @type {number} */ u) => `U+${Number(u).toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
  * Whether a glyph matches the Glyphs pane's filter: part of its name (any case), its character, or its code point as

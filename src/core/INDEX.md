@@ -19,6 +19,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `expr.js` | Arithmetic for skeletons: numbers, named measurements, + - * / and parentheses, and the functions max(a, b, …) and min(a, b, …). |
 | `geometry.js` | Pure Bezier and vector math. |
 | `glyphNames.js` | The code points that glyph names outside ASCII and Latin-1 say, for a glyph made by name ("quoteright", "idotless"). |
+| `glyphNumbers.js` | Whether a glyph that comes in as a whole record has numbers where a glyph has numbers (#1322). |
 | `glyphProperties.js` | A glyph's organising properties, as Glyphs has them: a colour label, tags and a note. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `idEpoch.js` | The mark of a layer whose point ids came to name other points (#65), and the form of it that files and proposals keep (#1034). |

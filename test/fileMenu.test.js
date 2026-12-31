@@ -248,3 +248,22 @@ test('the Export window\'s check box packs the chosen font for a website, and co
   const { unpackWoff2 } = await import('../src/export/woff2.js');
   assert.equal((await unpackWoff2(new Uint8Array(await blobs[blobs.length - 1].arrayBuffer()))).length, (await unpackWoff2(bytes)).length);
 });
+
+test('the Open window writes a project\'s id as text, never as markup (#1322)', async (t) => {
+  // A project that an earlier version saved under the id in a file made by hand: the id is the name of its folder.
+  const bad = '"><img src=x onerror=alert(1)>', rootFS = createMemoryFS(), store = createProjectStore(rootFS);
+  const { projectId } = await store.save({ font: createSampleFont() });
+  for (const p of await rootFS.list()) await rootFS.rename(p, p.replace(projectId, bad));
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
+  const el = fakeElement(), list = el.querySelector('[data-act="projects"]'), row = { dataset: { project: bad }, textContent: 'Stemma Test', onclick: async () => {} };
+  list.querySelectorAll = (/** @type {string} */ sel) => (sel === '[data-project]' ? [row] : []);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el, onFailed: () => {} });
+  t.after(() => menu.dispose());
+  const settled = async () => { for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done)); };
+  await settled();
+  t.mock.method(session.tools, 'project', async () => { throw new Error('no'); }); // a refused open adds the Download row
+  await row.onclick(); await settled();
+  for (const at of ['project', 'delete', 'download']) assert.ok(list.innerHTML.includes(`data-${at}="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"`), at);
+  assert.doesNotMatch(list.innerHTML, /<img/);
+});
