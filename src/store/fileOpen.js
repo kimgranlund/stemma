@@ -84,9 +84,10 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       requireLatest(ticket);
       // The copy takes the place of what is open, so a change made meanwhile, to the font or to its proposals, would be gone (#1342).
       const open = proposalsToSave(session), written = Object.keys(extra.extraFiles).filter((p) => p.startsWith('proposals/'));
-      if (made.of !== session.font || open.length !== written.length || open.some((p) => !written.includes(proposalPath(p.fileId)))) {
+      // By rev, as the save marks go: a plain save that lands meanwhile gives a new font object with nothing changed in it.
+      if (made.of.rev !== session.font.rev || open.length !== written.length || open.some((p) => !written.includes(proposalPath(p.fileId)))) {
         copy = { projectId: r.projectId }; // it goes, as one that failed does
-        throw new Error(`${session.font.familyName} changed while the copy was being made, so no copy was kept. The change is in the open font. Save it as ${name} again.`);
+        throw new Error(`${made.of.familyName} changed while the copy was being made, so the copy went to the trash. What is open keeps the change. Save it as ${name} again.`);
       }
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
       if (notice) tell(notice);

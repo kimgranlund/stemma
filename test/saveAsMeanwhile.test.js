@@ -35,7 +35,7 @@ for (const [name, { act, after }] of Object.entries(ACTS)) for (const at of ['sa
     const copy = files.saveAs({ familyName: 'Another' });
     // Before the font is written an edit still goes into the copy; the proposals are written by then.
     if (at === 'after the hooks' && (name === 'an edit' || name === 'an undo')) { await copy; assert.deepEqual([session.font.familyName, width(session)], ['Another', after[0]]); return; }
-    await assert.rejects(copy, /^Error: Stemma Test changed while the copy was being made, so no copy was kept\. The change is in the open font\. Save it as Another again\.$/);
+    await assert.rejects(copy, /^Error: Stemma Test changed while the copy was being made, so the copy went to the trash\. What is open keeps the change\. Save it as Another again\.$/);
     assert.ok(done);
     assert.deepEqual([session.font.familyName, files.projectId, width(session), session.state.proposals.size], ['Stemma Test', was, ...after]);
     assert.deepEqual(await projects(files), list, 'no project is left behind');
@@ -45,3 +45,37 @@ for (const [name, { act, after }] of Object.entries(ACTS)) for (const at of ['sa
     assert.deepEqual([session.font.familyName, width(session), session.state.proposals.size], ['Another', ...after]);
   });
 }
+
+for (const before of [true, false]) test(`a plain save that lands while the copy of ${before ? 'a saved project' : 'a font never saved'} is made changes nothing, so the copy opens`, async () => {
+  const { store, session, files } = setup({ rootFS: createMemoryFS() });
+  if (before) await files.save();
+  set(session, 610);
+  const real = store.load.bind(store), was = session.font;
+  let saved = false;
+  store.load = async (/** @type {any} */ req) => { const r = await real(req); if (!saved) { saved = true; await files.save(); assert.notEqual(session.font, was, 'the save gave a new object'); } return r; };
+  await files.saveAs({ familyName: 'Another' });
+  assert.deepEqual([saved, session.font.familyName, width(session)], [true, 'Another', 610]);
+});
+
+const held = (/** @type {any} */ s) => s.holdExport({ format: 'ufo', label: 'export ufo', caller: 'agent' });
+test('an export held for a yes counts, as a save keeps it, and a held skill does not', async () => {
+  const { store, session, files } = setup({ rootFS: createMemoryFS() });
+  held(session);
+  session.holdExport({ kind: 'skill', action: 'save', skill: 'mine', label: 'save skill mine', caller: 'agent' });
+  await files.saveAs({ familyName: 'With both' }); // both are there from the start
+  const real = store.load.bind(store);
+  const during = (/** @type {() => void} */ act) => { store.load = async (/** @type {any} */ req) => { const r = await real(req); store.load = real; act(); return r; }; };
+  during(() => session.holdExport({ kind: 'skill', action: 'save', skill: 'more', label: 'save skill more', caller: 'agent' }));
+  await files.saveAs({ familyName: 'A skill meanwhile' });
+  during(() => held(session));
+  await assert.rejects(files.saveAs({ familyName: 'An export meanwhile' }), /What is open keeps the change/);
+  assert.equal(session.font.familyName, 'A skill meanwhile');
+});
+
+test('after a rename meanwhile the error has the name the copy was made of', async () => {
+  const { store, session, files } = setup({ rootFS: createMemoryFS() });
+  const real = store.load.bind(store);
+  store.load = async (/** @type {any} */ req) => { const r = await real(req); session.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Renamed' } }], { by: 'person' }); return r; };
+  await assert.rejects(files.saveAs({ familyName: 'Another' }), /^Error: Stemma Test changed while/);
+  assert.equal(session.font.familyName, 'Renamed');
+});
