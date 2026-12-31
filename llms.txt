@@ -1,6 +1,6 @@
 # Stemma
 
-> Stemma is a type design editor that runs in the browser. Every action is a command line, so an agent can use the same commands from a shell or over MCP. It opens UFO, designspace, .glyphs, .glyphspackage, .stemma.zip and .otf files. A UFO or a designspace folder may come as a zip.
+> Stemma is a type design editor that runs in the browser. Every action is a command line, so an agent can use the same commands from a shell or over MCP. It opens a UFO, a folder with a designspace and its UFOs, and .glyphs, .glyphspackage, .stemma.zip and .otf files. A UFO or a designspace folder may come as a zip.
 
 This page is for an agent that helps somebody with a font. It gives no access to anybody's fonts: work on a copy that the person gives you.
 
@@ -18,15 +18,16 @@ There is no online MCP server. The npm package named stemma is another program: 
 
 The commands run in the folder of Stemma, on a project folder. Its answers fit the version you have:
 
-- `node bin/stemma.mjs FOLDER.stemma --from FONT`: makes a project from a copy of the font, once
+- `node bin/stemma.mjs FOLDER.stemma --from FONT -e 'check all'`: makes a project from a copy of the font, once, and checks it
 - `node bin/stemma.mjs --help`: how to start it
-- `node bin/stemma.mjs FOLDER.stemma -e help --json`: every operation that changes a font, as data
+- `node bin/stemma.mjs FOLDER.stemma -e help --json`: the operations that change a font, as data
 - `node bin/stemma.mjs FOLDER.stemma -e 'man NAME'`: one command, operation or warning
 
 ### Rules
 
 - Never write the person's own file.
-- Make an edit as a proposal, show it, and accept it only after a yes. Or leave it open and save: the project folder and its `.stemma.zip` carry it, and the person decides in Stemma.
+- Make an edit as a proposal, show it, and accept it only after a yes. In the shell that takes `--propose`: without it, an edit applies at once. Or leave it open and save: the project folder and its `.stemma.zip` carry it, and the person decides in Stemma.
+- Propose no edit to a glyph with quadratic curves. Stemma does not read them right yet; the page above says how to find them.
 - Say what was not checked. No warnings does not mean that the font is finished.
 
 ## More

@@ -23,7 +23,7 @@ test('every link of llms.txt leads to a file of the repository, the repository o
 });
 
 test('every command of llms.txt runs as it is written', async () => {
-  const commands = [...text.matchAll(/`(node bin\/stemma\.mjs [^`]+)`/g)].map((m) => m[1]);
+  const commands = [...text.matchAll(/`([^`]*stemma\.mjs[^`]*)`/g)].map((m) => m[1]);
   assert.equal(commands.length, 5);
   const project = join(await tempDir('stemma-llms-'), 'my.stemma');
   const run = (/** @type {string} */ part, input = '') => {
@@ -35,10 +35,16 @@ test('every command of llms.txt runs as it is written', async () => {
   };
   run('--from FONT');
   assert.ok(existsSync(join(project, 'stemma.json')));
+  assert.throws(() => run('--from FONT'), /already/, 'once');
   assert.match(run('--help'), /--from/);
   const help = JSON.stringify(run('-e help --json').trim().split('\n').map((l) => JSON.parse(l)));
   for (const name of ['setWidth', 'addExtremes']) assert.ok(help.includes(name), name);
   assert.match(run('man NAME'), /extrem/i);
+  // An edit is held only with --propose, as the page says.
+  const edit = (/** @type {string[]} */ ...more) => spawnSync(process.execPath, ['bin/stemma.mjs', project, '-e', ['edit setWidth width=640 --glyph a', ...more].join(' ')], { cwd: REPO, input: '', encoding: 'utf8' }).stdout;
+  assert.match(text, /that takes `--propose`: without it, an edit applies at once/);
+  assert.match(edit('--propose'), /"proposal"/);
+  assert.doesNotMatch(edit(), /"proposal"/);
   const ask = (/** @type {number} */ id, /** @type {string} */ method, params = {}) => `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`;
   assert.match(run('mcp FOLDER.stemma', ask(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }) + ask(2, 'tools/list')), /"edit"/);
 });
