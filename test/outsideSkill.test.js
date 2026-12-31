@@ -143,7 +143,7 @@ test('the skill finds the glyphs with quadratic curves, which Stemma does not re
   const line = (/** @type {string} */ part) => { const l = LINES.find((x) => x.includes(part)); assert.ok(l, part); return l; };
   assert.equal(run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.ufo -e "check all"').status, 0);
   assert.deepEqual(run(line('type="qcurve"')).stdout.trim().split('\n').sort(), ['a', 'q']);
-  assert.match(text, /\*\*Propose no edit to the outlines of these glyphs,\*\* not even one that a warning asks for/);
+  assert.match(text, /\*\*Propose no edit to these glyphs,\*\* not even one that a warning asks for/);
 });
 
 test('what the skill says that Stemma does not read, check or list is so', async () => {
@@ -158,7 +158,7 @@ test('what the skill says that Stemma does not read, check or list is so', async
   assert.ok(warnings({ layers: { a: bad } }) > 0);
   assert.equal(warnings({ layers: { a: good }, intermediates: { i: bad }, smartLayers: { a: [bad] } }), 0);
   // The q of this font has a curve of three handles.
-  assert.match(text, /lists the handles, but not those of a quadratic curve/);
+  assert.match(text, /lists the handles, but not all those of a quadratic curve/);
   const { run } = await copied('export', 'Exp');
   const count = (/** @type {string} */ glyph) => JSON.parse(/** @type {string} */ (run(`node stemma/bin/stemma.mjs work/other.stemma --json --from work/source -e 'find "${glyph} / Black >> handle"'`.replace('other', glyph)).stdout.trim())).result.count;
   assert.deepEqual([count('q'), count('O') > 0], [0, true]);
