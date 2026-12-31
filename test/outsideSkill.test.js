@@ -18,7 +18,8 @@ async function bench(font, name) {
   const dir = await tempDir('stemma-outside-');
   await symlink(REPO, join(dir, 'stemma'));
   await cp(join(REPO, 'test/fixtures', font), join(dir, name), { recursive: true });
-  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', name).replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
+  await cp(join(dir, name), join(dir, 'work/source'), { recursive: true }); // the copy the skill asks for
+  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', 'work/source').replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
 }
 
 /** Each file of a folder and its bytes. @param {string} dir */
@@ -60,13 +61,38 @@ test('what the skill says of exit codes, of a second --from and of a proposal th
   assert.match(ttf.stderr, /give a UFO.*\.otf font/);
   const from = LINES.find((l) => l.includes('--from'));
   assert.ok(from);
-  assert.equal(run(`mkdir -p work && ${from}`).status, 0);
+  assert.equal(run(from).status, 0);
   assert.equal(run(from).status, 2);
   const propose = LINES.find((l) => l.includes('--propose'));
   assert.ok(propose?.endsWith(' -e save'));
   assert.equal(run(propose.slice(0, -' -e save'.length)).status, 0);
   assert.match(run('node stemma/bin/stemma.mjs work/font.stemma -e status').stdout, /"proposals": \[\]/);
-  const glif = join(dir, 'Exp/Exp-Regular.ufo/glyphs/contents.plist');
-  await writeFile(glif, '<<<<<<< HEAD');
+  const list = join(dir, 'Exp/Exp-Regular.ufo/glyphs/contents.plist');
+  await writeFile(list, '<<<<<<< HEAD');
   assert.equal(run('node stemma/bin/stemma.mjs triage Exp').status, 1);
+});
+
+test('the numbers of proposals are given anew in each run, as the skill warns, and the way it gives finds the right one', async () => {
+  const { run } = await bench('export', 'Exp');
+  const line = (/** @type {string[]} */ ...lines) => run(`node stemma/bin/stemma.mjs work/font.stemma --json ${lines.map((l) => `-e '${l}'`).join(' ')}`);
+  /** @returns {{ id: string, why: string }[]} */
+  const open = () => JSON.parse(line('status').stdout).result.proposals;
+  assert.equal(run('node stemma/bin/stemma.mjs work/font.stemma --from FONT -e "check all"').status, 0);
+  for (const g of ['O', 'H', 'q']) assert.equal(line(`edit setWidth width=640 --glyph ${g} --propose --why "Wider ${g}"`, 'save').status, 0);
+  assert.deepEqual(open().map((p) => [p.id, p.why]), [['$p1', 'Wider O'], ['$p2', 'Wider H'], ['$p3', 'Wider q']]);
+  assert.equal(line('accept $p1', 'save').status, 0);
+  assert.deepEqual(open().map((p) => [p.id, p.why]), [['$p1', 'Wider H'], ['$p2', 'Wider q']], 'the old $p2 is $p1');
+  assert.match(text, /These numbers are given anew in every run/);
+  const accept = LINES.findIndex((l) => l.includes('accept $p1') && l.endsWith('-e save'));
+  assert.ok(LINES[accept - 1].endsWith('-e status'), 'the skill looks again right before it accepts');
+});
+
+test('what a .glyphs file loses is said by triage and not by the export, and an export can have the name of the font', async () => {
+  const { dir, run } = await bench('glyphs/MontserratStrippedDown.glyphs', 'Montserrat.glyphs');
+  await cp(join(dir, 'Montserrat.glyphs'), join(dir, 'work/source.glyphs'));
+  const triage = JSON.parse(run('node stemma/bin/stemma.mjs triage work/source.glyphs --json').stdout);
+  assert.match(triage.problems.map((/** @type {{ problem: string }} */ p) => p.problem).join(' '), /license.*alignmentZones.*layer guideLines/, 'the whole list, not cut short');
+  const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.glyphs --out work/out --json -e "export glyphs"');
+  assert.deepEqual(JSON.parse(out.stdout).result.notes, []);
+  assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
 });
