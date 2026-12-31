@@ -161,6 +161,9 @@ test('fonts that differ are told apart by name, and a variable font goes by its 
   const { notes } = await compileFonts(font, { format: 'otf', masters: true });
   const both = notes.filter((x) => /is built without its/.test(x));
   assert.deepEqual(both.map((x) => x.replace(/ Stemma does.*$/, '')), ['Light: The font is built without its cursive anchors (entry, exit) on n; caret anchors (caret_1) on o; ligature anchors (top_1) on o.', 'Bold: The font is built without its caret anchors (caret_1) on o; ligature anchors (top_1) on o.']);
+  // A font with none of them says nothing, and the other is still named.
+  const o = made.glyphs.o, bare = { ...font, glyphs: { ...font.glyphs, o: { ...o, layers: { ...o.layers, [bold]: { ...o.layers[bold], anchors: [] } } } } };
+  assert.deepEqual((await compileFonts(bare, { format: 'otf', masters: true })).notes.filter((x) => /is built without its/.test(x)).map((x) => x.split(':')[0]), ['Light']);
   assert.match(told((await compileVariable(font, {})).notes).join(' '), /cursive anchors \(entry, exit\) on n/);
 });
 
