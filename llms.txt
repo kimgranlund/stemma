@@ -1,0 +1,39 @@
+# Stemma
+
+> Stemma is a type design editor that runs in the browser. Every action is a command line, so an agent can use the same commands from a shell or over MCP. It opens a UFO, a folder with a designspace and its UFOs, and .glyphs, .glyphspackage, .stemma.zip and .otf files. A UFO or a designspace folder may come as a zip.
+
+This page is for an agent that helps somebody with a font. It gives no access to anybody's fonts: work on a copy that the person gives you.
+
+**Start with [Check a font, and propose fixes](https://raw.githubusercontent.com/kimgranlund/stemma/main/docs/check-font/SKILL.md):** the steps, from getting Stemma to giving the font back. Read it whole before the first command.
+
+### Which way in
+
+- You have a shell with git and Node 22 or newer: follow the page above.
+- You run on the person's own computer and speak MCP: `node bin/stemma.mjs mcp FOLDER.stemma` starts a local server. Every edit it takes is a proposal.
+- You have no shell: you cannot run Stemma. Say so, and send the person to https://stemma.nonoun.io/
+
+There is no online MCP server. The npm package named stemma is another program: get Stemma from https://github.com/kimgranlund/stemma
+
+### Ask Stemma itself
+
+The commands run in the folder of Stemma, on a project folder. Its answers fit the version you have:
+
+- `node bin/stemma.mjs FOLDER.stemma --from FONT -e 'check all'`: makes a project from a copy of the font, once, and checks it
+- `node bin/stemma.mjs --help`: how to start it
+- `node bin/stemma.mjs FOLDER.stemma -e help --json`: the operations that change a font, as data
+- `node bin/stemma.mjs FOLDER.stemma -e 'man NAME'`: one command, operation or warning
+
+### Rules
+
+- Never write the person's own file.
+- Make an edit as a proposal, show it, and accept it only after a yes. In the shell that takes `--propose`: without it, an edit applies at once. Or leave it open and save: the drawings stay as they were, and the project folder and its `.stemma.zip` carry the proposal.
+- With proposals still open, give the `.stemma.zip` back. The person opens it at https://stemma.nonoun.io/ (Stemma menu, **Open…**, **Open .stemma.zip…**) and decides in the Proposals tab.
+- If the font came as a `.stemma.zip`, or they opened an earlier file from you, tell them first: opening the file you give back takes the place of the same project in their browser, newer saved work included, and Stemma does not ask. They export that work before they open it.
+- Propose no edit to a glyph with quadratic curves. Stemma does not read them right yet; the page above says how to find them.
+- Say what was not checked. No warnings does not mean that the font is finished.
+
+## More
+
+- [Drive it from outside](https://raw.githubusercontent.com/kimgranlund/stemma/main/docs/reference/outside.md): the shell, checks in a font's repository, MCP
+- [Files and folders](https://raw.githubusercontent.com/kimgranlund/stemma/main/docs/reference/files.md): what a project holds, saving, export
+- [AGENTS.md](https://raw.githubusercontent.com/kimgranlund/stemma/main/AGENTS.md): only to change Stemma itself

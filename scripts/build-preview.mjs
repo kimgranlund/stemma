@@ -13,7 +13,8 @@
 // replay/ (recordings only: no gateway code, settings or dotfiles), writes
 // preview.json and adds the preview's two meta tags to index.html
 // (src/preview.js reads them). Every page but main's asks search engines to leave it out, and has no
-// canonical link: the one in index.html is main's address. --chat is the address of the public chat's Worker, for
+// canonical link: the one in index.html is main's address. Main's alone has llms.txt, the page for agents.
+// --chat is the address of the public chat's Worker, for
 // main's page alone (docs/design/model-gateway.md); without it the chat plays the
 // recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
@@ -109,6 +110,10 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
   if (chat) html = withTexts(html, JSON.parse(await readFile(join(src, 'src', 'ui', 'product.json'), 'utf8')), { live: true });
   await writeFile(join(out, 'index.html'), html);
   files.push(join(out, 'index.html'));
+  if (scope === 'main' && await regularFile(join(src, 'llms.txt'), src)) {
+    await copyFile(join(src, 'llms.txt'), join(out, 'llms.txt'));
+    files.push(join(out, 'llms.txt'));
+  }
 
   for await (const p of walk(out)) {
     const text = await readFile(p, 'latin1');
