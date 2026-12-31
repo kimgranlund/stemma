@@ -2,27 +2,29 @@
 // browser never replaces a file; a write to --out can, and the export of a font often has the name of the font itself.
 //
 //   A source format (.stemma.zip, UFO zip, .glyphs, .glyphspackage.zip) replaces only a file that an export of this project wrote,
-//   byte for byte, so neither the font it was made from nor an export that somebody worked on since is lost.
-//   A font or a picture replaces what has its name, since a folder of builds is filled again and again, but never the file the
-//   project was made from. A CI run keeps no list (it writes nothing in the folder), so this rule holds there for all formats.
+//   byte for byte, so an export that somebody worked on since is not lost, nor is the font the project was made from.
+//   A font replaces what has its name, since a folder of builds is filled again and again, but not the file the project was
+//   made from. A CI run keeps no list (it writes nothing in the folder), so this rule holds there for all formats.
 //
-// What it goes by is cache/exported.json in the project's folder: { version, digests, from }. digests: the newest exports. from: the
-// file --from read, by its digest and by the digest of its path, so it is known when it was edited or moved. Neither names a
-// file or a folder. Without the list (an older project, a clone, a cleared cache/) each source format there is refused, and the
-// file the project was made from is known by its bytes alone, from the record of the import in originals/.
+// What it goes by is cache/exported.json in the project's folder: { version, digests, from }. digests: the newest exports of a
+// source format, and those written where the project's source was. from: the file --from read, by its digest and by the digest of
+// its path, so it is known when it was edited or when it was moved, but not when it was both. Neither names a file or a folder.
+// Without the list (an older project, a clone, a cleared cache/) each source format there is refused, and the file the
+// project was made from is known by its bytes alone, from the record of the import in originals/.
 //
 // Exports: exportWriter, EXPORTED.
 
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { digestOf } from '../src/core/digest.js';
+import { EXPORT_FORMATS } from '../src/export/formats.js';
 import { RECORD } from '../src/store/originals.js';
 
 export const EXPORTED = 'cache/exported.json';
 /** How many exports the list holds. */
-const MOST = 200;
+const MOST = 1000;
 /** By format and not by the file's ending: several fonts of one export come in a zip too. */
-const SOURCE_FORMATS = new Set(['zip', 'ufo', 'glyphs', 'glyphspackage']);
+const isSource = (/** @type {string} */ format) => { const f = Object.entries(EXPORT_FORMATS).find(([id]) => id === format)?.[1]; return !f?.fonts && !f?.variable; };
 const isDigest = (/** @type {unknown} */ d) => typeof d === 'string' && /^sha256:[0-9a-f]{64}$/.test(d);
 const json = (/** @type {Uint8Array | null} */ bytes) => { try { return bytes && JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; } }; // what is not JSON says nothing
 
@@ -40,7 +42,6 @@ export function exportWriter({ disk, out, ci, replace }) {
     const says = json(await disk.read(EXPORTED).catch(() => null)); // a folder that cannot be read says nothing
     const from = says?.from;
     return {
-      listed: !!says,
       digests: /** @type {string[]} */ (Array.isArray(says?.digests) ? says.digests : []),
       from: isDigest(from?.digest) && isDigest(from?.path) ? /** @type {{ digest: string, path: string }} */ ({ digest: from.digest, path: from.path }) : null,
     };
@@ -50,7 +51,8 @@ export function exportWriter({ disk, out, ci, replace }) {
     await disk.write(EXPORTED, `${JSON.stringify({ version: 1, digests: digests.slice(-MOST), ...(from ? { from } : {}) }, null, 1)}\n`)
       .catch(() => {}); // without the list the next export over this one is refused, and nothing is lost
   };
-  const pathDigest = async (/** @type {string} */ path) => digestOf(new TextEncoder().encode(await realpath(path)));
+  /** Of the file a link leads to; of a file that is not there, by its folder. @param {string} path */
+  const pathDigest = async (path) => digestOf(new TextEncoder().encode(await realpath(path).catch(async () => join(await realpath(dirname(path)), basename(path)))));
   /** Whether the project's import record names these bytes: of a project made before the list was, or after cache/ was cleared. @param {string} digest */
   const imported = async (digest) => {
     for (const p of (await disk.list('originals').catch(() => [])).filter((x) => RECORD.test(x))) {
@@ -69,22 +71,24 @@ export function exportWriter({ disk, out, ci, replace }) {
     /** Write one export, and answer its path. @param {Uint8Array} bytes @param {string} fileName @param {string} format @returns {Promise<string>} */
     async write(bytes, fileName, format) {
       const name = basename(fileName), dir = resolve(out), path = join(dir, name);
+      await mkdir(dir, { recursive: true });
       const there = await stat(path).catch(() => null);
-      const says = await known();
-      const no = (/** @type {string} */ why) => new Error(`export ${format}: ${name} is already in ${dir}, and ${why}, so nothing was written over. Give another folder with --out, or give that ${there?.isDirectory() ? 'folder' : 'file'} another name.`);
+      const says = await known(), { from } = says;
+      const atSource = !!from && await pathDigest(path) === from.path;
+      const no = (/** @type {string} */ why) => new Error(`export ${format}: ${name} is already in ${dir}, and ${why}, so nothing was written over. Give another folder (--out, where stemma is started), or give that ${there?.isDirectory() ? 'folder' : 'file'} another name.`);
       if (there?.isDirectory()) throw no('it is a folder');
       if (there) {
-        const old = await digestOf(new Uint8Array(await readFile(path)));
-        if (!mine.has(old) && !says.digests.includes(old)) {
-          if (old === says.from?.digest || await pathDigest(path) === says.from?.path || await imported(old)) throw no('this project was made from it');
-          if (!ci && SOURCE_FORMATS.has(format)) throw no(`it is not as an export of this project wrote it${says.listed ? '' : ' (this copy of the project has no list of its exports, so an older one has to be moved once)'}`);
-        }
+        const old = await readFile(path).then((b) => digestOf(new Uint8Array(b)), () => { throw no('it cannot be read'); });
+        // An export of a font nobody edited can be the very bytes of its source, so the source comes before what is ours.
+        const source = from ? old === from.digest && atSource : await imported(old);
+        const ours = mine.has(old) || says.digests.includes(old);
+        if (source || (!ours && (atSource || old === from?.digest))) throw no('this project was made from it');
+        if (!ours && !ci && isSource(format)) throw no('the project has no record of writing it as it is now (an export is kept on record in this copy of the project alone, in its cache/)');
       }
       const digest = await digestOf(/** @type {Uint8Array<ArrayBuffer>} */ (bytes));
       mine.add(digest);
       // Before the file: a stop between the two leaves a digest of nothing, and not a file that nobody knows.
-      if (!ci) await keep({ ...says, digests: [...says.digests.filter((d) => d !== digest), digest] });
-      await mkdir(dirname(path), { recursive: true });
+      if (!ci && (isSource(format) || atSource)) await keep({ ...says, digests: [...says.digests.filter((d) => d !== digest), digest] });
       await replace(path, bytes);
       return path;
     },

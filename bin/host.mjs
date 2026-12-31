@@ -50,7 +50,7 @@ const dropCopy = (abs) => rm(abs, { force: true }).catch(() => writeFile(abs, ''
 
 /**
  * Write a file so that a stop at any point leaves the old one or the new one, never a part (#900): the bytes go to a new
- * file in the same folder, which then takes the name. A link stays a link, and the file it leads to is replaced; the
+ * file in the same folder, which then takes the name. A link stays a link, and the file it leads to is replaced (one that leads nowhere is replaced itself, and a file with two names keeps its old bytes under the other); the
  * permissions stay, and a file that may not be written is refused as before. Where the folder takes no new file or
  * rename, the file is written in place, and put back as it was (a new one removed) when that fails; keep has then put both
  * aside first, for when the process ends, and answers how to take that away.
