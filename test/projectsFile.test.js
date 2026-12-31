@@ -469,6 +469,23 @@ test('with no Web Locks, what a failed write leaves and a project that is here g
   assert.ok([...root2.files.keys()].some((p) => p.startsWith(`trash/${A}-`) && p.endsWith('/more.txt')));
 });
 
+test('the way to take the one from the file says what its own zip does to the projects here, with Web Locks and without', async () => {
+  const files = await saved(), withId = (/** @type {string | undefined} */ id) => new Map([...files, [`${ROOT}/stemma.json`, enc(JSON.stringify({ ...JSON.parse(dec(files.get(`${ROOT}/stemma.json`))), id }))]]);
+  for (const [folder, id, words, left] of /** @type {[string, string | undefined, RegExp, string[]][]} */ ([
+    [A, A, /it takes the place of the one here, which goes to the trash$/, [B]],
+    ['my-font.v1', 'my-font.v1', /it opens beside the one here$/, ['my-font.v1', B]],
+    [A, undefined, /it opens beside the one here$/, [A, B]],
+    [A, B, new RegExp(`it opens under another id, ${B}, and a project here with that id goes to the trash$`), [A]],
+  ])) for (const locks of [tabLocks(), null]) {
+    const bytes = await fileOf({ [folder]: withId(id) }), root = inStore({ [folder]: new Map([...withId(id), [`${ROOT}/more.txt`, enc('more')]]), [B]: await saved(B, 'Two') }), store = createProjectStore(root, { locks });
+    const r = await store.importProjects({ bytes });
+    assert.match((locks ? r?.kept[0].way : r?.failed[0].why) ?? '', words);
+    await store.importZip({ bytes: /** @type {Uint8Array} */ ((await unzipTree(bytes)).get('projects/1.stemma.zip')) });
+    // Those that were here and still are, as they were.
+    assert.deepEqual((await store.list()).map((p) => p.id).filter((p) => [folder, B].includes(p) && (`more.txt` in Object.fromEntries(Object.keys(of(root, p)).map((f) => [f.split('/').pop(), 1])) || p === B && id !== B)).sort(), left.sort());
+  }
+});
+
 test('a project here that cannot be read is kept, and an id that is no text in the file\'s own missing is left out', async () => {
   const files = await saved(), cut = new Map([...files, [`${ROOT}/cache/journal.jsonl`, enc('{"begin":1,"files":["../../x"],"remove":[]}\n{"ready":true}\n')]]), root = inStore({ [A]: cut }), before = of(root, A);
   const bytes = await changed(await fileOf({ [A]: files }), (i) => { i.missing = [{ id: 7, name: 'Gone', why: 'no' }]; }), r = await storeOn(root).importProjects({ bytes });

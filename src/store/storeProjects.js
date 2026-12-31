@@ -1,10 +1,11 @@
 // The store's two methods for the file of all projects (projectsFile.js): every project out, and those that are not
 // here yet back in. Nothing that is here is written over (docs/design/stemma-project-folder.md, "All projects in one file").
 
-import { basename, join } from '../formats/filePaths.js';
+import { basename, join, toText } from '../formats/filePaths.js';
 import { eachFile } from './fs.js';
 import { JOURNAL, outgoingTree, writeBatch } from './project.js';
 import { INDEX, readProjects, reasonOf, writeProjects } from './projectsFile.js';
+import { isProjectId } from './storeImport.js';
 /** @import { ProjectFS, Batch } from './project.js' */
 /** @import { Outgoing } from './storeExport.js' */
 /** @import { Left, Named, Tree } from './projectsFile.js' */
@@ -14,6 +15,18 @@ const isSame = (a, b) => a.size === b.size && [...a].every(([p, d]) => {
   const e = b.get(p);
   return !!e && e.length === d.length && d.every((v, i) => v === e[i]);
 });
+
+/**
+ * How to take a project from the file by itself, and what that does to the ones here: its own zip opens under the id its
+ * stemma.json gives (storeImport.js, importTree), which need not be the id of the folder it is in. @param {{ tree: Tree, root: string }} project @param {string} id
+ */
+function byItself({ tree, root }, id) {
+  /** @type {unknown} */
+  let own;
+  try { own = JSON.parse(toText(tree.get(join(root, 'stemma.json'))) ?? '').id; } catch { /* it opens under a new one */ }
+  return `To take the one from the file, unpack the file and open its .stemma.zip: ${!isProjectId(own) ? 'it opens beside the one here' : own === id ? 'it takes the place of the one here, which goes to the trash'
+    : `it opens under another id, ${own}, and a project here with that id goes to the trash`}`;
+}
 
 /** A failure with the words to say of it. */
 class NotBrought extends Error {}
@@ -76,21 +89,21 @@ export function projectsFile({ projectFS, list, ifFree, outgoing, noProject, dro
     /**
      * Put the projects of such a file into this browser; null for another zip. A project that is here stays as it is.
      * brought: written now, with note where its next open finishes it. same: here already, with the same files. kept: here
-     * in another version. failed: not written, and why. missing: what the file itself says it has not.
+     * in another version, with way, how to take the one from the file. failed: not written, and why. missing: what the file itself says it has not.
      * @param {{ bytes: Uint8Array }} req
      */
     async importProjects({ bytes }) {
       const file = await readProjects(bytes);
       if (!file) return null;
-      const brought = /** @type {(Named & { note: string | null })[]} */ ([]), same = /** @type {Named[]} */ ([]), kept = /** @type {Named[]} */ ([]), failed = /** @type {Left[]} */ ([]);
+      const brought = /** @type {(Named & { note: string | null })[]} */ ([]), same = /** @type {Named[]} */ ([]), kept = /** @type {(Named & { way: string })[]} */ ([]), failed = /** @type {Left[]} */ ([]);
       for (const { id, name, open } of file.projects) {
         const one = async () => {
           const project = await open(), fs = projectFS(id), paths = await fs.list(); // listed last: with no Web Locks another tab may be writing
           if (!await noProject(id, paths)) {
             const here = await (ifFree ? outgoingTree(fs) : outgoing(id)).catch(() => null);
             if (here && isSame(here.tree, project.tree)) same.push({ id, name });
-            else if (ifFree) kept.push({ id, name });
-            else throw new NotBrought('This browser has a project under the same id, and it cannot tell whether another tab is writing it, so that one was left as it is. To take the one from the file, unpack the file and open its .stemma.zip: it takes the place of the one here, which goes to the trash');
+            else if (ifFree) kept.push({ id, name, way: byItself(project, id) });
+            else throw new NotBrought(`This browser has a project under the same id, and it cannot tell whether another tab is writing it, so that one was left as it is. ${byItself(project, id)}`);
             return;
           }
           if (!ifFree && paths.length) throw new NotBrought('Part of a project is here under the same id, and this browser cannot tell whether another tab is writing it, so it was left as it is. Unpack the file and open the project\'s own .stemma.zip');
