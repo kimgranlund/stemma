@@ -233,6 +233,45 @@ Two things are left as they are: another tab that opens the very same project fr
 - *(2)* the open font's next save after an import writes what it wrote without one
 - *(3)* in Chromium, WebKit and Firefox, the window downloads the file from a page at one port, and a page at another port, which is another origin, takes it back and opens a project from it; the unsaved edits of the open font are still there; with unsaved changes the download makes nothing and says to save first
 
+## Opening a project that is here already
+
+Lane: deep. The plan for issue #1349, 31 December 2026. Not built.
+
+**Today.** `importTree` (`src/store/storeImport.js`) puts the project from a zip or a folder in place of the one with the same id in this browser. The one here goes to the trash, nothing asks, and nothing in the app brings it back. Work saved here since the file was made is gone from view. The import of all projects already leaves a project that is here as it is.
+
+**The rule.** An open never puts saved work away without a question that says so. There is no question when nothing can be lost:
+
+1. There is no project here under the id, or only what an unfinished import left (`noProject`).
+2. The two hand over the same files. Both go through `outgoingTree`, the one in the file from memory, and are compared by their paths inside the project's folder, since a zip can hold it at another depth.
+3. The file is a folder that will be linked, and each file here is as the linked folder last had it. `cache/linked.json` has those hashes from the open on. A file that the record names and that is gone here counts as work, as does one that a sync left as a conflict. `originals/` does not count, since an open joins it. A folder that changed on disk, by git or by an agent, so opens again as today with no question, and one that a save here never reached asks.
+
+Else the open asks. A copy here that cannot be read asks too, and the question says that it could not be compared.
+
+**How it runs.** Two requests, so nobody waits for a person while a lock is held.
+
+- `importZip` and `importFiles` compare in `importTree` under the lock of the project here, just before the step that moves it to the trash. When the open must ask, they write nothing and answer `{ here: { id, name, seen, times } }`. `seen` is a digest of the files here, or of their names where they cannot be read. `times` is when each of the two was last edited: the time in the newest id of its `history/index.jsonl`, or null.
+- The page asks and calls again with `replace: seen`. The store compares once more under the lock. If the copy here is no longer the one that was seen, because another tab saved, it answers `here` again and the page asks again.
+- With no Web Locks another tab can still save between the look and the move, as in every open today.
+- `openZip` and `openFiles` of the file service throw an error with `here` on it for a caller that does not ask. It says that nothing was opened, that the project here is as it was, and what to do. The open project, its unsaved changes and its undo stay as they are, since nothing is loaded before the answer.
+- The binary reads its own linked folder again (`bin/host.mjs`), and after a refused save its memory holds what the folder does not. That is known there, so it says `replace: 'any'`. Its `--from` opens into an empty store, so it never asks.
+
+**The first pull request** has the store, the service and a plain question of the browser, asked after the file is picked: "This browser has Exp with saved work that Exp.stemma.zip does not have. Last edit here: 31 December 2026, 09:12. In the file: 30 December 2026, 17:40. Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first." Cancel changes nothing, and the status line says so. The words in the import of all projects that say what opening one by itself does (`byItself` in `src/store/storeProjects.js`) follow, and so does `docs/reference/files.md`.
+
+**The second pull request** has a window in place of that question, with **Keep both** first, then **Replace**, then **Cancel**. It is in the **Open…** window's file, which Codex also works in, so it waits until that is agreed. Keep both opens the file as a project of its own with a new id, for a zip or a folder that is not linked. It costs this: nothing comes over from the `originals/` of the one here, and both have the same name, so `open Exp` then asks for the id. A linked folder has no such choice, because the next save would write the new id into the person's folder.
+
+**Not in it:** bringing a project back from the trash, and taking in only the proposals of a file (#1350).
+
+**Done when**
+
+- in the store, for a zip, a linked folder and a folder that is not linked: a copy here with other work gives `here`, and storage has the same bytes as before the call, the trash included
+- a real `exportZip` of a project that did not change opens with no question, also from a copy that was itself opened from a zip, and with `originals/` in it
+- a linked folder that changed on disk opens with no question; after a save that did not reach it, after a glyph deleted here and not there, and after a conflict, it asks
+- a save between the look and the second request gives `here` again, and the save is kept
+- a copy with a cut save, one with a damaged journal and one with no `stemma.json` each give the answer above
+- the menu's test: cancel leaves the open project, its unsaved changes and its undo, and yes replaces. Planted: without the comparison, with the comparison outside the lock and with `replace` not checked, a test fails
+- a browser test does the issue's three steps in the published build, in Chromium and WebKit, answers the question itself and fails on main
+- the open of a linked folder of 3,000 glyphs is timed before and after, and the numbers are in the pull request
+
 ## Provisioning offline reference collections
 
 Only the operator supplies packages and approvals (#830). A project requests a release with a pin in `settings/collections.json`. A missing file means no requested releases. An invalid or missing installation produces an opening problem while the font and independently available releases stay readable. Opening or looking up a reference never rewrites a pin.
