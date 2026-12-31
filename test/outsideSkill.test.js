@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './support/tempDirs.js';
@@ -18,7 +18,7 @@ async function bench(font, name) {
   const dir = await tempDir('stemma-outside-');
   await symlink(REPO, join(dir, 'stemma'));
   await cp(join(REPO, 'test/fixtures', font), join(dir, 'given', name), { recursive: true });
-  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', 'work/source-1').replace(/DIR$/, 'given').replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
+  return { dir, run: (/** @type {string} */ line) => spawnSync('/bin/sh', ['-c', line.replaceAll('FONT', 'work/source').replace(/DIR work$/, 'given work').replaceAll('GLYPH', 'O').replaceAll('CODE', 'handleTriangle')], { cwd: dir, encoding: 'utf8', input: '' }) };
 }
 
 /** The same, with the font copied by the skill's own line. @param {string} font @param {string} name */
@@ -46,7 +46,7 @@ test('every command of the skill for outside agents runs as it is written, and t
     const r = run(line);
     assert.equal(r.status, 0, `${line}\n${r.stderr}`);
     out.set(line, r.stdout);
-    copy ??= await bytes(join(dir, 'work/source-1'));
+    copy ??= await bytes(join(dir, 'work/source'));
   }
   const of = (/** @type {string} */ part) => /** @type {string} */ ([...out].find(([line]) => line.includes(part))?.[1]);
   const { result } = JSON.parse(await readFile(join(dir, 'work/check.json'), 'utf8'));
@@ -55,14 +55,14 @@ test('every command of the skill for outside agents runs as it is written, and t
   assert.match(of('readFileSync("work/check.json"'), /^12 glyphs checked\nhandleTriangle \d+ in Black, BlackCondensed: 1 glyphs, O$/m, 'the count names each kind, how many, the masters and the glyphs');
   assert.match(of('man CODE'), /"definition"/);
   assert.match(of('man addExtremes'), /"masters": "all"/);
-  assert.match(of('-e status'), /"id": "\$p1"[\s\S]*"id": "\$p2"/, 'the proposals are there in the next command');
+  assert.match(of('-e status'), /"id": "\$p1"/, 'the proposal is there in the next command');
   assert.match(of('render $p1'), /<svg/);
   assert.match(of('accept $p1'), /"saved"/, 'looked at, and still open to be accepted');
   const look = JSON.parse(of('triage FONT'));
   for (const key of ['stops', 'problems', 'unsaid', 'notes']) assert.ok(Array.isArray(look[key]), key);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Exp-ufo.zip']);
   assert.deepEqual(await bytes(join(dir, 'given')), given, 'what the person gave');
-  assert.deepEqual(await bytes(join(dir, 'work/source-1')), copy, 'the copy, which is the path every command is given');
+  assert.deepEqual(await bytes(join(dir, 'work/source')), copy, 'the copy, which is the path every command is given');
   assert.deepEqual((await readdir(dir)).sort(), ['given', 'stemma', 'work'], 'a name with a command in it ran nothing');
 });
 
@@ -80,7 +80,7 @@ test('what the skill says of exit codes, of a second --from and of a proposal th
   assert.ok(propose?.endsWith(' -e save'));
   assert.equal(run(propose.slice(0, -' -e save'.length)).status, 0);
   assert.match(run('node stemma/bin/stemma.mjs work/font.stemma -e status').stdout, /"proposals": \[\]/);
-  const list = join(dir, 'work/source-1/Exp-Regular.ufo/glyphs/contents.plist');
+  const list = join(dir, 'work/source/Exp-Regular.ufo/glyphs/contents.plist');
   await writeFile(list, '<<<<<<< HEAD');
   assert.equal(run('node stemma/bin/stemma.mjs triage FONT').status, 1);
 });
@@ -102,9 +102,9 @@ test('the numbers of proposals are given anew in each run, as the skill warns, a
 
 test('what a .glyphs file loses is said by triage and not by the export, and an export can have the name of the font', async () => {
   const { dir, run } = await copied('glyphs/MontserratStrippedDown.glyphs', 'Montserrat.glyphs');
-  const triage = JSON.parse(run('node stemma/bin/stemma.mjs triage work/source-1.glyphs --json').stdout);
+  const triage = JSON.parse(run('node stemma/bin/stemma.mjs triage work/source.glyphs --json').stdout);
   assert.match(triage.problems.map((/** @type {{ problem: string }} */ p) => p.problem).join(' '), /license.*alignmentZones.*layer guideLines/, 'the whole list, not cut short');
-  const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source-1.glyphs --out work/out --json -e "export glyphs"');
+  const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.glyphs --out work/out --json -e "export glyphs"');
   assert.deepEqual(JSON.parse(out.stdout).result.notes, []);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
 });
@@ -123,8 +123,36 @@ test('a look at a proposal draws the glyph it changes and accepts nothing, and w
   assert.deepEqual(await bytes(join(dir, 'work/font.stemma')), before);
 
   await writeFile(join(dir, 'work/elsewhere.fea'), 'feature liga {} liga;');
-  await symlink('../../elsewhere.fea', join(dir, 'work/source-1/Exp-Regular.ufo/features.fea'));
+  await symlink('../../elsewhere.fea', join(dir, 'work/source/Exp-Regular.ufo/features.fea'));
   const { problems, unsaid } = JSON.parse(run('node stemma/bin/stemma.mjs triage FONT --json').stdout);
   assert.match(JSON.stringify(unsaid), /is a link/);
   assert.doesNotMatch(JSON.stringify(problems), /is a link/);
+});
+
+test('the copy takes one font under a plain name, keeps a designspace with its UFOs, and stops at what is not one font or at a folder that is there', async () => {
+  const { dir, run } = await copied('export', 'Exp');
+  const first = await bytes(join(dir, 'work'));
+  const copy = (/** @type {string} */ from, /** @type {string} */ to) => run(LINES[1].replace(/DIR work$/, `${from} ${to}`));
+  assert.match(copy('given', 'work').stderr, /work is there already/);
+  assert.deepEqual(await bytes(join(dir, 'work')), first, 'a second run lays nothing over the first');
+  assert.equal(copy('given/Exp', 'work2').stdout, 'work2/source\n');
+  assert.ok((await readdir(join(dir, 'work2/source'))).includes('Exp.designspace'), 'the masters stay one font');
+  await cp(join(dir, 'given/Exp/Exp-Black.ufo'), join(dir, 'two/A.ufo'), { recursive: true });
+  assert.equal(copy('two', 'work3').stdout, 'work3/source.ufo\n');
+  await symlink(join(dir, 'given/Exp/Exp-Regular.ufo'), join(dir, 'linked.ufo'));
+  await symlink('../linked.ufo', join(dir, 'two/B.ufo'));
+  assert.match(copy('two', 'work4').stderr, /not one font: \["A.ufo","B.ufo"\]/);
+  await rm(join(dir, 'two/A.ufo'), { recursive: true });
+  assert.equal(copy('two', 'work4').status, 0);
+  assert.ok((await lstat(join(dir, 'work4/source.ufo'))).isDirectory(), 'a copy, also of a link');
+});
+
+test('an edit in one master, as the skill writes it, is in that master alone', async () => {
+  const { run } = await copied('export', 'Exp');
+  assert.equal(run('node stemma/bin/stemma.mjs work/font.stemma --from FONT -e "check O"').status, 0);
+  const edit = /`(edit setWidth [^`]*)`/.exec(text)?.[1];
+  assert.ok(edit);
+  const { stdout } = run(`node stemma/bin/stemma.mjs work/font.stemma --json -e '${edit}' -e 'metrics O'`);
+  const widths = Object.entries(JSON.parse(/** @type {string} */ (stdout.trim().split('\n').at(-1))).result.glyphs.O);
+  assert.deepEqual(widths.filter(([, m]) => m.width === 640).map(([name]) => name), ['Black']);
 });
