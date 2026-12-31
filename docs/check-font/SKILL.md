@@ -72,8 +72,8 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'man CODE'
 - Start with the answer: how many glyphs were checked, how many warnings there are, and of which kinds.
 - Say each kind once, in plain words, with what it does to the letter and the glyphs it is in. Give what stops the font from working, such as masters that do not match, before what is a matter of care.
 - A warning is something to look at, not always a fault. Say so where a designer may have meant it. Stemma does not say how large a fault is: if you measured that yourself, say that you did.
-- Say what did not come through (`problems` and `unsaid`), and what was not checked. `check all` looks at outlines. It does not judge spacing, kerning or features. From an `.otf` Stemma does not read kerning, features and hints at all.
-- Stemma takes a quadratic curve for a straight line and does not say so. In a UFO, search the `.glif` files of your copy for `qcurve`, and name those glyphs as not checked.
+- Say what did not come through (`problems` and `unsaid`), and what was not checked. `check all` looks at the outlines of the masters. It does not look at the outlines of in-between layers or of the other variants of a smart part, and it does not judge spacing, kerning or features. From an `.otf` Stemma does not read kerning, features and hints at all.
+- Stemma draws and measures a quadratic curve as it is only when it has one handle, and does not say so of the others: it takes one with two handles for another curve, and one with more for a straight line. So a warning about them can be wrong, and a missing one too. In a UFO, search the `.glif` files of your copy for `qcurve`, and name those glyphs as not checked, also when they have warnings.
 - No warnings means that these checks found nothing, not that the font is finished or the shapes are right.
 
 ## 5. Propose edits, when asked
@@ -90,6 +90,12 @@ Make each edit a proposal with a `--why` of its own, and save. The save writes o
 ```sh
 node stemma/bin/stemma.mjs work/font.stemma -e 'edit addExtremes --glyph GLYPH --propose --why "Nodes at the extremes"' -e save
 node stemma/bin/stemma.mjs work/font.stemma -e status
+```
+
+An operation that needs points takes their ids. This lists the nodes of a glyph with them, and `handle` in place of `node` lists the handles:
+
+```sh
+node stemma/bin/stemma.mjs work/font.stemma -e 'find "GLYPH / MASTER >> node" | inspect --full'
 ```
 
 Values are written as `name=value`, as in `edit setWidth width=640 --glyph GLYPH --master "MASTER"`. `man` shows them, and with `"masters"` where an operation runs: `all` is every master, also those without a warning, and `local` is one, so name it with `--master`. Widths and sidebearings are the new value, not a difference. "Wider" can mean the space on one side, on both, or the drawing: say which you took.

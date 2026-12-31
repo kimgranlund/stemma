@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { cp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkGlyph } from '../src/core/checks.js';
+import { pathToD } from '../src/core/svgpath.js';
 import { tempDir } from './support/tempDirs.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -58,6 +60,7 @@ test('every command of the skill for outside agents runs as it is written, and t
   assert.match(of('-e status'), /"id": "\$p1"/, 'the proposal is there in the next command');
   assert.match(of('render $p1'), /<svg/);
   assert.match(of('accept $p1'), /"saved"/, 'looked at, and still open to be accepted');
+  assert.match(of('inspect --full'), /"address": "O\/BlackCondensed\/[^"]+",\s+"id": "[^"]+"/, 'the ids that an operation takes');
   const look = JSON.parse(of('triage FONT'));
   for (const key of ['stops', 'problems', 'unsaid', 'notes']) assert.ok(Array.isArray(look[key]), key);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Exp-ufo.zip']);
@@ -130,6 +133,17 @@ test('a look at a proposal draws the glyph it changes and accepts nothing, and w
   const { problems, unsaid } = JSON.parse(run('node stemma/bin/stemma.mjs triage FONT --json').stdout);
   assert.match(JSON.stringify(unsaid), /is a link/);
   assert.doesNotMatch(JSON.stringify(problems), /is a link/);
+});
+
+test('what the skill says that the check leaves out is so: quadratic curves, in-between layers and variants of a part', () => {
+  assert.match(text, /as it is only when it has one handle, .* it takes one with two handles for another curve, and one with more for a straight line/);
+  const curve = (/** @type {number} */ handles) => /** @type {any} */ ({ id: 'p', closed: false, points: [{ id: 'a', kind: 'node', x: 0, y: 0 }, ...Array.from({ length: handles }, (_, i) => ({ id: `h${i}`, kind: 'handle', x: 100 * (i + 1), y: 100 })), { id: 'b', kind: 'node', x: 500, y: 0, ufoType: 'qcurve' }] });
+  assert.deepEqual([1, 2, 3, 4].map((n) => pathToD(curve(n))), ['M0 0Q100 100 500 0', 'M0 0C100 100 200 100 500 0', ...Array(2).fill('M0 0C166.67 0 333.33 0 500 0')]);
+  assert.match(text, /It does not look at the outlines of in-between layers or of the other variants of a smart part/);
+  const bad = { width: 500, anchors: [], components: [], paths: [curve(2)] }, good = { ...bad, paths: [] };
+  const found = (/** @type {any} */ glyph) => checkGlyph({ name: 'x', ...glyph }).length;
+  assert.ok(found({ layers: { a: bad } }) > 0);
+  assert.equal(found({ layers: { a: good }, intermediates: { i: bad }, smartLayers: { a: [bad] } }), 0);
 });
 
 test('the copy takes one font under a plain name, keeps a designspace with its UFOs, and stops at what is not one font or at a folder that is there', async () => {
