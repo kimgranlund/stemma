@@ -49,10 +49,13 @@ test('an export does not replace the font the project was made from, in the same
 
 test('the original is known without the list, by the record of its import, and through a link', async () => {
   const { dir, run, read, font } = await project();
-  await rm(join(dir, 'P.stemma/cache'), { recursive: true });
-  assert.match(run('P.stemma', '-e', 'export glyphs').stderr, MADE_FROM);
   await mkdir(join(dir, 'out'));
   await symlink('../Brackets.glyphs', join(dir, 'out/Brackets.glyphs'));
+  await writeFile(join(dir, 'Brackets.glyphs'), `${font}\n`);
+  assert.match(run('P.stemma', '--out', 'out', '-e', 'export glyphs').stderr, MADE_FROM, 'edited since, and met through a link');
+  await writeFile(join(dir, 'Brackets.glyphs'), font);
+  await rm(join(dir, 'P.stemma/cache'), { recursive: true });
+  assert.match(run('P.stemma', '-e', 'export glyphs').stderr, MADE_FROM);
   assert.match(run('P.stemma', '--out', 'out', '-e', 'export glyphs').stderr, MADE_FROM);
   assert.deepEqual(await read('Brackets.glyphs'), font);
 });
@@ -103,7 +106,7 @@ test('where the list cannot be written the export goes ahead, and the next one o
   await rm(join(dir, LIST));
   await mkdir(join(dir, LIST)); // a folder of that name refuses the write for everybody, root too
   const go = () => run('P.stemma', '--out', 'out', '-e', 'export glyphs');
-  assert.equal(go().status, 0);
+  assert.equal(run('P.stemma', '--out', 'out', '-e', 'export glyphs', '-e', wide(700), '-e', 'export glyphs').status, 0, 'what the run itself wrote it knows');
   assert.match(go().stderr, NOT_OURS);
 });
 
@@ -158,6 +161,18 @@ test('a CI run keeps the original too, fills its own folder again, and writes no
   for (const id of ['one', 'two']) await writeFile(join(dir, `P.stemma/eval/cases/${id}.json`), JSON.stringify({ id, calls: ['export glyphs'], expect: [{ result: 'format', equals: 'glyphs' }] }));
   for (let i = 0; i < 2; i++) { const r = run('eval', 'P.stemma', '--out', 'evals'); assert.equal(r.status, 0, r.stdout + r.stderr); }
   assert.deepEqual(await read(LIST), list);
+});
+
+test('a zip the project was made from is known where it was moved to, in CI too, although no record names it', async () => {
+  const { dir, run, read } = await project();
+  assert.equal(run('P.stemma', '--out', 'given', '-e', 'export zip').status, 0);
+  const [zip] = await readdir(join(dir, 'given'));
+  assert.equal(run('Z.stemma', '--from', `given/${zip}`, '-e', wide(700), '-e', 'save').status, 0);
+  const source = await read(`given/${zip}`);
+  await mkdir(join(dir, 'moved'));
+  await rename(join(dir, 'given', zip), join(dir, 'moved', zip));
+  assert.match(run('Z.stemma', '--ci', '--out', 'moved', '-e', 'export zip').stderr, /this project was made from it/);
+  assert.deepEqual(await read(`moved/${zip}`), source);
 });
 
 test('a folder of the export\'s name is refused in words, and a file that may not be written stays as it is', async () => {

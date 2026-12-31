@@ -41,7 +41,7 @@ export function exportWriter({ disk, out, ci, replace }) {
     const from = says?.from;
     return {
       listed: !!says,
-      digests: /** @type {string[]} */ (Array.isArray(says?.digests) ? says.digests.filter(isDigest) : []),
+      digests: /** @type {string[]} */ (Array.isArray(says?.digests) ? says.digests : []),
       from: isDigest(from?.digest) && isDigest(from?.path) ? /** @type {{ digest: string, path: string }} */ ({ digest: from.digest, path: from.path }) : null,
     };
   };
