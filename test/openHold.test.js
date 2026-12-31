@@ -11,6 +11,8 @@ import { stopping, tabLocks } from './support/stopping.js';
 const width = (/** @type {any} */ font) => font.glyphs.n.layers['m-light'].width;
 const wider = (/** @type {any} */ font, /** @type {number} */ by) => { const f = { ...font, glyphs: { ...font.glyphs, n: structuredClone(font.glyphs.n) } }; f.glyphs.n.layers['m-light'].width += by; return f; };
 const soon = () => new Promise((r) => { setTimeout(r, 15); });
+/** Until what was just begun has asked for its lock, however busy the computer is, and a moment more. */
+const asks = async (/** @type {{ asked: string[] }} */ locks, /** @type {() => void} */ begin) => { const n = locks.asked.length; begin(); while (locks.asked.length === n) await soon(); await soon(); };
 const copyOf = (/** @type {any} */ fs) => [...fs.files].map(([p, d]) => [p, Buffer.from(d).toString('latin1')]).sort();
 const inTrash = async (/** @type {any} */ root) => [...new Set((await root.list('trash')).map((/** @type {string} */ p) => p.split('/')[1]))];
 /** The font on disk, read by a store of its own. */
@@ -49,7 +51,7 @@ for (const deferCopy of [false, true]) for (const cut of [false, true]) {
       const { font } = await other.load({ projectId });
       /** @type {Promise<any> | null} */
       let saved = null;
-      const tab = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === at) { saved = other.save({ font: wider(font, 1000) }); await soon(); } }), { locks, deferCopy });
+      const tab = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === at) await asks(locks, () => { saved = other.save({ font: wider(font, 1000) }); }); }), { locks, deferCopy });
       const r = await tab.importZip({ bytes });
       await tab.settle();
       assert.ok(saved, 'the other tab saved in the middle');
@@ -79,7 +81,7 @@ test('a project that another tab makes while an open waits for it goes to the tr
   /** @type {Promise<any> | null} */
   let opened = null;
   // The other tab writes it for the first time and holds its lock; the open starts then.
-  const other = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === 0) { opened = tab.importZip({ bytes }); await soon(); } }), { locks });
+  const other = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === 0) await asks(locks, () => { opened = tab.importZip({ bytes }); }); }), { locks });
   await other.save({ font });
   await opened;
   const [entry] = await inTrash(root);
@@ -111,6 +113,24 @@ test('an open that fails at any step on storage lets the project go: another tab
     if (!await Promise.race([done, new Promise((r) => { setTimeout(r, 500, false); })])) stuck.push(steps[at]);
   }
   assert.deepEqual(stuck, []);
+});
+
+test('a copy that fails after the answer keeps the project until the next request writes it: another tab waits, and then saves on it', async () => {
+  const { root, projectId, bytes } = await here(), locks = tabLocks(), font = await onDisk(root, projectId);
+  let full = true;
+  const fs = Object.assign(Object.create(root), { write: async (/** @type {string} */ p, /** @type {any} */ d) => { if (full && p.startsWith('projects/')) throw new Error('no room'); return root.write(p, d); } });
+  const tab = createProjectStore(fs, { locks, deferCopy: true });
+  await tab.importZip({ bytes });
+  await assert.rejects(tab.settle(), /no room/);
+  let done = false;
+  /** @type {Promise<void> | null} */
+  let saved = null;
+  await asks(locks, () => { saved = createProjectStore(root, { locks }).save({ font: wider(font, 1000) }).then(() => { done = true; }); });
+  assert.equal(done, false, 'the other tab waits');
+  full = false;
+  await tab.retryCopy();
+  await saved;
+  assert.equal(width(await onDisk(root, projectId)), width(font) + 1000);
 });
 
 test('an open that cannot look into the trash lets the project go too', async () => {

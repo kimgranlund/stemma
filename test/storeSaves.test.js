@@ -635,7 +635,7 @@ test('every store method that reads or writes a project folder or what the store
   const zip = (await store.exportZip({ projectId })).bytes;
   const otf = [...(await unzipTree((await store.exportFile({ projectId, format: 'otf' })).bytes)).values()][0];
   const files = (await store.readFiles({ projectId, prefix: '', bytes: true })).map(([p, d]) => [`X.stemma/${p}`, d]);
-  // A folder picked with a save left part way: imported by writing it and finishing the batch there.
+  // A folder picked with a save left part way: imported by finishing the batch in memory and writing what comes of it.
   const n = files.find(([p]) => LIGHT_N.test(p));
   const journal = JSON.stringify({ begin: 1, files: [n[0]], remove: [] }) + '\n' + JSON.stringify({ ready: true }) + '\n';
   files.push([`${n[0]}.stemma-tmp`, n[1]], ['X.stemma/cache/journal.jsonl', new TextEncoder().encode(journal)]);

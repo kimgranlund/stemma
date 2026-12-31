@@ -62,8 +62,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   // A copy that fails keeps its files in memory: save writes only what the model holds, and an import
   // carries more (features.fea, background layers, images, data), so retryCopy() writes them all again
   // before the worker's next request, and that request fails, saying so, until it works.
-  // The folder's lock is held from the first file of a deferred copy until it is written, or until the
-  // person deletes the project, so another tab's freeStorage() never takes a copy that is still coming.
+  // The folder's lock is held from before the first file until the copy is written, or, where a deferred one
+  // failed, until a retry writes it or the person deletes the project, so another tab's freeStorage() never takes a copy that is still coming.
   let copying = null;
   let unwritten = null; // { id, copy, release } of a copy that failed
   /** @param {string} id @param {[string, unknown][]} entries @param {(() => void) | null} [held] lets go of the project's lock, when the caller took it with hold(); this lets it go from here on */
