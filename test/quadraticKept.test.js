@@ -249,6 +249,10 @@ test('ends less than half a unit apart meet where the curve has its own end, of 
     ({ s, layer, paths } = alone([N('n2', 400, 0), ...curve(kind), N('n3', 0, 300, Q), N('n1', 0, 0), N('n4', 400.3, 0)], 'closePath', { path: 'p1' }));
     assert.deepEqual([paths[0].points[0].x, paths[0].points[0].ufoType], [400, undefined], `${kind}: closePath, the curve starts there`);
     assert.ok(away(sampled(runOf(kind)), drawn(s.font, layer)) < NEAR);
+    // connectEnds of the two ends of one path closes it the same way.
+    ({ s, layer, paths } = alone([N('n3', 0.3, 300), N('n1', 0, 0), N('n2', 400, 0), ...curve(kind), N('n4', 0, 300, Q)], 'connectEnds', { a: 'n4', b: 'n3' }));
+    assert.deepEqual([paths[0].closed, paths[0].points[0].x, paths[0].points[0].ufoType], [true, 0, 'qcurve']);
+    assert.ok(away(sampled(runOf(kind)), drawn(s.font, layer)) < NEAR, `${kind}: connectEnds of one path`);
     // Two paths, the curve at the end of the first or at the start of the second.
     const tail = { id: 'p2', closed: false, points: [N('n5', 0.3, 300), N('n6', -200, 300)] };
     ({ s, layer, paths } = alone([N('n1', 0, 0), N('n2', 400, 0), ...curve(kind), N('n3', 0, 300, Q)], 'connectEnds', { a: 'n3', b: 'n5' }, { more: [tail] }));
@@ -305,6 +309,28 @@ test('a marked node with no handles is a straight line: it stays so, and handles
   assert.ok(away(sampled(runOf('2')), drawn(s.font, layer)) < NEAR);
   const turned = alone(both, 'reversePath', { path: 'p1' }, { closed: true });
   assert.ok(away(sampled(runOf('2')), drawn(turned.s.font, turned.layer)) < NEAR);
+});
+
+test('a node that no longer ends a curve loses the mark: after curveToLine, and where a break starts a path', () => {
+  const marked = (l) => l.paths.map((p) => p.points.filter((q) => q.ufoType).map((q) => q.id).join());
+  const closed = curved('2').points, open = [N('n1', 0, 0), N('n2', 400, 0), ...curve('2'), N('n3', 0, 300, Q), N('n4', -100, 0)];
+  assert.deepEqual(marked(alone(closed, 'curveToLine', { segment: 's3' }, { closed: true }).layer), ['']);
+  // The path now starts at n3 and ends at its copy, which the curve ends at.
+  const { layer } = alone(closed, 'openPathAtNode', { id: 'n3' }, { closed: true });
+  assert.equal(layer.paths[0].points[0].id, 'n3');
+  assert.deepEqual(marked(layer), [layer.paths[0].points.at(-1).id]);
+  const two = alone(open, 'openPathAtNode', { id: 'n3' }).layer;
+  assert.deepEqual([two.paths.length, ...marked(two)], [2, 'n3', '']);
+});
+
+test('an edit in every master is refused whole when an intermediate layer alone has the curve', () => {
+  const s = sessionWith([curved('cubic'), beside()]);
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 } } }], { by: 'person' });
+  const n = s.font.glyphs.n, [id] = Object.keys(n.intermediates);
+  n.intermediates[id].paths = [curved('2'), beside()];
+  const was = JSON.stringify(n);
+  assert.throws(() => s.tools.edit([{ op: 'setTension', args: { segments: ['s3'], tension: 0.5 } }], { glyph: 'n', by: 'person', allMasters: true }), /s3 is a quadratic curve/);
+  assert.equal(JSON.stringify(s.font.glyphs.n), was);
 });
 
 test('setLayerFrom brings a curve with its mark, also where a node of the same id had a bare one', () => {
@@ -383,6 +409,7 @@ test('a treatment beside a curve is drawn, and one at a crossing is left out whe
     if (kind === 'cubic') continue;
     assert.match(r.skipped[0].reason, /s3, a quadratic curve/);
     assert.equal(r.layer.paths.length, 3, 'the paths as they are stored');
+    assert.ok(r.layer.paths[1].points.length > 4, 'the corner beside is cut');
     assert.ok(away(sampled(runOf(kind)), drawn(s.font, { ...r.layer, masterId: 'm-light' })) < NEAR);
   }
 });
