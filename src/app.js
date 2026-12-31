@@ -743,7 +743,7 @@ window.addEventListener('resize', requestRender);
 
 const decisions = mountDecisionCards({
   session, ui, chatRoot: $('chat'),
-  accept: acceptDecision, reject: rejectDecision,
+  accept: acceptDecision, reject: rejectDecision, tell: (text) => chat.tell(text),
   showInDecisions(id) {
     layout.selectTab('decisions');
     const el = document.querySelector(`#proposals [data-proposal="${CSS.escape(id)}"]`);

@@ -7,43 +7,45 @@
 export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
 
 /**
- * onAdded: hears of each element added to the feed, whoever added it. grew() is for what grows inside one, as an answer does.
+ * onAdded: hears of each element added to the feed, whoever added it.
+ * The size of the feed and of each line in it is watched, so the feed follows what grows inside a line (an answer, a card
+ * filled later) once in each frame, after the browser has laid it out, and nothing is measured for each piece of an answer.
  * @param {{ log: HTMLElement, button?: HTMLElement | null, onPress?: () => void, onAdded?: (el: Element) => void, signal: AbortSignal }} o
  */
 export function createFeed({ log, button = null, onPress = () => {}, onAdded = () => {}, signal }) {
   let follows = true, top = log.scrollTop, height = log.clientHeight;
   function see() {
     height = log.clientHeight;
-    if (height) top = log.scrollTop;
+    top = log.scrollTop;
     if (button && button.hidden !== follows) button.hidden = follows;
   }
+  /** The reader's own doing: at the end, or no higher than the feed was left, since a line may have come after its last move, whose event comes late. */
+  const followed = () => atEnd(log) || (follows && log.scrollTop >= top - 1);
   function end() { follows = true; log.scrollTop = log.scrollHeight; see(); }
-  function grew() {
-    // A feed in a closed tab has no height and keeps what it was. One scrolled up a moment ago stands higher than it was
-    // left, before the browser's event has told.
-    if (log.clientHeight) follows = atEnd(log) || (follows && log.scrollTop >= top - 1);
+  const sizes = new ResizeObserver(() => {
+    if (!log.clientHeight) { height = 0; return; } // a closed tab: the feed keeps what it was
+    // Shown again, it stands where it was read, also where the browser forgot the place.
+    if (!height) { if (!follows) log.scrollTop = top; } else follows = followed();
     if (follows) end(); else see();
-  }
+  });
+  const lines = new MutationObserver((list) => {
+    for (const m of list) {
+      for (const n of m.removedNodes) if (n instanceof Element) sizes.unobserve(n);
+      for (const n of m.addedNodes) if (n instanceof Element) { sizes.observe(n); onAdded(n); }
+    }
+  });
   log.addEventListener('scroll', () => {
-    if (log.clientHeight !== height) return; // the pane changed and not the reader's place: the observer below decides
-    follows = atEnd(log);
+    if (!height || log.clientHeight !== height) return; // the pane changed and not the reader's place: sizes decides
+    follows = followed();
     see();
   }, { signal, passive: true });
+  // What the reader opens or folds in the feed stays where they are: it is no news to follow.
+  log.addEventListener('click', () => requestAnimationFrame(() => { if (!signal.aborted && height && log.clientHeight) { follows = atEnd(log); see(); } }), { signal });
   button?.addEventListener('click', () => { end(); onPress(); }, { signal });
-  if (typeof ResizeObserver === 'function') {
-    const sizes = new ResizeObserver(() => { if (log.clientHeight) { follows ||= atEnd(log); if (follows) end(); else see(); } else height = 0; });
-    sizes.observe(log);
-    signal.addEventListener('abort', () => sizes.disconnect(), { once: true });
-  }
-  if (typeof MutationObserver === 'function') {
-    const lines = new MutationObserver((list) => {
-      grew();
-      for (const m of list) for (const n of m.addedNodes) if (n instanceof Element) onAdded(n);
-    });
-    lines.observe(log, { childList: true });
-    signal.addEventListener('abort', () => lines.disconnect(), { once: true });
-  }
-  return { grew, end };
+  sizes.observe(log);
+  lines.observe(log, { childList: true });
+  signal.addEventListener('abort', () => { sizes.disconnect(); lines.disconnect(); }, { once: true });
+  return { end };
 }
 
 /** The most characters that are read out whole: longer words are in the feed, to be read at the reader's own pace. */
@@ -55,25 +57,32 @@ export function heard(text, long) {
   return t.length > WHOLE_CHARS ? long : t;
 }
 
+/**
+ * Words, or what gives them when they are said ('' for nothing): what waits for a turn's end may be settled by then.
+ * @typedef {string | (() => string)} Words
+ */
+
 /** @param {{ region: HTMLElement | null, later?: (run: () => void) => unknown }} o later: when what was said outside a turn goes out, so what is said at one moment is one announcement */
 export function createSpoken({ region, later = (run) => setTimeout(run, 0) }) {
-  let held = false, /** @type {string[]} */ words = [];
+  let held = false, /** @type {Words[]} */ words = [];
   /** The same words twice would be no change, and so not read. @param {string} text */
   const now = (text) => { if (region) region.textContent = region.textContent === text ? `${text}\u00a0` : text; };
   function out() {
-    if (held || !words.length) return;
-    now(words.join(' '));
+    if (held) return;
+    const text = words.map((w) => (typeof w === 'string' ? w : w())).filter(Boolean).join(' ');
     words = [];
+    if (text) now(text);
   }
   return {
     now,
-    /** @param {string} text */
+    /** @param {Words} text */
     say(text) {
       if (!text || words.includes(text)) return;
       words.push(text);
       if (!held) later(out);
     },
-    hold() { held = true; },
+    /** What was said just before a turn goes out first: it is no news of that turn. */
+    hold() { out(); held = true; },
     release() { held = false; out(); },
   };
 }

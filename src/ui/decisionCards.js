@@ -12,12 +12,13 @@ import { plainText, renderInline } from '../agent/markdown.js';
 import { beforeAfterHtml, changedDrawings } from '../agent/glyphThumbs.js';
 
 /**
- * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
+ * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void, tell?: (text: string) => void,
  *   ui: { decisions: () => string, log: () => number, font: () => any, master: () => string, effect: (compute: () => any, apply: (v: any) => void) => () => void } }} options
+ *   tell: says for a screen reader what became of a proposal, since the chat's feed is no live region.
  *   ui is the view state (src/ui/viewState.js); the tracker reads proposals, exports, the log and the undo
  *   stacks, and every change to those changes its decisions, log or font root; a card's drawing also follows the master in view.
  */
-export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {}, ui }) {
+export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {}, tell = () => {}, ui }) {
   const tracker = createDecisionTracker(session);
   const log = chatRoot.querySelector('[data-chat-log]');
   const chips = chatRoot.querySelector('[data-open-chips]');
@@ -53,6 +54,9 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   function draw(id) {
     const el = els.get(id);
     const v = tracker.view(id);
+    // One that closed because another project opened is no news: the opening is.
+    if (el.dataset.status && el.dataset.status !== v.status && v.status !== 'closed') tell(plainText(v.text));
+    el.dataset.status = v.status;
     const hadFocus = el.contains(document.activeElement);
     const linkAt = [...el.querySelectorAll('.why a')].findIndex((a) => a === document.activeElement);
     el.className = `decision ${v.size} ${v.status}`;

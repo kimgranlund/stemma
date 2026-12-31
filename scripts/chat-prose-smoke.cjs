@@ -59,11 +59,23 @@ async function reading(browser, check) {
   await idle();
   const told = await page.evaluate(() => window.told.splice(0));
   check(told.length === 2 && told[0] === 'Send now stops the agent' && told[1] === `${recording} ${text} 1 edit`, `an answer in ${Math.ceil(text.length / 4)} pieces is told once, with its edits: ${JSON.stringify(told)}`);
+  await send('/metrics');
+  await page.waitForTimeout(150);
+  check((await place()).left < 2, `a command's result is in sight: ${JSON.stringify(await place())}`);
+  // How far the end is out of sight, in each frame in which a line grew: this observer runs after the feed's own.
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-chat-log]');
+    window.behind = 0;
+    window.sizes = new ResizeObserver(() => { window.behind = Math.max(window.behind, el.scrollHeight - el.scrollTop - el.clientHeight); });
+    window.lines = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) window.sizes.observe(n); });
+    window.lines.observe(el, { childList: true });
+  });
   await send('say more');
   await page.waitForFunction(() => document.querySelector('[data-chat-log]').scrollHeight > 1500);
   await idle();
   await page.waitForTimeout(100);
-  check((await place()).left < 2 && !(await newest.isVisible()), `a feed read at its end stays there as the answer grows: ${JSON.stringify(await place())}`);
+  const behind = await page.evaluate(() => { window.sizes.disconnect(); window.lines.disconnect(); return window.behind; });
+  check(behind < 2 && (await place()).left < 2 && !(await newest.isVisible()), `a feed read at its end stays there as the answer grows: ${behind}, ${JSON.stringify(await place())}`);
   const long = await page.evaluate(() => window.told.splice(0));
   check(long.at(-1) === `${recording} The agent has answered. The answer is in the chat.` && long.length === 2, `a long answer is told in one sentence: ${JSON.stringify(long)}`);
   await log.evaluate((el) => { el.scrollTop = 200; });
@@ -74,18 +86,36 @@ async function reading(browser, check) {
   await page.waitForTimeout(150);
   check((await place()).top === was.top, `a new card leaves the reader where they are: ${was.top}, then ${(await place()).top}`);
   check((await page.evaluate(() => window.told.splice(0))).join() === 'A proposal waits for your answer.', 'the card is told');
+  // Settled by the person, it is said again, with what became of it; one settled within a turn is not said to wait.
+  await page.locator('[data-chat-log] .decision.open [data-act="reject"]').click();
+  await page.waitForTimeout(150);
+  check((await page.evaluate(() => window.told.splice(0))).join() === 'Rejected: Wider still', 'and what became of it');
+  await log.evaluate((el) => { el.scrollTop = 200; }); // the click brought the card into view
   await newest.focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(100);
   check((await place()).left < 2 && !(await newest.isVisible()) && await page.evaluate(() => document.activeElement?.matches('#chat textarea')), 'one press leads to the newest line, and the keyboard goes to the message box');
   // The person's own message goes to the end; one who then scrolls up is left there by the answer.
   await log.evaluate((el) => { el.scrollTop = 200; });
-  await page.evaluate(() => { new MutationObserver((_, o) => { const el = document.querySelector('[data-chat-log]'); window.sentAt = el.scrollHeight - el.scrollTop - el.clientHeight; o.disconnect(); el.scrollTop = 120; }).observe(document.querySelector('[data-chat-log]'), { childList: true }); });
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-chat-log]');
+    const sizes = new ResizeObserver(() => { window.sentAt = el.scrollHeight - el.scrollTop - el.clientHeight; sizes.disconnect(); el.scrollTop = 120; });
+    new MutationObserver((list, o) => { sizes.observe(list[0].addedNodes[0]); o.disconnect(); }).observe(el, { childList: true });
+  });
   await send('and now');
   await page.waitForFunction(() => document.querySelector('[data-chat-log]').textContent.includes('A short one.'));
   await idle();
   await page.waitForTimeout(100);
   check(await page.evaluate(() => window.sentAt) < 2 && (await place()).top === 120, `a message sent goes to the end, and an answer that comes to a reader who scrolled up moves nothing: ${JSON.stringify(await place())}`);
+  // What the reader opens at the end of the feed stays where they are.
+  await newest.click();
+  await log.evaluate((el) => { const d = document.createElement('details'); d.innerHTML = '<summary>More</summary><div style="height: 900px"></div>'; el.append(d); });
+  await page.waitForTimeout(100);
+  const before = await place();
+  check(before.left < 2, `a line added right after the press is followed: ${JSON.stringify(before)}`);
+  await page.locator('[data-chat-log] summary', { hasText: 'More' }).click();
+  await page.waitForTimeout(150);
+  check((await place()).top === before.top && await newest.isVisible(), `what is opened at the end does not move the reader: ${before.top}, then ${JSON.stringify(await place())}`);
   // A tab that was closed meanwhile comes back where it was read.
   await newest.click();
   await page.click('#tab-changes');

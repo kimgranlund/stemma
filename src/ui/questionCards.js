@@ -174,7 +174,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       ${Object.keys(q.fields).length ? `<div class="fields">${Object.entries(d.fields).map(([k, v]) => `
         <label class="small">${esc(k)} <input type="text" data-field="${esc(k)}" value="${esc(v)}"></label>`).join('')}</div>` : ''}
       <textarea class="comment small" data-comment rows="1" aria-label="Comment, or your own answer" placeholder="${plain(q) ? 'Or answer in your own words, then press Enter' : q.variants.length ? 'Comment' : 'Comment, or your own answer'}">${esc(d.comment)}</textarea>
-      <div class="warn small" data-error></div>
+      <div class="warn small" role="status" data-error></div>
       <div class="actions">
         <button type="button" class="primary" data-act="answer" ${canAnswer(d) ? '' : 'disabled'}>${useLabel(q, d)}</button>
         <button type="button" class="link-btn" data-act="tag" title="Start a message about this question">Tag in chat</button>

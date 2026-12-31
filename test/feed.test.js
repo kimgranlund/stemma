@@ -4,22 +4,41 @@ import { readFileSync } from 'node:fs';
 import { createFeed, createSpoken, heard } from '../src/agent/feed.js';
 import { RELOAD } from '../src/agent/publicChat.js';
 
-/** A feed 100 high over 1000 of lines, as a page has it: the browser caps scrollTop and tells of a scroll later. */
-function stand() {
+/** A feed 100 high over 1000 of lines, as a page has it: the browser caps scrollTop, tells of a scroll later, and of sizes once in a frame. */
+function stand(/** @type {{ after: (run: () => void) => void }} */ t, clientHeight = 100) {
   class Log extends EventTarget {
-    scrollHeight = 1000; clientHeight = 100; at = 900;
+    scrollHeight = clientHeight && 1000; clientHeight = clientHeight; at = clientHeight && 900;
     get scrollTop() { return this.at; }
     set scrollTop(y) { this.at = Math.max(0, Math.min(y, this.scrollHeight - this.clientHeight)); }
   }
-  const log = new Log();
+  class Element {}
+  /** @type {(() => void)[]} */
+  const frames = [];
+  let sized = () => {}, changed = (/** @type {any[]} */ _list) => {};
+  const watched = new Set();
+  const fakes = {
+    Element, requestAnimationFrame: (/** @type {() => void} */ run) => frames.push(run),
+    ResizeObserver: class { constructor(/** @type {() => void} */ run) { sized = () => { if (watched.size) run(); }; } observe(/** @type {any} */ el) { watched.add(el); } unobserve(/** @type {any} */ el) { watched.delete(el); } disconnect() { watched.clear(); } },
+    MutationObserver: class { constructor(/** @type {(list: any[]) => void} */ run) { changed = run; } observe() {} disconnect() { changed = () => {}; } },
+  };
+  const g = /** @type {any} */ (globalThis), was = Object.keys(fakes).map((k) => [k, g[k]]);
+  Object.assign(g, fakes);
+  t.after(() => { for (const [k, v] of was) g[k] = v; });
+  const log = new Log(), added = /** @type {any[]} */ ([]);
   const button = Object.assign(new EventTarget(), { hidden: true }), ac = new AbortController();
   let pressed = 0;
-  const feed = createFeed({ log: /** @type {any} */ (log), button: /** @type {any} */ (button), onPress: () => { pressed++; }, signal: ac.signal });
-  return { log, button, feed, ac, pressed: () => pressed, scroll(/** @type {number} */ y, told = true) { log.scrollTop = y; if (told) log.dispatchEvent(new Event('scroll')); }, more(/** @type {number} */ n) { log.scrollHeight += n; feed.grew(); } };
+  const feed = createFeed({ log: /** @type {any} */ (log), button: /** @type {any} */ (button), onPress: () => { pressed++; }, onAdded: (el) => added.push(el), signal: ac.signal });
+  const frame = () => { for (const run of frames.splice(0)) run(); sized(); };
+  return {
+    log, button, feed, ac, added, watched, frame, line: () => new Element(), pressed: () => pressed,
+    lines: (/** @type {any[]} */ addedNodes, /** @type {any[]} */ removedNodes = []) => changed([{ addedNodes, removedNodes }]),
+    scroll(/** @type {number} */ y, told = true) { log.scrollTop = y; if (told) log.dispatchEvent(new Event('scroll')); },
+    more(/** @type {number} */ n) { log.scrollHeight += n; frame(); },
+  };
 }
 
-test('a feed read at its end stays there, and one scrolled up stays where it is until the button is pressed', () => {
-  const f = stand();
+test('a feed read at its end stays there, and one scrolled up stays where it is until the button is pressed', (t) => {
+  const f = stand(t);
   f.more(200);
   assert.deepEqual([f.log.scrollTop, f.button.hidden], [1100, true]);
   f.scroll(400);
@@ -31,34 +50,80 @@ test('a feed read at its end stays there, and one scrolled up stays where it is 
   f.more(50);
   assert.equal(f.log.scrollTop, 1350, 'it follows again');
   f.scroll(600);
-  f.scroll(1350);
+  f.scroll(1348);
+  assert.equal(f.button.hidden, false, 'two short of the end is not the end');
+  f.scroll(1349);
   f.more(50);
-  assert.equal(f.log.scrollTop, 1400, 'scrolled back to the end by hand, it follows too');
+  assert.equal(f.log.scrollTop, 1400, 'scrolled back to the end by hand, it follows too, and a page that rounds is at its end');
 });
 
-test('a feed scrolled up is left alone also before the browser has told of it, and one in a closed tab keeps what it was', () => {
-  const f = stand();
-  f.scroll(700, false);
-  f.more(100);
-  assert.deepEqual([f.log.scrollTop, f.button.hidden], [700, false]);
-  for (const [from, to] of [[900, 1000], [300, 300]]) {
-    const c = stand();
-    c.scroll(from);
-    Object.assign(c.log, { clientHeight: 0, scrollHeight: 0, at: 0 }); // what a page gives of a feed that is not shown
-    c.log.dispatchEvent(new Event('scroll'));
-    c.feed.grew();
-    Object.assign(c.log, { clientHeight: 100, scrollHeight: 1100, at: from });
-    c.feed.grew();
-    assert.deepEqual([c.log.scrollTop, c.button.hidden], [to, from === 900]);
+test('a line that comes before the browser tells of the last move does not look like a reader who scrolled up', (t) => {
+  const f = stand(t);
+  f.feed.end();
+  f.log.scrollHeight += 200;
+  f.log.dispatchEvent(new Event('scroll'));
+  f.frame();
+  assert.deepEqual([f.log.scrollTop, f.button.hidden], [1100, true]);
+});
+
+test('a feed scrolled up is left alone also before the browser has told of it, and also when the pane changes at that moment', (t) => {
+  for (const height of [100, 60, 140]) {
+    const f = stand(t);
+    f.scroll(700, false);
+    f.log.clientHeight = height;
+    f.more(100);
+    assert.deepEqual([f.log.scrollTop, f.button.hidden], [700, false]);
+  }
+  for (const height of [60, 140]) {
+    const f = stand(t);
+    f.log.clientHeight = height;
+    f.log.scrollTop = f.log.scrollTop; // the browser caps it
+    f.log.dispatchEvent(new Event('scroll'));
+    f.frame();
+    assert.deepEqual([f.log.scrollTop, f.button.hidden], [1000 - height, true], 'a pane that changes keeps the end');
   }
 });
 
-test('after dispose the button and a scroll do nothing', () => {
-  const f = stand();
+test('a feed in a closed tab keeps what it was, and stands there again when its tab opens', (t) => {
+  for (const [from, to] of [[900, 1000], [300, 300]]) {
+    const f = stand(t);
+    f.scroll(from);
+    Object.assign(f.log, { clientHeight: 0, scrollHeight: 0, at: 0 }); // what a page gives of a feed that is not shown
+    f.frame();
+    f.log.dispatchEvent(new Event('scroll'));
+    f.log.dispatchEvent(new Event('click'));
+    f.frame();
+    Object.assign(f.log, { clientHeight: 100, scrollHeight: 1100 }); // a browser that forgot the place
+    f.frame();
+    assert.deepEqual([f.log.scrollTop, f.button.hidden], [to, from === 900]);
+  }
+  const f = stand(t, 0);
+  Object.assign(f.log, { clientHeight: 100, scrollHeight: 1000 });
+  f.frame();
+  assert.equal(f.log.scrollTop, 900, 'a page that opened on another tab');
+});
+
+test('what the reader opens in the feed does not move it', (t) => {
+  const f = stand(t);
+  f.log.dispatchEvent(new Event('click'));
+  f.more(300);
+  assert.deepEqual([f.log.scrollTop, f.button.hidden], [900, false]);
+});
+
+test('each line that comes is told and watched, one that goes is not, and after dispose nothing is', (t) => {
+  const f = stand(t), a = f.line(), b = f.line();
+  f.lines([a, b, {}]);
+  f.lines([], [a]);
+  assert.deepEqual([f.added, [...f.watched]], [[a, b], [f.log, b]]);
+  f.log.dispatchEvent(new Event('click'));
   f.ac.abort();
   f.scroll(300);
+  f.more(10);
+  f.lines([a]);
   f.button.dispatchEvent(new Event('click'));
-  assert.deepEqual([f.log.scrollTop, f.button.hidden, f.pressed()], [300, true, 0]);
+  f.log.dispatchEvent(new Event('click'));
+  f.frame();
+  assert.deepEqual([f.log.scrollTop, f.button.hidden, f.pressed(), f.added.length], [300, true, 0, 2]);
 });
 
 /** What a screen reader is told: each change of the region. */
@@ -89,6 +154,23 @@ test('what a turn has to say is said once, when it ends', () => {
   assert.equal(h.told.length, 1, 'a turn with nothing to say says nothing');
 });
 
+test('what a turn has to say is said as it stands at its end', () => {
+  const h = hearing();
+  let open = 1;
+  const waits = () => (open ? `${open} waits.` : '');
+  h.spoken.hold();
+  h.spoken.say(waits);
+  h.spoken.say(waits);
+  open = 2;
+  h.spoken.release();
+  assert.deepEqual(h.told, ['2 waits.']);
+  h.spoken.hold();
+  h.spoken.say(waits);
+  open = 0;
+  h.spoken.release();
+  assert.equal(h.told.length, 1, 'settled meanwhile');
+});
+
 test('outside a turn, what is said at one moment is one announcement, and the same words twice are two', () => {
   const h = hearing();
   h.spoken.say('n · Light');
@@ -97,14 +179,14 @@ test('outside a turn, what is said at one moment is one announcement, and the sa
   assert.deepEqual(h.told, ['n · Light A proposal waits for your answer.']);
   for (let i = 0; i < 3; i++) { h.spoken.say('Done.'); h.pass(); }
   assert.deepEqual(h.told.slice(1).map((t) => t.trim()), ['Done.', 'Done.', 'Done.']);
-  h.spoken.say('Too late');
+  h.spoken.say('n · Bold');
   h.spoken.hold();
+  assert.equal(h.told.at(-1), 'n · Bold', 'a turn that begins at once does not keep it');
   h.pass();
-  assert.equal(h.told.length, 4, 'a turn that begins at once holds it');
   h.spoken.now('Sends when the agent finishes: yes');
-  assert.equal(h.told.at(-1), 'Sends when the agent finishes: yes');
+  assert.equal(h.told.at(-1), 'Sends when the agent finishes: yes', 'said within a turn');
   h.spoken.release();
-  assert.equal(h.told.at(-1), 'Too late');
+  assert.equal(h.told.length, 6);
 });
 
 test('words are said on one line, and long ones are left to the feed', () => {
@@ -114,8 +196,10 @@ test('words are said on one line, and long ones are left to the feed', () => {
 });
 
 test('the feed is no live region, one hidden line is, and the start of the chat says what a reload does', () => {
+  // The button is not in the feed, or it would scroll away.
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<div class="chat-log" data-chat-log><\/div>/);
+  assert.match(html, /<button type="button" class="chip chat-newest" data-chat-newest hidden>Go to the newest line<\/button>/);
   assert.match(html, /<div class="visually-hidden" role="status" data-chat-said><\/div>/);
   assert.ok(html.slice(html.indexOf('class="chat-start"'), html.indexOf('data-chat-log')).includes(RELOAD));
 });

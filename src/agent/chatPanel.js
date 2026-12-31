@@ -79,13 +79,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** @type {WeakMap<Node, () => void>} */
   const onClick = new WeakMap();
   const spoken = createSpoken({ region: root.querySelector('[data-chat-said]') });
+  /** The error that ended the turn, while the turn's words are held: it counts the edits and proposals itself. */
+  let failure = '';
+  const asks = () => (log.querySelector('.question.open') ? 'The agent has a question for you.' : '');
+  const waits = () => (log.querySelector('.decision.open:not(.question)') && !failure.includes('for your answer') ? 'A proposal waits for your answer.' : '');
   const feed = createFeed({
     log, signal, button: root.querySelector('[data-chat-newest]'),
     onPress: () => input?.focus(), // the button goes away under the keyboard
-    onAdded: (el) => {
-      if (el.matches('.question')) spoken.say('The agent has a question for you.');
-      else if (el.matches('.decision')) spoken.say('A proposal waits for your answer.');
-    },
+    onAdded: (el) => { if (el.matches('.decision')) spoken.say(el.matches('.question') ? asks : waits); },
   });
   log.addEventListener('click', (e) => {
     for (let n = /** @type {Node | null} */ (e.target); n && n !== log; n = n.parentNode) {
@@ -99,7 +100,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     el.className = `msg ${cls}`;
     el.textContent = text;
     parent.append(el);
-    if (cls === 'user') feed.end(); // the person's own words are where they look next
     return el;
   }
   /** A line that is heard too. long: what is heard where the line is too long for that. @param {string} cls @param {string} text @param {string} [long] */
@@ -145,7 +145,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     t.font = session.font;
     t.counts[kind]++;
     t.summary.textContent = traceSummary(t.counts);
-    feed.grew();
   }
 
   /**
@@ -193,7 +192,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         reply ??= Object.assign(line('assistant', ''), { raw: '' });
         reply.raw += ev.text;
         renderInto(reply, reply.raw);
-        feed.grew();
       }
       else if (ev.type === 'tool') {
         reply = null; toolLine(ev);
@@ -202,7 +200,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') {
-        reply = null; tell('error', ev.message);
+        reply = null; failure = ev.message; tell('error', ev.message);
         lastError = ev.code ?? ev.type;
         if (chat.kept) more = true; // a limit stopped it, and the chat kept it: Continue goes on from there
         else if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
@@ -288,11 +286,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
 
   // Under each answer that changed the font: how many edits it made, and one button that undoes or redoes them
   // all (docs/design/undo-authors.md). It follows the undo stacks, so Cmd-Z and the Changes tab keep it true.
-  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null }[]} */
+  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null, said: () => string }[]} */
   const turnRows = [];
   function drawTurnRow(row) {
     const state = turnState(session.state, row.turn), now = turnLine(state);
-    // Only what changed is written, and said unless an answer is running, which ends with a line of its own.
+    // Only what changed is written, and said: at the end of the answer that is running, as the row stands then.
     let changed = false;
     const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) { el.textContent = text; changed = true; } };
     const focused = document.activeElement === row.button;
@@ -302,8 +300,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     say(row.text, now.text);
     say(row.button, now.button);
     row.button.hidden = !now.action;
-    say(row.note, now.note);
-    if (changed && !row.el.hidden && !chat.busy) spoken.say([now.text, now.note].filter(Boolean).join(' '));
+    changed ||= !!now.note && now.note !== row.note.textContent; // a note that goes is no news
+    row.note.textContent = now.note;
+    if (changed) spoken.say(row.said);
     if (focused && !now.action) input.focus(); // its button went away under the keyboard
   }
   // Drawn again when a stack moved: compared by a few identities, so a drag's event every frame costs no more (P2).
@@ -324,11 +323,12 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     button.type = 'button';
     button.className = 'link-btn';
     el.append(text, button, note);
-    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null) };
+    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null),
+      said: () => (el.hidden || failure.includes('you can undo') ? '' : [text.textContent, note.textContent].filter(Boolean).join(' ')) };
     onClick.set(button, () => {
       if (!row.action) return;
       // Refused when a later edit is in the way: nothing changes, and the line names it.
-      try { session.undoTurn(row.action, turn); } catch (err) { note.textContent = /** @type {Error} */ (err).message.replace(/^\w+: /, ''); spoken.say(note.textContent); }
+      try { session.undoTurn(row.action, turn); } catch (err) { note.textContent = /** @type {Error} */ (err).message.replace(/^\w+: /, ''); spoken.now(note.textContent); }
     });
     turnRows.push(row);
     drawTurnRow(row);
@@ -398,6 +398,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       if (!delivered) input.value = '';
       if (!chat.busy && !quiet) onSubmit('/references');
       line('user', text);
+      if (!quiet) feed.end();
       references.show(phrase);
       return;
     }
@@ -427,6 +428,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!quiet) onSubmit(echo);
     if (text) line('user', echo);
     if (sent.length) imageLine(sent);
+    if (!quiet) feed.end(); // the person's own words are where they look next
     const told = command ? null : carried.take(session.state?.undoStack);
     diagnostics?.chat.user([...told?.texts ?? [], echo].join('\n'), sent.map(imageInfo));
     if (command) {
@@ -468,7 +470,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
     if (settings.status?.mode === 'replay') tell('attached sent', RECORDED);
-    lastError = '';
+    lastError = failure = '';
     let kept = false, turn = null;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed, goOn }); turn = chat.turn; }
     catch (err) { tell('error', err.message); lastError = 'failed'; }
@@ -487,6 +489,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // A card's message goes on with the same request, so the button stays.
     if (more || (offered && (!chat.kept || (delivered != null && !typed)))) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
     spoken.release();
+    failure = '';
     sendWaiting(kept);
   }
 
@@ -694,5 +697,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { offer, deliver, mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, deliver, tell: (/** @type {string} */ text) => spoken.now(heard(text, 'A proposal in the chat was settled.')), mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
 }

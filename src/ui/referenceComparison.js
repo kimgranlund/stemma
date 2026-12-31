@@ -175,9 +175,6 @@ export function mountReferenceComparison(options) {
     if (opening) /** @type {HTMLButtonElement} */ (board.querySelector('button[data-return]')).focus({preventScroll:true});
   }
 
-  /** Whether the chat is read at its end, by the rule of src/agent/feed.js, which moves it for a new line but does not see a card filled later. */
-  const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
-
   /** @param {string} phrase @param {string|null} [cursor] */
   async function show(phrase, cursor = null) {
     close();
@@ -186,12 +183,10 @@ export function mountReferenceComparison(options) {
     card.className = 'ref-compare-chat';
     card.setAttribute('aria-live', 'polite'); // the card is heard when it is filled; the feed itself is not read out
     card.textContent = 'Finding references…';
-    let stays = atEnd();
     log.append(card);
     try {
       if (phrase === 'help') { card.textContent = example; return; }
       const answer = await read(phrase, cursor);
-      stays = atEnd();
       if (!current() || !card.isConnected || !card.classList.contains('ref-compare-chat')) return;
       const { items } = answer;
       if (!items.length) {
@@ -250,8 +245,6 @@ export function mountReferenceComparison(options) {
       if (ticket === generation && visual) { mode = 'all'; open(row); }
     } catch (error) {
       if (current() && card.classList.contains('ref-compare-chat')) card.textContent = 'Could not read the approved references. Check the collection and try again.';
-    } finally {
-      if (!signal.aborted && stays) log.scrollTop = log.scrollHeight;
     }
   }
 
