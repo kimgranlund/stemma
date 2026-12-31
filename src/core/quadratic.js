@@ -2,7 +2,7 @@
 // UFO writes it, a start node, one or more handles with a node implied between each two, and an end node with the
 // mark (ufoType "qcurve"). Two handles without the mark are a cubic; one handle is quadratic either way. The registry asks
 // here, after each layer operation, whether every such curve of the layer is still there, and liveLayer (src/treatments/index.js) after
-// each treatment. Exports isQuadratic, firstQuadratic, quadraticSide, lostQuadratic, quadraticName and
+// each treatment. Exports isQuadratic, firstQuadratic, quadraticSide, settleQuadratics, lostQuadratic, quadraticName and
 // dropBareMarks.
 
 import { segIdFor, segmentsOf } from './model.js';
@@ -53,6 +53,19 @@ function keyOf({ points, end }, byId) {
   const each = points.map((p) => (byId ? p.id : `${p.x},${p.y}`));
   if (end) return eitherWay(each);
   return `o ${each.map((_, i) => eitherWay([...each.slice(i), ...each.slice(0, i)])).sort()[0]}`;
+}
+
+/**
+ * Put a curve that a move did not name back where it was, when a smooth or tangent node beside the moved points turned it by less
+ * than half a unit: rounding on commit would do the same, and without it the curve would drift.
+ * @param {Layer} before @param {Layer} draft changed in place @param {Set<string>} named the points the step names
+ */
+export function settleQuadratics(before, draft, named) {
+  const curves = quadraticsOf(before).filter((c) => !c.points.some((p) => named.has(p.id)));
+  if (!curves.length) return;
+  const now = new Map(draft.paths.flatMap((p) => p.points.map((q) => [q.id, q])));
+  const near = (/** @type {Point} */ p) => { const q = now.get(p.id); return !!q && Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) < 0.5; };
+  for (const c of curves) if (c.points.every(near)) for (const p of c.points) Object.assign(/** @type {Point} */ (now.get(p.id)), { x: p.x, y: p.y });
 }
 
 /**
