@@ -158,6 +158,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     if ([...tree.keys()].some((p) => isToken(p) || isOpenedFrom(p))) tree = new Map([...tree].filter(([p]) => !isToken(p) && !isOpenedFrom(p)));
     let paths = [...tree.keys()];
     const holds = await rootOfTree(tree);
+    // The open would count this one, and take the folder around the project for it.
+    if (holds) tree = new Map([...tree].filter(([p]) => p !== 'stemma.json.stemma-tmp'));
     if (holds != null) {
       let root = holds;
       let manifest = null;

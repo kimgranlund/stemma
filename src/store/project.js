@@ -775,8 +775,9 @@ export async function outgoingTree(fs) {
   const from = new Map(paths.map((p) => [p, p]));
   if (left?.ready) {
     // By the names a file system would use, as recoverJournal's are.
-    for (const p of (left.begin?.files ?? []).map((/** @type {string} */ f) => normalize(String(f)))) if (there.has(p + TMP)) from.set(p, p + TMP);
-    for (const p of (left.begin?.remove ?? []).map((/** @type {string} */ f) => normalize(String(f)))) from.delete(p);
+    const names = (/** @type {unknown} */ list) => (Array.isArray(list) ? list : []).map((f) => normalize(String(f)));
+    for (const p of names(left.begin?.files)) if (there.has(p + TMP)) from.set(p, p + TMP);
+    for (const p of names(left.begin?.remove)) from.delete(p);
   }
   const wanted = [...from.keys()].filter((p) => !isCacheOrTemp(p) && !isMacLitter(p)).sort();
   /** @type {Map<string, Uint8Array>} */

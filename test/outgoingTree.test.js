@@ -130,6 +130,12 @@ test('a journal that names a file outside the project stops the export, and noth
   assert.deepEqual(shown(rootFS.files), before);
 });
 
+test('a journal whose lists are text and not lists is read as naming nothing', async () => {
+  const { files } = await project(), odd = createMemoryFS(files), want = shown((await outgoingTree(odd)).tree);
+  odd.files.set(`${ROOT}/cache/journal.jsonl`, enc('{"begin":1,"files":"a","remove":"b"}\n{"ready":true}\n'));
+  assert.deepEqual(shown((await outgoingTree(odd)).tree), want);
+});
+
 test('a kept file that only a cut save\'s record still names goes out with it', async () => {
   const { files, next } = await project(), glif = '<glyph name="n" format="2"/>\n', digest = createHash('sha256').update(glif).digest('hex');
   const record = (/** @type {string} */ id) => JSON.stringify({ version: 1, id, t: '2026-12-23T00:00:00Z', from: null, files: [{ file: 'n.glif', sha256: digest, kept: true }], places: [], morePlaces: 0, settled: [] });
@@ -250,6 +256,12 @@ test('a picked project folder whose stemma.json is only a temp file at its top i
     assert.notEqual(r.projectId, ID);
     assert.deepEqual(shown([...rootFS.files].filter(([p]) => p.startsWith(AT) || p.startsWith('trash/'))), before);
   }
+  // With a whole project deeper in it, that one is the project for the import and for each open after it.
+  const deep = createMemoryFS();
+  await saveProject(deep, { ...createSampleFont(), familyName: 'Deeper' });
+  const all = createProjectStore(createMemoryFS(), { locks });
+  const { projectId } = await all.importFiles({ files: [...own, ...[...deep.files].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([`kept/${p}`, d]))] });
+  assert.deepEqual([(await all.list())[0].root, (await all.load({ projectId })).font.familyName], ['kept/Deeper.stemma', 'Deeper']);
 });
 
 test('a zip has room for 65,534 files, and one that would pass a limit is refused when it is made and when it is read', async () => {
