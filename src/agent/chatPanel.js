@@ -3,7 +3,7 @@
 // the chat box is also the command line. Every tool call the agent makes shows
 // as its CLI line, so the log reads as a replayable script.
 
-import { createChat, httpTransport } from './chat.js';
+import { createChat, httpTransport, UNDOABLE, WAITS } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
 import { runCommand, commandEcho } from './cli.js';
 import { referencePhrase } from './chatReferences.js';
@@ -82,7 +82,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** The error that ended the turn, while the turn's words are held: it counts the edits and proposals itself. */
   let failure = '';
   const asks = () => (log.querySelector('.question.open') ? 'The agent has a question for you.' : '');
-  const waits = () => (log.querySelector('.decision.open:not(.question)') && !failure.includes('for your answer') ? 'A proposal waits for your answer.' : '');
+  const waits = () => (log.querySelector('.decision.open:not(.question)') && !failure.includes(WAITS) ? `A proposal waits ${WAITS}.` : '');
   const feed = createFeed({
     log, signal, button: root.querySelector('[data-chat-newest]'),
     onPress: () => input?.focus(), // the button goes away under the keyboard
@@ -324,7 +324,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     button.className = 'link-btn';
     el.append(text, button, note);
     const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null),
-      said: () => (el.hidden || failure.includes('you can undo') ? '' : [text.textContent, note.textContent].filter(Boolean).join(' ')) };
+      said: () => (el.hidden || failure.includes(UNDOABLE) ? '' : [text.textContent, note.textContent].filter(Boolean).join(' ')) };
     onClick.set(button, () => {
       if (!row.action) return;
       // Refused when a later edit is in the way: nothing changes, and the line names it.

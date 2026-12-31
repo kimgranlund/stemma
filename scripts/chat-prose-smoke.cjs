@@ -107,6 +107,11 @@ async function reading(browser, check) {
   await idle();
   await page.waitForTimeout(100);
   check(await page.evaluate(() => window.sentAt) < 2 && (await place()).top === 120, `a message sent goes to the end, and an answer that comes to a reader who scrolled up moves nothing: ${JSON.stringify(await place())}`);
+  // A slow scroll up from the end gets away from it.
+  await newest.click();
+  await log.hover();
+  for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -1); await page.waitForTimeout(17); }
+  check((await place()).left > 5 && await newest.isVisible(), `a slow scroll up leaves the end: ${JSON.stringify(await place())}`);
   // What the reader opens at the end of the feed stays where they are.
   await newest.click();
   await log.evaluate((el) => { const d = document.createElement('details'); d.innerHTML = '<summary>More</summary><div style="height: 900px"></div>'; el.append(d); });

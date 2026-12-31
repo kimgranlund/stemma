@@ -11,7 +11,7 @@ function stand(/** @type {{ after: (run: () => void) => void }} */ t, clientHeig
     get scrollTop() { return this.at; }
     set scrollTop(y) { this.at = Math.max(0, Math.min(y, this.scrollHeight - this.clientHeight)); }
   }
-  class Element {}
+  class Element extends EventTarget { constructor(folds = false) { super(); this.folds = folds; } closest() { return this.folds ? this : null; } }
   /** @type {(() => void)[]} */
   const frames = [];
   let sized = () => {}, changed = (/** @type {any[]} */ _list) => {};
@@ -36,7 +36,8 @@ function stand(/** @type {{ after: (run: () => void) => void }} */ t, clientHeig
   const feed = createFeed({ log: /** @type {any} */ (log), button: /** @type {any} */ (button), onPress: () => { pressed++; }, onAdded: (el) => added.push(el), signal: ac.signal });
   const frame = () => { for (const run of frames.splice(0)) run(); sized(); };
   return {
-    log, button, feed, ac, added, watched, frame, line: () => new Element(), pressed: () => pressed,
+    log, button, feed, ac, added, watched, frame, line: () => new Element(),
+    press(folds = true) { const e = new Event('click'); Object.defineProperty(e, 'target', { value: new Element(folds) }); log.dispatchEvent(e); }, pressed: () => pressed,
     lines: (/** @type {any[]} */ addedNodes, /** @type {any[]} */ removedNodes = []) => changed([{ addedNodes, removedNodes }]),
     scroll(/** @type {number} */ y, told = true) { log.scrollTop = y; if (told) log.dispatchEvent(new Event('scroll')); },
     more(/** @type {number} */ n) { log.scrollHeight += n; frame(); },
@@ -63,6 +64,37 @@ test('a feed read at its end stays there, and one scrolled up stays where it is 
   assert.equal(f.log.scrollTop, 1400, 'scrolled back to the end by hand, it follows too, and a page that rounds is at its end');
 });
 
+test('a slow scroll up leaves the end, and no scroll is undone', (t) => {
+  for (const step of [0.5, 1, 1.9]) {
+    const f = stand(t);
+    for (let i = 1; i <= 6; i++) {
+      f.scroll(900 - i * step); // no size changes, so no frame tells of one
+      assert.equal(f.log.scrollTop, 900 - i * step);
+    }
+    f.more(100);
+    assert.deepEqual([f.log.scrollTop, f.button.hidden], [900 - 6 * step, false]);
+  }
+});
+
+test('the place is read after each move: a reader who scrolls up a little right after a line came is left there', (t) => {
+  const f = stand(t);
+  f.more(200);
+  f.scroll(1050, false);
+  f.more(100);
+  assert.equal(f.log.scrollTop, 1050);
+});
+
+test('scrolled back to the end by hand, the button goes, and the feed follows again', (t) => {
+  const f = stand(t);
+  f.button.takes = 26;
+  f.scroll(400);
+  f.frame();
+  f.scroll(926);
+  assert.deepEqual([f.button.hidden, f.log.scrollTop], [true, 900]);
+  f.more(100);
+  assert.equal(f.log.scrollTop, 1000);
+});
+
 test('the button that goes gives the feed its height back, and a line that comes at that moment is followed', (t) => {
   const f = stand(t);
   f.button.takes = 26;
@@ -77,6 +109,7 @@ test('a line that comes before the browser tells of the last move does not look 
   const f = stand(t);
   f.feed.end();
   f.log.scrollHeight += 200;
+  f.log.at = 899; // rounded by a zoomed page
   f.log.dispatchEvent(new Event('scroll'));
   f.frame();
   assert.deepEqual([f.log.scrollTop, f.button.hidden], [1100, true]);
@@ -108,12 +141,15 @@ test('a feed in a closed tab keeps what it was, and stands there again when its 
     f.log.dispatchEvent(new Event('scroll'));
     f.frame();
     f.log.dispatchEvent(new Event('scroll'));
-    f.log.dispatchEvent(new Event('click'));
+    f.press();
     f.frame();
     Object.assign(f.log, { clientHeight: 100, scrollHeight: 1100 }); // a browser that forgot the place
     f.log.dispatchEvent(new Event('scroll'));
     f.frame();
     assert.deepEqual([f.log.scrollTop, f.button.hidden], [to, from === 900]);
+    f.scroll(500);
+    f.more(100);
+    assert.deepEqual([f.log.scrollTop, f.button.hidden], [500, false], 'and it hears the reader again');
   }
   const f = stand(t, 0);
   Object.assign(f.log, { clientHeight: 100, scrollHeight: 1000 });
@@ -121,11 +157,14 @@ test('a feed in a closed tab keeps what it was, and stands there again when its 
   assert.equal(f.log.scrollTop, 900, 'a page that opened on another tab');
 });
 
-test('what the reader opens in the feed does not move it', (t) => {
+test('what the reader unfolds in the feed does not move it, and any other press leaves it following', (t) => {
   const f = stand(t);
-  f.log.dispatchEvent(new Event('click'));
+  f.press(false);
+  f.more(100);
+  assert.deepEqual([f.log.scrollTop, f.button.hidden], [1000, true]);
+  f.press();
   f.more(300);
-  assert.deepEqual([f.log.scrollTop, f.button.hidden], [900, false]);
+  assert.deepEqual([f.log.scrollTop, f.button.hidden], [1000, false]);
 });
 
 test('each line that comes is told and watched, one that goes is not, and after dispose nothing is', (t) => {
@@ -133,13 +172,13 @@ test('each line that comes is told and watched, one that goes is not, and after 
   f.lines([a, b, {}]);
   f.lines([], [a]);
   assert.deepEqual([f.added, [...f.watched]], [[a, b], [f.log, b]]);
-  f.log.dispatchEvent(new Event('click'));
+  f.press();
   f.ac.abort();
   f.scroll(300);
   f.more(10);
   f.lines([a]);
   f.button.dispatchEvent(new Event('click'));
-  f.log.dispatchEvent(new Event('click'));
+  f.press();
   f.frame();
   assert.deepEqual([f.log.scrollTop, f.button.hidden, f.pressed(), f.added.length], [300, true, 0, 2]);
 });
@@ -208,6 +247,10 @@ test('outside a turn, what is said at one moment is one announcement, and the sa
   assert.equal(h.told.at(-1), 'Sends when the agent finishes: yes', 'said within a turn');
   h.spoken.release();
   assert.deepEqual(h.told.slice(6), ['Done.']);
+  h.spoken.now('Undone: Wider');
+  h.spoken.say('1 edit undone');
+  h.pass();
+  assert.deepEqual(h.told.slice(7), ['Undone: Wider 1 edit undone'], 'neither takes the other\'s place');
 });
 
 test('words are said on one line, and long ones are left to the feed', () => {

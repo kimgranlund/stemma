@@ -6,6 +6,9 @@
 /** Whether a feed is at its end, give or take what a zoomed page rounds. @param {{ scrollHeight: number, scrollTop: number, clientHeight: number }} log */
 export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
 
+/** What unfolds in the feed on a press: a summary, a trace and a long line of one. */
+const UNFOLDS = 'summary, .trace-summary, .trace-line';
+
 /**
  * onAdded: hears of each element added to the feed, whoever added it.
  * The size of the feed and of each line in it is watched, so the feed follows what grows inside a line (an answer, a card
@@ -13,22 +16,25 @@ export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeigh
  * @param {{ log: HTMLElement, button?: HTMLElement | null, onPress?: () => void, onAdded?: (el: Element) => void, signal: AbortSignal }} o
  */
 export function createFeed({ log, button = null, onPress = () => {}, onAdded = () => {}, signal }) {
-  let follows = true, top = log.scrollTop, height = log.clientHeight;
-  /** The button takes its height from the feed, which the browser may move then: so it comes first, and the place is read after. */
-  function see() {
-    if (button && button.hidden !== follows) button.hidden = follows;
+  // top: where the feed was left, by its own last move or, scrolled up, by the reader. shown: its tab is open.
+  let follows = true, top = log.scrollTop, shown = log.clientHeight > 0;
+  function showButton() { if (button && button.hidden !== follows) button.hidden = follows; }
+  /** The button takes its height from the feed, which the browser may move then: so it comes first, and the place is read last. */
+  function settle() {
+    showButton();
     if (follows) log.scrollTop = log.scrollHeight;
-    height = log.clientHeight;
     top = log.scrollTop;
   }
-  /** The reader's own doing: at the end, or no higher than the feed was left, since a line may have come after its last move, whose event comes late. */
+  /** At the end, or no higher than the feed left itself: a line may have come since its last move, whose event comes late. */
   const followed = () => atEnd(log) || (follows && log.scrollTop >= top - 1);
-  function end() { follows = true; see(); }
+  function end() { follows = true; settle(); }
   const sizes = new ResizeObserver(() => {
-    if (!log.clientHeight) { height = 0; return; } // a closed tab: the feed keeps what it was
+    const was = shown;
+    shown = log.clientHeight > 0;
+    if (!shown) return; // a closed tab: the feed keeps what it was
     // Shown again, it stands where it was read, also where the browser forgot the place.
-    if (!height) { if (!follows) log.scrollTop = top; } else follows = followed();
-    see();
+    if (was) follows = followed(); else if (!follows) log.scrollTop = top;
+    settle();
   });
   const lines = new MutationObserver((list) => {
     for (const m of list) {
@@ -37,12 +43,16 @@ export function createFeed({ log, button = null, onPress = () => {}, onAdded = (
     }
   });
   log.addEventListener('scroll', () => {
-    if (!height || !log.clientHeight) return; // a tab that closes or opens is no move of the reader's
+    if (!shown || !log.clientHeight) return; // a tab that closes or opens is no move of the reader's
     follows = followed();
-    see();
+    if (!follows) top = log.scrollTop; // while it follows, top stays, so a slow scroll up adds up. A scroll never moves the feed.
+    showButton();
   }, { signal, passive: true });
-  // What the reader opens or folds in the feed stays where they are: it is no news to follow.
-  log.addEventListener('click', () => requestAnimationFrame(() => { if (!signal.aborted && height && log.clientHeight) { follows = atEnd(log); see(); } }), { signal });
+  // What the reader unfolds stays where they are: it is no news to follow.
+  log.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest(UNFOLDS)) return;
+    requestAnimationFrame(() => { if (!signal.aborted && shown && log.clientHeight) { follows = atEnd(log); settle(); } });
+  }, { signal });
   button?.addEventListener('click', () => { end(); onPress(); }, { signal });
   sizes.observe(log);
   lines.observe(log, { childList: true });
@@ -68,21 +78,23 @@ export function heard(text, long) {
 export function createSpoken({ region, later = (run) => setTimeout(run, 0) }) {
   let held = false, /** @type {Words[]} */ words = [];
   /** The same words twice would be no change, and so not read. @param {string} text */
-  const now = (text) => { if (region) region.textContent = region.textContent === text ? `${text}\u00a0` : text; };
+  const put = (text) => { if (region) region.textContent = region.textContent === text ? `${text}\u00a0` : text; };
   function out() {
     if (held) return;
     const text = words.map((w) => (typeof w === 'string' ? w : w())).filter(Boolean).join(' ');
     words = [];
-    if (text) now(text);
+    if (text) put(text);
+  }
+  /** @param {Words} text */
+  function say(text) {
+    if (!text || words.includes(text)) return;
+    words.push(text);
+    if (!held) later(out);
   }
   return {
-    now,
-    /** @param {Words} text */
-    say(text) {
-      if (!text || words.includes(text)) return;
-      words.push(text);
-      if (!held) later(out);
-    },
+    say,
+    /** Said at once, also within a turn. Outside one it goes with what else is said at that moment. @param {string} text */
+    now(text) { if (held) put(text); else say(text); },
     /** What was said just before a turn goes out first: it is no news of that turn. */
     hold() { out(); held = true; },
     release() { held = false; out(); },
