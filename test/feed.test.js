@@ -89,11 +89,13 @@ test('a feed in a closed tab keeps what it was, and stands there again when its 
     const f = stand(t);
     f.scroll(from);
     Object.assign(f.log, { clientHeight: 0, scrollHeight: 0, at: 0 }); // what a page gives of a feed that is not shown
+    f.log.dispatchEvent(new Event('scroll'));
     f.frame();
     f.log.dispatchEvent(new Event('scroll'));
     f.log.dispatchEvent(new Event('click'));
     f.frame();
     Object.assign(f.log, { clientHeight: 100, scrollHeight: 1100 }); // a browser that forgot the place
+    f.log.dispatchEvent(new Event('scroll'));
     f.frame();
     assert.deepEqual([f.log.scrollTop, f.button.hidden], [to, from === 900]);
   }
@@ -182,11 +184,14 @@ test('outside a turn, what is said at one moment is one announcement, and the sa
   h.spoken.say('n · Bold');
   h.spoken.hold();
   assert.equal(h.told.at(-1), 'n · Bold', 'a turn that begins at once does not keep it');
+  h.spoken.say(() => '');
+  h.spoken.say('Done.');
   h.pass();
+  assert.equal(h.told.at(-1), 'n · Bold', 'nor does what was to go out before it let the turn\'s own words out');
   h.spoken.now('Sends when the agent finishes: yes');
   assert.equal(h.told.at(-1), 'Sends when the agent finishes: yes', 'said within a turn');
   h.spoken.release();
-  assert.equal(h.told.length, 6);
+  assert.deepEqual(h.told.slice(6), ['Done.']);
 });
 
 test('words are said on one line, and long ones are left to the feed', () => {

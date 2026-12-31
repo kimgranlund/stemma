@@ -35,7 +35,7 @@ export function createFeed({ log, button = null, onPress = () => {}, onAdded = (
     }
   });
   log.addEventListener('scroll', () => {
-    if (!height || log.clientHeight !== height) return; // the pane changed and not the reader's place: sizes decides
+    if (!height || !log.clientHeight) return; // a tab that closes or opens is no move of the reader's
     follows = followed();
     see();
   }, { signal, passive: true });
