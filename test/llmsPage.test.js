@@ -16,7 +16,7 @@ test('every link of llms.txt leads to a file of the repository, the repository o
   const links = text.match(/https?:\/\/[^\s)]+/g) ?? [], files = links.filter((l) => l.startsWith(RAW)).map((l) => l.slice(RAW.length));
   assert.deepEqual(files, ['docs/check-font/SKILL.md', 'docs/reference/outside.md', 'docs/reference/files.md', 'AGENTS.md']);
   for (const f of files) assert.ok(existsSync(join(REPO, f)), f);
-  assert.deepEqual(links.filter((l) => !l.startsWith(RAW)), [site, REPOSITORY]);
+  assert.deepEqual(links.filter((l) => !l.startsWith(RAW)), [site, REPOSITORY, site]);
   // The form of llms.txt (https://llmstxt.org/, read on 31 December 2026): a title, a summary, text with no H2, then H2 lists of links only.
   assert.match(text, /^# Stemma\n\n> /);
   assert.match(text.slice(text.indexOf('\n## ')), /^\n## More\n\n(?:- \[[^\]]+\]\([^)]+\): .+\n)+$/);
