@@ -7,6 +7,7 @@ import { mustPoint, mustSegment, resolveT } from './util.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
+import { isRun } from '../core/quadratic.js';
 /** @import { Registry } from '../core/registry.js' */
 
 /** @import { Point } from '../core/types.js' */
@@ -37,6 +38,7 @@ export function register(registry) {
 
   registry.define({
     name: 'curveToLine',
+    quadratic: 'replaces',
     namespace: 'segment',
     summary: 'Remove both handles of a curve, making it a line.',
     args: { type: 'object', properties: { segment: S.segment }, required: ['segment'], additionalProperties: false },
@@ -47,6 +49,7 @@ export function register(registry) {
       const { path, seg } = mustSegment(layer, segment, ctx);
       if (seg.type === 'line') { ctx.warn('alreadyLine', `${segment} is already a line`, [segment]); return; }
       const drop = new Set(seg.handles.map((k) => path.points[k].id));
+      delete path.points[seg.end].ufoType;
       path.points = path.points.filter((p) => !drop.has(p.id));
       fixTypesAfterLine(layer);
       return { removed: [...drop] };
@@ -106,6 +109,7 @@ export function register(registry) {
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
+      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (!(t > 0 && t < 1)) return ctx.fail(`t=${t} is outside 0..1`);
       const node = splitSegmentAt(layer, path, seg, t);

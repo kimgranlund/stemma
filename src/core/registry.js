@@ -9,6 +9,7 @@
 // The input layer is never mutated.
 
 import { clone } from './model.js';
+import { brokenRun, dropBareMarks, runName } from './quadratic.js';
 import { validate } from './schema.js';
 import { canonicalJSON, textHash } from './digest.js';
 
@@ -26,6 +27,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @property {string[]} [needs] the surface capabilities the op cannot run without, as "workers" or "images:all" (src/surfaces/); most need none
  * @property {'all' | 'local'} [masters]
  * @property {boolean} [strictMasters] a master where it cannot run fails the whole step, instead of being skipped
+ * @property {import('./quadratic.js').QuadraticRule} [quadratic] what the op may do with a quadratic curve (quadratic.js); without it an op that changes one is refused
  * @property {Record<string, any>} [example]
  * @property {string} [inverse]
  * @property {(string | { name: string, args?: Record<string, string> })[]} [aliases]
@@ -102,6 +104,15 @@ export class OperationError extends Error {
     this.op = op;
     this.problems = problems;
     this.example = example;
+  }
+}
+
+/** An operation would change a quadratic curve, which Stemma keeps as it is. It fails the whole step, in every master (compose.js). */
+export class QuadraticRefusal extends OperationError {
+  /** @param {string} op @param {string} segment @param {boolean} [byPaths] whether the op takes paths */
+  constructor(op, segment, byPaths = false) {
+    super(op, [`${segment} is a quadratic curve, which Stemma keeps as it is and does not edit, so nothing was changed${byPaths ? '; name the other paths in paths' : ''}`]);
+    this.segment = segment;
   }
 }
 
@@ -210,6 +221,7 @@ export function createRegistry({ gate } = {}) {
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
       fail(message) { throw new OperationError(full.name, [message], full.example); },
+      keepsQuadratic(segment) { throw new QuadraticRefusal(full.name, segment, !!full.args.properties?.paths); },
     });
     // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
     // An op with no needs (most) costs nothing here.
@@ -245,7 +257,10 @@ export function createRegistry({ gate } = {}) {
         args = upgrade(args, warnings);
         check(args);
         const draft = clone(layer);
-        const info = run(draft, args, makeCtx(warnings, env)) ?? {};
+        const ctx = makeCtx(warnings, env), info = run(draft, args, ctx) ?? {};
+        if (full.quadratic !== 'replaces') dropBareMarks(layer, draft);
+        const lost = brokenRun(layer, draft, full.quadratic);
+        if (lost) ctx.keepsQuadratic(runName(lost));
         return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
       };
       registered = { ...full, scope: 'layer', run, fn };

@@ -564,11 +564,23 @@ export function unitTangentIn(c) { const v = tangentIn(c); return v && norm(v); 
 export function unitTangentOut(c) { const v = tangentOut(c); return v && norm(v); }
 
 /**
- * A path's points in the other direction, keeping the first point first (a closed path's start node stays the start).
+ * A path's points in the other direction, keeping the first point first (a closed path's start node stays the start). The word a
+ * UFO keeps on the node that ends a quadratic curve (ufoType) goes to the node that ends it now, on a copy: points can be live.
  * @template T @param {T[]} points @param {boolean} closed @returns {T[]}
  */
 export function reversedPoints(points, closed) {
-  return closed ? [points[0], ...points.slice(1).reverse()] : [...points].reverse();
+  const out = closed ? [points[0], ...points.slice(1).reverse()] : [...points].reverse();
+  /** @typedef {{ kind?: string, ufoType?: string }} Marked */
+  const word = (/** @type {T} */ p) => /** @type {Marked} */ (p).ufoType;
+  if (!points.some(word)) return out;
+  const nodes = points.filter((p) => /** @type {Marked} */ (p).kind !== 'handle');
+  /** @type {Map<T, string | undefined>} what each node ends now: the segment that began at it */
+  const ends = new Map(nodes.map((p, i) => [p, i + 1 < nodes.length || closed ? word(nodes[(i + 1) % nodes.length]) : undefined]));
+  return out.map((p) => {
+    if (!ends.has(p) || ends.get(p) === word(p)) return p;
+    const { ufoType: _, ...rest } = /** @type {T & Marked} */ (p), now = ends.get(p);
+    return /** @type {T} */ (now ? { ...rest, ufoType: now } : rest);
+  });
 }
 
 /** @param {Cubic} c */

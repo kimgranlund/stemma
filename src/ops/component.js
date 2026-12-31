@@ -7,6 +7,7 @@
 // through ctx.env.font.
 
 import { newId, makePath, normalizeStart, componentClosure, componentPaths, segIdFor, glyphNamed } from '../core/model.js';
+import { reversedPoints } from '../core/geometry.js';
 import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
 import { isSmart } from '../core/smart.js';
@@ -202,10 +203,10 @@ export function register(registry) {
         // A mirrored path (an odd number of mirroring transforms, nested ones included)
         // runs the other way; turn it back.
         for (const path of componentPaths({ ...layer, components: [comp] }, bases)) {
-          let pts = path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']);
-          if (path.mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
-          const spec = { closed: path.closed, points: pts };
-          const made = normalizeStart(makePath(layer, spec));
+          const pts = path.mirrored ? reversedPoints(path.points, path.closed) : path.points;
+          const made = makePath(layer, { closed: path.closed, points: pts.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']) });
+          pts.forEach((p, i) => { if (p.ufoType) made.points[i].ufoType = p.ufoType; });
+          normalizeStart(made);
           if (path.perMaster) made.perMaster = 'bakedHatch'; // stored now, whatever drew it
           layer.paths.push(made);
           created.push(made.id);

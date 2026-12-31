@@ -11,6 +11,7 @@ import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, 
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { epochOfRename, epochOfTransfer } from '../core/idEpoch.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
+import { isRun } from '../core/quadratic.js';
 import { pointsFor } from './shape.js';
 
 /** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment, Vec } from '../core/types.js' */
@@ -348,7 +349,9 @@ export function breakPathAt(layer, hit, ctx) {
   /** @type {Point} */
   const copy = { ...point, id: newId(layer, 'n'), nodeType: 'corner' };
   point.nodeType = 'corner';
+  // The node that starts an open path ends no segment, so a word on it about a quadratic curve goes.
   if (path.closed) {
+    delete point.ufoType;
     path.points = P.slice(i).concat(P.slice(0, i), [copy]);
     path.closed = false;
     return [copy.id];
@@ -357,11 +360,26 @@ export function breakPathAt(layer, hit, ctx) {
     ctx.warn('alreadyEnd', `${point.id} is already an end of an open path`, [point.id]);
     return [];
   }
+  delete copy.ufoType;
   const second = { id: newId(layer, 'p'), closed: false, points: [copy, ...P.slice(i + 1)], ...(path.perMaster ? { perMaster: path.perMaster } : {}) };
   path.points = P.slice(0, i + 1);
   const at = layer.paths.indexOf(path);
   layer.paths.splice(at + 1, 0, second);
   return [copy.id, second.id];
+}
+
+/**
+ * Merge an open path's last point into the first point of what follows it, up to half a unit away. The one that stays takes
+ * the word of a quadratic curve that ends there, and its place where only one side is such a curve, which stays as it is.
+ * @param {Path} before the path that ends there @param {Path} after the path that starts there; the same one when it closes
+ * @param {Point} stays one of the two end points
+ */
+function mergeEnds(before, after, stays) {
+  const last = before.points[before.points.length - 1], first = after.points[0];
+  const into = segmentsOf(before).find((g) => before.points[g.end] === last), from = segmentsOf(after).find((g) => after.points[g.start] === first);
+  const at = into && isRun(before, into) ? last : from && isRun(after, from) ? first : stays, word = last.ufoType;
+  Object.assign(stays, { x: at.x, y: at.y });
+  if (word) stays.ufoType = word; else delete stays.ufoType;
 }
 
 /** @param {Path} path */
@@ -399,7 +417,7 @@ export function register(registry) {
       const path = hit.path;
       if (path.closed) { ctx.warn('alreadyClosed', `${pathId} is already closed`, [pathId]); return; }
       const P = path.points;
-      if (P.length > 2 && dist(P[0], P[P.length - 1]) < 0.5) P.pop();
+      if (P.length > 2 && dist(P[0], P[P.length - 1]) < 0.5) { mergeEnds(path, path, P[0]); P.pop(); }
       path.closed = true;
       normalizeStart(path);
     },
@@ -420,7 +438,7 @@ export function register(registry) {
       }
       if (A.path === B.path) {
         const path = A.path;
-        if (dist(path.points[0], path.points[path.points.length - 1]) < 0.5) path.points.pop();
+        if (dist(path.points[0], path.points[path.points.length - 1]) < 0.5) { mergeEnds(path, path, path.points[0]); path.points.pop(); }
         path.closed = true;
         return;
       }
@@ -428,7 +446,7 @@ export function register(registry) {
       if (B.index !== 0) reversePoints(B.path);
       const tail = B.path.points;
       const last = A.path.points[A.path.points.length - 1];
-      if (dist(last, tail[0]) < 0.5) tail.shift();
+      if (dist(last, tail[0]) < 0.5) { mergeEnds(A.path, B.path, last); tail.shift(); }
       A.path.points = A.path.points.concat(tail);
       if (B.path.perMaster) A.path.perMaster = B.path.perMaster;
       layer.paths = layer.paths.filter((p) => p !== B.path);
@@ -696,6 +714,7 @@ export function register(registry) {
 
   registry.define({
     name: 'deletePath',
+    quadratic: 'replaces',
     namespace: 'path',
     summary: 'Delete a whole path.',
     args: { type: 'object', properties: { path: S.pathId }, required: ['path'], additionalProperties: false },
@@ -710,6 +729,7 @@ export function register(registry) {
 
   registry.define({
     name: 'transformPoints',
+    quadratic: 'moves',
     aliases: ['transform'],
     namespace: 'path',
     summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer: then anchors move with it and component offsets take its linear part.',
@@ -756,6 +776,7 @@ export function register(registry) {
 
   registry.define({
     name: 'offsetPaths',
+    quadratic: 'moves',
     namespace: 'path',
     summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), corners mitered, same points so masters stay compatible. horizontal and vertical give stems and horizontals their own distance (horizontal 20 vertical 0 for a condensed master, horizontal 0 vertical -10 for contrast). Derive a Bold by running it in the Bold master only.',
     args: {
@@ -1050,6 +1071,7 @@ export function register(registry) {
 
   registry.define({
     name: 'setLayerFrom',
+    quadratic: 'replaces',
     namespace: 'path',
     summary: 'Transfer a drawing from another master\'s layer of the same glyph into this one. take "outlines" brings the paths and keeps this layer\'s width; "bearings" brings the paths and the donor\'s sidebearings and advance; "layer" brings everything (paths, components, anchors, width, live treatments). mode "replace" (default) swaps this layer\'s paths for the donor\'s with the donor\'s point ids, so the two masters stay compatible; "append" adds them beside what is here with fresh ids, as an independent paste. Only the layer of master to changes; every other master is left as it is, and the edit is always a proposal in a font with more than one master. A note gives the sidebearings and advance before and after. CLI: edit setLayerFrom from=Light to=Bold take=bearings.',
     args: {

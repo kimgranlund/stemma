@@ -11,7 +11,7 @@ import { checkCompatibility } from './checks.js';
 import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, ownIn, rowOf, everyLayer } from './model.js';
 import { glyphNameOf } from './ids.js';
 import { resolveBindings, liveGlyphs, carryGlyphLists, usersOfAll } from './bindings.js';
-import { SurfaceRefusal } from './registry.js';
+import { QuadraticRefusal, SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
 /** @import { Registry } from './registry.js' */
 
@@ -250,7 +250,7 @@ export function forAllMasters(registry, opName) {
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: mid })));
       } catch (/** @type {any} */ err) {
-        if (err instanceof SurfaceRefusal) throw err;
+        if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
         // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
         // A step that asked for every master (scope "all") fails whole too: a skipped master is not success.
         if (def.strictMasters || strict) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
@@ -269,7 +269,7 @@ export function forAllMasters(registry, opName) {
           warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: target })));
           smartLayers[mid][/** @type {number} */ (index)] = r.layer;
         } catch (/** @type {any} */ err) {
-          if (err instanceof SurfaceRefusal) throw err;
+          if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
           throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
         }
       }
@@ -288,7 +288,7 @@ export function forAllMasters(registry, opName) {
           next.intermediates[/** @type {string} */ (iid)] = r.layer;
           infos[target] = r.info;
         } catch (/** @type {any} */ err) {
-          if (err instanceof SurfaceRefusal) throw err;
+          if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
           if (def.effects.structural || def.strictMasters || strict) throw new Error(`${err.message} (in ${where})`);
           warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: target });
         }
