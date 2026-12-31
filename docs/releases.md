@@ -2,6 +2,33 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.5.1, 30 December 2026
+
+One fault is mended, and it is a reason to use this version: a `.stemma.zip` made by hand could reach another project in the same browser when you opened it. No such file is known, and Stemma never writes one. The public page already has the mend.
+
+### Mended
+
+- **A project you open reaches no other project** (#1322). A file made by hand could move or remove another project's files, take its folder at the next save, or run a script in the page. Every version up to 0.5.0 has this fault, so with an earlier one, open a `.stemma.zip` only from somebody you trust. Now:
+  - A note of a save that was cut short that names a file outside its own project is refused. The project does not open, nothing is changed, and Stemma says why.
+  - A save goes to the folder the project was opened from, or to a new one.
+  - A saved proposal with text where a glyph has a number does not open. It is named, and its file stays.
+
+### What else is different
+
+- A project whose id is not in Stemma's own form gets a new id with its next save. One that an earlier version kept under an id of letters, digits, spaces, `.`, `-` and `_` stays where it is, and can be deleted now.
+- A `restoreGlyphs` step in a script, or from an MCP client, is refused where it has text in the place of a number.
+
+### Known to be wrong
+
+What 0.5.0 lists still holds. Also:
+
+- A `restoreProject` step made by hand can still put a word in the place of a kerning value (#1324).
+- The page does not yet tell the browser to run its own scripts alone, which would be a second guard (#1323).
+
+### Not tried
+
+- Files made by hand were opened in Chromium and in the engine of Safari, not in Firefox or in a released Safari.
+
 ## 0.5.0, 30 December 2026
 
 Ask the chat for a whole alphabet and it gets there in steps. And Stemma now speaks with one voice, in the app, in the chat and on its pages.
