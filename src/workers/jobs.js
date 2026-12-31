@@ -151,7 +151,7 @@ export async function glyphAtInPool(pool, font, glyph, places, { axes, draw, req
 /**
  * A PNG drawn in a worker, or inline with no pool: { outlines } as renderOutlines takes them, or { small } as
  * renderSmall does. The paths are ones the font has drawn out, so a worker needs no font; they go as plain
- * points, with the ufoType a quadratic curve is known by, which a snapshot leaves out.
+ * points, with the ufoType a quadratic curve is known by.
  * @param {ReferencePool} pool @param {Font} font
  * @param {{ outlines: Parameters<typeof renderOutlines>[0], small?: undefined } | { small: Parameters<typeof renderSmall>[0], outlines?: undefined }} picture
  */

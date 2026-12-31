@@ -12,7 +12,8 @@
 // is caching per layer revision.
 
 import {
-  segmentsOf, segmentsAtNode, segmentCubic, pathRoles, pathDirection, pathArea, segIdFor,
+  segmentsOf, segmentsAtNode, pathRoles, pathDirection, pathArea, segIdFor, segmentCubics, firstCubic, lastCubic,
+  segmentWord, isHandlesOnly,
 } from '../core/model.js';
 import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut, tunni, CORNER_TOLERANCE } from '../core/geometry.js';
 import { faces as facesOf } from './whitespace.js';
@@ -44,24 +45,29 @@ export function measureLayer(layer) {
     });
 
     for (const seg of segs) {
-      const c = segmentCubic(path, seg);
+      const cubics = segmentCubics(path, seg), [c] = cubics;
       const tn = seg.type === 'cubic' ? tunni(c) : null;
       const id = segIdFor(path.points[seg.end].id);
-      const length = seg.type === 'line' ? dist(c[0], c[3]) : cubicLength(c);
-      segments.set(id, { id, path: path.id, type: seg.type, length, tension: tn ? [tn.t1, tn.t2] : null, role, start: path.points[seg.start].id, end: path.points[seg.end].id });
+      const length = seg.type === 'line' ? dist(c[0], c[3]) : cubics.reduce((sum, one) => sum + cubicLength(one), 0);
+      segments.set(id, { id, path: path.id, type: segmentWord(seg), length, tension: tn ? [tn.t1, tn.t2] : null, role, start: path.points[seg.start].id, end: path.points[seg.end].id });
       if (seg.type === 'cubic') {
         const [h0, h1] = seg.handles.map((k) => path.points[k]);
         handles.set(h0.id, { id: h0.id, path: path.id, x: h0.x, y: h0.y, tension: tn ? tn.t1 : null, length: dist(c[0], c[1]), role, segment: id, node: path.points[seg.start].id });
         handles.set(h1.id, { id: h1.id, path: path.id, x: h1.x, y: h1.y, tension: tn ? tn.t2 : null, length: dist(c[3], c[2]), role, segment: id, node: path.points[seg.end].id });
-      }
+      } else seg.handles.forEach((k, i) => {
+        // On a quadratic curve only the first and the last of several handles belong to a node; a single one belongs to both.
+        const h = path.points[k], at = seg.handles.length < 2 ? null : i === 0 ? path.points[seg.start] : i === seg.handles.length - 1 ? path.points[seg.end] : null;
+        handles.set(h.id, { id: h.id, path: path.id, x: h.x, y: h.y, tension: null, length: at ? dist(at, h) : null, role, segment: id, node: at?.id ?? null });
+      });
     }
+    if (isHandlesOnly(path)) for (const h of path.points) handles.set(h.id, { id: h.id, path: path.id, x: h.x, y: h.y, tension: null, length: null, role, segment: null, node: null });
 
     path.points.forEach((p, i) => {
       if (p.kind !== 'node') return;
       const { incoming, outgoing } = segmentsAtNode(path, i);
       const rec = { id: p.id, path: path.id, x: p.x, y: p.y, type: p.nodeType, role, turnAngle: 0, signedTurn: 0, cornerAngle: 180, side: null, continuity: 'G0', isExtremum: false, isCorner: false };
       if (incoming && outgoing) {
-        const ci = segmentCubic(path, incoming), co = segmentCubic(path, outgoing);
+        const ci = lastCubic(path, incoming), co = firstCubic(path, outgoing);
         const a = tangentIn(ci), b = tangentOut(co);
         if (a && b) {
           const turn = signedTurn(a, b) * flip;
@@ -79,7 +85,7 @@ export function measureLayer(layer) {
         }
         // Extremum: both neighbouring control points on one side (or level) in x or y, and not mid-line.
         const prev = ci[2], next = co[1];
-        const extremeIn = (k) => (prev[k] - p[k]) * (next[k] - p[k]) >= -1e-9 && !(Math.abs(prev[k] - p[k]) < 1e-9 && Math.abs(next[k] - p[k]) < 1e-9 && incoming.type === 'line' && outgoing.type === 'line');
+        const extremeIn = (/** @type {'x' | 'y'} */ k) => (prev[k] - p[k]) * (next[k] - p[k]) >= -1e-9 && !(Math.abs(prev[k] - p[k]) < 1e-9 && Math.abs(next[k] - p[k]) < 1e-9 && incoming.type === 'line' && outgoing.type === 'line');
         rec.isExtremum = !rec.isCorner && (extremeIn('x') || extremeIn('y'));
       }
       nodes.set(p.id, rec);
@@ -139,7 +145,7 @@ const two = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 function handlesOf(layer, id) {
   const m = measureLayer(layer), seg = m.segments.get(id);
   if (!seg) return null;
-  if (seg.type !== 'cubic') return { type: seg.type };
+  if (seg.type !== 'cubic') return { type: segmentWord(seg) };
   const points = layer.paths.find((p) => p.id === seg.path)?.points ?? [], at = points.findIndex((p) => p.id === seg.start);
   const [start, end] = [seg.start, seg.end].map((node, i) => {
     const h = m.handles.get(points[(at + 1 + i) % points.length].id), n = m.nodes.get(node);

@@ -61,7 +61,7 @@ export function handleTask(task) {
       return task.layers.map((rec) => {
         const layer = decodeLayer(rec);
         const ink = inkOutline(layer);
-        const ids = selectInLayer(task.selector, ink.layer, task.anatomy?.[rec.glyph]);
+        const ids = selectInLayer(task.selector, ink.layer, task.anatomy?.[rec.glyph]).filter((/** @type {string} */ id) => !ink.source.get(id)?.implied);
         const targets = ids.map((id) => {
           const src = ink.source.get(id);
           return src?.junction ? { junction: id } : { node: src?.node ?? id };

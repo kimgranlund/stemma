@@ -17,7 +17,7 @@ import { createChat } from '../src/agent/chat.js';
 import { turnEvents } from './support/sse.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
-import { replayScript, readScriptHeader, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, SKIP_FORMAT } from '../src/agent/scriptFile.js';
 
 /** @typedef {any} Any */
 /** What 0.4.1 saved for each list of acts, and the width of n it ended with. @type {Record<string, { acts: Any[][], width: number, text: string, committed: string }>} */
@@ -128,7 +128,7 @@ test('the acts of every case, saved now, replay to the font they were saved with
       assert.match(copy, /^reject \$p1$/m);
     }
     // Only a file with such a line is one that an older Stemma refuses.
-    assert.equal(readScriptHeader(f.text)?.format, /^# skip \$p/m.test(f.text) ? NEWEST_FORMAT : 3, name);
+    assert.equal(readScriptHeader(f.text)?.format, /^# skip \$p/m.test(f.text) ? SKIP_FORMAT : 3, name);
   }
 });
 

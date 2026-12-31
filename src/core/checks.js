@@ -2,8 +2,9 @@
 // Each warning: { code, message, ids }. Codes are concept ids in the 'check' scheme.
 
 import {
-  segmentsOf, segmentCubic, pathDirection, pathRoles, findPoint,
+  segmentsOf, segmentCubic, pathDirection, pathRoles, findPoint, isHandlesOnly,
 } from './model.js';
+import { isQuadratic } from './quadratic.js';
 import { dist, sub, lineIntersection, interiorExtrema, reversedPoints } from './geometry.js';
 import { costFromEveryStart, matchesFromEveryStart } from './correlate.js';
 /** @import { Layer, Glyph, Path } from './types.js' */
@@ -12,6 +13,8 @@ import { costFromEveryStart, matchesFromEveryStart } from './correlate.js';
 /** What the zone checks read of a master. @typedef {{ metrics?: Record<string, number>, zones?: Record<string, number> }} ZoneMaster */
 /** @typedef {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }} ZoneHit */
 /** What the layer checks read of a layer. @typedef {{ paths: Path[], components?: { id: string, base: string }[] }} CheckedLayer */
+
+const isMarked = (/** @type {Path['points'][number]} */ p) => p.ufoType === 'qcurve';
 
 /** A path's points, moved to their centre and scaled to unit spread (root mean square): their places, and whether each is
  * a handle (0), a corner (1) or another node (2). @typedef {{ x: Float64Array, y: Float64Array, types: Uint8Array }} Ring */
@@ -113,7 +116,7 @@ export function pairingMismatch(ref, path) {
 }
 
 /** Compatibility across masters: the same components, path count, point count and closure, point types index by index,
- * and each path paired by index rather than from another start or reversed (pairingMismatch).
+ * curves of one kind (a quadratic curve and a cubic can have the same points), and each path paired by index rather than from another start or reversed (pairingMismatch).
  * @param {Record<string, CheckedLayer>} layers
  * @returns {CheckWarning[]}
  */
@@ -145,6 +148,11 @@ export function checkCompatibility(layers) {
         const typeA = p.kind === 'node' ? (p.nodeType === 'corner' ? 'corner' : 'smooth') : 'handle';
         const typeB = q.kind === 'node' ? (q.nodeType === 'corner' ? 'corner' : 'smooth') : 'handle';
         if (typeA !== typeB) { typesAgree = false; warnings.push({ code: 'incompatible', message: `Point ${i} of path ${pi} is ${typeB} in ${refId} but ${typeA} in ${mid}`, ids: [p.id] }); }
+      });
+      const kinds = typesAgree && (path.points.some(isMarked) || rp.points.some(isMarked)) ? segmentsOf(rp) : [];
+      if (kinds.length) segmentsOf(path).forEach((seg, k) => {
+        const here = seg.type === 'spline', there = kinds[k]?.type === 'spline';
+        if (here !== there) warnings.push({ code: 'incompatible', message: `Segment ${seg.id} is a quadratic curve in ${here ? mid : refId} and not in ${here ? refId : mid}`, ids: [path.points[seg.end].id] });
       });
       const mismatch = typesAgree ? pairingMismatch(rp, path) : null;
       if (mismatch === 'reversed') warnings.push({ code: 'incompatible', message: `Path ${pi} runs the other way in ${mid} than in ${refId}: its points pair up in reverse`, ids: [path.id] });
@@ -243,6 +251,20 @@ export function checkExtremes(layer) {
   return out;
 }
 
+/** Quadratic curves, whose handles and extremes no check here reads: one warning that names them, so that silence is not taken for a clean curve.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
+ */
+export function checkNotRead(layer) {
+  const found = layer.paths.flatMap((path) => (isHandlesOnly(path) ? [{ name: path.id, at: path.id }] : segmentsOf(path).filter(isQuadratic).map((seg) => ({ name: seg.id, at: path.points[seg.end].id }))));
+  if (!found.length) return [];
+  const names = found.slice(0, NAMED).map((f) => f.name), one = found.length === 1, more = found.length - names.length;
+  const list = more ? `${names.join(', ')} and ${more} more` : [names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ');
+  return [{ code: 'curveNotChecked', message: `${list} ${one ? 'is a quadratic curve' : 'are quadratic curves'}, so ${one ? 'its' : 'their'} handles and extremes were not checked`, ids: found.map((f) => f.at) }];
+}
+/** How many curves checkNotRead names before it counts the rest. */
+const NAMED = 5;
+
 /**
  * All single-layer checks.
  * @param {CheckedLayer} layer
@@ -254,6 +276,7 @@ function checkLayer(layer) {
     ...checkZeroHandles(layer),
     ...checkHandleTriangle(layer),
     ...checkExtremes(layer),
+    ...checkNotRead(layer),
   ];
 }
 

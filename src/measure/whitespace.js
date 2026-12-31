@@ -21,7 +21,7 @@
 // t = 0.25, 0.5 and 0.75, steps off it on its white side, and takes the
 // majority. It is null when both sides are ink (a segment inside an overlap).
 
-import { segmentsOf, segmentCubic, segIdFor, layerBounds } from '../core/model.js';
+import { segmentsOf, segmentCubics, segIdFor, layerBounds } from '../core/model.js';
 import { cubicAt, cubicDerivative, len } from '../core/geometry.js';
 import { inkRuns } from './ink.js';
 import { glyphWinding } from './anatomy.js';
@@ -131,8 +131,9 @@ export function faces(layer, id) {
   const found = findSegment(layer, id);
   if (!found || !found.path.closed) return null;
   const ws = whitespace(layer);
-  const c = segmentCubic(found.path, found.seg);
-  const votes = [0.25, 0.5, 0.75].map((t) => facesAt(layer, ws, c, t)).filter(Boolean);
+  const cubics = segmentCubics(found.path, found.seg), n = cubics.length;
+  // Three places along the segment; on one of several cubics, the cubic that has the place.
+  const votes = [0.25, 0.5, 0.75].map((t) => { const k = Math.min(n - 1, Math.floor(t * n)); return facesAt(layer, ws, cubics[k], t * n - k); }).filter(Boolean);
   if (!votes.length) return null;
   const counter = votes.filter((v) => v === 'counter').length;
   return counter * 2 > votes.length ? 'counter' : counter * 2 < votes.length ? 'outside' : votes[1] ?? votes[0];

@@ -21,7 +21,7 @@
 // way, from that branch's lines across (slice 3).
 
 import { polygonArea, pointInPolygon, cubicAt, lineIntersection, segmentsCross, round2 as round } from '../core/geometry.js';
-import { segmentsOf, segmentCubic } from '../core/model.js';
+import { segmentsAsCubics } from '../core/model.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -51,14 +51,13 @@ export function strokeOf(path) {
   let pts = [];
   /** @type {(string | null)[]} */
   let ids = [];
-  for (const seg of segmentsOf(path)) {
-    const c = segmentCubic(path, seg);
-    const start = path.points[seg.start].id;
-    const steps = seg.type === 'line' ? 1 : STEPS;
+  for (const { seg, cubics } of segmentsAsCubics(path)) for (const [piece, c] of cubics.entries()) {
+    const start = seg && !piece ? path.points[seg.start].id : null;
+    const steps = seg?.type === 'line' ? 1 : STEPS;
     for (let i = 0; i < steps; i++) {
       const p = i ? cubicAt(c, i / steps) : { x: c[0].x, y: c[0].y };
       const last = pts[pts.length - 1];
-      if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) { if (i === 0) ids[ids.length - 1] = start; continue; }
+      if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) { if (i === 0 && start) ids[ids.length - 1] = start; continue; }
       pts.push(p);
       ids.push(i ? null : start);
     }

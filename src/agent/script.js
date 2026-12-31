@@ -26,7 +26,8 @@ import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, APART_MARK, KERN_MARK, readSeqLine } from './scriptFile.js';
+import { scriptHeader, HELD_MARK, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, HOLDS_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, APART_MARK, KERN_MARK, QUADRATIC_MARK, readSeqLine } from './scriptFile.js';
+import { fontHasQuadratic } from './quadraticReading.js';
 import { committedLine, withNone, closedLine } from './scriptCommitted.js';
 import { replayNumbers, skipLine, unnamed } from './replayNumbers.js';
 
@@ -120,6 +121,10 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
   /** @type {boolean | 'tried'} */
   let kernNoted = false;
   let kernQueued = false;
+  /** Whether a step brought a quadratic curve in since the saved file starts; on a replay, whether QUADRATIC_MARK was read since the header, for every act after it. */
+  let quadraticNoted = false, quadraticRead = false;
+  /** The font the saved file starts from. */
+  let fromFont = s.font;
   /** The $p number a replay of the script would be at now, and the numbers it gives itself: the others belong to steps that are comments there, or to proposals opened again (replayNumbers.js). */
   let replayAt = 0;
   /** @type {Set<number>} */
@@ -308,6 +313,7 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
         from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       replayAt = 0; replayGives = new Set(); settled = null;
+      quadraticNoted = false; fromFont = s.font;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
       seqNoted = {}; seqQueued = null; keepNoted = false; keepQueued = false; wholeNoted = false; wholeQueued = false; betweenNoted = false; betweenQueued = false; holdsNoted = false; answerNoted = false; answerQueued = false; linksNoted = false; linksQueued = false; blendNoted = false; blendQueued = false; apartNoted = false; apartQueued = false; kernNoted = false; kernQueued = false;
     },
@@ -327,7 +333,8 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
       const entries = s.script.slice(startAt);
       if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
       // Each copy's header names the format its own lines need: the committed one leaves out a "# seq" line that went with a failed act.
-      const start = await from(), head = (/** @type {string[]} */ lines) => scriptHeader({ registry, used: [...used], project, from: start, lines });
+      const reads = quadraticNoted || fontHasQuadratic(fromFont) || fontHasQuadratic(s.font) ? [QUADRATIC_MARK] : [];
+      const start = await from(), head = (/** @type {string[]} */ lines) => [scriptHeader({ registry, used: [...used], project, from: start, lines: [...reads, ...lines] }), ...reads].join('\n');
       const lines = entries.map((e) => (e.error ? withNone(notRun(e), e.took) : e.step === 'file' ? withNone(`# ${e.line} (a project file step, not replayed)`, e.took) : e.closed ? closedLine(e.line) : e.line));
       const text = [head(entries.map((e) => e.line)), ...lines].join('\n') + '\n';
       const kept = entries.map(committedLine).filter((l) => l !== null);
@@ -394,6 +401,12 @@ export function scriptRecorder(s, { masterName, given = () => 0, goTo = () => {}
     queueKern() { kernQueued = true; },
     /** Whether KERN_MARK stood before the act that is running. */
     keepsKern() { return kernQueued; },
+    /** A step of the act brings a quadratic curve in. */
+    noteQuadratic() { quadraticNoted = true; },
+    /** Replay: QUADRATIC_MARK was read (true), or the header of a script that has yet to say it (false). @param {boolean} reads */
+    readQuadratics(reads) { quadraticRead = reads; },
+    /** Whether the script that is replayed says how it reads quadratic curves. */
+    knowsQuadratics() { return quadraticRead; },
     /** Replay: a comment that is no mark stands between the "# seq" line, KEEP_MARK, WHOLE_MARK, BETWEEN_MARK, ANSWER_MARK, LINKS_MARK, BLEND_MARK, APART_MARK or KERN_MARK and an act (a failed act the shell does not run again), so it ends them. */
     dropMarks() { seqQueued = null; keepQueued = false; wholeQueued = false; betweenQueued = false; answerQueued = false; linksQueued = false; blendQueued = false; apartQueued = false; kernQueued = false; },
     /** What a "# seq" line gave the act that is running, by glyph name and layer, or null. */

@@ -6,7 +6,7 @@
 //   item: { kind: 'path', rows: [[x, y, type]], closed?, cls }
 //       | { kind: 'line', a, b, cls } | { kind: 'dot', p, r?, cls } | { kind: 'label', p, text, cls, dx?, dy? }
 
-import { segmentsOf, segmentCubic } from '../core/model.js';
+import { segmentsOf, firstCubic } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 
 const f1 = (n) => Math.round(n * 10) / 10;
@@ -19,7 +19,7 @@ function rowsToD(rows, closed, local) {
   const s = (p) => { const q = local(p.x, p.y); return `${f1(q.x)} ${f1(q.y)}`; };
   let d = '';
   for (const seg of segs) {
-    const c = segmentCubic(path, seg);
+    const c = firstCubic(path, seg); // rows have no quadratic curve of several cubics
     if (!d) d = `M${s(c[0])}`;
     d += seg.type === 'line' ? `L${s(c[3])}` : `C${s(c[1])} ${s(c[2])} ${s(c[3])}`;
   }

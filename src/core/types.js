@@ -35,7 +35,10 @@
 /**
  * A segment, derived from a path's point list and never stored: point indices of its two nodes
  * and its handles. Its id is 's' and the number of the node that ends it.
- * @typedef {{ id: string, type: 'line' | 'cubic' | 'quadratic', start: number, end: number, handles: number[] }} Segment
+ * @typedef {{ id: string, start: number, end: number, handles: number[] }} SegmentPlace
+ * One that is a single cubic, exactly: a line, a cubic, a quadratic curve of one handle. @typedef {SegmentPlace & { type: 'line' | 'cubic' | 'quadratic' }} OneCubic
+ * A quadratic curve of two or more handles, with a node implied midway between each two (UFO's qcurve): one cubic for each handle. @typedef {SegmentPlace & { type: 'spline' }} Spline
+ * @typedef {OneCubic | Spline} Segment
  */
 
 /** A UFO transform [xx, xy, yx, yy, dx, dy]. @typedef {number[]} Transform */

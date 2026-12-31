@@ -52,6 +52,7 @@ export function treatmentTargets(layer, { shapes = false } = {}) {
   for (const rec of measureLayer(ink.layer).nodes.values()) {
     if (!rec.isCorner || rec.side !== 'concave') continue;
     const src = ink.source.get(rec.id);
+    if (src?.implied) continue;
     const target = src?.junction ? { junction: rec.id } : { node: src?.node ?? rec.id };
     byId.set(targetId(target), { target, x: rec.x, y: rec.y, eligible: true, placed: [] });
   }

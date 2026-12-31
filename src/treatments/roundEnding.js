@@ -21,7 +21,7 @@
 // on a slanted or curved stem; its tip is o beyond the middle of the old ending. Lengths are those of the ink
 // trap: font units, '0.1stem', '1%em' or per master.
 
-import { findPoint, segmentsAtNode, segmentCubic, newId, unitsPerEmOf } from '../core/model.js';
+import { findPoint, segmentsAtNode, newId, unitsPerEmOf, lastCubic } from '../core/model.js';
 import { sub, add, scale, dot, dist, norm, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { glyphWinding } from '../measure/anatomy.js';
@@ -105,7 +105,7 @@ function apply(draft, segId, r) {
   const hit = findPoint(draft, A.id);
   const inc = hit && segmentsAtNode(hit.path, hit.index).incoming;
   if (!hit || !inc) return { ok: false, reason: `${segId} lost its incoming side while rounding` };
-  const cin = segmentCubic(hit.path, inc), uIn = solveIn(cin, A0, n, r.cut);
+  const cin = lastCubic(hit.path, inc), uIn = solveIn(cin, A0, n, r.cut);
   const toward = norm(cubicDerivative(cin, uIn)); // along the side, arriving at the ending
   const inLine = inc.type === 'line';
   const Q = splitSegmentAt(draft, path, inc, uIn);

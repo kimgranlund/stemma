@@ -14,7 +14,7 @@
 //   notches      a short edge (under a quarter of the stem, or 1/40 em without a stem) between two corners
 //                that turn opposite ways: a step or spur copied from the ink's wobble. None allowed.
 
-import { segmentsOf, segmentCubic, segmentsAtNode, segIdFor } from '../core/model.js';
+import { segmentsOf, segmentsAtNode, segIdFor, firstCubic, lastCubic } from '../core/model.js';
 import { cubicCurvature, roundingTurn } from '../core/geometry.js';
 import { checkExtremes, checkHandleTriangle } from '../core/checks.js';
 import { measureLayer, CORNER_TOLERANCE } from './index.js';
@@ -88,7 +88,7 @@ export function outlineQuality(layer, { upm = 1000, italicAngle = 0, stem = null
       if (!n || !incoming || !outgoing) return;
       if (incoming.type === 'line' && outgoing.type === 'line') { if (!n.isCorner) extra.push(p.id); return; }
       if (incoming.type !== 'cubic' || outgoing.type !== 'cubic' || n.isCorner || n.isExtremum) return;
-      const k1 = cubicCurvature(segmentCubic(path, incoming), 1), k2 = cubicCurvature(segmentCubic(path, outgoing), 0);
+      const k1 = cubicCurvature(lastCubic(path, incoming), 1), k2 = cubicCurvature(firstCubic(path, outgoing), 0);
       // An inflection: the curve bends one way into the node and the other way out of it, or is straight on one
       // side of it (zero curvature there, as with a handle in line with the next node).
       const flat = Math.min(Math.abs(k1), Math.abs(k2)) <= 1e-3 * Math.max(Math.abs(k1), Math.abs(k2), 1e-12);

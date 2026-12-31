@@ -17,7 +17,7 @@
 import { isSmart, smartBase } from './smart.js';
 import { cubicAt, lerp, cubicBBox, cubicSignedArea, windingNumber, dist } from './geometry.js';
 
-/** @import { Vec, Cubic, BBox, NodeType, Point, Path, Segment, Transform, Component, Layer, Glyph, Master, Font } from './types.js' */
+/** @import { Vec, Cubic, BBox, NodeType, Point, Path, Segment, OneCubic, Transform, Component, Layer, Glyph, Master, Font } from './types.js' */
 
 /**
  * Deep copy of model data. The model is plain JSON-shaped data, so a plain
@@ -195,8 +195,10 @@ export function nodeIndices(path) {
 
 /**
  * Derive the segments of a path. Each segment:
- *   { id, type: 'line'|'cubic'|'quadratic', start, end, handles: [indices] }
- * where start and end are point indices of its two nodes.
+ *   { id, type: 'line'|'cubic'|'quadratic'|'spline', start, end, handles: [indices] }
+ * where start and end are point indices of its two nodes. This is the one place that decides what a segment is: with
+ * the mark of a quadratic curve on its end (ufoType "qcurve") two or more handles are a spline, and one handle is
+ * quadratic either way. Three or more without the mark are not valid in a UFO; they stay a quadratic that draws a line.
  * @param {Path} path
  * @returns {Segment[]}
  */
@@ -219,8 +221,8 @@ export function segmentsOf(path) {
     while (j !== end) { handles.push(j); j = (j + 1) % n; }
     if (start === end && !path.closed) continue;
     /** @type {Segment['type']} */
-    const type = handles.length === 0 ? 'line' : handles.length === 2 ? 'cubic' : 'quadratic';
-    out.push({ id: segIdFor(pts[end].id), type, start, end, handles });
+    const type = handles.length === 0 ? 'line' : handles.length > 1 && pts[end].ufoType === 'qcurve' ? 'spline' : handles.length === 2 ? 'cubic' : 'quadratic';
+    out.push(/** @type {Segment} */ ({ id: segIdFor(pts[end].id), type, start, end, handles }));
   }
   // Order segments from the start node: the closing segment (ending at the start node) goes last.
   if (path.closed && out.length > 1 && out[0].end === nodes[0]) out.push(/** @type {Segment} */ (out.shift()));
@@ -244,8 +246,9 @@ export function segmentById(layer, segId) {
 
 /**
  * Control polygon of a segment as a cubic [p0, p1, p2, p3]. Lines become degenerate cubics at 1/3 and 2/3.
+ * A spline is several cubics, so its type is refused here: segmentCubics gives them.
  * @param {Path} path
- * @param {Segment} seg
+ * @param {OneCubic} seg
  * @returns {any[]} four points: the path's own for a cubic, its nodes and computed positions otherwise
  */
 export function segmentCubic(path, seg) {
@@ -257,6 +260,52 @@ export function segmentCubic(path, seg) {
     return [p0, lerp(p0, q, 2 / 3), lerp(p3, q, 2 / 3), p3];
   }
   return [p0, lerp(p0, p3, 1 / 3), lerp(p0, p3, 2 / 3), p3];
+}
+
+/**
+ * A segment as cubics that are exactly it: one, or for a spline one for each handle.
+ * @param {Path} path
+ * @param {Segment} seg
+ * @returns {Cubic[]}
+ */
+export function segmentCubics(path, seg) {
+  if (seg.type !== 'spline') return [/** @type {Cubic} */ (segmentCubic(path, seg))];
+  return splineCubics(path.points[seg.start], seg.handles.map((i) => path.points[i]), path.points[seg.end]);
+}
+
+/**
+ * A segment with a handle beside each node, as the cubic of those four points, or null. An operation on handles works on it. For a quadratic
+ * curve of two handles that cubic is not its shape: the operation moves the handle beside a node with the node, as on a cubic,
+ * and the registry refuses what else it does to the curve (src/core/quadratic.js).
+ * @param {Path} path @param {Segment} seg @returns {Point[] | null} the path's own points
+ */
+export const asCubic = (path, seg) => (seg.type === 'cubic' || (seg.type === 'spline' && seg.handles.length === 2)
+  ? [path.points[seg.start], ...seg.handles.map((i) => path.points[i]), path.points[seg.end]] : null);
+
+/** What a measure, a selector and a message call a segment: line, cubic or quadratic, as the vocabulary has them. @param {Segment} seg */
+export const segmentWord = (seg) => (seg.type === 'spline' ? 'quadratic' : seg.type);
+
+/** @param {Vec} from @param {Vec[]} handles @param {Vec} to @returns {Cubic[]} */
+function splineCubics(from, handles, to) {
+  return handles.map((h, i) => {
+    const a = i ? lerp(handles[i - 1], h, 0.5) : from, b = i + 1 < handles.length ? lerp(h, handles[i + 1], 0.5) : to;
+    return [a, lerp(a, h, 2 / 3), lerp(b, h, 2 / 3), b];
+  });
+}
+
+/** The first cubic of a segment, and its last: the same one but for a spline. @param {Path} path @param {Segment} seg */
+export const firstCubic = (path, seg) => segmentCubics(path, seg)[0];
+/** @param {Path} path @param {Segment} seg */
+export const lastCubic = (path, seg) => { const all = segmentCubics(path, seg); return all[all.length - 1]; };
+
+/** Whether a path is a closed quadratic curve of handles only: it has no node and no segment, and a node is implied between each two. @param {Path} path */
+export const isHandlesOnly = (path) => path.closed && path.points.length > 0 && path.points.every((p) => p.kind === 'handle');
+
+/** The segments of a path with the cubics of each. A path of handles only has none, and is one entry with no segment. @param {Path} path @returns {{ seg: Segment | null, cubics: Cubic[] }[]} */
+export function segmentsAsCubics(path) {
+  if (!isHandlesOnly(path)) return segmentsOf(path).map((seg) => ({ seg, cubics: segmentCubics(path, seg) }));
+  const P = path.points, implied = lerp(P[P.length - 1], P[0], 0.5);
+  return [{ seg: null, cubics: splineCubics(implied, P, implied) }];
 }
 
 /**
@@ -282,10 +331,9 @@ export function segmentsAtNode(path, i) {
 export function flattenPath(path, steps = 8) {
   /** @type {Vec[]} */
   const out = [];
-  for (const seg of segmentsOf(path)) {
-    const c = segmentCubic(path, seg);
-    if (seg.type === 'line') out.push({ x: c[0].x, y: c[0].y });
-    else for (let i = 0; i < steps; i++) out.push(cubicAt(c, i / steps));
+  for (const { seg, cubics } of segmentsAsCubics(path)) {
+    if (seg?.type === 'line') out.push({ x: cubics[0][0].x, y: cubics[0][0].y });
+    else for (const c of cubics) for (let i = 0; i < steps; i++) out.push(cubicAt(c, i / steps));
   }
   if (!path.closed && path.points.length) {
     const last = path.points[path.points.length - 1];
@@ -312,7 +360,7 @@ export function layerBounds(layer, font) {
   };
   for (const path of layer.paths) {
     for (const p of path.points) if (p.kind === 'node') grow({ xMin: p.x, yMin: p.y, xMax: p.x, yMax: p.y });
-    for (const seg of segmentsOf(path)) if (seg.type !== 'line') grow(cubicBBox(segmentCubic(path, seg)));
+    for (const { seg, cubics } of segmentsAsCubics(path)) if (seg?.type !== 'line') for (const c of cubics) grow(cubicBBox(c));
   }
   if (font && layer.components?.length) {
     for (const path of componentPaths(layer, font)) {
@@ -608,7 +656,7 @@ export function layerMetrics(layer, font, bounds = layerBounds(layer, font)) {
  * @returns {Cubic[]}
  */
 export function pathCubics(path) {
-  return segmentsOf(path).map((seg) => segmentCubic(path, seg));
+  return segmentsAsCubics(path).flatMap((s) => s.cubics);
 }
 
 /**

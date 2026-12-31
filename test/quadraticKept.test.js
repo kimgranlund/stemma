@@ -10,71 +10,16 @@ import { editPlace } from '../src/core/editPlace.js';
 import { QuadraticRefusal } from '../src/core/registry.js';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { polygonsOf } from '../src/reference/raster.js';
-import { flatPaths } from '../src/export/outlines.js';
-import { readGlif, writeGlif } from '../src/store/glif.js';
 import { liveLayer, treatmentEnv, treatments } from '../src/treatments/index.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { makeLayer } from '../src/core/model.js';
 import { profileFont } from './helpers.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript } from '../src/agent/scriptFile.js';
+import { fontHasQuadratic } from '../src/agent/quadraticReading.js';
+import { replayScript, QUADRATIC_MARK } from '../src/agent/scriptFile.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { setup } from './support/files.js';
-
-const N = (id, x, y, more = {}) => ({ id, kind: 'node', nodeType: 'corner', x, y, ...more });
-const H = (id, x, y) => ({ id, kind: 'handle', x, y });
-const Q = { ufoType: 'qcurve' };
-const HANDLES = { cubic: [[400, 150], [220, 300]], 1: [[380, 290]], 2: [[420, 160], [240, 330]], 3: [[430, 100], [380, 280], [190, 340]] };
-const ONLY = [[0, 0], [400, 20], [420, 330], [-10, 300]];
-const KINDS = ['1', '2', '3', 'only'];
-
-/** The path with the curve: from n2 to n3, in the middle of the path's list or closing it. */
-function curved(kind, { place = 'mid', open = false, end = [0, 300] } = {}) {
-  if (kind === 'only') return { id: 'p1', closed: true, points: ONLY.map(([x, y], i) => H(`h${i + 1}`, x, y)) };
-  const hs = HANDLES[kind].map(([x, y], i) => H(`h${i + 1}`, x, y)), n3 = N('n3', ...end, kind === 'cubic' ? {} : Q), n1 = N('n1', 0, 0), n2 = N('n2', 400, 0);
-  return { id: 'p1', closed: !open, points: place === 'close' && !open ? [n3, n1, n2, ...hs] : [n1, n2, ...hs, n3] };
-}
-/** A path beside it, with a line and a cubic. */
-const beside = (dx = 600) => ({ id: 'p2', closed: true, points: [N('n11', dx, 0), N('n12', dx + 200, 0), H('h11', dx + 260, 100), H('h12', dx + 150, 300), N('n13', dx, 300)] });
-
-/** The curve as places: what UFO says it is, worked out here and not by the code under test. */
-function sampled(points, loop = false) {
-  const on = [], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const list = loop ? [mid(points.at(-1), points[0]), ...points, mid(points.at(-1), points[0])] : points;
-  let from = list[0];
-  for (let i = 1; i < list.length - 1; i++) {
-    const c = list[i], to = i === list.length - 2 ? list[i + 1] : mid(c, list[i + 1]);
-    for (let k = 0; k <= 20; k++) { const t = k / 20, u = 1 - t; on.push([0, 1].map((d) => u * u * from[d] + 2 * u * t * c[d] + t * t * to[d])); }
-    from = to;
-  }
-  return on;
-}
-const runOf = (kind) => (kind === 'only' ? ONLY : [[400, 0], ...HANDLES[kind], [0, 300]]);
-
-/** The outline as the export draws it, after a save and a read. */
-function drawn(font, layer) {
-  const read = readGlif(writeGlif(font.glyphs.n, layer), layer.masterId).layer;
-  const paths = (l) => polygonsOf(flatPaths({ paths: l.paths.map((p) => ({ ...p, closed: true })), components: [] }, { glyphs: {} }).closed, 64);
-  const flat = (l) => paths(l).flat(2).flatMap((p) => [p.x, p.y]), a = flat(read), b = flat(layer);
-  assert.ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3), 'the file draws what the layer does');
-  return paths(read);
-}
-/** How far the curve is from the outline at most. */
-function away(places, polygons) {
-  let worst = 0;
-  for (const [x, y] of places) {
-    let best = Infinity;
-    for (const p of polygons) p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
-      const t = L ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L)) : 0;
-      best = Math.min(best, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
-    });
-    worst = Math.max(worst, best);
-  }
-  return worst;
-}
-const NEAR = 0.15; // the polygons' own coarseness
+import { H, HANDLES, KINDS, N, NEAR, ONLY, Q, away, beside, curved, drawn, runOf, sampled } from './support/quadratics.js';
 
 /** A session whose n has these paths in both masters, or other ones in the bold. */
 function sessionWith(paths, { bold = paths, more = {} } = {}) {
@@ -199,6 +144,8 @@ for (const [op, calls] of Object.entries(CALLS)) test(`${op} keeps a quadratic c
       let why = '';
       try { edit(control, op, args); } catch (e) { why = e.message; }
       if (!need.nothing && JSON.stringify(light(control)) === was) problems.push(`call ${n + 1}, ${place}: the cubic control did not change ${why}`);
+      // A script asks only after steps that bring such a curve in, so no other operation may make one of cubics (src/agent/quadraticReading.js).
+      if (fontHasQuadratic(control.font)) problems.push(`call ${n + 1}, ${place}: a quadratic curve came of cubics`);
       for (const kind of KINDS) {
         const want = kind === 'only' ? need.only ?? (aimsAtNodes(args) || need.open ? null : kept) : typeof expected === 'string' ? expected : expected[kind] ?? kept;
         if (!want) continue;
@@ -539,16 +486,17 @@ test('no live treatment draws a quadratic curve otherwise than it is stored', ()
 
 test('a treatment beside a curve is drawn, and one at a crossing is left out where the ink outline would lose the curve', () => {
   const crossing = [{ id: 'p2', closed: true, points: [N('n11', 600, 0), N('n12', 900, 0), N('n13', 900, 100), N('n14', 600, 100)] }, { id: 'p3', closed: true, points: [N('n21', 700, -100), N('n22', 800, -100), N('n23', 800, 200), N('n24', 700, 200)] }];
-  for (const kind of ['cubic', '2']) {
-    const probe = sessionWith([curved(kind), ...crossing]), node = [...inkOutline(light(probe)).source.keys()].find((k) => /^nx/.test(k));
-    const s = sessionWith([curved(kind), ...crossing], { more: { treatments: [{ id: 't1', type: 'inkTrap', target: { junction: node }, params: {} }, { id: 't2', type: 'roundCorner', target: { node: 'n11' }, params: { radius: 10 } }] } });
+  const over = { id: 'p4', closed: true, points: [N('n31', 100, 100), N('n32', 900, 180), N('n33', 900, 220), N('n34', 100, 220)] }; // across the curve
+  for (const [kind, more] of /** @type {[string, any[]][]} */ ([['cubic', []], ['cubic', [over]], ['1', []], ['2', []], ['3', []], ['only', []], ['1', [over]], ['2', [over]], ['3', [over]], ['only', [over]]])) {
+    const paths = [curved(kind), ...crossing, ...more], isLost = kind !== 'cubic' && more.length > 0, said = `${kind}${more.length ? ', crossed' : ''}`;
+    const probe = sessionWith(paths), node = [...inkOutline(light(probe)).source.entries()].find(([, j]) => j.junction && /^s1[1-4]$/.test(j.junction.a) && /^s2[1-4]$/.test(j.junction.b))?.[0];
+    const s = sessionWith(paths, { more: { treatments: [{ id: 't1', type: 'inkTrap', target: { junction: node }, params: {} }, { id: 't2', type: 'roundCorner', target: { node: 'n11' }, params: { radius: 10 } }] } });
     const r = liveLayer(light(s), treatmentEnv(s.font, 'm-light'));
-    assert.deepEqual(r.applied.map((a) => a.id), kind === 'cubic' ? ['t1', 't2'] : ['t2'], r.skipped[0]?.reason);
+    assert.deepEqual(r.applied.map((a) => a.id), isLost ? ['t2'] : ['t1', 't2'], `${said}: ${r.skipped[0]?.reason}`);
     if (kind === 'cubic') continue;
-    assert.match(r.skipped[0].reason, /s3, a quadratic curve/);
-    assert.equal(r.layer.paths.length, 3, 'the paths as they are stored');
+    if (isLost) { assert.match(r.skipped[0].reason, kind === 'only' ? /p1, a quadratic curve/ : /s3, a quadratic curve/); assert.equal(r.layer.paths.length, 4, 'the paths as they are stored'); }
     assert.ok(r.layer.paths[1].points.length > 4, 'the corner beside is cut');
-    assert.ok(away(sampled(runOf(kind)), drawn(s.font, { ...r.layer, masterId: 'm-light' })) < NEAR);
+    assert.ok(away(sampled(runOf(kind), kind === 'only'), drawn(s.font, { ...r.layer, masterId: 'm-light' })) < NEAR, said);
   }
 });
 
@@ -570,6 +518,11 @@ test('every operation on the font says what it does with an outline, and one tha
     convertPathsToComponent: [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n.curve' } }],
   };
   assert.deepEqual(Object.keys(steps).sort(), FONT_OPS.copies);
+  for (const [op, list] of Object.entries(steps)) {
+    const s = sessionWith([curved('cubic'), beside()]), r = s.tools.edit(structuredClone(list), { why: op, by: 'person' });
+    if (r.proposal) runCommand(s, `accept ${r.proposal}`, { by: 'person' });
+    assert.equal(fontHasQuadratic(s.font), false, `${op} makes none of cubics`);
+  }
   for (const [op, list] of Object.entries(steps)) for (const kind of KINDS) {
     const s = sessionWith([curved(kind), beside()]);
     const r = s.tools.edit(structuredClone(list), { why: op, by: 'person' });
@@ -584,7 +537,9 @@ test('every operation on the font says what it does with an outline, and one tha
 test('a saved script stops at a line that changed a curve, in every master, and one that turns the path round draws it right', async () => {
   const cubic = sessionWith([curved('cubic'), beside()]);
   for (const line of ['edit reversePath path=p1 --glyph n', 'edit insertNode segment=s2 at.t=0.5 --glyph n']) await runCommand(cubic, line);
-  const { text } = await cubic.scriptFile();
+  // Written by a session on cubics, the script has to be told that it reads such curves as they are (test/quadraticScripts.test.js).
+  const { text: plain } = await cubic.scriptFile(), text = plain.replace(/^(# from .*\n)/m, `$1${QUADRATIC_MARK}\n`);
+  assert.notEqual(text, plain);
   for (const kind of ['1', '2', '3']) {
     // After the turn s2 is the curve in both masters, or in the bold alone.
     for (const paths of [[curved(kind), beside()], [curved('cubic'), beside()]]) {

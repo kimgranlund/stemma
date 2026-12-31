@@ -1,7 +1,7 @@
 // segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath
 
 import { S, validate } from '../core/schema.js';
-import { segmentCubic, newId } from '../core/model.js';
+import { segmentCubic, segmentWord, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, lerp } from '../core/geometry.js';
 import { mustPoint, mustSegment, resolveT } from './util.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
@@ -24,7 +24,7 @@ export function register(registry) {
     example: { segment: 's3' },
     run(layer, { segment }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (seg.type !== 'line') { ctx.warn('alreadyCurve', `${segment} is already a ${seg.type}`, [segment]); return; }
+      if (seg.type !== 'line') { ctx.warn('alreadyCurve', `${segment} is already a ${segmentWord(seg)}`, [segment]); return; }
       const a = path.points[seg.start], b = path.points[seg.end];
       /** @type {Point} */
       const h0 = { id: newId(layer, 'h'), ...lerp(a, b, 1 / 3), kind: 'handle' };
@@ -71,7 +71,7 @@ export function register(registry) {
     example: { segment: 's7', dx: 0, dy: 10, keepAngles: true },
     run(layer, { segment, dx, dy, keepAngles = false }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`${segment} is a ${seg.type}; Option-click a line to make it a curve first`);
       const [p0, h0, h1, p3] = segmentCubic(path, seg);
       const d = { x: dx, y: dy };
@@ -104,13 +104,13 @@ export function register(registry) {
     resolveArgs(layer, args) {
       if (validate(null, args.at).length) return args;
       const hit = (() => { try { return mustSegment(layer, args.segment, { fail: () => { throw new Error(); } }); } catch { return null; } })();
-      if (!hit) return args;
+      if (!hit || isQuadratic(hit.seg)) return args; // refused below
       const t = resolveT(segmentCubic(hit.path, hit.seg), args.at, hit.seg.type === 'line');
       return { ...args, at: { t } };
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (!(t > 0 && t < 1)) return ctx.fail(`t=${t} is outside 0..1`);
       const node = splitSegmentAt(layer, path, seg, t);

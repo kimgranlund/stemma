@@ -55,6 +55,19 @@ test('a head docks its origin on the end and points along the path, at either en
   assert.ok(skipExportGlyphs(s.font).has('_head.arrow'));
 });
 
+test('a head on a quadratic curve of three handles points along the piece at its end', async () => {
+  const s = session();
+  for (const mid of ['m-light', 'm-bold']) {
+    const path = s.font.glyphs.arrow.layers[mid].paths.find((p) => p.id === 'p1');
+    // Out of the first end to the right, into the last one going up: the piece at the other end runs neither way.
+    path.points = [{ ...path.points[0], x: 100, y: 100 }, { id: 'h91', kind: 'handle', x: 300, y: 100 }, { id: 'h92', kind: 'handle', x: 500, y: 150 }, { id: 'h93', kind: 'handle', x: 600, y: 300 }, { ...path.points[1], x: 600, y: 500, ufoType: 'qcurve' }];
+  }
+  await s.tools.apply('headComponent', ['arrow/Light/p1/n3', 'arrow/Light/p1/n2'], { source: '_head.arrow' });
+  const placed = heads(s, 'm-light');
+  assert.ok(has(placed, [[560, 500], [640, 500], [600, 580]]), JSON.stringify(placed));
+  assert.ok(has(placed, [[100, 60], [100, 140], [20, 100]]) || has(placed, [[100, 140], [100, 60], [20, 100]]), JSON.stringify(placed));
+});
+
 test('a head follows a curved end and redraws when the head glyph changes', async () => {
   const s = session();
   await s.tools.apply('headComponent', ['arrow/Light/p4/n8'], { source: '_head.arrow' });

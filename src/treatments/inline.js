@@ -497,6 +497,7 @@ function openPart(part, flips, { w, off, where }) {
     bent: `the stroke ${near} in ${where} bends or comes to a point at its end, so an inline cannot run straight through it; use end stop`,
     split: `the end ${near} in ${where} opens onto two paths at once; use end stop`,
     direction: `the path ${near} in ${where} runs the wrong way round, so its end cannot open; correct its direction first`,
+    curve: `the end ${near} in ${where} is a quadratic curve, which Stemma keeps as it is and does not edit; use end stop`,
     node: `the inline in ${where} would cross the outline on its node ${near}; change its width or offset a little`,
     loose: `the end ${near} in ${where} has ink beside the inline that would come loose; use end stop`,
   };

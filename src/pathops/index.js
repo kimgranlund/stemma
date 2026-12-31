@@ -68,7 +68,8 @@ const inkCache = new WeakMap();
  * The ink outline of a layer: the union of its closed paths, computed in
  * memory and never saved. Open paths pass through. Cached per layer object,
  * which is per layer revision because layers are immutable.
- *   { layer, source: Map(nodeId -> { node } | { junction }), changed }
+ *   { layer, source: Map(nodeId -> { node } | { junction } | { implied: segment }), changed }; implied: between two pieces
+ *   of a quadratic curve that another path crosses, a node no file has and no answer may name
  */
 export function inkOutline(layer) {
   const hit = inkCache.get(layer);

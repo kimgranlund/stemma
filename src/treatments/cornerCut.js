@@ -10,7 +10,7 @@
 // pen travelling along them would be d from the corner. What joins A to B is
 // the caller's: an arc (roundCorner) or a line (chamfer).
 
-import { findPoint, segmentsAtNode, segmentCubic } from '../core/model.js';
+import { findPoint, segmentsAtNode, firstCubic, lastCubic } from '../core/model.js';
 import {
   sub, add, scale, norm, dot, cross, dist, cubicTAtArc, cubicLength, cubicAt, cubicDerivative, signedTurn, unitTangentIn, unitTangentOut, round1 as round,
 } from '../core/geometry.js';
@@ -49,9 +49,9 @@ function sidesAt(layer, nodeId) {
   if (!hit || hit.point.kind !== 'node') return `${nodeId} is not a node on this outline`;
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return `${nodeId} is the end of an open path, not a corner`;
-  const kept = quadraticSide(nodeId, hit.path, [incoming, outgoing]);
+  const kept = quadraticSide(nodeId, [incoming, outgoing]);
   if (kept) return kept;
-  const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
+  const cin = lastCubic(hit.path, incoming), cout = firstCubic(hit.path, outgoing);
   const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   const lenIn = segLength(incoming, cin), lenOut = segLength(outgoing, cout);
   if (!din || !dout || !(lenIn > 0) || !(lenOut > 0)) return `${nodeId} sits on a zero-length segment`;
@@ -189,8 +189,8 @@ export function cutBack(draft, nodeId, d, turn) {
   const { incoming } = segmentsAtNode(at.path, at.index);
   const { outgoing } = segmentsAtNode(bAt.path, bAt.index);
   if (!incoming || !outgoing) return { ok: false, reason: `${nodeId} was lost while it was cut` };
-  const tA = unitTangentIn(segmentCubic(at.path, incoming)) ?? g0.din;
-  const tB = unitTangentOut(segmentCubic(bAt.path, outgoing)) ?? g0.dout;
+  const tA = unitTangentIn(lastCubic(at.path, incoming)) ?? g0.din;
+  const tB = unitTangentOut(firstCubic(bAt.path, outgoing)) ?? g0.dout;
   return { ok: true, C, B, path, tA, tB, inIsLine: incoming.type === 'line', outIsLine: outgoing.type === 'line' };
 }
 

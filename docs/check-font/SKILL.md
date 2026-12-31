@@ -61,13 +61,7 @@ The exit code is 0 also when there are warnings. They are in `result.warnings`, 
 node -e 'const { result } = JSON.parse(require("fs").readFileSync("work/check.json", "utf8")); const names = (ws, key) => [...new Set(ws.map((w) => w[key]))]; console.log(result.glyphs, "glyphs checked"); for (const code of names(result.warnings, "code")) { const ws = result.warnings.filter((w) => w.code === code), glyphs = names(ws, "glyph"); console.log(code, ws.length, "in", names(ws, "master").join(", ") + ":", glyphs.length, "glyphs,", glyphs.slice(0, 20).join(" ")); }'
 ```
 
-Then look for quadratic curves, which Stemma keeps in the file but does not read right, and does not say so. It takes one with two handles for another curve and one with more for a straight line, draws nothing of a contour that has only handles, and checks none of them as they are. This lists the glyphs that have one, or nothing:
-
-```sh
-node -e 'const fs = require("fs"), dir = "work/font.stemma", found = new Set(); for (const f of fs.readdirSync(dir, { recursive: true })) { if (!f.endsWith(".glif")) continue; const text = fs.readFileSync(dir + "/" + f, "utf8"); if ((text.match(/<contour[^>]*>[^]*?<\/contour>/g) || []).some((c) => /type="qcurve"/.test(c) || (/<point/.test(c) && !/<point[^>]* type="(move|line|curve)"/.test(c)))) found.add(/<glyph[^>]* name="([^"]*)"/.exec(text)[1]); } console.log([...found].join("\n"));'
-```
-
-**Propose no edit to these glyphs,** not even one that a warning asks for: some edits change the shape of such a curve or set a wrong width, and do not say so. Tell the person instead.
+The code `curveNotChecked` is no fault in the font. It names the quadratic curves of a glyph, whose handles and extremes Stemma does not judge. It draws, measures and exports such a curve as it is. An edit that moves points, such as `moveHandle`, or replaces the curve, such as `curveToLine`, does what it says. Any other edit that would change its shape is refused and says which curve it is. The rest of the glyph is checked and can be edited.
 
 `man` says what a code means. Where it knows nothing of one, go by the `message`:
 
@@ -80,8 +74,8 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'man CODE'
 - Start with the answer: how many glyphs were checked, how many warnings there are, and of which kinds.
 - Say each kind once, in plain words, with what it does to the letter and the glyphs it is in. Give what stops the font from working, such as masters that do not match, before what is a matter of care.
 - A warning is something to look at, not always a fault. Say so where a designer may have meant it. Stemma does not say how large a fault is: if you measured that yourself, say that you did.
-- Say what did not come through (`problems` and `unsaid`), and what was not checked. `check all` looks at the outlines of the masters. It does not look at the outlines of in-between layers or of the other variants of a smart part, except that a variant has to fit its part, and it does not judge spacing, kerning or features. From an `.otf` Stemma does not read kerning, features and hints at all.
-- Name the glyphs with quadratic curves, which you looked for in step 3, as not checked, also when they have warnings: a warning about such a curve can be wrong.
+- Say what did not come through (`problems` and `unsaid`), and what was not checked. `check all` looks at the outlines of the masters. It does not look at the outlines of in-between layers, of background layers or of the other variants of a smart part, except that a variant has to fit its part, and it does not judge spacing, kerning or features. A fault in a glyph that others are built from is named in that glyph alone: name those others too. From an `.otf` Stemma does not read kerning, features and hints at all.
+- Say which glyphs have `curveNotChecked`, as not fully checked, and do not count it among the faults.
 - No warnings means that these checks found nothing, not that the font is finished or the shapes are right.
 
 ## 5. Propose edits, when asked
@@ -100,7 +94,7 @@ node stemma/bin/stemma.mjs work/font.stemma -e 'edit addExtremes --glyph GLYPH -
 node stemma/bin/stemma.mjs work/font.stemma -e status
 ```
 
-An operation that needs points takes their ids. This lists the nodes of a glyph with them, `path` in place of `node` lists the paths, and `handle` lists the handles, but not all those of a quadratic curve:
+An operation that needs points takes their ids. This lists the nodes of a glyph with them, `path` in place of `node` lists the paths, and `handle` lists the handles:
 
 ```sh
 node stemma/bin/stemma.mjs work/font.stemma -e 'find "GLYPH / MASTER >> node" | inspect --full'

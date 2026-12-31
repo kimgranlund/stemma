@@ -29,7 +29,7 @@
 // (checked here, so an edit made after placing is caught, as well as by apply), and a node that is not an open
 // path's end.
 
-import { findPoint, segmentsAtNode, segmentCubic, newId } from '../core/model.js';
+import { findPoint, segmentsAtNode, newId, firstCubic, lastCubic } from '../core/model.js';
 import { sub, len, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 
 export const headComponent = {
@@ -103,7 +103,7 @@ function endAt(/** @type {any} */ layer, /** @type {string} */ nodeId) {
   if (incoming && outgoing) return { reason: `${nodeId} is inside its open path, not at an end` };
   if (!incoming && !outgoing) return { reason: `${nodeId}'s path has no segment` };
   // At the last node the path arrives (tangent in, reversed); at the first it leaves (tangent out).
-  const back = incoming ? unitTangentIn(segmentCubic(hit.path, incoming)) : unitTangentOut(segmentCubic(hit.path, /** @type {any} */ (outgoing)));
+  const back = incoming ? unitTangentIn(lastCubic(hit.path, incoming)) : unitTangentOut(firstCubic(hit.path, /** @type {any} */ (outgoing)));
   if (!back) return { reason: `${nodeId} ends a zero-length segment` };
   return { E: { x: hit.point.x, y: hit.point.y }, back: incoming ? { x: -back.x, y: -back.y } : back };
 }
