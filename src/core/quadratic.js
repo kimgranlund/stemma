@@ -1,7 +1,8 @@
 // Quadratic curves are read and kept, not edited (docs/design/bezier-editor-spec.md, 11 and 31 December 2026). A run is one of
 // them as UFO writes it: a start node, one or more handles with a node implied between each two, and an end node with the
 // mark (ufoType "qcurve"). Two handles without the mark are a cubic; one handle is quadratic either way. The registry asks
-// here, after each layer operation, whether every run of the layer is still there. Exports isRun, brokenRun and dropBareMarks.
+// here, after each layer operation, whether every run of the layer is still there, and liveLayer (src/treatments/index.js) after
+// each treatment. Exports isRun, holdsRun, brokenRun, runName and dropBareMarks.
 
 import { segIdFor, segmentsOf } from './model.js';
 
@@ -36,6 +37,9 @@ function runsOf(layer) {
   }
   return out;
 }
+
+/** Whether a layer has a quadratic curve at all. @param {Layer} layer */
+export const holdsRun = (layer) => runsOf(layer).length > 0;
 
 /** The lesser of a list and the list backwards, as one text, so a run that was turned round is the same. @param {string[]} list */
 const eitherWay = (list) => { const a = list.join(' '), b = [...list].reverse().join(' '); return a < b ? a : b; };

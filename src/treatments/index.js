@@ -25,6 +25,7 @@
 import { inkOutline } from '../pathops/index.js';
 import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget } from '../core/model.js';
 import { designAxesOf } from '../core/designspace.js';
+import { brokenRun, holdsRun, runName } from '../core/quadratic.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
 
@@ -176,20 +177,25 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   if (hit && hit.env === env && same(hit.deps, deps) && (!hit.others || same(hit.others, otherLayers()))) return hit.result;
   const inked = list.some((t) => isJunction(t.target));
   const ink = inked ? inkOutline(layer) : null;
-  const base = inked ? ink.layer : layer;
+  // A quadratic curve stays as it is stored (src/core/quadratic.js). The ink outline has lost it, so then no junction is cut and the
+  // stored paths are drawn; and a treatment that changes one is left out.
+  const curves = holdsRun(layer), inkLoses = curves && inked ? brokenRun(layer, ink.layer) : null;
+  const keeps = (/** @type {import('../core/quadratic.js').Run} */ run) => `it would change ${runName(run)}, a quadratic curve, which Stemma keeps as it is and does not edit`;
+  const base = inked && !inkLoses ? ink.layer : layer;
   // Plan every treatment on the untreated outline, then cut them in order. The layer as it is stored goes along, since
   // its ink outline can have fewer paths.
   const plans = list.map((t) => {
     const id = targetId(t.target);
     const unsure = ink && ambiguousJunction(t, ink.source);
     if (unsure) return { t, id, r: { ok: false, reason: unsure, ambiguous: true } };
+    if (inkLoses && isJunction(t.target)) return { t, id, r: { ok: false, reason: keeps(inkLoses) } };
     try {
       return { t, id, r: getTreatment(t.type).plan(base, id, effectiveParams(t, env), env, layer) };
     } catch (err) {
       return { t, id, r: { ok: false, reason: err.message } };
     }
   });
-  const draft = clone({ ...base, treatments: undefined });
+  let draft = clone({ ...base, treatments: undefined });
   delete draft.treatments;
   const applied = [], skipped = [];
   // One cut per corner: a second corner treatment would cut into the node the first one moved.
@@ -202,14 +208,17 @@ export function liveLayer(layer, env = {}, { only } = {}) {
       skipped.push({ id: t.id, target: id, reason: `${id} was already cut by ${first.id} (${first.type}), so ${t.type} has no corner left there; detach one of them` });
       continue;
     }
-    const res = getTreatment(t.type).apply(draft, id, r);
+    const tried = curves ? clone(draft) : draft, res = getTreatment(t.type).apply(tried, id, r);
+    const lost = curves && res.ok ? brokenRun(layer, tried) : null;
+    if (lost) { skipped.push({ id: t.id, target: id, reason: keeps(lost) }); continue; }
     if (res.ok) {
+      draft = tried;
       applied.push({ id: t.id, target: id, added: res.added, ...appliedFacts(t.type, r) });
       if (corner) cutBy.set(id, t);
     }
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
-  const result = { layer: draft, applied, skipped, inked };
+  const result = { layer: draft, applied, skipped, inked: inked && !inkLoses };
   if (!only) liveCache.set(layer, { env, deps, others: plans.some((/** @type {any} */ p) => p.r.comparedAll) ? otherLayers() : null, result });
   return result;
 }
