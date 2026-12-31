@@ -70,6 +70,43 @@ Segment (derived) { type: 'line' | 'cubic' | 'quadratic', from, handles, to }
 - **Masters.** Each master has its own layer for a glyph. Point _i_ of path _j_ in one master corresponds to point _i_ of path _j_ in every other master. That index match is what compatibility means.
 - **Format mapping.** In `.glyphs`, a node ending a line maps to code `l`, a node ending a cubic to `c` and a handle to `o`; smooth adds `s`, and tangent adds `t` in format 4 (format 3 has only `s`, so tangent is written as smooth there). g2 is written as smooth and kept in the node's attributes. In a UFO glif, the same points are `type="line"`, `"curve"` and `"offcurve"`, and smooth, tangent and g2 nodes carry `smooth="yes"`, and tangent and g2, which that flag cannot tell apart, are kept in the glyph lib under `com.stemma.nodeTypes`. Quadratic (`q`, glif `qcurve`) is read and preserved but not editable in v1.
 
+### Quadratic curves: the plan for #1335
+
+Lane: deep. Written on 31 December 2026; nothing of it is built. It keeps the decision of 11 December 2026: a quadratic curve is read and preserved, and not edited.
+
+**What is wrong.** A UFO `qcurve` node ends a run of any number of handles, with a node implied midway between each pair. The export and the picture tool read it so (`src/export/outlines.js`, `src/reference/raster.js`). `segmentsOf` in `src/core/model.js` goes by the number of handles alone: two make a cubic, and three or more a straight line. So such a curve is drawn, measured and checked as another one, and a contour of handles only is not drawn at all. An operation that takes a run of two for a cubic rewrites it as one, and the node keeps its mark, so the file and the export get another shape. Each of these answered `applied: true` in a probe on main at 4f2b4c90, which compared the outline as the picture tool draws it before and after, with a cubic as control (the most a point moved, in units):
+
+| Operation | Cubic | Two handles | Three handles |
+|---|---|---|---|
+| `insertNode`, `splitPath` | 0.2 | 39.3 | refused; 191 |
+| `insertNodeAtExtremum` | nothing to do | 6.6 | refused |
+| `addExtremes` | nothing to do | 39.7 | nothing done |
+| `reversePath` | 0 | 39.5 | 0 (its mark is on the wrong node, which three handles do not need there, but the file does) |
+| `removeOverlap` | nothing to do | nothing to do | 191.1 |
+
+With one handle a curve is read right, but `splitPath` and `deleteHandles` fail on it with an error of the language.
+
+**First pull request: read it as it is.** A shared contract, so on its own.
+
+- `segmentsOf` calls a segment quadratic when it has one handle, three or more, or a `qcurve` end and at least one handle. Two handles before any other node stay a cubic.
+- `segmentCubics(path, seg)` gives the exact cubics of a segment: one for a line, a cubic and a single handle, one for each handle of a run. The export's `cubicPath` uses it, so the rule is written once. `pathCubics`, `layerBounds`, `flattenPath`, `pathToD`, hit testing, the overlay and the measures of length, area and ink go by it. `segmentCubic` stays for a segment that is one cubic, and refuses a run by name, so no caller can take a run for a line unseen; each caller is moved or skips runs.
+- A contour of handles only gets its implied first node in the same function, for drawing and measuring. It has no segment to select.
+- The snapshot a worker gets (`src/workers/snapshot.js`) carries the mark. Without it `check all` in the page would read other curves than the binary does.
+- `check all` names each run it cannot judge with a warning of its own, so that the answer says what was not checked. The checks for extremes and handles keep to cubics.
+
+This alone stops `insertNode`, `insertNodeAtExtremum` and `addExtremes`, which leave or refuse a quadratic.
+
+**Second pull request: the operations.**
+
+- *The rule:* an operation keeps the shape of a quadratic curve it was not asked to change, or refuses and says why. Moving, slanting, scaling and `curveToLine` are asked for.
+- `reversedPoints` moves each mark to the node that ends the run in the new direction.
+- `splitPath`, `deleteHandles`, `setNodeType` where it would turn a handle, and `removeOverlap` where a run is in it, refuse with the reason.
+- *The test* goes through the registry, not a list: every operation that changes outlines runs on a cubic, on one, two and three handles, with the run in the middle of the path and closing it, and on a contour of handles only. The outline before and after gives one of three answers: the same, refused, or asked to change, and a new operation without an answer fails the test. Treatments are in the table.
+
+**Saved scripts.** A script that edited such a curve stops at that line with the reason, and one that reversed it draws the right shape now. A replay test holds both, and the decision goes below with the first pull request.
+
+**Not in it:** editing quadratic curves, or converting them to cubics.
+
 ## Node types
 
 Node type is a constraint on the handles either side of a node, not a property of the curve. Stemma has four on-curve types and one off-curve type.
