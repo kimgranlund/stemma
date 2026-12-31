@@ -599,6 +599,8 @@ const UNLOCKED = {
   storage: 'counts files; remembers nothing',
   freeStorage: 'takes each unfinished folder\'s lock itself, ifAvailable',
   digest: 'memory only',
+  exportProjects: 'takes each project\'s lock itself, ifAvailable (test/projectsFile.test.js)',
+  importProjects: 'the same',
   importGlyphs: 'writes through importTree, as importZip, which is checked',
   importFont: 'writes through importTree, as importZip, which is checked',
   ensureGlyphIds: 'no file system',
@@ -851,6 +853,7 @@ const TOKEN = {
   remove: 'the folder goes, and its token with it',
   importZip: 'a new folder, or one put in place of a folder with the same project id, never with a token copied in',
   importFiles: 'the same',
+  importProjects: 'a new folder with no token in place of one that held no project; one that holds a project is only read',
   importGlyphs: 'a new folder, with a token of its own',
   importFont: 'the same',
   copy: 'a new folder under a new id, with no token',
@@ -871,7 +874,7 @@ const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
   readCollection: 'reads outside projects/', writeCollection: 'writes only to collections/',
   freeStorage: 'removes only folders with no stemma.json, which no store holds',
-  list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportFile: 'reads',
+  list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportProjects: 'reads', exportFile: 'reads',
   compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',
 };
 

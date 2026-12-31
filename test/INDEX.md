@@ -186,6 +186,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
 | `productTexts.test.js` | The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, the sentences in the other pages, the README, the intent and the … |
+| `projectsFile.test.js` | All projects in one file, out and in (src/store/projectsFile.js, src/store/storeProjects.js): docs/design/stemma-project-folder.md, "All projects in one file", pull request 2. |
 | `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
@@ -312,7 +313,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |
-| `stopping.js` | A file system that stops part way, for the tests of a save that was cut short. |
+| `stopping.js` | A file system that stops part way, for the tests of a save or an import that was cut short, and the locks of several tabs. |
 | `tempDirs.js` | Temporary folders that a test removes when it ends, also when it fails: `const dir = await tempDir('stemma-ci-')`. |
 | `variableFont.js` | Readers of a variable font for the tests, of their own and through the vendored opentype.js: its outlines, advances, kerning and metrics at a location, and the comparison with … |
 

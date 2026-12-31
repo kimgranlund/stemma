@@ -110,8 +110,8 @@ export async function zipTree(files, { most = ZIP_MOST, instead } = {}) {
   return out;
 }
 
-/** Read a zip into a Map of path -> bytes. Folders are skipped. Supports stored and deflated entries. */
-export async function unzipTree(bytes) {
+/** The files that a zip lists, without unpacking one. Folders are left out. @param {Uint8Array | ArrayBuffer} bytes */
+function zipList(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let eocd = -1;
@@ -121,7 +121,7 @@ export async function unzipTree(bytes) {
   let p = dv.getUint32(eocd + 16, true);
   const listEnd = p + dv.getUint32(eocd + 12, true);
   const dec = new TextDecoder();
-  const out = new Map();
+  const out = [];
   for (let k = 0; k < count; k++) {
     if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('The zip directory is damaged.');
     const flags = dv.getUint16(p + 8, true);
@@ -132,20 +132,43 @@ export async function unzipTree(bytes) {
     const local = dv.getUint32(p + 42, true);
     const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
     p += 46 + nlen + xlen + clen;
-    if (name.endsWith('/')) continue;
-    if (flags & 1) throw new Error(`${name} is encrypted.`);
-    if (local + 30 > u8.length) throw new Error('The zip directory is damaged.');
-    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
-    const body = u8.subarray(start, start + csize);
-    const data = method === 0 ? body.slice() : method === 8 ? await inflate(body).catch(() => { throw new Error(`${name} is damaged (it cannot be unpacked).`); }) : null;
-    if (!data) throw new Error(`${name} uses zip method ${method}, which Stemma cannot read.`);
-    if (crc32(data) !== crc) throw new Error(`${name} is damaged (checksum mismatch).`);
-    const clean = name.replace(/\\/g, '/');
-    if (clean.split('/').includes('..') || clean.startsWith('/')) throw new Error(`${name} points outside the project.`);
-    if (isMacLitter(clean)) continue;
-    out.set(clean, data);
+    if (!name.endsWith('/')) out.push({ name, path: name.replace(/\\/g, '/'), flags, method, crc, csize, local });
   }
   // A count that does not fit (65,536 files say 0) would give some of the files and say nothing.
   if (p !== listEnd) throw new Error('The list of files in this zip does not end where the zip says, so some of its files would be missing. Nothing was opened. It may hold more files than a zip has room for: ask for the project as a folder');
+  return { u8, dv, files: out };
+}
+
+/** The paths in a zip, with nothing unpacked. @param {Uint8Array} bytes */
+export const zipNames = (bytes) => zipList(bytes).files.map((f) => f.path);
+
+/**
+ * Read a zip into a Map of path -> bytes. Folders are skipped. Supports stored and deflated entries.
+ * damaged: gets each file that cannot be read, with the reason, and the others are read; without it the first one throws.
+ * @param {Uint8Array | ArrayBuffer} bytes @param {{ damaged?: Map<string, string> }} [opts] @returns {Promise<Map<string, Uint8Array>>}
+ */
+export async function unzipTree(bytes, { damaged } = {}) {
+  const { u8, dv, files } = zipList(bytes);
+  const out = new Map();
+  for (const f of files) {
+    if (isMacLitter(f.path)) continue;
+    try { out.set(f.path, await unpacked(u8, dv, f)); } catch (err) {
+      if (!damaged) throw err;
+      damaged.set(f.path, /** @type {Error} */ (err).message);
+    }
+  }
   return out;
+}
+
+/** One file of a zip. @param {Uint8Array} u8 @param {DataView} dv @param {ReturnType<typeof zipList>['files'][number]} file */
+async function unpacked(u8, dv, { name, path, flags, method, crc, csize, local }) {
+  if (flags & 1) throw new Error(`${name} is encrypted.`);
+  if (local + 30 > u8.length) throw new Error('The zip directory is damaged.');
+  const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+  const body = u8.subarray(start, start + csize);
+  const data = method === 0 ? body.slice() : method === 8 ? await inflate(body).catch(() => { throw new Error(`${name} is damaged (it cannot be unpacked).`); }) : null;
+  if (!data) throw new Error(`${name} uses zip method ${method}, which Stemma cannot read.`);
+  if (crc32(data) !== crc) throw new Error(`${name} is damaged (checksum mismatch).`);
+  if (path.split('/').includes('..') || path.startsWith('/')) throw new Error(`${name} points outside the project.`);
+  return data;
 }

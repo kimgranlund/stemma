@@ -13,7 +13,8 @@ import { readPackage, writePackage } from '../src/store/glyphsApp/package.js';
 import { parseOpenStep, writeOpenStep } from '../src/store/glyphsApp/openstep.js';
 import { parsePlist, writePlist } from '../src/formats/plist.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
-import { loadProject, saveProject } from '../src/store/project.js';
+import { loadProject, outgoingTree, saveProject } from '../src/store/project.js';
+import { readProjects, writeProjects } from '../src/store/projectsFile.js';
 import { readCollectionApproval, writeCollectionApproval } from '../src/agent/collectionApprovals.js';
 import { vocab } from '../src/vocab/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
@@ -82,6 +83,20 @@ const FORMATS = [
       assert.deepEqual(outlines(back), outlines(font));
       // Written again, the file is the same text: nothing drifts on a second trip.
       assert.equal(writeGlyphs(back, r.tree, 'src').text.replace(/date = [^;]*;/, ''), text.replace(/date = [^;]*;/, ''));
+    },
+  },
+  {
+    format: 'all projects in one file (stemma-projects.zip)',
+    read: readProjects, write: writeProjects,
+    roundTrip: async () => {
+      const fs = createMemoryFS();
+      await saveProject(fs, createSampleFont());
+      const out = await outgoingTree(fs), id = '01KC6YT7AGQ7FDMNS9NPY36HPT';
+      const { bytes } = await writeProjects([{ id, name: 'Sample' }], async () => out);
+      const back = await readProjects(/** @type {Uint8Array} */ (bytes));
+      assert.deepEqual(back.projects.map((p) => [p.id, p.name]), [[id, 'Sample']]);
+      assert.deepEqual(await back.projects[0].open(), out);
+      assert.deepEqual([back.missing, back.unnamed], [[], []]);
     },
   },
   {

@@ -26,7 +26,8 @@ import { loadProject, saveProject, outgoingTree, projectRoot, writtenMarks, mani
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
-import { createImporter, isProjectId, ownFolder } from './storeImport.js';
+import { createImporter, isFolderId, isProjectId, ownFolder } from './storeImport.js';
+import { projectsFile } from './storeProjects.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
 import { joinOnly, syncToLinked, LINKED_STATE } from './storeLinked.js';
 import { finishEmptied, waitingIn } from './originalsJoin.js';
@@ -171,7 +172,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   }
 
   /** Whether an id that is not in Stemma's form names a project that an earlier version kept under it. @param {unknown} id */
-  const isOlderProject = async (id) => typeof id === 'string' && /^\w[\w .-]*$/.test(id) && id !== 'trash' && exists(id);
+  const isOlderProject = async (id) => typeof id === 'string' && isFolderId(id) && exists(id);
 
   /** Whether a project folder has no stemma.json, not even one that a save cut short was putting in place. @param {string} id @param {string[]} paths its files */
   const noProject = async (id, paths) => (await projectRoot(projectFS(id), paths)) == null;
@@ -195,6 +196,29 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     throw new Error('This project is being saved in another tab, so its files were not read. Try again when that save is done');
   }
 
+  /** Run fn under a project's lock unless another tab holds it; says whether it ran. null with no Web Locks. @type {((id: string, fn: () => Promise<void>) => Promise<boolean>) | null} */
+  const ifFree = locks ? (id, fn) => locks.request(lockName(id), { ifAvailable: true }, async (/** @type {unknown} */ lock) => { if (lock) await fn(); return !!lock; }) : null;
+
+  /** Forget what this store remembers of a project that is written anew. @param {string} id */
+  const drop = (id) => { if (held?.id === id) held = null; opens.delete(id); toRecord.delete(id); ufoDirs.delete(id); };
+
+  /** Every project in the store (list below). */
+  async function projects() {
+    const ids = (await rootFS.children('projects')).filter((n) => n.endsWith('/')).map((n) => n.slice(0, -1));
+    const out = [];
+    for (const id of ids) {
+      const fs = projectFS(id);
+      const root = await shallowRoot(fs);
+      // No stemma.json: an import copy cut short or still being written (perhaps by another tab's
+      // worker, so it is not removed here), not a project.
+      if (root == null) continue;
+      let name = id;
+      try { name = JSON.parse(await manifestText(fs, root)).name ?? id; } catch { /* unreadable manifest */ }
+      out.push({ id, name, root });
+    }
+    return out;
+  }
+
   /** Project folders with no stemma.json: an import cut short (a closed tab), or one being written now. */
   async function unfinished() {
     const all = await rootFS.list('projects');
@@ -215,6 +239,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   return {
     ...collectionFiles(rootFS, holding),
+    ...projectsFile({ projectFS, list: projects, ifFree, outgoing, noProject, drop }),
     settle: importer.settle,
     retryCopy: importer.retryCopy,
 
@@ -269,21 +294,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** Projects in the store: [{ id, name, root }]. Each project folder is looked into level by level (shallowRoot), never listed whole. */
-    async list() {
-      const ids = (await rootFS.children('projects')).filter((n) => n.endsWith('/')).map((n) => n.slice(0, -1));
-      const out = [];
-      for (const id of ids) {
-        const fs = projectFS(id);
-        const root = await shallowRoot(fs);
-        // No stemma.json: an import copy cut short or still being written (perhaps by another tab's
-        // worker, so it is not removed here), not a project.
-        if (root == null) continue;
-        let name = id;
-        try { name = JSON.parse(await manifestText(fs, root)).name ?? id; } catch { /* unreadable manifest */ }
-        out.push({ id, name, root });
-      }
-      return out;
-    },
+    list: () => projects(),
 
     /**
      * Save a font. A font with no project id becomes a new project.
