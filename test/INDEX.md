@@ -79,6 +79,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-variable-otf.test.js` | The variable font with cubic outlines (src/export/cff2Write.js; "A variable font with cubic curves" in docs/design/stemma-project-folder.md, #1198). |
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
+| `exportOver.test.js` | What an export from the shell, an MCP client or CI may write over on disk (#1333, bin/exportFile.mjs): never the font the project was made from, and in a source format only what … |
 | `expr.test.js` | The skeleton expression language (src/core/expr.js; docs/design/glyph-creation.md, "Fill the skeleton"): numbers, names, + - * /, parentheses, and max and min. |
 | `extrude.test.js` | convertPathsToShadow (src/ops/extrude.js): Glyphs' Extrude, checked against the sweep worked out point by point. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |

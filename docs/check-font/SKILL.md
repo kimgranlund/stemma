@@ -125,4 +125,4 @@ node stemma/bin/stemma.mjs work/font.stemma --out work/out -e 'export ufo'
 
 Pass on what it says under `notes`, `written` and `contents`, such as classes and features that go in as one block, or a newer version of the file format. A UFO comes back with every file written anew and, for a font of one UFO, under the plain name of your copy.
 
-An export writes over a file of the same name, and it can have the name of the person's own. Never export into their folder. Hand the file over under a new name, and never copy it over theirs.
+An export can have the name of the person's own file. Stemma refuses to write over the font a project was made from, but it does not know it any more when it was both moved and edited, and it does write over another font with the name of an exported `.otf` or `.ttf`. Never export into their folder. Hand the file over under a new name, and never copy it over theirs.
