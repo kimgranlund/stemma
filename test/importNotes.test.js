@@ -56,7 +56,7 @@ test('an emptied record says nothing', async () => {
   assert.equal(notesOf(t).length, 1);
   t.set('P.stemma/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":["01MB614T945YZDN4D3D5W7PMCY"]}'));
   assert.deepEqual(notesOf(t), []);
-  const nested = new Map([['P.stemma/a/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":[]}')], ...t, ...[...tree(record())].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('/', '/a/'), d]))]);
+  const nested = new Map([['P.stemma/a/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":[]}')], ...t, ...[...tree(record(), '01MB614T945YZDN4D3D5W7PMCZ')].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('/', '/a/'), d]))]);
   assert.deepEqual(notesOf(nested), [], 'only the project\'s own originals/ counts');
 });
 
