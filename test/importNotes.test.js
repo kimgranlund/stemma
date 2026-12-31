@@ -56,7 +56,7 @@ test('an emptied record says nothing', async () => {
   assert.equal(notesOf(t).length, 1);
   t.set('P.stemma/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":["01MB614T945YZDN4D3D5W7PMCY"]}'));
   assert.deepEqual(notesOf(t), []);
-  const nested = new Map([['P.stemma/a/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":[]}')], ...t, ...[...tree(record(), '01MB614T945YZDN4D3D5W7PMCZ')].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('/', '/a/'), d]))]);
+  const nested = new Map([['P.stemma/a/originals/emptied.json', new TextEncoder().encode('{"version":1,"ids":[]}')], ...t, ...[...tree(record(), '01MB614T945YZDN4D3D5W7PMCZ')].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('/', '/a/'), d])), ...[...tree(record(), '01MB614T945YZDN4D3D5W7PMCX')].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([p.replace('originals/', 'originals/x/originals/'), d]))]);
   assert.deepEqual(notesOf(nested), [], 'only the project\'s own originals/ counts');
 });
 
@@ -107,7 +107,7 @@ test('a file with the bytes of the export is not written again, and the shell sa
 test('two cases of one eval run that export the same file wrote it, and a later run into the same folder did not', async () => {
   const { dir } = await made('Brackets.glyphs');
   await mkdir(join(dir, 'P.stemma/eval/cases'), { recursive: true });
-  for (const id of ['a', 'b']) await writeFile(join(dir, `P.stemma/eval/cases/${id}.json`), JSON.stringify({ id, calls: ['export otf'], expect: [{ result: 'format', equals: 'otf' }] }));
+  for (const id of ['a', 'b']) await writeFile(join(dir, `P.stemma/eval/cases/${id}.json`), JSON.stringify({ id, calls: ['export ufo'], expect: [{ result: 'format', equals: 'ufo' }] })); // a font would hold the time it was built
   const run = () => spawnSync(process.execPath, [join(REPO, 'bin/stemma.mjs'), 'eval', 'P.stemma', '--out', 'out'], { cwd: dir, encoding: 'utf8', input: '' });
   const first = run(), second = run();
   assert.deepEqual([first.status, second.status], [0, 0], first.stderr + second.stderr);

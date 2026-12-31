@@ -35,7 +35,7 @@ export function importNotes(tree, root) {
   /** @type {Set<string>} */
   const notes = new Set();
   for (const [path, bytes] of tree) {
-    if (!path.startsWith(`${start}/`) || !RECORD.test(path) || emptied.has(basename(path).slice(0, -'.json'.length))) continue;
+    if (path !== join(start, basename(path)) || !RECORD.test(path) || emptied.has(basename(path).slice(0, -'.json'.length))) continue;
     const record = parsed(toText(bytes));
     if (!saysItsFiles(record) || record.files.some((f) => f.kept)) continue;
     const { from, morePlaces } = /** @type {{ from?: { name?: unknown } | null, morePlaces?: unknown }} */ (record);

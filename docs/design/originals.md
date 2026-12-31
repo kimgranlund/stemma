@@ -211,6 +211,7 @@ originals/
   - **Which places:** those of the kinds `left-out` and `dropped`. Triage refuses to settle them, so none is said that somebody took off the list. A value that was read another way is not named, since triage has a step for it. For UFOs, whose record has no name, the note names the files, by their place in the project.
   - **Where it is said:** in the result's `notes`, after the export and also after an accepted one, so the File menu, the chat, an MCP client and the shell each have it. In the app the status line says it for both, and so does the message to the chat when the proposal was the chat's.
   - **The name is the one the import saw,** so of a copy it is the copy's, and in a zip from somebody else it is a file that the reader may never have had.
+  - **An export waits for the import's record,** which is written just after the open. One that cannot be written stops no export, and there is then no note.
   - **When nothing is said:** for a record that was emptied, that a save made or that cannot be read; for a project without one; for a zip, which takes the records along; and for fonts, which are builds.
   - **A record can come with somebody's zip,** so a name or a thing goes on one line of at most 80 characters, and at most three fonts are named.
 
