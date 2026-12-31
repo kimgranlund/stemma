@@ -72,6 +72,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `customParams.js` | Font and master custom parameters of a .glyphs file -> UFO font info, as glyphsLib 6.17.2 maps them (builder/custom_params.py, read 13 December 2026): the parameters with a … |
 | `featureLabels.js` | The names a .glyphs file gives its stylistic sets and character variants, as feature code (issue #1229). |
 | `glyphs2.js` | A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key), parsed, -> the Glyphs 3 shape that readGlyphs.js reads. |
+| `instanceClasses.js` | The weight and width class of a .glyphs instance, kept in its <lib> in the designspace. |
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parseOpenStep() keeps … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |
 | `readGlyphs.js` | A Glyphs 3 .glyphs file -> a designspace and one UFO 3 per master, as a tree of files (Map of path -> text). |

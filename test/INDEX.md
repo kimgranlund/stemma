@@ -125,6 +125,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `infoLimits.test.js` | Font info that a font's tables cannot hold is refused by its key, its value and where it is (#966, src/export/infoLimits.js), and what the libs of a designspace hold of another … |
 | `inlineThrough.test.js` | The inline run through its stroke ends (#519). |
 | `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
+| `instanceClasses.test.js` | The weight and width class of a .glyphs file's instances, and an empty fsType, through an import, a save, an edit and an export (#1334). |
 | `intermediates.test.js` | Intermediate layers (Glyphs brace layers, designspace sparse layer sources), issue #234: the model and store round trip, blending through them, static instances, deleting their … |
 | `kbSnapshot.test.js` | The prototype snapshot warning (scripts/kb-coverage.mjs, issue #420): a sibling stemma-prototype checkout that has moved past the snapshot's commit is reported, and one that … |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |

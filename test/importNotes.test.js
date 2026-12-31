@@ -14,7 +14,7 @@ import { tempDir } from './support/tempDirs.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURES = join(REPO, 'test/fixtures/glyphs');
-const NOTE = 'Keep MontserratStrippedDown.glyphs: the import left out font userData, font custom parameter license, font custom parameter licenseURL, font custom parameter vendorID, font custom parameter note and 16 more. triage lists all of it.';
+const NOTE = 'Keep MontserratStrippedDown.glyphs: the import left out font userData, font custom parameter license, font custom parameter licenseURL, font custom parameter vendorID, font custom parameter note and 18 more. triage lists all of it.';
 
 /** A project made from a test font, and a host on it. @param {string} name @param {import('../src/core/policy.js').CallerKind} [caller] */
 async function made(name, caller = 'shell') {

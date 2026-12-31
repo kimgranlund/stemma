@@ -38,6 +38,7 @@ import { designspaceAxes, designspaceInstances, variableFontSettings } from './a
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
+import { isKeptClass } from './instanceClasses.js';
 import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import { featureLabels } from './featureLabels.js';
@@ -203,9 +204,10 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   // Variable font settings (Glyphs 3 instances with type = variable) -> <variable-fonts> (#252).
   const varFonts = variableFontSettings(src, dsAxes, family).map((vf) => ({ ...vf, info: soundEntries(typed(vf.info, `the variable font setting ${vf.name}`, ['instance', String(vf.number)]), (key, v, was) => unread(`the variable font setting ${vf.name}: the font info ${key}`, [{ at: ['instance', String(vf.number), key], was, said: v }])) }));
   for (const inst of src.instances ?? []) {
+    if (String(inst.exports ?? '1') === '0' || String(inst.active ?? '1') === '0') { skip(inst.type === 'variable' ? 'variable font settings that are off' : 'instances that are off'); continue; }
     const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
     for (const p of inst.customParameters ?? []) {
-      if (vf ? vf.mapped.has(p.name) : ['Axis Location', 'familyName', 'postscriptFontName', 'weightClass', 'widthClass'].includes(p.name)) continue;
+      if (vf ? vf.mapped.has(p.name) : ['Axis Location', 'familyName', 'postscriptFontName'].includes(p.name) || isKeptClass(p)) continue;
       skip(`${inst.type === 'variable' ? 'variable font setting' : 'instance'} custom parameter ${p.name}`);
     }
   }
@@ -337,8 +339,14 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   // features.fea: classes, prefixes, then features, as glyphsLib writes them.
   const fea = [];
   // A class keeps its code's line breaks, so a # comment in it ends at its line (glyphsLib builder/features.py).
-  for (const c of src.classes ?? []) fea.push(commentIf(c.disabled, `@${String(c.name).replace(/^@/, '')} = [ ${String(c.code ?? '')}\n];`));
-  for (const p of src.featurePrefixes ?? []) fea.push(`# Prefix: ${p.name ?? ''}\n${commentIf(p.disabled, p.code ?? '')}`);
+  for (const c of src.classes ?? []) {
+    if (c.automatic === '1') skip('automatic classes (kept as their last generated code)');
+    fea.push(commentIf(c.disabled, `@${String(c.name).replace(/^@/, '')} = [ ${String(c.code ?? '')}\n];`));
+  }
+  for (const p of src.featurePrefixes ?? []) {
+    if (p.automatic === '1') skip('automatic prefixes (kept as their last generated code)');
+    fea.push(`# Prefix: ${p.name ?? ''}\n${commentIf(p.disabled, p.code ?? '')}`);
+  }
   for (const f of src.features ?? []) {
     const tag = f.tag ?? f.name;
     if (f.automatic === '1') skip('automatic features (kept as their last generated code)');
@@ -524,7 +532,7 @@ export function designspaceText(parts, variableFonts, unread) {
     for (const i of instances) {
       const attrs = [['familyname', i.familyName], ['stylename', i.styleName], ['postscriptfontname', i.postscriptFontName], ['stylemapfamilyname', i.styleMapFamilyName], ['stylemapstylename', i.styleMapStyleName]]
         .filter(([, v]) => v != null).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('');
-      lines.push(`    <instance name="${escapeAttr(`${i.familyName} ${i.styleName}`)}"${attrs}>`, ...loc(i.location), '    </instance>');
+      lines.push(`    <instance name="${escapeAttr(`${i.familyName} ${i.styleName}`)}"${attrs}>`, ...loc(i.location), ...(i.lib ? libLines(i.lib) : []), '    </instance>');
     }
     lines.push('  </instances>');
   }
@@ -533,13 +541,16 @@ export function designspaceText(parts, variableFonts, unread) {
   return lines.join('\n');
 }
 
+/** The <lib> of an <instance> or a <variable-font>. @param {Record<string, unknown>} lib */
+const libLines = (lib) => ['      <lib>', ...toPlistLines(lib, 4).map((/** @type {string} */ l) => (l.startsWith('\t') ? l.replace(/^\t+/, (/** @type {string} */ t) => '  '.repeat(t.length)) : l)), '      </lib>'];
+
 /** The variable font settings as a designspace <variable-fonts> element (designspaceLib's layout), or null when there are none. @param {{ name: string, filename: string, axes: string[], info: Record<string, unknown> }[]} settings */
 function variableFontsXML(settings) {
   if (!settings.length) return null;
   const lines = ['  <variable-fonts>'];
   for (const vf of settings) {
     lines.push(`    <variable-font name="${escapeAttr(vf.name)}" filename="${escapeAttr(vf.filename)}">`, '      <axis-subsets>', ...vf.axes.map((a) => `        <axis-subset name="${escapeAttr(a)}"/>`), '      </axis-subsets>');
-    if (Object.keys(vf.info).length) lines.push('      <lib>', ...toPlistLines({ 'public.fontInfo': vf.info }, 4).map((/** @type {string} */ l) => (l.startsWith('\t') ? l.replace(/^\t+/, (/** @type {string} */ t) => '  '.repeat(t.length)) : l)), '      </lib>');
+    if (Object.keys(vf.info).length) lines.push(...libLines({ 'public.fontInfo': vf.info }));
     lines.push('    </variable-font>');
   }
   lines.push('  </variable-fonts>');

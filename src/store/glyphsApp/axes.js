@@ -16,6 +16,7 @@ import { putOwn } from '../../core/model.js';
 import { stylemapNames } from '../../core/styleMap.js';
 import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
+import { classLib } from './instanceClasses.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
 
 /** @import { GlyphsAxis, GlyphsDoc, GlyphsInstance, GlyphsMaster, GlyphsParam, GlyphsProperty } from './types.js' */
@@ -249,6 +250,7 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
       postscriptFontName: property(inst.properties, 'variablePostscriptFontName') ?? property(inst.properties, 'postscriptFontName') ?? param(inst.customParameters, 'postscriptFontName') ?? null,
       ...stylemapNames(familyName, styleName, isBold, isItalic, inst.linkStyle),
       location,
+      lib: classLib(inst),
     };
   });
 }
