@@ -2,6 +2,36 @@
 
 What each version of Stemma brought, in a designer's words, the newest first. When a release is made and what its notes hold is in [delivery.md](design/delivery.md); the version itself is in `src/core/version.js` and `package.json`.
 
+## 0.5.1, 30 December 2026
+
+One fault is mended, and it is a reason to use this version: a `.stemma.zip` or a `.stemma` folder made by hand could reach another project in the same browser when you opened it or saved after. No such file is known, and Stemma never writes one. The public page already has the mend.
+
+### Mended
+
+- **What the files of a project say reaches no other project** (#1322). A file made by hand could move or remove another project's files, take its folder at the next save, or run a script in the page. Every version up to 0.5.0 has this fault, so with an earlier one, open a `.stemma.zip` or a `.stemma` folder only from somebody you trust. Now:
+  - A note of a save that was cut short that names a file outside its own project is refused. The project does not open, nothing is changed, and Stemma says why.
+  - A save goes to the folder the project was opened from, or to a new one.
+  - A saved proposal with text for a glyph's width, height, coordinate, component's transform, code point or color label does not open. It is named, and its file stays.
+
+  As before, a `.stemma.zip` of a project that is here takes its place, and the one here goes to the trash.
+
+### What else is different
+
+- A project whose id is not in Stemma's own form gets a new id. In a folder on disk, the new id is written in its `stemma.json` with the next save.
+- A project that an earlier version kept in the browser under such an id stays where it is, and can be deleted now, if the id has only the letters a to z, digits, `_`, spaces, `.` and `-` and begins with a letter, a digit or `_`. With any other id it opens, but its next save makes a second project, and the old one stays in the list and cannot be deleted there.
+- A `restoreGlyphs` step in a script, or from an MCP client, is refused where it has text for one of the glyph's numbers named above.
+
+### Known to be wrong
+
+What 0.5.0 lists still holds. Also:
+
+- A `restoreProject` step made by hand, alone or in a saved proposal, can still put a word in the place of a kerning value or a zone, or change what a master keeps of its UFO without a check (#1324).
+- The page does not yet tell the browser to run its own scripts alone, which would be a second guard (#1323).
+
+### Not tried
+
+As before. Zips made by hand were opened in the editor, built as for the public page, in Chromium and in the engine of Safari, but not in Firefox or in a released Safari, and no such folder was opened in a browser.
+
 ## 0.5.0, 30 December 2026
 
 Ask the chat for a whole alphabet and it gets there in steps. And Stemma now speaks with one voice, in the app, in the chat and on its pages.
