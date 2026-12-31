@@ -7,7 +7,7 @@ import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
 } from './util.js';
 import { splitSegmentAt, replaceBetween } from '../core/pathEdit.js';
-import { isRun } from '../core/quadratic.js';
+import { isQuadratic } from '../core/quadratic.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Cubic, Layer } from '../core/types.js' */
 
@@ -33,7 +33,7 @@ export function register(registry) {
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (t == null) return ctx.fail(`segment ${segment} has no extremum on that axis`);
       if (t <= 0 || t >= 1) return ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
@@ -70,7 +70,7 @@ export function register(registry) {
     },
     run(layer, { segment, axis = 'any', at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
       const extrema = extremaOn(c, axis);

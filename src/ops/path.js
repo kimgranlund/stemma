@@ -11,7 +11,7 @@ import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, 
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { epochOfRename, epochOfTransfer } from '../core/idEpoch.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
-import { isRun } from '../core/quadratic.js';
+import { isQuadratic } from '../core/quadratic.js';
 import { pointsFor } from './shape.js';
 
 /** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment, Vec } from '../core/types.js' */
@@ -377,7 +377,7 @@ export function breakPathAt(layer, hit, ctx) {
 function mergeEnds(before, after, stays) {
   const last = before.points[before.points.length - 1], first = after.points[0];
   const into = segmentsOf(before).find((g) => before.points[g.end] === last), from = segmentsOf(after).find((g) => after.points[g.start] === first);
-  const at = into && isRun(before, into) ? last : from && isRun(after, from) ? first : stays, word = last.ufoType;
+  const at = into && isQuadratic(before, into) ? last : from && isQuadratic(after, from) ? first : stays, word = last.ufoType;
   Object.assign(stays, { x: at.x, y: at.y });
   if (word) stays.ufoType = word; else delete stays.ufoType;
 }

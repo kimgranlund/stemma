@@ -14,7 +14,7 @@
 
 import { S } from '../core/schema.js';
 import { makePath } from '../core/model.js';
-import { firstRun, runName } from '../core/quadratic.js';
+import { firstQuadratic, quadraticName } from '../core/quadratic.js';
 import { pathOps } from '../pathops/index.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @typedef {{ x: number, y: number }} P */
@@ -160,7 +160,7 @@ export function register(registry) {
       const contours = [];
       for (const p of chosen) {
         const segs = segmentsOf(p);
-        if (!segs) { const run = firstRun({ paths: [p] }); return ctx.keepsQuadratic(run ? runName(run) : p.id); }
+        if (!segs) { const curve = firstQuadratic({ paths: [p] }); return ctx.keepsQuadratic(curve ? quadraticName(curve) : p.id); }
         contours.push(segs);
       }
       // The shape split where the strips start, so a strip's edge on the outline is the same curve as the outline's

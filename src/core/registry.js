@@ -8,8 +8,8 @@
 // Every operation has the signature (layer, args) => { layer, undo, warnings, info }.
 // The input layer is never mutated.
 
-import { clone } from './model.js';
-import { brokenRun, dropBareMarks, runName } from './quadratic.js';
+import { clone, localId } from './model.js';
+import { dropBareMarks, firstQuadratic, lostQuadratic, quadraticName } from './quadratic.js';
 import { validate } from './schema.js';
 import { canonicalJSON, textHash } from './digest.js';
 
@@ -109,11 +109,15 @@ export class OperationError extends Error {
 
 /** An operation would change a quadratic curve, which Stemma keeps as it is. It fails the whole step, in every master (compose.js). */
 export class QuadraticRefusal extends OperationError {
-  /** @param {string} op @param {string} segment @param {boolean} [byPaths] whether the op takes paths */
-  constructor(op, segment, byPaths = false) {
-    super(op, [`${segment} is a quadratic curve, which Stemma keeps as it is and does not edit, so nothing was changed${byPaths ? '; name the other paths in paths' : ''}`]);
+  /** @param {string} op @param {string} segment @param {{ others?: boolean, where?: string }} [more] others: whether the op would take the other paths by name; where: the layer that has it, when it is not the one in view */
+  constructor(op, segment, { others = false, where } = {}) {
+    super(op, [`${segment} is a quadratic curve${where ? ` in ${where}` : ''}, which Stemma keeps as it is and does not edit, so nothing was changed${others ? '; name the other paths in paths' : ''}`]);
     this.segment = segment;
+    this.others = others;
   }
+
+  /** The same, with the layer that has the curve. @param {string} where */
+  inLayer(where) { return new QuadraticRefusal(this.op, this.segment, { others: this.others, where }); }
 }
 
 /**
@@ -216,12 +220,12 @@ export function createRegistry({ gate } = {}) {
       warnings.push({ code: 'renamed', message: `${full.name}: ${moved.map(([k, v]) => `${k} is now ${v}`).join(', ')}; the old argument name works until the next release`, ids: [], op: full.name });
       return Object.fromEntries(Object.entries(args).map(([k, v]) => [formerArgs[k] ?? k, v]));
     };
-    /** @type {(warnings: OpWarning[], env: Record<string, any> | undefined) => OpContext} */
-    const makeCtx = (warnings, env) => ({
+    /** @type {(warnings: OpWarning[], env: Record<string, any> | undefined, others?: () => boolean) => OpContext} */
+    const makeCtx = (warnings, env, others = () => false) => ({
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
       fail(message) { throw new OperationError(full.name, [message], full.example); },
-      keepsQuadratic(segment) { throw new QuadraticRefusal(full.name, segment, !!full.args.properties?.paths); },
+      keepsQuadratic(segment) { throw new QuadraticRefusal(full.name, segment, { others: others() }); },
     });
     // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
     // An op with no needs (most) costs nothing here.
@@ -257,10 +261,13 @@ export function createRegistry({ gate } = {}) {
         args = upgrade(args, warnings);
         check(args);
         const draft = clone(layer);
-        const ctx = makeCtx(warnings, env), info = run(draft, args, ctx) ?? {};
+        // Naming the other paths helps where the op takes paths, got none, and one has no such curve.
+        const ctx = makeCtx(warnings, env, () => !!full.args.properties?.paths && !args.paths && layer.paths.some((p) => !firstQuadratic({ paths: [p] })));
+        const info = run(draft, args, ctx) ?? {};
         if (full.quadratic !== 'replaces') dropBareMarks(layer, draft);
-        const lost = brokenRun(layer, draft, full.quadratic);
-        if (lost) ctx.keepsQuadratic(runName(lost));
+        const named = args.ids ?? (args.id ? [args.id] : null);
+        const lost = lostQuadratic(layer, draft, full.quadratic, named && new Set(named.map(localId)));
+        if (lost) ctx.keepsQuadratic(quadraticName(lost));
         return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
       };
       registered = { ...full, scope: 'layer', run, fn };

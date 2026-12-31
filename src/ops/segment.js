@@ -7,7 +7,7 @@ import { mustPoint, mustSegment, resolveT } from './util.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
-import { isRun } from '../core/quadratic.js';
+import { isQuadratic } from '../core/quadratic.js';
 /** @import { Registry } from '../core/registry.js' */
 
 /** @import { Point } from '../core/types.js' */
@@ -71,7 +71,7 @@ export function register(registry) {
     example: { segment: 's7', dx: 0, dy: 10, keepAngles: true },
     run(layer, { segment, dx, dy, keepAngles = false }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`${segment} is a ${seg.type}; Option-click a line to make it a curve first`);
       const [p0, h0, h1, p3] = segmentCubic(path, seg);
       const d = { x: dx, y: dy };
@@ -110,7 +110,7 @@ export function register(registry) {
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
+      if (isQuadratic(path, seg)) return ctx.keepsQuadratic(seg.id);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
       if (!(t > 0 && t < 1)) return ctx.fail(`t=${t} is outside 0..1`);
       const node = splitSegmentAt(layer, path, seg, t);

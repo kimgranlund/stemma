@@ -250,7 +250,8 @@ export function forAllMasters(registry, opName) {
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: mid })));
       } catch (/** @type {any} */ err) {
-        if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
+        if (err instanceof SurfaceRefusal) throw err;
+        if (err instanceof QuadraticRefusal) throw mid === (primary ?? ids[0]) ? err : err.inLayer(env?.font ? masterById(env.font, mid)?.name ?? mid : mid);
         // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
         // A step that asked for every master (scope "all") fails whole too: a skipped master is not success.
         if (def.strictMasters || strict) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
@@ -269,8 +270,10 @@ export function forAllMasters(registry, opName) {
           warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: target })));
           smartLayers[mid][/** @type {number} */ (index)] = r.layer;
         } catch (/** @type {any} */ err) {
-          if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
-          throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
+          if (err instanceof SurfaceRefusal) throw err;
+          const where = `smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid}`;
+          if (err instanceof QuadraticRefusal) throw err.inLayer(where);
+          throw new Error(`${err.message} (in ${where})`);
         }
       }
     }
@@ -288,7 +291,8 @@ export function forAllMasters(registry, opName) {
           next.intermediates[/** @type {string} */ (iid)] = r.layer;
           infos[target] = r.info;
         } catch (/** @type {any} */ err) {
-          if (err instanceof SurfaceRefusal || err instanceof QuadraticRefusal) throw err;
+          if (err instanceof SurfaceRefusal) throw err;
+          if (err instanceof QuadraticRefusal) throw err.inLayer(where);
           if (def.effects.structural || def.strictMasters || strict) throw new Error(`${err.message} (in ${where})`);
           warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: target });
         }

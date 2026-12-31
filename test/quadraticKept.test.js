@@ -284,6 +284,63 @@ test('two curves at the same places answer each for itself, in one direction and
   }
 });
 
+test('of two paths with curves at the same places, either is deleted whole and the other stays', () => {
+  for (const kind of ['1', '2', '3']) for (const which of [['n1', 'n2', 'n3'], ['n51', 'n52', 'n53']]) {
+    const one = curved(kind), twin = { id: 'p2', closed: true, points: one.points.map((p) => ({ ...p, id: p.id.replace(/^(.)/, '$15') })) }, s = sessionWith([one, twin]);
+    edit(s, 'deleteNodes', { ids: which });
+    assert.deepEqual(light(s).paths, [which[0] === 'n1' ? twin : one], `${kind} ${which}`);
+  }
+});
+
+// A smooth or tangent node where the curve starts, and a move of a point beside it: the node would turn the curve's handle.
+const SMOOTH = [N('n1', 0, 0), H('h8', 150, -60), H('h9', 380, -120), N('n2', 400, 0, { nodeType: 'smooth' })], TANGENT = [N('n1', 0, 0), N('n2', 400, 0, { nodeType: 'tangent' })];
+test('a move of a point beside a curve does not turn its handle through a smooth or tangent node; one that names the curve does', () => {
+  const along = { 1: [[520, 0]], 2: [[520, 0], [500, 300]], 3: [[520, 0], [500, 200], [300, 340]], cubic: [[520, 0], [500, 300]] };
+  for (const kind of ['cubic', '1', '2', '3']) for (const [before, list, op, args] of [
+    [SMOOTH, HANDLES, 'moveHandle', { id: 'h9', dx: 40, dy: 0 }],
+    [TANGENT, along, 'moveNodes', { ids: ['n1'], dx: 0, dy: -40 }], [TANGENT, along, 'nudgeNodes', { ids: ['n1'], dx: 0, dy: 10 }], [TANGENT, along, 'transformPoints', { ids: ['n1'], matrix: [1, 0, 0, 1, 0, -40] }],
+  ]) {
+    const hs = list[kind].map((p, i) => H(`h${i + 1}`, ...p)), s = sessionWith([{ id: 'p1', closed: true, points: [...before, ...hs, N('n3', 0, 300, kind === 'cubic' ? {} : Q)] }]);
+    const was = JSON.stringify(light(s)), what = `${op} on ${kind}`, run = () => light(s).paths[0].points.slice(before.length - 1).map((p) => [p.x, p.y]), first = run();
+    let why = '';
+    try { edit(s, op, args); } catch (e) { why = e.message; }
+    if (kind === 'cubic') { if (op !== 'transformPoints') assert.notDeepEqual(run(), first, `${what}: the control's handle turns`); continue; }
+    if (why) { assert.match(why, /s3 is a quadratic curve/, what); assert.equal(JSON.stringify(light(s)), was, what); } else assert.deepEqual(run(), first, what);
+    if (kind === '2' && op !== 'transformPoints') assert.ok(why, `${what} is refused`);
+  }
+  const s = sessionWith([{ id: 'p1', closed: true, points: [...SMOOTH, ...curve('2'), N('n3', 0, 300, Q)] }]);
+  edit(s, 'moveNodes', { ids: ['h9', 'h1'], dx: 10, dy: 0 });
+  assert.equal(light(s).paths[0].points.find((p) => p.id === 'h1').ufoType, undefined);
+  edit(s, 'setSidebearings', { left: 90 });
+  assert.equal(light(s).paths[0].points.find((p) => p.id === 'n1').x, 90, 'one that moves every point moves the curve');
+});
+
+test('a refusal says which layer has the curve when it is not the one in view, and names paths only where that helps', () => {
+  const all = (s, op, args) => { try { s.tools.edit([{ op, args }], { glyph: 'n', by: 'person', allMasters: true }); } catch (e) { return e.message.split('\n')[0]; } return 'done'; };
+  const kept = 'which Stemma keeps as it is and does not edit, so nothing was changed';
+  assert.equal(all(sessionWith([curved('cubic')], { bold: [curved('2')] }), 'setTension', { segments: ['s3'], tension: 0.5 }), `setTension: s3 is a quadratic curve in Bold, ${kept}`);
+  assert.equal(all(sessionWith([curved('2')]), 'setTension', { segments: ['s3'], tension: 0.5 }), `setTension: s3 is a quadratic curve, ${kept}`);
+  const s = sessionWith([curved('cubic')]);
+  s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'n', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'n', location: { Height: 0 } } }], { by: 'person' });
+  s.font.glyphs.n.smartLayers['m-light'][0].paths = [curved('2')];
+  const was = JSON.stringify(s.font.glyphs.n);
+  assert.match(all(s, 'insertNode', { segment: 's3', at: { t: 0.5 } }), /^insertNode: s3 is a quadratic curve in smart layer \S+ of master Light, which/);
+  assert.equal(JSON.stringify(s.font.glyphs.n), was);
+  const wave = { id: 'p2', closed: true, points: [N('n11', 600, 0), H('h11', 700, 200), H('h12', 800, 200), N('n12', 900, 0)] };
+  assert.match(all(sessionWith([curved('2'), wave]), 'convertPathsToShadow', { offset: 20 }), /; name the other paths in paths$/);
+  for (const [paths, args] of [[[curved('2')], {}], [[curved('2'), wave], { paths: ['p1'] }]]) assert.match(all(sessionWith(paths), 'convertPathsToShadow', { offset: 20, ...args }), new RegExp(`${kept}$`));
+});
+
+test('closing a path on a node with a mark that said nothing there leaves the cubic that ends at it a cubic', () => {
+  const { layer } = alone([N('n1', 0, 0, Q), N('n2', 300, 0), H('h1', 300, 200), H('h2', 100, 200), N('n3', 0, 0)], 'closePath', { path: 'p1' });
+  assert.deepEqual([layer.paths[0].closed, layer.paths[0].points.filter((p) => p.ufoType)], [true, []]);
+});
+
+test('a handle that belongs to no segment is not called a quadratic curve', () => {
+  const s = sessionWith([{ id: 'p1', closed: false, points: [N('n1', 0, 0), H('h1', 100, 100), H('h2', 200, 100), N('n2', 300, 0), H('h3', 400, 0)] }]);
+  assert.throws(() => edit(s, 'deleteHandles', { ids: ['h3'] }), /h3 belongs to no segment/);
+});
+
 test('deletePath and curveToLine leave another curve as it is', () => {
   for (const [op, args] of [['deletePath', { path: 'p1' }], ['curveToLine', { segment: 's3' }]]) {
     const other = { id: 'p2', closed: true, points: [N('n11', 600, 0), N('n12', 800, 0), H('h11', 860, 100), H('h12', 750, 300), N('n13', 600, 300, Q)] };
@@ -416,10 +473,10 @@ test('a treatment beside a curve is drawn, and one at a crossing is left out whe
 
 // The operations on the font do not pass the registry's look at a layer. What each does with an outline, so a new one is asked.
 const FONT_OPS = {
-  copies: ['addIntermediate', 'addMaster', 'addSmartLayer', 'convertPathsToComponent'],
+  copies: ['addIntermediate', 'addMaster', 'addSmartLayer', 'convertPathsToComponent', 'setIntermediate'],
   carries: ['deleteMaster', 'renameGlyph', 'renameGlyphs', 'restoreGlyphs', 'restoreProject', 'setMaster'],
-  draws: ['setDrawnOutline', 'setSkeleton', 'setSystem', 'setDerivedStyle'],
-  none: ['addAxis', 'addGlyphAxis', 'addInstance', 'createGlyph', 'createGlyphs', 'deleteAlternates', 'deleteAxis', 'deleteGlyph', 'deleteGlyphAxis', 'deleteInstance', 'deleteIntermediate', 'deleteKerningPair', 'deleteSmartLayer', 'setAlternates', 'setAxis', 'setDefaultMaster', 'setFamilyName', 'setFeaturesFromNames', 'setGlyphAxis', 'setGlyphProperties', 'setInstance', 'setIntermediate', 'setKerningGroup', 'setKerningPair', 'setLineMetrics', 'setLocations', 'setMetricsKey', 'setSmartLayerLocation', 'setUnicodes', 'tagEndings', 'tidyKerning', 'transformKerning'],
+  draws: ['setDrawnOutline'], // only a redraw of a letter that draw drew runs it, and draw makes cubics
+  none: ['setSkeleton', 'setSystem', 'setDerivedStyle', 'addAxis', 'addGlyphAxis', 'addInstance', 'createGlyph', 'createGlyphs', 'deleteAlternates', 'deleteAxis', 'deleteGlyph', 'deleteGlyphAxis', 'deleteInstance', 'deleteIntermediate', 'deleteKerningPair', 'deleteSmartLayer', 'setAlternates', 'setAxis', 'setDefaultMaster', 'setFamilyName', 'setFeaturesFromNames', 'setGlyphAxis', 'setGlyphProperties', 'setInstance', 'setKerningGroup', 'setKerningPair', 'setLineMetrics', 'setLocations', 'setMetricsKey', 'setSmartLayerLocation', 'setUnicodes', 'tagEndings', 'tidyKerning', 'transformKerning'],
 };
 test('every operation on the font says what it does with an outline, and one that copies it keeps the curve', () => {
   assert.deepEqual(Object.values(FONT_OPS).flat().sort(), registry.list().filter((o) => o.scope !== 'layer').map((o) => o.name).sort());
@@ -427,6 +484,8 @@ test('every operation on the font says what it does with an outline, and one tha
     addMaster: [{ op: 'addMaster', args: { name: 'Black', location: { wght: 800 }, from: 'Light', copy: 'outlines' } }],
     addIntermediate: [{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 } } }],
     addSmartLayer: [{ op: 'addGlyphAxis', args: { glyph: 'n', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'n', location: { Height: 0 } } }],
+    // With blend it draws the layer again, of masters that both have the curve.
+    setIntermediate: [{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 } } }, { op: 'setIntermediate', args: { id: '{400}', blend: 'n' } }],
     convertPathsToComponent: [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n.curve' } }],
   };
   assert.deepEqual(Object.keys(steps).sort(), FONT_OPS.copies);
@@ -435,7 +494,7 @@ test('every operation on the font says what it does with an outline, and one tha
     const r = s.tools.edit(structuredClone(list), { why: op, by: 'person' });
     if (r.proposal) runCommand(s, `accept ${r.proposal}`, { by: 'person' });
     const f = s.font, n = f.glyphs.n;
-    const made = { addMaster: () => n.layers[f.masters.at(-1).id], addIntermediate: () => Object.values(n.intermediates)[0], addSmartLayer: () => n.smartLayers['m-light'][0], convertPathsToComponent: () => f.glyphs['_part.n.curve'].layers['m-light'] }[op]();
+    const made = { addMaster: () => n.layers[f.masters.at(-1).id], addIntermediate: () => Object.values(n.intermediates)[0], setIntermediate: () => Object.values(n.intermediates)[0], addSmartLayer: () => n.smartLayers['m-light'][0], convertPathsToComponent: () => f.glyphs['_part.n.curve'].layers['m-light'] }[op]();
     const far = away(sampled(runOf(kind), kind === 'only'), drawn(f, { ...made, masterId: 'm-light' }));
     assert.ok(far < NEAR, `${op} on ${kind}: ${far.toFixed(1)} units off`);
   }
