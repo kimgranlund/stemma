@@ -7,7 +7,7 @@ import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
 import { localizeNested } from '../core/compose.js';
 import { glyphNamed } from '../core/model.js';
 import { restoreOverChanged } from '../core/intermediateList.js';
-import { ulid } from '../core/ids.js';
+import { ulid, ulidRun } from '../core/ids.js';
 import { sharedIdInProposal } from './masterIds.js';
 import { FIELD_HASH, fieldHash } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
@@ -45,6 +45,23 @@ function inFontDigits(on, font) {
   return { ...on, glyphs: Object.fromEntries(Object.entries(on.glyphs).map(([id, g]) => [id, inDigitsOf(g, now.get(id))])) };
 }
 
+/** A ULID that is not of the last millisecond there is, so there are later ones. */
+const FILE_ID = /^(?!Z{10})[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/**
+ * An id for a proposal's file that sorts after those of the others, since an open numbers the proposals in the order of their files (#1341).
+ * One of the same millisecond, or of a clock set back, takes the millisecond after the last one's. Its random part is its own,
+ * so it is never the name of a file that another process wrote or that this session could not open.
+ * @param {Iterable<string>} others @param {number} now
+ */
+function idAfter(others, now) {
+  const last = [...others].filter((id) => FILE_ID.test(id)).sort().at(-1), id = ulid(now);
+  if (!last || id > last) return id;
+  const next = ulidRun(last.slice(0, 10) + 'Z'.repeat(16));
+  next();
+  return next().slice(0, 10) + id.slice(10);
+}
+
 /** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
 const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint', 'woff2']);
 
@@ -55,24 +72,29 @@ const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps',
  * @param {{ session: any, store: any, now: () => number, hooks: any, exportFont: (req: any) => Promise<any> }} parts
  */
 export function keepProposals({ session, store, now, hooks, exportFont }) {
+  /** @type {Set<string>} */
   const knownProposalFiles = new Set(); // proposal files this session wrote or opened
 
+  /** A skill proposal is not kept, nor a picture of the app, which is of this screen. @param {any} p one of the held exports */
+  const isKept = (p) => p.kind === 'export' && p.format !== 'image';
+
   hooks.beforeSave.push(async (extra) => {
+    /** @type {Set<string>} */
     const open = new Set();
-    const stamp = (/** @type {any} */ p) => {
-      p.fileId ??= ulid(now());
+    // Named in the order they were made, edits and exports together, which is the order of their numbers.
+    const all = [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)].sort((a, b) => a.id.slice(2) - b.id.slice(2));
+    for (const p of all) {
+      p.fileId ??= idAfter(open, now());
       p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
       open.add(p.fileId);
-    };
+    }
     for (const p of session.state.proposals.values()) {
-      stamp(p);
       extra.extraFiles[proposalPath(p.fileId)] = proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
     // A held export (issue #365): the request and who asked, not the files. It is built when it is
-    // accepted, from the font as it is then. A skill proposal is not kept, nor a picture of the app, which is of this screen.
+    // accepted, from the font as it is then.
     for (const p of session.state.exports.values()) {
-      if (p.kind !== 'export' || p.format === 'image') continue;
-      stamp(p);
+      if (!isKept(p)) continue;
       extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n';
     }
     // Only files of proposals this session closed are removed; one that failed to open stays on disk.

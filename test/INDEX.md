@@ -192,6 +192,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `productTexts.test.js` | The product's own texts (src/ui/product.json): the head of the main page, the picture a shared link shows, the sentences in the other pages, the README, the intent and the … |
 | `projectsFile.test.js` | All projects in one file, out and in (src/store/projectsFile.js, src/store/storeProjects.js): docs/design/stemma-project-folder.md, "All projects in one file", pull request 2. |
 | `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
+| `proposalOrder.test.js` | Open proposals come back in the order they were made (#1341): an open numbers them by the names of their files. |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
 | `publicChatPage.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/publicChat.js`. |
