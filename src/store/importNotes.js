@@ -25,7 +25,7 @@ function some(all, more) {
 }
 
 /**
- * One sentence or two for each font that the project was made from and that held something the import left out.
+ * What to keep, first, since the app's status line cuts a long message: a note for each font that the project was made from and that held something the import left out.
  * Nothing for a record that a save made, one that was emptied, and one that cannot be read, since a zip or a clone may have none at all.
  * @param {Map<string, Uint8Array>} tree the project's files @returns {string[]}
  */
@@ -45,10 +45,10 @@ export function importNotes(tree) {
     if (from) {
       const name = typeof from.name === 'string' && said(from.name) ? said(from.name) : 'the font this project was made from';
       const things = left.map(({ at }) => { const thing = at.join(' '); return Object.hasOwn(TABLE_WORDS, thing) ? `${thing.trim()} (${TABLE_WORDS[/** @type {keyof typeof TABLE_WORDS} */ (thing)]})` : said(thing); });
-      notes.add(`The import left out part of ${name}: ${some(things, more)}. Keep that file. triage lists all of it.`);
+      notes.add(`Keep ${name}: the import left out ${some(things, more)}. triage lists all of it.`);
     } else {
       const files = [...new Set(left.map((p) => said(p.file)))];
-      notes.add(`The import left out part of the UFO files this project was made from, in ${some(files, 0)}. Keep those files. triage lists all of it.`);
+      notes.add(`Keep the UFO files this project was made from: the import left out part of ${some(files, 0)}. triage lists all of it.`);
     }
   }
   return [...notes].slice(0, FONTS);

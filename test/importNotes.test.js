@@ -12,7 +12,7 @@ import { tempDir } from './support/tempDirs.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURES = join(REPO, 'test/fixtures/glyphs');
-const NOTE = 'The import left out part of MontserratStrippedDown.glyphs: font userData, font custom parameter license, font custom parameter licenseURL, font custom parameter vendorID, font custom parameter note and 16 more. Keep that file. triage lists all of it.';
+const NOTE = 'Keep MontserratStrippedDown.glyphs: the import left out font userData, font custom parameter license, font custom parameter licenseURL, font custom parameter vendorID, font custom parameter note and 16 more. triage lists all of it.';
 
 /** A project made from a test font, and a host on it. @param {string} name @param {import('../src/core/policy.js').CallerKind} [caller] */
 async function made(name, caller = 'shell') {
@@ -57,11 +57,11 @@ test('an emptied record says nothing', async () => {
 
 test('the tables of a compiled font have words, a package has a note, and UFO files are named', () => {
   assert.deepEqual(importNotes(tree(record({ from: { name: 'A.otf', sha256: null }, places: [left('GPOS'), left('GSUB'), left('Zapf')] }))),
-    ['The import left out part of A.otf: GPOS (kerning and mark positioning), GSUB (glyph substitution features), Zapf. Keep that file. triage lists all of it.']);
-  assert.match(importNotes(tree(record({ from: { name: null, sha256: null } })))[0], /^The import left out part of the font this project was made from: font note\. /);
+    ['Keep A.otf: the import left out GPOS (kerning and mark positioning), GSUB (glyph substitution features), Zapf. triage lists all of it.']);
+  assert.match(importNotes(tree(record({ from: { name: null, sha256: null } })))[0], /^Keep the font this project was made from: the import left out font note\. /);
   const ufo = (/** @type {string} */ file) => ({ kind: 'dropped', file, at: [] });
   assert.deepEqual(importNotes(tree(record({ from: null, places: [ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/lib.plist'), ufo('sources/A.ufo/fontinfo.plist')] }))),
-    ['The import left out part of the UFO files this project was made from, in sources/A.ufo/lib.plist, sources/A.ufo/fontinfo.plist. Keep those files. triage lists all of it.']);
+    ['Keep the UFO files this project was made from: the import left out part of sources/A.ufo/lib.plist, sources/A.ufo/fontinfo.plist. triage lists all of it.']);
 });
 
 test('what is not a record of an import that left something out says nothing, whatever its shape', () => {
@@ -74,7 +74,7 @@ test('a record from elsewhere cannot fill the message: one line, a length, five 
   const [note] = importNotes(tree(record({ from: { name: `A\n${'b'.repeat(500)}`, sha256: null }, places: Array.from({ length: 9 }, () => left('c'.repeat(500))), morePlaces: 7 })));
   assert.ok(note.length < 600 && !note.includes('\n') && note.includes(`A ${'b'.repeat(78)}…`), note);
   assert.match(note, / and 11 more\. /);
-  for (const morePlaces of [-3, 'x', null, 1.5]) assert.match(importNotes(tree(record({ morePlaces })))[0], /: font note\. /);
+  for (const morePlaces of [-3, 'x', null, 1.5]) assert.match(importNotes(tree(record({ morePlaces })))[0], / left out font note\. /);
   assert.match(importNotes(tree(record({ from: { name: 5 } })))[0], /the font this project was made from/);
   const many = new Map(['A', 'B', 'C', 'D', 'E'].flatMap((x) => [...tree(record({ from: { name: x, sha256: null } }), `01MB614T945YZDN4D3D5W7PMC${x}`)]));
   assert.equal(importNotes(many).length, 3);

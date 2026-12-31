@@ -105,7 +105,7 @@ test('what a .glyphs file loses is said by triage in full and by the export in s
   const triage = JSON.parse(run('node stemma/bin/stemma.mjs triage work/source.glyphs --json').stdout);
   assert.match(triage.problems.map((/** @type {{ problem: string }} */ p) => p.problem).join(' '), /license.*alignmentZones.*layer guideLines/, 'the whole list, not cut short');
   const out = run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.glyphs --out work/out --json -e "export glyphs"');
-  assert.match(JSON.parse(out.stdout).result.notes.join(' '), /^The import left out part of source\.glyphs: .* and [0-9]+ more\. Keep that file/);
+  assert.match(JSON.parse(out.stdout).result.notes.join(' '), /^Keep source\.glyphs: the import left out .* and [0-9]+ more\./);
   assert.deepEqual(await readdir(join(dir, 'work/out')), ['Montserrat.glyphs']);
   const theirs = await bytes(join(dir, 'given'));
   assert.match(run('node stemma/bin/stemma.mjs work/font.stemma --out given -e "export glyphs"').stderr, /it is the font this project was made from/);

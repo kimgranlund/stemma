@@ -206,7 +206,7 @@ originals/
 
 ## Decisions
 
-- **2026-12-31. An export says what the import left out (#1333, a thread's calls).** Opening a `.glyphs` file named what was not imported, and an export of the same font said nothing. Now an export to UFO, `.glyphs` or a Glyphs package has one note for each record of an import (`src/store/importNotes.js`): the file's name, the first five things left out, how many more, and to keep that file.
+- **2026-12-31. An export says what the import left out (#1333, a thread's calls).** Opening a `.glyphs` file named what was not imported, and an export of the same font said nothing. Now an export to UFO, `.glyphs` or a Glyphs package has one note for each record of an import (`src/store/importNotes.js`): to keep that file, by its name, then the first five things left out and how many more. What to keep comes first, since the app's status line has room for some 95 characters of it at 1280 px; the rest is in its title.
   - **It says what the import did, not what the export lacks.** The person may have set a license in Stemma since, and the record does not know.
   - **Which places:** those of the kinds `left-out` and `dropped`. None of them can be settled, so none is said that somebody took off the list. A value that was read another way is not named, since triage has a step for it. For UFOs, whose record has no name, the note names the files.
   - **Where it is said:** in the result's `notes`, after the export and also after an accepted one, so the File menu, the chat, an MCP client and the shell each have it. The chat's message about an accepted export says it too.
