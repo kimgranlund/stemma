@@ -101,7 +101,7 @@ async function run(browser, scheme, reducedMotion) {
   check(await page.evaluate(() => document.getElementById('chat').classList.contains('busy')) && await page.locator('#chat .msg.user').count() === users + 2, `${tag}: a double-click on Send sends once and the turn keeps running`);
   await send.click();
   await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // nothing left to check
-  check(await page.locator('#chat [data-chat-busy-status]').textContent() === 'Send', `${tag}: the status names the button's job`);
+  check(await page.locator('#chat [data-chat-busy-status]').textContent() === '', `${tag}: once the turn has ended the button's status is silent, so the answer alone is heard`);
   // A held request the stop already cancelled can't be aborted again; nothing is left to do then.
   for (const r of held) await r.abort().catch(() => {});
   if (shots && reducedMotion !== 'reduce') { await image.hover(); await form.screenshot({ path: `${shots}/${scheme}-image-hover.png` }); }
@@ -132,7 +132,7 @@ async function turnLine(browser, scheme) {
   const send = async (text, reply) => {
     await page.fill('#chat textarea', text);
     await page.press('#chat textarea', 'Enter');
-    await page.getByText(reply).waitFor({ timeout: 5000 });
+    await page.locator('#chat [data-chat-log]').getByText(reply).waitFor({ timeout: 5000 });
     await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 });
   };
   const width = () => page.evaluate(() => { const { font, glyph, master } = stemma.session.state; return font.glyphs[glyph].layers[master].width; });

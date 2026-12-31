@@ -72,6 +72,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     await said(page, 'Answer 1.');
     state.slow = 0;
     assert.match((await lines(page))[0], /^You can ask the agent to do almost anything\..* are sent to Anthropic by way of Cloudflare\.$/);
+    assert.equal((await lines(page))[1], 'Reloading the page clears this chat.');
     assert.deepEqual([await page.textContent('[data-chat-mode]'), await page.$('[data-chat-image]'), await page.inputValue(box)], ['main · Sonnet 5.6 · Medium', null, '']);
     ok('the editor starts while the Worker is slow, and an early message is answered after the notice');
 
@@ -138,7 +139,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     await page.evaluate(() => window.stemma.session.tools.ticket({ kind: 'bug', title: 'A line is lost', fields: { 'what-happened': 'It went away.' } }));
     await page.click('#chat button:has-text("Start a new chat")', { timeout: 15000 });
     const left = await lines(page);
-    assert.deepEqual([left.length, /Which one\?/.test(left[0]), /A line is lost.*Review and file/.test(left[1]), left[2].startsWith('You can ask'), await page.inputValue(box)], [3, true, true, true, 'the last'], left.join(' | '));
+    assert.deepEqual([left.length, /Which one\?/.test(left[0]), /A line is lost.*Review and file/.test(left[1]), left[2].startsWith('You can ask'), left[3], await page.inputValue(box)], [4, true, true, true, 'Reloading the page clears this chat.', 'the last'], left.join(' | '));
     assert.equal(asked, before, 'the page counts, and asks nothing of the Worker');
     ok('a full chat offers a new one, and keeps the message, an open question and a drafted ticket');
 

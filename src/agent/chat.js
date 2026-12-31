@@ -52,6 +52,8 @@ import { NO_IMAGES, NO_PICTURE, TAKES_NO_PICTURES, TOO_LONG, isOver } from './pu
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
+/** Words of the count that ends an error message: the panel says neither again (src/agent/chatPanel.js). */
+export const UNDOABLE = 'you can undo', WAITS = 'for your answer';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
@@ -433,9 +435,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       const steps = turnNo == null ? null : answerSteps(session.state ?? {}, turnNo);
       const n = steps ? steps.own.length + steps.accepted.length : 0, moved = (/** @type {number} */ k, /** @type {string} */ how) => (k ? [`${k === 1 ? '1 edit was' : `${k} edits were`} ${how}.`] : []);
       const wait = turnNo == null ? 0 : [...session.state?.proposals?.values() ?? []].filter((p) => p.proposedIn === turnNo).length;
-      return [...(session.state?.undoStack === stepsAt ? [] : ['A font was opened meanwhile.']), ...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and you can undo ${n === 1 ? 'it' : 'them'}.`] : []),
+      return [...(session.state?.undoStack === stepsAt ? [] : ['A font was opened meanwhile.']), ...(n ? [`${n === 1 ? '1 edit is' : `${n} edits are`} in the font, and ${UNDOABLE} ${n === 1 ? 'it' : 'them'}.`] : []),
         ...moved(steps?.undid.length ?? 0, 'undone'), ...moved(steps?.redid.length ?? 0, 'redone'),
-        ...(wait ? [`${wait === 1 ? '1 proposal waits' : `${wait} proposals wait`} for your answer.`] : [])].join(' ');
+        ...(wait ? [`${wait === 1 ? '1 proposal waits' : `${wait} proposals wait`} ${WAITS}.`] : [])].join(' ');
     };
     const madeWords = () => remains() || (going ? 'The agent made no more edits.' : 'The agent made no edits.');
     /** After an end the chat does not keep: a press leaves the stopped request as it was, so Continue still goes on with it. @param {string} next what to do with a request of one's own */

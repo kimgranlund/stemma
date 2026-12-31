@@ -72,8 +72,12 @@ async function run(browser, scheme) {
   for (const r of await page.evaluate(contrastReport)) if (r.ratio < 4.5) low.push(`${r.sel} "${r.text}" ${r.ratio}:1`);
   check(!low.length, `${scheme}: text contrast 4.5:1 or more${low.length ? ` (low: ${low.slice(0, 4).join('; ')})` : ''}`);
 
+  // Everything the chat's status line says, for the two proposals this answer settles.
+  await page.evaluate(() => { window.told = []; const at = document.querySelector('[data-chat-said]'); new MutationObserver(() => window.told.push(at.textContent)).observe(at, { childList: true }); });
   await page.click('#thread-pin [data-act="answer"]');
   await page.waitForTimeout(150);
+  const told = await page.evaluate(() => window.told.filter((t) => /Decided|Rejected/.test(t)));
+  check(told.length === 1 && /Decided/.test(told[0]) && /Rejected/.test(told[0]), `${scheme}: what became of both proposals is told at once (${JSON.stringify(told)})`);
   const s = await page.evaluate(() => ({
     proposals: stemma.session.state.proposals.size,
     depth: stemma.session.font.glyphs.n.layers[stemma.session.state.master].treatments?.find((t) => t.type === 'inkTrap')?.params.depth,
@@ -104,6 +108,10 @@ async function run(browser, scheme) {
   await page.waitForSelector('#chat [data-question="$q3"] [data-choice]');
   await page.fill('#chat form.composer textarea', 'a draft of mine');
   await shot('plain-question');
+  // An answer that is refused says why in the card, in a status a screen reader hears, and the question stays open.
+  await page.evaluate(() => { const t = stemma.session.tools, answer = t.answer; t.answer = () => { t.answer = answer; throw new Error('Not now'); }; });
+  await page.click('#chat [data-question="$q3"] [data-choice="1"]');
+  check(await page.textContent('#chat [data-question="$q3"] [role="status"]') === 'Not now', `${scheme}: a refused answer says why in the card`);
   await page.click('#chat [data-question="$q3"] [data-choice="1"]');
   await page.waitForTimeout(150);
   check(await page.evaluate(() => stemma.session.state.questions.get('$q3').answer?.choice) === 2, `${scheme}: one click on a plain question's choice answers it`);

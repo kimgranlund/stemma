@@ -3,7 +3,7 @@
 // the chat box is also the command line. Every tool call the agent makes shows
 // as its CLI line, so the log reads as a replayable script.
 
-import { createChat, httpTransport } from './chat.js';
+import { createChat, httpTransport, UNDOABLE, WAITS } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
 import { runCommand, commandEcho } from './cli.js';
 import { referencePhrase } from './chatReferences.js';
@@ -16,8 +16,9 @@ import { changedDrawings, beforeAfterHtml } from './glyphThumbs.js';
 import { createCarried } from './carried.js';
 import { turnLine, turnState } from './turnSteps.js';
 import { createWorkingRow } from './workingRow.js';
+import { createFeed, createSpoken, heard } from './feed.js';
 import { GO_ON } from './goOn.js';
-import { NOTICE, NO_IMAGES, RECORDED, refusalWords } from './publicChat.js';
+import { NOTICE, NO_IMAGES, RECORDED, RELOAD, refusalWords } from './publicChat.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -63,7 +64,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const sendBtn = /** @type {HTMLButtonElement} */ (root.querySelector('[data-chat-send]'));
   const mode = /** @type {HTMLElement} */ (root.querySelector('[data-chat-mode]'));
   const contextRow = /** @type {HTMLElement} */ (root.querySelector('[data-chat-context]'));
-  let reply = null;
+  let reply = /** @type {(HTMLElement & { raw: string }) | null} */ (null);
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
   let turnPick = {};
@@ -77,6 +78,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   // listener on the log runs the handler of the nearest line or button that has one.
   /** @type {WeakMap<Node, () => void>} */
   const onClick = new WeakMap();
+  const spoken = createSpoken({ region: root.querySelector('[data-chat-said]') });
+  /** The error that ended the turn, while the turn's words are held: it counts the edits and proposals itself. */
+  let failure = '';
+  const asks = () => (log.querySelector('.question.open') ? 'The agent has a question for you.' : '');
+  const waits = () => (log.querySelector('.decision.open:not(.question)') && !failure.includes(WAITS) ? `A proposal waits ${WAITS}.` : '');
+  const feed = createFeed({
+    log, signal, button: root.querySelector('[data-chat-newest]'),
+    onPress: () => input?.focus(), // the button goes away under the keyboard
+    onAdded: (el) => { if (el.matches('.decision')) spoken.say(el.matches('.question') ? asks : waits); },
+  });
   log.addEventListener('click', (e) => {
     for (let n = /** @type {Node | null} */ (e.target); n && n !== log; n = n.parentNode) {
       const run = onClick.get(n);
@@ -89,8 +100,12 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     el.className = `msg ${cls}`;
     el.textContent = text;
     parent.append(el);
-    log.scrollTop = log.scrollHeight;
     return el;
+  }
+  /** A line that is heard too. long: what is heard where the line is too long for that. @param {string} cls @param {string} text @param {string} [long] */
+  function tell(cls, text, long = 'There is a new line in the chat.') {
+    spoken.say(heard(text, long));
+    return line(cls, text);
   }
 
   /**
@@ -130,7 +145,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     t.font = session.font;
     t.counts[kind]++;
     t.summary.textContent = traceSummary(t.counts);
-    log.scrollTop = log.scrollHeight;
   }
 
   /**
@@ -186,7 +200,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') {
-        reply = null; line('error', ev.message);
+        reply = null; failure = ev.message; tell('error', ev.message);
         lastError = ev.code ?? ev.type;
         if (chat.kept) more = true; // a limit stopped it, and the chat kept it: Continue goes on from there
         else if (live && ev.code === 'size') offer({ label: 'Start a new chat', run: startOver });
@@ -199,8 +213,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       else if (ev.type === 'complete') {
         more = ev.more === true;
         if (reply) diagnostics?.chat.reply(reply.raw);
+        spoken.say(reply ? heard(reply.innerText, 'The agent has answered. The answer is in the chat.') : 'The agent has finished.');
         reply = null;
-        if (ev.stopReason === 'max_tokens') line('attached', 'This answer stopped at its longest length. What is here is kept. Continue goes on from here.');
+        if (ev.stopReason === 'max_tokens') tell('attached', 'This answer stopped at its longest length. What is here is kept. Continue goes on from here.');
         endTrace(); turnFont = null;
       }
     },
@@ -219,6 +234,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     b.textContent = label;
     onClick.set(b, () => { if (b.disabled) return; if (!again) b.disabled = true; run(); });
     el.append(b);
+    spoken.say(`${why ? `${why} ` : ''}There is a button in the chat: ${label}.`);
     return el;
   }
 
@@ -232,10 +248,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const cli = `edit addImage image=${att.ref} -- Trace over ${att.name || 'an image'}`;
     try {
       await runCommand(session, cli);
-      line('tool', `> ${cli}`);
+      tell('tool', `> ${cli}`);
       diagnostics?.chat.tool({ cli, isError: false });
     } catch (err) {
-      line('error', err.message);
+      tell('error', err.message);
       const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
       diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
     }
@@ -266,17 +282,17 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       el.append(fig);
     }
     log.append(el);
-    log.scrollTop = log.scrollHeight;
   }
 
   // Under each answer that changed the font: how many edits it made, and one button that undoes or redoes them
   // all (docs/design/undo-authors.md). It follows the undo stacks, so Cmd-Z and the Changes tab keep it true.
-  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null }[]} */
+  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null, said: () => string }[]} */
   const turnRows = [];
   function drawTurnRow(row) {
     const state = turnState(session.state, row.turn), now = turnLine(state);
-    // Only what changed is written, so a screen reader, which the log tells of changes, hears each once.
-    const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) el.textContent = text; };
+    // Only what changed is written, and said: at the end of the answer that is running, as the row stands then.
+    let changed = false;
+    const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) { el.textContent = text; changed = true; } };
     const focused = document.activeElement === row.button;
     row.action = now.action;
     row.hadEdits ||= !!now.action;
@@ -284,7 +300,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     say(row.text, now.text);
     say(row.button, now.button);
     row.button.hidden = !now.action;
-    say(row.note, now.note);
+    changed ||= !!now.note && now.note !== row.note.textContent; // a note that goes is no news
+    row.note.textContent = now.note;
+    if (changed) spoken.say(row.said);
     if (focused && !now.action) input.focus(); // its button went away under the keyboard
   }
   // Drawn again when a stack moved: compared by a few identities, so a drag's event every frame costs no more (P2).
@@ -305,15 +323,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     button.type = 'button';
     button.className = 'link-btn';
     el.append(text, button, note);
-    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null) };
+    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null),
+      said: () => (el.hidden || failure.includes(UNDOABLE) ? '' : [text.textContent, note.textContent].filter(Boolean).join(' ')) };
     onClick.set(button, () => {
       if (!row.action) return;
       // Refused when a later edit is in the way: nothing changes, and the line names it.
-      try { session.undoTurn(row.action, turn); } catch (err) { note.textContent = /** @type {Error} */ (err).message.replace(/^\w+: /, ''); }
+      try { session.undoTurn(row.action, turn); } catch (err) { note.textContent = /** @type {Error} */ (err).message.replace(/^\w+: /, ''); spoken.now(note.textContent); }
     });
     turnRows.push(row);
     drawTurnRow(row);
-    log.scrollTop = log.scrollHeight;
   }
 
   // Messages from the cards (an answer to a question, a decision taken) and from ⌘K that came while the agent
@@ -337,13 +355,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!text?.trim()) return;
     if (hold) {
       carried.hold(text.trim(), session.state?.undoStack); // a new list in each project opened (src/core/editPlace.js)
-      line('attached', `${text.trim()} The agent hears this with your next message to it.`);
+      tell('attached', `${text.trim()} The agent hears this with your next message to it.`);
       return;
     }
     if (!chat.busy || (references && referencePhrase(text.trim()))) { submit(text.trim(), { typed }); return; }
     waiting.push({ text: text.trim(), typed });
     waitingLine ??= line('attached waiting', '');
     waitingLine.textContent = waitingText();
+    spoken.now(heard(waitingText(), 'Your answer sends when the agent finishes.')); // now: by the turn's end it is sent
   }
 
   // Only the welcome buttons use a short reading. Keep typed CLI output verbatim.
@@ -379,6 +398,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       if (!delivered) input.value = '';
       if (!chat.busy && !quiet) onSubmit('/references');
       line('user', text);
+      if (!quiet) feed.end();
       references.show(phrase);
       return;
     }
@@ -408,6 +428,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!quiet) onSubmit(echo);
     if (text) line('user', echo);
     if (sent.length) imageLine(sent);
+    if (!quiet) feed.end(); // the person's own words are where they look next
     const told = command ? null : carried.take(session.state?.undoStack);
     diagnostics?.chat.user([...told?.texts ?? [], echo].join('\n'), sent.map(imageInfo));
     if (command) {
@@ -416,7 +437,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         const r = await runCommand(session, text);
         const raw = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
         const reading = starter && typeof r === 'object' && r ? starterResult(text, r) : null;
-        const row = line('tool', reading || raw);
+        const row = tell('tool', reading || raw, 'The result is in the chat.');
         if (reading && raw !== '[]') {
           const details = document.createElement('details');
           const summary = document.createElement('summary');
@@ -426,7 +447,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         }
         diagnostics?.chat.tool({ cli, isError: false });
       } catch (err) {
-        line('error', err.message);
+        tell('error', err.message);
         const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
         diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
       }
@@ -435,6 +456,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     }
     turnPick = settings.pick();
     endTrace(); turnFont = session.font;
+    spoken.hold();
     showBusy(true);
     const offered = goOnRow !== null;
     goOnRow?.remove(); goOnRow = null; more = false;
@@ -447,11 +469,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // The images are the agent's to use while the turn runs (reference calibrate, addImage);
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
-    if (settings.status?.mode === 'replay') line('attached sent', RECORDED);
-    lastError = '';
+    if (settings.status?.mode === 'replay') tell('attached sent', RECORDED);
+    lastError = failure = '';
     let kept = false, turn = null;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed, goOn }); turn = chat.turn; }
-    catch (err) { line('error', err.message); lastError = 'failed'; }
+    catch (err) { tell('error', err.message); lastError = 'failed'; }
     finally { showBusy(false); reply = null; }
     // A message the chat did not keep told the agent nothing, so what waited goes with the next one.
     if (chat.kept) told?.kept();
@@ -466,6 +488,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!chat.kept && live && lastError && lastError !== 'stopped' && !goOn) putBack(text);
     // A card's message goes on with the same request, so the button stays.
     if (more || (offered && (!chat.kept || (delivered != null && !typed)))) goOnRow = offer({ label: GO_ON, run: () => { if (!chat.busy) submit(GO_ON, { typed: true, goOn: true }); } });
+    spoken.release();
+    failure = '';
     sendWaiting(kept);
   }
 
@@ -479,8 +503,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     goOnRow = null;
     turnRows.length = 0;
     for (const el of [...log.children]) if (!el.matches('.decision, .ref-compare-chat, .offer.again')) el.remove();
-    line('attached', NOTICE);
+    sayTerms();
   }
+
+  /** What the public page says before the first message, and that a reload ends the chat. */
+  function sayTerms() { tell('attached', NOTICE, NOTICE); tell('attached', RELOAD); }
 
   /**
    * The turn ended: what the cards sent meanwhile goes now, one message at a time, so a queued
@@ -599,7 +626,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     else { sendBtn.removeAttribute('aria-label'); idleSince = performance.now(); }
     sendBtn.title = on ? 'Stop the agent' : 'Send (Enter)';
     // The visible word goes, so a screen reader hears the change from a polite status instead.
-    if (busyStatus) busyStatus.textContent = on ? 'Send now stops the agent' : 'Send';
+    // At the end the answer is what is heard, so this says nothing then.
+    if (busyStatus) busyStatus.textContent = on ? 'Send now stops the agent' : '';
   }
 
   // The header names the model the next message goes to, and its effort.
@@ -654,11 +682,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       if (signal.aborted) return;
       live = found;
       if (!live) { useStatus(status); return; }
-      if (images?.draft.size) line('attached', NO_IMAGES);
+      if (images?.draft.size) tell('attached', NO_IMAGES);
       images?.draft.close(NO_IMAGES);
       root.querySelector('[data-chat-image]')?.remove();
       useStatus({ ...live.status, label: status?.label });
-      line('attached', NOTICE);
+      sayTerms();
     });
   } else if (status) useStatus(status);
   else {
@@ -669,5 +697,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { offer, deliver, mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, deliver, tell: (/** @type {string} */ text) => spoken.now(heard(text, 'Proposals in the chat were settled.')), mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
 }
