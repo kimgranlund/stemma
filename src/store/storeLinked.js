@@ -59,6 +59,8 @@ export async function syncToLinked(fs, linkedFS, { remove } = {}) {
   const paths = all.filter((p) => !p.endsWith('.stemma-tmp'));
   const own = (/** @type {string} */ full) => (root ? full.slice(root.length + 1) : full), inRoot = (/** @type {string} */ full) => !root || full.startsWith(`${root}/`);
   const joined = paths.filter((p) => inRoot(p) && isJoined(own(p)));
+  // The mark of the last save, read before the files: a save that lands while they are read leaves another, and is then asked about.
+  const mark = toText(await fs.read(join(root, SAVE_TOKEN)));
   const tree = await exportTree(fs, new Set(joined));
   const stateFile = join(root, LINKED_STATE);
   const last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');
@@ -127,7 +129,7 @@ export async function syncToLinked(fs, linkedFS, { remove } = {}) {
     const from = join(root, OPENED_FROM);
     let was = {};
     try { was = JSON.parse(toText(await fs.read(from)) ?? '{}'); } catch { /* a damaged record says nothing, and must not stop a sync */ }
-    await fs.write(from, JSON.stringify({ ...was, saved: toText(await fs.read(join(root, SAVE_TOKEN))) }));
+    await fs.write(from, JSON.stringify({ ...was, saved: mark }));
   }
   return { written, conflicts, skipped, removed, restored, spoiled, emptied };
 }

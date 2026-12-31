@@ -70,4 +70,4 @@ export function replaceQuestion({ name, times, differs }, from, when = (at) => n
 }
 
 /** What a caller that asks nothing says of the same. @param {ProjectHere} here @param {string} from */
-export const notOpenedText = ({ name, differs }, from) => `${from} was not opened: this browser has ${name ?? 'the same project'} already, and it may have work that ${from} does not have. ${differsText(differs)} It is as it was. Export it, or delete it if you do not need it, then open ${from} again.`;
+export const notOpenedText = ({ name, differs }, from) => `${from} was not opened: this browser has ${name ?? 'the same project'} already, and it may have work that ${from} does not have. ${differsText(differs)} It is as it was. To open ${from} in its place, export the one here if you want to keep it, delete it, then open ${from} again.`;

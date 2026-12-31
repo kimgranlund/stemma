@@ -12,7 +12,15 @@ const width = (/** @type {any} */ font) => font.glyphs.n.layers['m-light'].width
 const wider = (/** @type {any} */ font, /** @type {number} */ by) => { const f = { ...font, glyphs: { ...font.glyphs, n: structuredClone(font.glyphs.n) } }; f.glyphs.n.layers['m-light'].width += by; return f; };
 const soon = () => new Promise((r) => { setTimeout(r, 15); });
 /** Until what was just begun has asked for its lock, however busy the computer is, and a moment more. */
-const asks = async (/** @type {{ asked: string[] }} */ locks, /** @type {() => void} */ begin) => { const n = locks.asked.length; begin(); while (locks.asked.length === n) await soon(); await soon(); };
+const asks = async (/** @type {{ asked: string[] }} */ locks, /** @type {() => Promise<unknown>} */ begin) => {
+  const n = locks.asked.length;
+  let over = false;
+  const end = () => { over = true; };
+  begin().then(end, end);
+  while (locks.asked.length === n && !over) await soon(); // one that is over without asking is a failure of the test, not a wait for ever
+  assert.ok(locks.asked.length > n, 'it asked for its lock');
+  await soon();
+};
 const copyOf = (/** @type {any} */ fs) => [...fs.files].map(([p, d]) => [p, Buffer.from(d).toString('latin1')]).sort();
 const inTrash = async (/** @type {any} */ root) => [...new Set((await root.list('trash')).map((/** @type {string} */ p) => p.split('/')[1]))];
 /** The font on disk, read by a store of its own. */
@@ -52,7 +60,7 @@ for (const deferCopy of [false, true]) for (const cut of [false, true]) {
       const { font } = await other.load({ projectId });
       /** @type {Promise<any> | null} */
       let saved = null;
-      const tab = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === at) await asks(locks, () => { saved = other.save({ font: wider(font, 1000) }); }); }), { locks, deferCopy });
+      const tab = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === at) await asks(locks, () => (saved = other.save({ font: wider(font, 1000) }))); }), { locks, deferCopy });
       const r = await tab.importZip({ bytes, replace });
       await tab.settle();
       assert.ok(saved, 'the other tab saved in the middle');
@@ -82,7 +90,7 @@ test('a project that another tab makes while an open waits for it is asked about
   /** @type {Promise<any> | null} */
   let opened = null;
   // The other tab writes it for the first time and holds its lock; the open starts then.
-  const other = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === 0) await asks(locks, () => { opened = tab.importZip({ bytes }); }); }), { locks });
+  const other = createProjectStore(stopping(root, Infinity, [], async (n) => { if (n === 0) await asks(locks, () => (opened = tab.importZip({ bytes }))); }), { locks });
   await other.save({ font });
   const { here: made } = await /** @type {Promise<any>} */ (/** @type {unknown} */ (opened));
   assert.deepEqual([made.id, await inTrash(root), width(await onDisk(root, projectId))], [projectId, [], width(font)], 'nothing is written before the answer');
@@ -128,7 +136,7 @@ test('a copy that fails after the answer keeps the project until the next reques
   let done = false;
   /** @type {Promise<void> | null} */
   let saved = null;
-  await asks(locks, () => { saved = createProjectStore(root, { locks }).save({ font: wider(font, 1000) }).then(() => { done = true; }); });
+  await asks(locks, () => (saved = createProjectStore(root, { locks }).save({ font: wider(font, 1000) }).then(() => { done = true; })));
   assert.equal(done, false, 'the other tab waits');
   full = false;
   await tab.retryCopy();

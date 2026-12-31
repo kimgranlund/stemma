@@ -194,7 +194,7 @@ test('a save that left every file as it was is found by the comparison, also wit
   for (const act of [
     (/** @type {string} */ at, /** @type {any} */ f) => f.set(`${at}sources/.DS_Store`, enc('x')),
     (/** @type {string} */ at, /** @type {any} */ f) => f.set(`${at}originals/emptied.json`, enc('{}')),
-    (/** @type {string} */ at, /** @type {any} */ f) => { const r = `${at}cache/opened-from.json`, was = JSON.parse(dec(f.get(r))); f.set(r, enc(JSON.stringify({ ...was, files: { ...was.files, 'sources/.DS_Store': 'x' } }))); },
+    ...['sources/.DS_Store', 'sources/x.glif.stemma-tmp'].map((name) => (/** @type {string} */ at, /** @type {any} */ f) => { const r = `${at}cache/opened-from.json`, was = JSON.parse(dec(f.get(r))); f.set(r, enc(JSON.stringify({ ...was, files: { ...was.files, [name]: 'x' } }))); }),
   ]) {
     const b = browser();
     await b.zip(tree, '');
@@ -209,10 +209,15 @@ test('a save that left every file as it was is found by the comparison, also wit
   assert.equal((await b.linked(theirs)).here, undefined);
 });
 
-test('sources beside the project\'s folder count', async () => {
-  const { id, tree } = await file(), manifest = JSON.parse(dec(tree.get(`${ROOT}/stemma.json`)));
+/** A project whose sources lie beside its folder. @param {Tree} tree */
+function sourcesBeside(tree) {
+  const manifest = JSON.parse(dec(tree.get(`${ROOT}/stemma.json`)));
   const at = `${ROOT}/${manifest.sources.designspace}`, folder = at.slice(0, at.lastIndexOf('/') + 1), space = at.slice(folder.length);
-  const beside = new Map([...tree].map(([p, d]) => [p.startsWith(folder) ? `sources/${p.slice(folder.length)}` : p, p.endsWith('/stemma.json') ? enc(JSON.stringify({ ...manifest, sources: { ...manifest.sources, designspace: `../sources/${space}` } })) : d]));
+  return new Map([...tree].map(([p, d]) => [p.startsWith(folder) ? `sources/${p.slice(folder.length)}` : p, p.endsWith('/stemma.json') ? enc(JSON.stringify({ ...manifest, sources: { ...manifest.sources, designspace: `../sources/${space}` } })) : d]));
+}
+
+test('sources beside the project\'s folder count', async () => {
+  const { id, tree } = await file(), beside = sourcesBeside(tree);
   for (const as of /** @type {const} */ (['zip', 'folder'])) {
     const b = browser();
     await b[as](beside, '');
@@ -222,6 +227,25 @@ test('sources beside the project\'s folder count', async () => {
     const { here } = await b[as](beside, '');
     assert.deepEqual(here?.differs, { glyphs: 1, files: 0 }, as);
   }
+});
+
+test('a sync that leaves out sources beside the folder does not say that the folder has all of it', async () => {
+  const { id, tree } = await file(), b = browser(), beside = sourcesBeside(tree);
+  await b.zip(beside, '');
+  await b.save(id);
+  assert.ok((await b.store.syncLinked({ projectId: id, linkedFS: createMemoryFS() })).skipped.some((/** @type {string} */ p) => p.endsWith(N)));
+  assert.deepEqual((await b.zip(beside, '')).here?.differs.glyphs, 1);
+});
+
+test('a save that lands while a sync reads the files is asked about, also with no locks', async () => {
+  const { id, tree } = await file(), root = createMemoryFS(), store = createProjectStore(root, { locks: null }), disk = createMemoryFS(own(tree));
+  await store.importFiles({ files: own(tree), linked: true, name: ROOT });
+  const { font } = await store.load({ projectId: id }), { read } = disk;
+  let done = false;
+  disk.read = async (/** @type {string} */ p) => { if (!done) { done = true; await createProjectStore(root, { locks: null }).save({ font: wider(font, 1000) }); } return read.call(disk, p); };
+  assert.deepEqual((await store.syncLinked({ projectId: id, linkedFS: disk })).conflicts, []);
+  assert.ok(done && !dec(disk.files.get(own(tree).find(([p]) => p.endsWith(N))?.[0] ?? '')).includes('1600'));
+  assert.ok((await store.importFiles({ files: [...disk.files], linked: true, name: ROOT })).here);
 });
 
 test('a record that a file brings with it is not believed', async () => {
@@ -236,6 +260,16 @@ test('a record that a file brings with it is not believed', async () => {
   assert.ok(Object.keys(JSON.parse(dec(c)).files).length > 5);
   assert.equal(await b.root.read(`projects/${id}/${ROOT}/cache/linked.json`), null, 'the planted one is not here');
   assert.equal((await b.zip(changed(tree, N, (t) => t.replace('<glyph', '<!-- theirs --><glyph')), '')).here, undefined);
+  // Nor one that the journal of a save cut short puts in place.
+  const marks = ['cache/linked.json', 'cache/saved.json'], cut = new Map([...tree, ...marks.map((p) => /** @type {[string, Uint8Array]} */ ([`${ROOT}/${p}.stemma-tmp`, enc('{}')])), [`${ROOT}/cache/journal.jsonl`, enc(`${JSON.stringify({ begin: 1, files: marks.map((p) => `${ROOT}/${p}`), remove: [] })}\n{"ready":true}\n`)]]);
+  const d = browser();
+  assert.equal((await d.zip(cut, '')).projectId, id);
+  assert.deepEqual([...d.root.files.keys()].filter((p) => marks.some((m) => p.includes(m))), []);
+  // Nor beside plain sources, which are copied as they are.
+  const plain = new Map([...tree].filter(([p]) => p.startsWith(`${ROOT}/sources/`)).map(([p, t]) => [p.slice(ROOT.length + 1), t])), e = browser();
+  await e.zip(new Map([...plain, ...marks.map((p) => /** @type {[string, Uint8Array]} */ ([`sources/${p}`, enc('{"theirs":1}')]))]), '');
+  assert.ok([...e.root.files.keys()].some((p) => p.endsWith(N)));
+  assert.deepEqual([...e.root.files].filter(([, t]) => dec(t).includes('theirs')), []);
 });
 
 test('a save between the question and the yes asks again, and is kept', async () => {
@@ -279,8 +313,10 @@ test('an open that must ask leaves the open project, its unsaved changes and its
     if (asked) {
       for (const open of [() => s.files.openZip({ bytes, name: 'F.zip', discard: true }), () => s.files.openFiles({ files: own(tree), handle: { name: ROOT }, discard: true })]) {
         const err = await open().then(() => null, (/** @type {any} */ e) => e);
-        assert.match(err.message, /was not opened: this browser has Stemma Test already, and it may have work .* It is as it was\. Export it, or delete it/);
+        assert.match(err.message, /was not opened: this browser has Stemma Test already, and it may have work .* It is as it was\. To open .* in its place, export the one here if you want to keep it, delete it, then open/);
         assert.ok(err.here.seen);
+        assert.ok(err.here.times.here > 0, 'when the one here was last edited');
+        assert.equal(err.here.times.file, null, 'the file has no history');
       }
     }
     assert.ok(s.session.font === font && s.files.dirty() && s.files.linked === null);

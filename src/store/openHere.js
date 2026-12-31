@@ -2,7 +2,7 @@
 // (docs/design/stemma-project-folder.md, "Opening a project that is here already", #1349). Reads only; the open holds the
 // project's lock (storeImport.js). Exports comparedFiles, openedFrom, inTheWay.
 
-import { hashBytes, join, sha256Hex, toText } from '../formats/filePaths.js';
+import { hashBytes, join, relative, sameBytes, sha256Hex, toText } from '../formats/filePaths.js';
 import { ORIGINALS, takesName } from './originals.js';
 import { JOURNAL, SAVE_TOKEN, isCacheOrTemp, outgoingTree, projectRoot } from './project.js';
 import { ELSEWHERE, LINKED_STATE, OPENED_FROM } from './storeLinked.js';
@@ -12,21 +12,13 @@ import { isMacLitter } from './zip.js';
 
 /** The files of a project that an open compares, by their path from the folder of stemma.json. @typedef {Map<string, Uint8Array>} Compared */
 
-/** A path as seen from a folder: a file beside it opens with ../ @param {string} folder @param {string} path */
-function seenFrom(folder, path) {
-  const a = folder ? folder.split('/') : [], b = path.split('/');
-  let i = 0;
-  while (i < a.length && a[i] === b[i]) i++;
-  return [...a.slice(i).map(() => '..'), ...b.slice(i)].join('/');
-}
-
 /** Whether a file counts, by its path from the folder of stemma.json: every open joins originals/. @param {string} path */
 const counts = (path) => !isCacheOrTemp(path) && !isMacLitter(path) && !takesName(path) && !path.startsWith(`${ORIGINALS}/`);
 
-/** The files of a project that an open compares, as it hands them over. @param {ProjectFS} fs @returns {Promise<{ files: Compared, root: string }>} */
+/** The files of a project that an open compares, as it hands them over; one beside the folder of stemma.json opens with ../ @param {ProjectFS} fs @returns {Promise<{ files: Compared, root: string }>} */
 export async function comparedFiles(fs) {
   const { tree, root } = await outgoingTree(fs), from = root ?? '';
-  return { files: new Map([...tree].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([seenFrom(from, p), d])).filter(([p]) => counts(p))), root: from };
+  return { files: new Map([...tree].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([relative(from, p), d])).filter(([p]) => counts(p))), root: from };
 }
 
 /**
@@ -35,9 +27,6 @@ export async function comparedFiles(fs) {
  * @param {string | null} name @param {Compared | null} files null for a linked folder, whose sync keeps a record of its own
  */
 export const openedFrom = (name, files) => JSON.stringify({ ...(name ? { name } : {}), saved: null, ...(files ? { files: Object.fromEntries([...files].map(([p, d]) => [p, hashBytes(d)])) } : {}) });
-
-/** @param {Uint8Array} a @param {Uint8Array | undefined} b */
-const sameBytes = (a, b) => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** A JSON file's entries, or null where there is none to read. @param {ProjectFS} fs @param {string} path @returns {Promise<Record<string, unknown> | null>} */
 async function entriesIn(fs, path) {
@@ -84,7 +73,7 @@ function differences(a, b) {
   let files = 0;
   for (const p of new Set([...a.keys(), ...b.keys()])) {
     const d = a.get(p);
-    if (d && sameBytes(d, b.get(p))) continue;
+    if (d && sameBytes(b.get(p), d)) continue;
     const glyph = /\.ufo\/glyphs[^/]*\/([^/]+)\.glif$/.exec(p);
     if (glyph) glyphs.add(glyph[1]); else files++;
   }
@@ -107,7 +96,7 @@ export async function inTheWay(fs, brought) {
     return { name, seen: await sha256Hex(`unread\n${paths.sort().join('\n')}`), times: { here: null, file }, differs: null };
   }
   const { files, root } = here;
-  if (files.size === brought.size && [...files].every(([p, d]) => sameBytes(d, brought.get(p)))) return null;
+  if (files.size === brought.size && [...files].every(([p, d]) => sameBytes(brought.get(p), d))) return null;
   if (await isAsOpened(fs, root, files)) return null;
   return {
     name, seen: await sha256Hex([...files].map(([p, d]) => `${p}\n${hashBytes(d)}`).sort().join('\n')),

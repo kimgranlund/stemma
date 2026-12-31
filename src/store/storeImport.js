@@ -31,6 +31,8 @@ async function rootOfTree(tree) {
 
 /** Whether a file is a record of what this browser's copy was opened from or is linked to. In cache/, so no zip, linked folder or save has it. */
 const isOwnRecord = (/** @type {string} */ p) => [OPENED_FROM, LINKED_STATE].some((r) => p === r || p.endsWith(`/${r}`));
+/** A tree without the marks and records of the browser it comes from. @template T @param {Map<string, T>} tree @returns {Map<string, T>} */
+const withoutMarks = (tree) => ([...tree.keys()].some((p) => isToken(p) || isOwnRecord(p)) ? new Map([...tree].filter(([p]) => !isToken(p) && !isOwnRecord(p))) : tree);
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -162,7 +164,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
     // Where a tree says it was opened from, or what a linked folder had, is another browser's word, at any depth.
-    if ([...tree.keys()].some((p) => isToken(p) || isOwnRecord(p))) tree = new Map([...tree].filter(([p]) => !isToken(p) && !isOwnRecord(p)));
+    tree = withoutMarks(tree);
     let paths = [...tree.keys()];
     const holds = await rootOfTree(tree);
     // The open would count this one, and take the folder around the project for it.
@@ -188,7 +190,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       const { font, report: read, unknownWords, skills } = await loadProject(mem);
       /** @type {typeof read & { cameBack?: number, cameOver?: { files: number, from: string | null, goesThere: boolean }, emptied?: import('./originalsJoin.js').Emptied & { goesThere: boolean } }} */
       const report = read;
-      tree = mem.files;
+      tree = withoutMarks(mem.files); // the journal may have brought one
       const { files } = await comparedFiles(createMemoryFS(tree, { copies: false }));
       // One hold of the project's lock, from the look whether it is here to the last file written: a save of another tab waits,
       // and then lands on the new files. Let go between the two, it would be written over, in neither the project nor the trash (#1349).
