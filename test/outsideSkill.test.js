@@ -135,15 +135,33 @@ test('a look at a proposal draws the glyph it changes and accepts nothing, and w
   assert.doesNotMatch(JSON.stringify(problems), /is a link/);
 });
 
-test('what the skill says that the check leaves out is so: quadratic curves, in-between layers and variants of a part', () => {
-  assert.match(text, /as it is only when it has one handle, .* it takes one with two handles for another curve, and one with more for a straight line/);
-  const curve = (/** @type {number} */ handles) => /** @type {any} */ ({ id: 'p', closed: false, points: [{ id: 'a', kind: 'node', x: 0, y: 0 }, ...Array.from({ length: handles }, (_, i) => ({ id: `h${i}`, kind: 'handle', x: 100 * (i + 1), y: 100 })), { id: 'b', kind: 'node', x: 500, y: 0, ufoType: 'qcurve' }] });
-  assert.deepEqual([1, 2, 3, 4].map((n) => pathToD(curve(n))), ['M0 0Q100 100 500 0', 'M0 0C100 100 200 100 500 0', ...Array(2).fill('M0 0C166.67 0 333.33 0 500 0')]);
-  assert.match(text, /It does not look at the outlines of in-between layers or of the other variants of a smart part/);
+test('the skill finds the glyphs with quadratic curves, which Stemma does not read right, and lets none be edited', async () => {
+  const { dir, run } = await copied('external/Ext-Regular.ufo', 'Ext.ufo');
+  const glif = (/** @type {string} */ name) => join(dir, 'work/source.ufo/glyphs', name);
+  // The q has a curve of two handles, a gets a contour of handles only, and the others have no such curve.
+  await writeFile(glif('a.glif'), '<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="a" format="2"><advance width="300"/><outline><contour><point x="0" y="0"/><point x="100" y="0"/><point x="100" y="100"/><point x="0" y="100"/></contour></outline></glyph>');
+  const line = (/** @type {string} */ part) => { const l = LINES.find((x) => x.includes(part)); assert.ok(l, part); return l; };
+  assert.equal(run('node stemma/bin/stemma.mjs work/font.stemma --from work/source.ufo -e "check all"').status, 0);
+  assert.deepEqual(run(line('type="qcurve"')).stdout.trim().split('\n').sort(), ['a', 'q']);
+  assert.match(text, /\*\*Propose no edit to the outlines of these glyphs,\*\* not even one that a warning asks for/);
+});
+
+test('what the skill says that Stemma does not read, check or list is so', async () => {
+  assert.match(text, /It takes one with two handles for another curve and one with more for a straight line, draws nothing of a contour that has only handles/);
+  const handles = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ id: `h${i}`, kind: 'handle', x: 100 * (i + 1), y: 100 }));
+  const curve = (/** @type {number} */ n) => /** @type {any} */ ({ id: 'p', closed: false, points: [{ id: 'a', kind: 'node', x: 0, y: 0 }, ...handles(n), { id: 'b', kind: 'node', x: 500, y: 0, ufoType: 'qcurve' }] });
+  assert.deepEqual([2, 3, 4].map((n) => pathToD(curve(n))), ['M0 0C100 100 200 100 500 0', ...Array(2).fill('M0 0C166.67 0 333.33 0 500 0')]);
+  assert.equal(pathToD({ ...curve(0), closed: true, points: handles(4) }), '');
+  assert.match(text, /It does not look at the outlines of in-between layers or of the other variants of a smart part, except that a variant has to fit its part/);
   const bad = { width: 500, anchors: [], components: [], paths: [curve(2)] }, good = { ...bad, paths: [] };
-  const found = (/** @type {any} */ glyph) => checkGlyph({ name: 'x', ...glyph }).length;
-  assert.ok(found({ layers: { a: bad } }) > 0);
-  assert.equal(found({ layers: { a: good }, intermediates: { i: bad }, smartLayers: { a: [bad] } }), 0);
+  const warnings = (/** @type {any} */ glyph) => checkGlyph({ name: 'x', ...glyph }).length;
+  assert.ok(warnings({ layers: { a: bad } }) > 0);
+  assert.equal(warnings({ layers: { a: good }, intermediates: { i: bad }, smartLayers: { a: [bad] } }), 0);
+  // The q of this font has a curve of three handles.
+  assert.match(text, /lists the handles, but not those of a quadratic curve/);
+  const { run } = await copied('export', 'Exp');
+  const count = (/** @type {string} */ glyph) => JSON.parse(/** @type {string} */ (run(`node stemma/bin/stemma.mjs work/other.stemma --json --from work/source -e 'find "${glyph} / Black >> handle"'`.replace('other', glyph)).stdout.trim())).result.count;
+  assert.deepEqual([count('q'), count('O') > 0], [0, true]);
 });
 
 test('the copy takes one font under a plain name, keeps a designspace with its UFOs, and stops at what is not one font or at a folder that is there', async () => {
