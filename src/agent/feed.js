@@ -7,7 +7,7 @@
 export const atEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
 
 /** What unfolds in the feed on a press: a summary, a trace and a long line of one. */
-const UNFOLDS = 'summary, .trace-summary, .trace-line';
+const UNFOLDS = 'summary, .trace-summary, .trace-line.long';
 
 /**
  * onAdded: hears of each element added to the feed, whoever added it.
@@ -44,9 +44,10 @@ export function createFeed({ log, button = null, onPress = () => {}, onAdded = (
   });
   log.addEventListener('scroll', () => {
     if (!shown || !log.clientHeight) return; // a tab that closes or opens is no move of the reader's
+    const was = follows;
     follows = followed();
-    if (!follows) top = log.scrollTop; // while it follows, top stays, so a slow scroll up adds up. A scroll never moves the feed.
     showButton();
+    if (!was || !follows) top = log.scrollTop; // while it follows, top stays, so a slow scroll up adds up. A scroll never moves the feed.
   }, { signal, passive: true });
   // What the reader unfolds stays where they are: it is no news to follow.
   log.addEventListener('click', (e) => {

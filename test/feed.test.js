@@ -93,6 +93,12 @@ test('scrolled back to the end by hand, the button goes, and the feed follows ag
   assert.deepEqual([f.button.hidden, f.log.scrollTop], [true, 900]);
   f.more(100);
   assert.equal(f.log.scrollTop, 1000);
+  const bare = stand(t); // no frame between, and a button that takes no height
+  bare.scroll(400);
+  bare.scroll(900);
+  bare.scroll(600, false);
+  bare.more(100);
+  assert.equal(bare.log.scrollTop, 600);
 });
 
 test('the button that goes gives the feed its height back, and a line that comes at that moment is followed', (t) => {
