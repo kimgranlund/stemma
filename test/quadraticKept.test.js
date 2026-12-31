@@ -3,8 +3,6 @@
 // control. What came out is saved, read again and compared, as the export draws it, with the curve worked out here.
 import { lostQuadratic } from '../src/core/quadratic.js';
 import { runsAsSteps } from '../src/core/runs.js';
-import { createSelectTool } from '../src/canvas/selectTool.js';
-import { createView } from '../src/canvas/view.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
@@ -340,22 +338,22 @@ test('a move that turns a curve by less than rounding does leaves it exactly whe
   edit(sessionWith([{ id: 'p1', closed: true, points: FOOT }]), 'nudgeNodes', { ids: ['n/Light/p1/n1', 'n/Light/p1/h1'], dx: 10, dy: 0 });
 });
 
-test('a key on the canvas that is refused says why on the status line, and changes nothing', () => {
-  globalThis.window ??= /** @type {any} */ (new EventTarget());
-  const s = sessionWith([{ id: 'p1', closed: true, points: FOOT }]), said = [], was = JSON.stringify(s.font.glyphs.n);
-  const tool = createSelectTool({ session: s, view: createView({ zoom: 1, tx: 0, ty: 1000 }), input: new EventTarget(), requestRender() {}, onEmptyClick() {}, clipboard: { copied: null }, onStatus: (m) => { if (m.error) said.push(m.error); } });
-  const press = (key, more = {}) => window.dispatchEvent(Object.assign(new Event('keydown'), { key, code: key, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...more }));
-  try {
-    for (const [id, key, more, op] of [['n1', 'ArrowRight', { shiftKey: true }, 'nudgeNodes'], ['n3', 'Backspace', {}, 'deleteNodes'], ['h1', 'Backspace', {}, 'deleteHandles']]) {
-      said.length = 0;
-      s.canvas.setSelection([id]);
-      press(key, more);
-      assert.equal(said.length, 1, `${key} on ${id}`);
-      assert.match(said[0], new RegExp(`^${op}: s3 is a quadratic curve, which Stemma keeps[^\\n]*$`));
-      assert.equal(JSON.stringify(s.font.glyphs.n), was);
-    }
-    assert.equal(s.state.undoStack.length, 0);
-  } finally { tool.dispose(); }
+test('an operation that puts another drawing in place takes its curve as it is, however near the old one', () => {
+  const s = sessionWith([{ id: 'p1', closed: true, points: FOOT }], { bold: [{ id: 'p1', closed: true, points: FOOT.map((p) => ({ ...p, x: p.x + 0.3 })) }] });
+  const { layer } = registry.get('setLayerFrom').fn(light(s), { from: 'Bold', to: 'Light' }, { font: s.font });
+  assert.deepEqual(layer.paths[0].points.map((p) => p.x), FOOT.map((p) => p.x + 0.3));
+  // So does a move of the whole layer, which names no point.
+  assert.deepEqual(registry.get('transformPoints').fn(light(s), { matrix: [1, 0, 0, 1, 0.3, 0] }).layer.paths[0].points.map((p) => p.x), FOOT.map((p) => p.x + 0.3));
+});
+
+test('changing the type of a node beside a curve goes through where rounding leaves the curve as it was, both ways, and not where it turns', () => {
+  const beside = (type, y) => [N('n1', 0, 0), H('h8', 150, -60), H('h9', 300, y), N('n2', 400, -100, { nodeType: type }), H('h1', 497, -68), H('h2', 600, 200), N('n3', 0, 300, Q)];
+  for (const type of ['corner', 'smooth']) assert.deepEqual(alone(beside(type, -133), 'setNodeType', { ids: ['n2'], type: 'smooth' }, { closed: true }).paths[0].points.slice(3).map(({ x, y }) => [x, y]), beside(type, -133).slice(3).map(({ x, y }) => [x, y]), type);
+  const s = sessionWith([{ id: 'p1', closed: true, points: beside('smooth', -133) }]);
+  for (const type of ['corner', 'smooth', 'corner', 'smooth']) edit(s, 'setNodeType', { ids: ['n2'], type });
+  assert.deepEqual(light(s).paths[0].points.slice(4).map(({ x, y }) => [x, y]), [[497, -68], [600, 200], [0, 300]]);
+  // Two units off the line turns the handle by more than rounding takes back.
+  assert.throws(() => alone(beside('corner', -135), 'setNodeType', { ids: ['n2'], type: 'smooth' }, { closed: true }), /s\d is a quadratic curve/);
 });
 
 test('a refusal says which layer has the curve when it is not the one in view, and names paths only where that helps', () => {

@@ -10,6 +10,7 @@ import { redactOutline, redactText, redactResult, redactValue } from '../src/dia
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, logLine, defaultTitle, MAX_URL } from '../src/diag/report.js';
 import { reportSchema } from '../src/diag/reportSchema.js';
 import { installGlobalCapture } from '../src/diag/hooks.js';
+import { OperationError, QuadraticRefusal } from '../src/core/registry.js';
 import { validate } from '../src/core/schema.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -314,6 +315,19 @@ test('page errors and unhandled rejections are recorded; resource load errors ar
   assert.ok(d.all()[0].stack.length >= 1);
   off();
   assert.deepEqual(Object.keys(handlers), []);
+});
+
+test('an edit refused for a quadratic curve is said, by whatever asked for it, and files no problem', () => {
+  const handlers = {}, said = [], d = createDiagnostics();
+  let quiet = 0;
+  installGlobalCapture(d, { addEventListener: (type, fn) => { handlers[type] = fn; }, removeEventListener() {} }, (message) => said.push(message));
+  const e = (more) => ({ preventDefault() { quiet += 1; }, ...more });
+  handlers.error(e({ message: 'Uncaught', error: new QuadraticRefusal('moveNodes', 's3', { next: 'move the curve too' }) }));
+  handlers.unhandledrejection(e({ reason: new QuadraticRefusal('setTension', 's3') }));
+  assert.deepEqual(said, ['moveNodes: s3 is a quadratic curve, which Stemma keeps as it is and does not edit, so nothing was changed; move the curve too', 'setTension: s3 is a quadratic curve, which Stemma keeps as it is and does not edit, so nothing was changed']);
+  assert.deepEqual([d.all().length, quiet], [0, 2]);
+  handlers.error(e({ message: 'Uncaught', error: new OperationError('moveNodes', ['no point n9']) }));
+  assert.deepEqual([d.all().length, said.length, quiet], [1, 2, 2], 'any other error is a problem still');
 });
 
 test('case 2: the worker pool reports a failed task and a crashed worker, and the other tasks still finish', async () => {

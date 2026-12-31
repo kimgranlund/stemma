@@ -112,6 +112,7 @@ export class QuadraticRefusal extends OperationError {
   /** @param {string} op @param {string} segment @param {{ next?: string, where?: string }} [more] next: what to do instead; where: the layer that has it, when it is not the one in view */
   constructor(op, segment, { next, where } = {}) {
     super(op, [`${segment} is a quadratic curve${where ? ` in ${where}` : ''}, which Stemma keeps as it is and does not edit, so nothing was changed${next ? `; ${next}` : ''}`]);
+    this.name = 'QuadraticRefusal';
     this.segment = segment;
     this.next = next;
   }
@@ -265,8 +266,9 @@ export function createRegistry({ gate } = {}) {
         const ctx = makeCtx(warnings, env, () => (full.args.properties?.paths && !args.paths && layer.paths.some((p) => !firstQuadratic({ paths: [p] })) ? 'name the other paths in paths' : undefined));
         const info = run(draft, args, ctx) ?? {};
         if (full.quadratic !== 'replaces') dropBareMarks(layer, draft);
-        const given = args.ids ?? (args.id ? [args.id] : null), named = full.quadratic === 'moves' && given ? new Set(/** @type {string[]} */ (given)) : null;
-        if (named) settleQuadratics(layer, draft, named);
+        // Under 'moves' a curve with a point the step names may move, and with none named every one may.
+        const moves = full.quadratic === 'moves', given = args.ids ?? (args.id ? [args.id] : null), named = moves && given ? new Set(/** @type {string[]} */ (given)) : null;
+        if (full.quadratic !== 'replaces' && (!moves || named)) settleQuadratics(layer, draft, named);
         const lost = lostQuadratic(layer, draft, full.quadratic, named);
         if (lost && named) throw new QuadraticRefusal(full.name, quadraticName(lost), { next: 'the move would turn its handle, so make the node between them a corner first, or move the curve\'s own points too' });
         if (lost) ctx.keepsQuadratic(quadraticName(lost));

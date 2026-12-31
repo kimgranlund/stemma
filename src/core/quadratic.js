@@ -56,12 +56,12 @@ function keyOf({ points, end }, byId) {
 }
 
 /**
- * Put a curve that a move did not name back where it was, when a smooth or tangent node beside the moved points turned it by less
- * than half a unit: rounding on commit would do the same, and without it the curve would drift.
- * @param {Layer} before @param {Layer} draft changed in place @param {Set<string>} named the points the step names
+ * Put a curve that a step does not mean to move back where it was, when a smooth or tangent node turned it by less than half a
+ * unit: rounding on commit would do the same, and without it the curve would drift.
+ * @param {Layer} before @param {Layer} draft changed in place @param {Set<string> | null} named the points a move names, whose curves may move; null: no curve may
  */
 export function settleQuadratics(before, draft, named) {
-  const curves = quadraticsOf(before).filter((c) => !c.points.some((p) => named.has(p.id)));
+  const curves = quadraticsOf(before).filter((c) => !c.points.some((p) => named?.has(p.id)));
   if (!curves.length) return;
   const now = new Map(draft.paths.flatMap((p) => p.points.map((q) => [q.id, q])));
   const near = (/** @type {Point} */ p) => { const q = now.get(p.id); return !!q && Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) < 0.5; };

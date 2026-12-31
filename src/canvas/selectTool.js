@@ -186,7 +186,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
     if (hit.kind === 'segment') {
       if (e.altKey && hit.segType === 'line') {
-        commitOrSay([{ op: 'lineToCurve', args: { segment: hit.id } }], 'Line to curve');
+        session.canvas.commitSteps([{ op: 'lineToCurve', args: { segment: hit.id } }], 'Line to curve');
         return;
       }
       const ids = hit.nodes;
@@ -317,13 +317,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     if (hit.kind === 'node') {
       const type = e.shiftKey ? 'g2' : 'toggle';
-      commitOrSay([{ op: 'setNodeType', args: { ids: [hit.id], type } }], e.shiftKey ? 'Make super-smooth' : 'Toggle smooth');
+      session.canvas.commitSteps([{ op: 'setNodeType', args: { ids: [hit.id], type } }], e.shiftKey ? 'Make super-smooth' : 'Toggle smooth');
     }
-  }
-
-  /** Commit a key's or a click's steps, or say on the status line why they were refused. @param {{ op: string, args: Record<string, unknown> }[]} steps @param {string} label */
-  function commitOrSay(steps, label) {
-    try { session.canvas.commitSteps(steps, label); } catch (err) { onStatus?.({ error: brief(/** @type {Error} */ (err).message) }); }
   }
 
   function nudge(dx, dy, keepCurvature) {
@@ -351,7 +346,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const steps = anchors.map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } }));
       const points = selectedPoints();
       if (points.length) steps.push({ op: 'nudgeNodes', args: { ids: points, dx, dy } });
-      commitOrSay(steps, 'Nudge');
+      session.canvas.commitSteps(steps, 'Nudge');
       return;
     }
     const ids = selectedPoints();
@@ -359,7 +354,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const step = keepCurvature
       ? { op: 'nudgeNodes', args: { ids, dx, dy, preserveCurvature: true } }
       : { op: 'nudgeNodes', args: { ids, dx, dy } };
-    commitOrSay([step], 'Nudge');
+    session.canvas.commitSteps([step], 'Nudge');
   }
 
   function onKeyDown(e) {
@@ -442,15 +437,15 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         onStatus?.({ warnings: r.warnings });
         return;
       }
-      case 'correctDirection': e.preventDefault(); commitOrSay([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
-      case 'tidyPaths': e.preventDefault(); commitOrSay([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
+      case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
+      case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
         // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well, nor by the
         // same press held down, which changes the type no second time.
         if (ids.length) e.preventDefault();
-        if (ids.length && !e.repeat) { commitOrSay([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
+        if (ids.length && !e.repeat) { session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
         return;
       }
       case 'delete': if (sel().size) { e.preventDefault(); deleteSelected(k.breakPath, k.handlesOnly); } return;
@@ -476,9 +471,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
     const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
-    if (breakPath && nodes.length === 1) commitOrSay([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
-    else if (handles.length && (handlesOnly || !nodes.length)) commitOrSay([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
-    else if (nodes.length) commitOrSay([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
+    if (breakPath && nodes.length === 1) session.canvas.commitSteps([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
+    else if (handles.length && (handlesOnly || !nodes.length)) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
+    else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
   }
 
   /**
@@ -606,7 +601,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function balanceSelected() {
     const segs = selectedCurveSegments();
     if (!segs.length) { onStatus?.({ error: 'Balance handles: select a curve, or both nodes of one' }); return; }
-    commitOrSay([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
+    session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
   }
 
   /** The canvas actions ⌘K lists, by id (src/ui/cmdk.js CANVAS_ACTIONS). @param {string} id */
