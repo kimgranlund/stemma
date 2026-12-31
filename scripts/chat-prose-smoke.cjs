@@ -136,7 +136,7 @@ async function reading(browser, check) {
   await page.waitForTimeout(100);
   check((await place()).left < 2, `a line that a press brings is followed: ${JSON.stringify(await place())}`);
   // What the reader opens at the end of the feed stays where they are.
-  await newest.click();
+  await toEnd();
   await log.evaluate((el) => { const d = document.createElement('details'); d.innerHTML = '<summary>More</summary><div style="height: 900px"></div>'; el.append(d); });
   await page.waitForTimeout(100);
   const before = await place();
