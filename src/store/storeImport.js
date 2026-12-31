@@ -4,7 +4,7 @@
 
 import { createMemoryFS, eachFile } from './fs.js';
 import { placesInProject, settlePlaces } from './places.js';
-import { loadProject, saveProject, findProjectRoot, findSources, savedState } from './project.js';
+import { loadProject, saveProject, findProjectRoot, findSources, savedState, checkJournals } from './project.js';
 import { unzipTree } from './zip.js';
 import { takesName, freeName, countOriginals } from './originals.js';
 import { finishEmptied, joinOriginals, originalsIn } from './originalsJoin.js';
@@ -26,6 +26,17 @@ const isOpenedFrom = (/** @type {string} */ p) => p === OPENED_FROM || p.endsWit
  * exists and trash.
  * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string, then?: () => Promise<void>) => Promise<void> }} parts
  */
+/** Whether an id has the form Stemma gives a project. The browser keeps a project in a folder of that name. @param {unknown} id */
+export const isProjectId = (id) => typeof id === 'string' && /^[0-9A-Z]{26}$/.test(id);
+
+/**
+ * A font opened from a project folder carries that folder's name as its id, whatever its stemma.json says: a save goes
+ * to the folder of the id, and a file may name another project's (#1322). @param {{ project?: { manifest?: { id?: string } | null } | null }} font @param {string} id
+ */
+export function ownFolder(font, id) {
+  if (font.project?.manifest && font.project.manifest.id !== id) font.project.manifest = { ...font.project.manifest, id };
+}
+
 /** A save token, or one a save left part way was still writing. */
 const isToken = (/** @type {string} */ p) => /(^|\/)cache\/saved\.json(\.stemma-tmp)?$/.test(p);
 
@@ -146,7 +157,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         tree = new Map([...tree].map(([p, d]) => [join(dir, p), d]));
         root = dir;
       }
-      let id = manifest?.id && /^[0-9A-Z]{26}$/.test(manifest.id) ? manifest.id : ulid();
+      await checkJournals(createMemoryFS(tree, { copies: false })); // before the copy here goes to the trash
+      const id = isProjectId(manifest?.id) ? manifest.id : ulid();
       const nameTaken = freeOriginals(tree, root, linked);
       if (nameTaken) tree = nameTaken.tree;
       // The copy here before goes to the trash, and what it kept in originals/ comes along (docs/design/originals.md): the
@@ -169,6 +181,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
         : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
       const { font, report, unknownWords, skills } = read;
+      ownFolder(font, id);
       if (nameTaken) report.problems.push(nameTaken.note);
       if (cameBack) report.cameBack = cameBack;
       const left = /** @type {import('./originalsJoin.js').Emptied | null} */ (emptied);

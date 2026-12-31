@@ -52,7 +52,7 @@ export function layerToD(layer) {
  */
 export function layerToSVG(layer, { metrics, pad = 50, fill = '#111', desc = '' } = {}) {
   const top = (metrics?.ascender ?? 800) + pad, bottom = (metrics?.descender ?? -200) - pad;
-  const w = layer.width + 2 * pad, h = top - bottom;
+  const w = Number(layer.width) + 2 * pad, h = top - bottom;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-top} ${w} ${h}" width="${w / 2}" height="${h / 2}">${desc ? `<desc>${escapeHtml(desc)}</desc>` : ''}` +
     `<path transform="scale(1,-1)" fill="${fill}" fill-rule="nonzero" d="${layerToD(layer)}"/></svg>`;
 }

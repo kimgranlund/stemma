@@ -8,6 +8,7 @@
 
 import { glyphNamed } from './model.js';
 import { atCounters } from './compose.js';
+import { oddNumberIn, oddNumberInMaster } from './glyphNumbers.js';
 import { glyphAsSaved, glyphFromSaved } from './idEpoch.js';
 import { PROJECT_FIELDS, applyFields, fieldHash } from './projectFields.js';
 
@@ -70,6 +71,8 @@ export function checkProposedOn(on) {
     for (const l of [...Object.values(g.layers), ...Object.values(g.intermediates ?? {}), ...Object.values(g.smartLayers ?? {}).flat()]) {
       if (!isObject(l) || !Array.isArray(l.paths) || l.paths.some((/** @type {any} */ q) => !isObject(q) || !Object.values(q).some(Array.isArray))) bad(`a layer of ${g.name} has no paths that can be read`);
     }
+    const odd = oddNumberIn(g);
+    if (odd) bad(`the glyph ${g.name}: ${odd}`);
   }
   for (const k of ['args', 'names']) for (const [name, id] of Object.entries(on[k])) if (typeof id !== 'string') bad(`${name} has no id in ${k}`);
   // One glyph has one id and one name, else a step would land on another glyph than the one it names.
@@ -86,6 +89,7 @@ export function checkProposedOn(on) {
   }
   if ((on.masters === undefined) !== (on.fields === undefined)) bad('it has only one of masters and fields');
   if (on.masters?.some((/** @type {any} */ m) => typeof m.name !== 'string' || !isObject(m.metrics))) bad('a master has no name or no metrics');
+  for (const m of on.masters ?? []) { const odd = oddNumberInMaster(m); if (odd) bad(`the master ${m.name}: ${odd}`); }
   if (on.fields !== undefined) {
     if (!isObject(on.fields)) bad('fields is not an object');
     const odd = Object.keys(on.fields).find((k) => !Object.hasOwn(PROJECT_FIELDS, k));

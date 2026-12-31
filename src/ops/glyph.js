@@ -4,6 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
+import { oddNumberIn } from '../core/glyphNumbers.js';
 import { listOf, ownIn, makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
@@ -344,6 +345,7 @@ export function register(registry) {
     run(font, { glyphs, order, over, notes = [] }, ctx) {
       const other = over && intermediatesChanged(font, over);
       if (other) return ctx.fail(`${other}. Restore the checkpoint again`);
+      for (const [name, g] of Object.entries(glyphs)) { const odd = g && oddNumberIn(g); if (odd) return ctx.fail(`${name}: ${odd}, so nothing was put back`); }
       for (const note of notes) ctx.warn('notInCheckpoint', note);
       const entries = new Map((font.designspace?.intermediates ?? []).map((/** @type {any} */ im) => [im.id, im]));
       const homeless = /** @type {Record<string, string[]>} */ ({}), masterless = /** @type {Record<string, string[]>} */ ({});

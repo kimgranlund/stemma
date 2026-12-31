@@ -166,7 +166,7 @@ export function renderFrame(stage, st) {
 
   // #metrics and #context change only with the glyph, master or width, not during a drag.
   const m = st.metrics ?? {};
-  const w = layer.width;
+  const w = Number(layer.width); // a saved proposal brings whole layers, whose numbers nothing has checked: only a number reaches the markup (#1322)
   // Labels and linked marks (the Masters scene) keep their screen size, so they redraw with the zoom.
   const sized = (st.labels?.length || st.marks?.length || st.guides?.length) ? `|${z}` : '';
   const span = st.span ?? [-2000, w + 2000];
@@ -187,7 +187,7 @@ export function renderFrame(stage, st) {
     // Each entry: { layer, offset, dy?, cls? }. cls "solid" draws a glyph of the text line at full ink; "cloud" a mark on a selected anchor.
     const px = (n) => f1(n / z);
     g.context.innerHTML = (st.context ?? [])
-      .map(({ layer: l, offset, dy, cls }) => `<path class="context${cls ? ` ${cls}` : ''}" transform="translate(${offset} ${dy ?? 0})" d="${l.paths.map(pathToD).join('')}"/>`).join('') +
+      .map(({ layer: l, offset, dy, cls }) => `<path class="context${cls ? ` ${cls}` : ''}" transform="translate(${Number(offset)} ${Number(dy ?? 0)})" d="${l.paths.map(pathToD).join('')}"/>`).join('') +
       // Linked marks: the selected points' twins in the other masters, as rings of a constant screen size.
       (st.marks ?? []).map((k) => `<circle class="linked-mark" cx="${f1(k.x)}" cy="${f1(k.y)}" r="${px(5)}" vector-effect="non-scaling-stroke"/>`).join('') +
       // Labels under the baseline (the Masters scene's master names), flipped upright.
@@ -320,7 +320,7 @@ export function renderFrame(stage, st) {
     for (const h of hits) {
       const p = local(h.x, h.y);
       sl.push(h.place === 'outside'
-        ? `<circle class="zone-miss" cx="${f1(p.x)}" cy="${f1(p.y)}" r="9"><title>${h.id} is ${h.off} ${(h.y - h.line) * Math.sign(h.zone) > 0 ? 'past the edge of' : 'on the other side of the line from'} the ${h.metric} zone</title></circle>`
+        ? `<circle class="zone-miss" cx="${f1(p.x)}" cy="${f1(p.y)}" r="9"><title>${escapeHtml(h.id)} is ${h.off} ${(h.y - h.line) * Math.sign(h.zone) > 0 ? 'past the edge of' : 'on the other side of the line from'} the ${h.metric} zone</title></circle>`
         : `<circle class="zone-in" cx="${f1(p.x)}" cy="${f1(p.y)}" r="2.5"/>`);
     }
   }
@@ -339,7 +339,7 @@ export function renderFrame(stage, st) {
   // Agent annotations: numbered marks at the points an open question asks about.
   for (const m of st.notes ?? []) {
     const s = local(m.x, m.y);
-    al.push(`<g class="note-mark" data-question="${m.question}"><circle cx="${f1(s.x + 12)}" cy="${f1(s.y - 12)}" r="8"/><text x="${f1(s.x + 12)}" y="${f1(s.y - 12)}" dy="0.35em">${m.n}</text></g>`);
+    al.push(`<g class="note-mark" data-question="${escapeHtml(m.question)}"><circle cx="${f1(s.x + 12)}" cy="${f1(s.y - 12)}" r="8"/><text x="${f1(s.x + 12)}" y="${f1(s.y - 12)}" dy="0.35em">${m.n}</text></g>`);
   }
   setHTML(stage, 'agent', al.join(''));
   return performance.now() - t0;

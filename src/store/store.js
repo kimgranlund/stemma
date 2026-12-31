@@ -26,7 +26,7 @@ import { loadProject, saveProject, exportTree, findProjectRoot, cutSaveRoot, man
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
-import { createImporter } from './storeImport.js';
+import { createImporter, isProjectId, ownFolder } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
 import { joinOnly, syncToLinked, LINKED_STATE } from './storeLinked.js';
 import { finishEmptied, waitingIn } from './originalsJoin.js';
@@ -170,6 +170,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     });
   }
 
+  /** Whether an id that is not in Stemma's form names a project that an earlier version kept under it. @param {unknown} id */
+  const isOlderProject = async (id) => typeof id === 'string' && /^\w[\w .-]*$/.test(id) && id !== 'trash' && exists(id);
+
   /** Whether a project folder has no stemma.json, not even one that a save cut short was putting in place. @param {string} id @param {string[]} paths its files */
   const noProject = async (id, paths) => findProjectRoot(paths) == null && (await cutSaveRoot(projectFS(id), paths)) == null;
 
@@ -289,7 +292,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         font = { ...font, glyphs };
       }
       let id = font.project?.manifest?.id;
-      if (!id) {
+      // An id is a folder's name. One in another form is kept only where that very project is here; else the font gets a new one, as with none.
+      if (!isProjectId(id) && !(await isOlderProject(id))) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
@@ -354,6 +358,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         return loaded;
       });
       if (emptied) r.report.emptied = emptied;
+      ownFolder(r.font, projectId);
       markOpening(projectId, r.font, known.token);
       return { projectId, ...r, base: keep(projectId, r.font, known) };
     },
@@ -393,7 +398,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * Deleting the opened font whose copy is still failing stops the retries: its files go with it.
      */
     async remove({ projectId, permanently = false }) {
-      if (!/^[0-9A-Z]{26}$/.test(String(projectId))) throw new Error(`remove: ${projectId} is not a project id`);
+      if (!isProjectId(projectId) && !(await isOlderProject(projectId))) throw new Error(`remove: ${projectId} is not a project id`);
       importer.dropUnwritten(projectId);
       if (held?.id === projectId) held = null;
       opens.delete(projectId);

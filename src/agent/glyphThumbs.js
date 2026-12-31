@@ -107,7 +107,7 @@ function thumbSvg(layer, metrics = {}, marks = []) {
   const top = (metrics.ascender ?? 800) + 40, bottom = (metrics.descender ?? -200) - 40;
   const pad = 40, w = Math.max(layer.width ?? 0, 1) + 2 * pad;
   const r = Math.round((top - bottom) / 16);
-  const dots = marks.map((m) => `<circle class="glyph-thumb-mark" cx="${m.x}" cy="${-m.y}" r="${r}" vector-effect="non-scaling-stroke"/>`).join('');
+  const dots = marks.map((m) => `<circle class="glyph-thumb-mark" cx="${Number(m.x)}" cy="${-m.y}" r="${r}" vector-effect="non-scaling-stroke"/>`).join('');
   return `<svg class="glyph-thumb" viewBox="${-pad} ${-top} ${w} ${top - bottom}" aria-hidden="true"><path transform="scale(1 -1)" d="${layerToD(layer)}"/>${dots}</svg>`;
 }
 

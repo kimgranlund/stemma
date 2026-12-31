@@ -475,7 +475,7 @@ test('a reorder is told and kept from being undone whatever else its step did; a
     const p = held ? agent(() => s.tools.edit(steps, { why: 'Held', propose: true })).proposal : null;
     s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }], { why: 'Name' });
     s.unseen.tell();
-    run(s, ['vee', 'n', 'o'], { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+    run(s, ['vee', 'n', 'o'], { o: { ...s.font.glyphs.o, unicodes: [0xF8] } }, { why: 'Sort' });
     try { agent(() => (p ? s.tools.commit(p) : s.tools.edit(steps, { why: 'Chat', propose: false }))); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
   };
   assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), null, 'a proposal to change a width moves no glyph, whatever was sorted or renamed since');
@@ -485,14 +485,14 @@ test('a reorder is told and kept from being undone whatever else its step did; a
   for (const steps of [1, 2]) {
     const s = fresh();
     s.unseen.begin();
-    const sort = { op: 'restoreGlyphs', args: { glyphs: { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, order: ['v', 'n', 'o'] } }, name = { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } };
+    const sort = { op: 'restoreGlyphs', args: { glyphs: { o: { ...s.font.glyphs.o, unicodes: [0xF8] } }, order: ['v', 'n', 'o'] } }, name = { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } };
     for (const edit of steps === 1 ? [[sort, name]] : [[sort], [name]]) s.tools.edit(edit, { why: 'Sort' });
     assert.deepEqual(Object.keys(s.font.glyphs), ['vee', 'n', 'o']);
-    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'vee'], { n: { ...s.font.glyphs.n, unicodes: ['00F1'] } }, { why: 'Chat' }), { turn: 1 }), order, `renamed in ${steps}`);
+    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'vee'], { n: { ...s.font.glyphs.n, unicodes: [0xF1] } }, { why: 'Chat' }), { turn: 1 }), order, `renamed in ${steps}`);
   }
   const d = fresh();
   d.unseen.begin();
-  run(d, ['v', 'n', 'o'], { o: { ...d.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+  run(d, ['v', 'n', 'o'], { o: { ...d.font.glyphs.o, unicodes: [0xF8] } }, { why: 'Sort' });
   d.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'v' } }], { why: 'Drop' });
   assert.match(d.unseen.tell() ?? '', order);
   // Moved and moved back, with a glyph added between, is no change of order.

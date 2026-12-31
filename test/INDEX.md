@@ -146,6 +146,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `manyGlyphs.test.js` | A font with 65,535 glyphs opens, saves and reloads on a small stack (issue #481). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
+| `markupText.test.js` | What a file says is text in the page, never markup (#1322). |
 | `masterIds.test.js` | A master whose id is a word every JavaScript object has, which versions to 0.4.1 gave one called constructor (#1277): it gets another as its file is read, and what the project … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/agent/session.js`. |
@@ -171,6 +172,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
 | `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
+| `pathsStayInside.test.js` | A project's files name others by path (the save journal) and the project by its id, which is a folder's name in the browser's storage. |
 | `phraseSuite.test.js` | Sealed numeral phrases (#819). |
 | `pictureLine.test.js` | The `picture` line (src/agent/pictureTools.js): a glyph large, and a glyph or a word at a small size with each pixel enlarged. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |

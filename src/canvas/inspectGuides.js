@@ -77,7 +77,7 @@ export function inspectGuides(report, { inspect, master, entries, width, metrics
  */
 function segmentD(sg, dx) {
   const [a, ...rest] = sg.points;
-  const xy = (q) => `${q.x + dx} ${q.y}`;
+  const xy = (q) => `${Number(q.x + dx)} ${Number(q.y)}`; // written as markup, so nothing but numbers
   if (sg.type === 'line') return `M${xy(a)}L${xy(rest[0])}`;
   if (sg.type === 'cubic') return `M${xy(a)}C${rest.map(xy).join(' ')}`;
   const handles = rest.slice(0, -1), end = rest[rest.length - 1];

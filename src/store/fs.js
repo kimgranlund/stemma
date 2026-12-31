@@ -247,20 +247,25 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
   return fs;
 }
 
-/** A view of an fs rooted at a sub-folder. */
+/** A view of an fs rooted at a sub-folder. A path that leaves it is refused: a project's own files name paths, and beside its folder are the other projects. */
 export function subFS(fs, base) {
   const b = normalize(base);
-  const at = (p) => normalize(`${b}/${p}`);
+  if (b !== base || b.startsWith('..')) throw new Error(`${base} is not the name of a folder in the browser's storage.`);
+  const at = (p) => {
+    const path = normalize(`${b}/${p}`);
+    if (path !== b && !path.startsWith(`${b}/`)) throw new Error(`${p} leads out of its folder in the browser's storage, so Stemma neither reads nor writes it. No file of Stemma's names such a path: ask whoever made this one for a new copy`);
+    return path;
+  };
   const strip = (p) => p.slice(b.length + 1);
   return {
     async list(prefix = '') { return (await fs.list(at(prefix))).map(strip); },
-    children: (p = '') => fs.children(at(p)),
-    read: (p) => fs.read(at(p)),
-    stamp: (p) => fs.stamp(at(p)),
-    write: (p, d) => fs.write(at(p), d),
-    remove: (p) => fs.remove(at(p)),
-    removeTree: (p) => fs.removeTree(at(p)),
-    rename: (a, c) => fs.rename(at(a), at(c)),
+    children: async (p = '') => fs.children(at(p)),
+    read: async (p) => fs.read(at(p)),
+    stamp: async (p) => fs.stamp(at(p)),
+    write: async (p, d) => fs.write(at(p), d),
+    remove: async (p) => fs.remove(at(p)),
+    removeTree: async (p) => fs.removeTree(at(p)),
+    rename: async (a, c) => fs.rename(at(a), at(c)),
   };
 }
 

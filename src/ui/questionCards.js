@@ -120,7 +120,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     else {
       const m = session.font.masters.find((x) => x.id === masterOfTarget(q.master))?.metrics ?? {};
       const top = (m.ascender ?? 800) + 40, bottom = (m.descender ?? -200) - 40;
-      box = `-40 ${-top} ${layer.width + 80} ${top - bottom}`;
+      box = `-40 ${-top} ${Number(layer.width) + 80} ${top - bottom}`;
     }
     return `<svg class="variant-thumb" viewBox="${box}" aria-hidden="true"><path transform="scale(1 -1)" d="${layerToD(layer)}"/></svg>`;
   }

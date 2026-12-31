@@ -19,7 +19,7 @@
     "digest.js",
     "editPlace.js",
     "expr.js",
-    "geometry.js",
+    "geometry.js", "glyphNumbers.js",
     "glyphProperties.js",
     "html.js",
     "idEpoch.js",

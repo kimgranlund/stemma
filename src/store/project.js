@@ -111,7 +111,7 @@ export function savedState() {
 
 /** The folder holding stemma.json (the shallowest one), or null. @param {string[]} paths @returns {string | null} */
 export function findProjectRoot(paths) {
-  const hits = paths.filter((p) => basename(p) === 'stemma.json').sort((a, b) => a.split('/').length - b.split('/').length);
+  const hits = paths.filter((p) => basename(p) === 'stemma.json').sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1)); // of two, the same one whatever order the files come in
   return hits.length ? dirname(hits[0]) : null;
 }
 
@@ -695,6 +695,21 @@ export async function manifestText(fs, root) {
   return toText((await fs.read(path)) ?? (await fs.read(path + TMP)));
 }
 
+/** Refuse a journal that names a path outside the project, before anything is moved. No save of Stemma's writes one; a file made by hand can (#1322). @param {string} journal @param {{ files?: string[], remove?: string[] }} begin */
+function journalStaysInside(journal, begin) {
+  const away = [...(begin.files ?? []), ...(begin.remove ?? [])].find((p) => normalize(String(p)).split('/')[0] === '..');
+  if (away !== undefined) throw new Error(`${journal} is a note of a save that was cut short, and it names ${away}, which is outside the project. The project was not opened, and nothing was changed. Stemma never writes such a note: ask whoever gave you the project for a new copy`);
+}
+
+/** The same check for files that are not written yet: every journal among them, since the open finds the project's folder anew. @param {ProjectFS} fs */
+export async function checkJournals(fs) {
+  for (const p of await fs.list()) {
+    if (p !== JOURNAL && !p.endsWith(`/${JOURNAL}`)) continue;
+    const begin = (await readJournal(fs, p.slice(0, -JOURNAL.length)))?.begin;
+    if (begin) journalStaysInside(p, begin);
+  }
+}
+
 /** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. @param {ProjectFS} fs @param {string} root */
 export async function recoverJournal(fs, root) {
   const journal = join(root, JOURNAL);
@@ -702,6 +717,7 @@ export async function recoverJournal(fs, root) {
   if (!left) return null;
   const { begin, ready } = left;
   if (!begin) { await fs.remove(journal); return null; }
+  journalStaysInside(journal, begin);
   for (const p of begin.files ?? []) {
     const tmp = await fs.read(p + TMP);
     if (tmp == null) continue;
