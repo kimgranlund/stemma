@@ -84,7 +84,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const open = new Set();
     // In the order they were made, edits and exports together, which is the order of their numbers. Read again for each,
     // since one can be made or closed while the record of another is awaited.
-    const seen = new Set(), next = () => [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)]
+    /** @type {Set<{ id: string, fileId: string }>} */
+    const seen = new Set();
+    const next = () => [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)]
       .filter((p) => !seen.has(p)).sort((a, b) => a.id.slice(2) - b.id.slice(2))[0];
     for (let p = next(); p; p = next()) {
       seen.add(p);
@@ -97,6 +99,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
         ? JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n'
         : proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
+    // One closed since it was written goes with this save, which takes the font after this (fileSave.js), so an edit accepted meanwhile is in it.
+    for (const p of seen) if (!session.state.proposals.has(p.id) && !session.state.exports.has(p.id)) { open.delete(p.fileId); delete extra.extraFiles[proposalPath(p.fileId)]; }
     // Only files of proposals this session closed are removed; one that failed to open stays on disk.
     for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
     for (const id of open) knownProposalFiles.add(id);

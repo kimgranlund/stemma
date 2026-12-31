@@ -99,21 +99,25 @@ test('a held picture of the app and a held skill are not saved with the others',
 
 test('proposals made or closed while a save writes the others', async () => {
   const fs = createMemoryFS(), a = on(fs, () => NOW);
+  await a.hold('glyphs');
   for (const why of ['1', '2', '3', '4']) a.edit(why);
   await a.files.save();
-  const [first, , third] = [...a.session.state.proposals.values()];
+  const [first, , third] = [...a.session.state.proposals.values()], [held] = [...a.session.state.exports.values()];
   /** @type {any} */
   const extra = { extraFiles: {}, removeFiles: [] };
   const writing = (async () => { for (const hook of a.files.hooks.beforeSave) await hook(extra); })();
-  // The record of the first is awaited now.
-  assert.ok(first.fileId);
+  // The export is written, and the record of the first edit is awaited now.
+  assert.equal(Object.keys(extra.extraFiles).filter((p) => p.startsWith('proposals/')).length, 1);
   a.edit('5');
   await a.hold('ufo');
   a.edit('7');
   a.session.tools.commit(third.id, { reject: true });
+  a.session.tools.commit(held.id, { reject: true });
+  // The first edit's own record is awaited: accepted, it is in the font that the save takes after this.
+  a.session.tools.commit(first.id, { by: 'person' });
   await writing;
   const files = Object.entries(extra.extraFiles).filter(([p]) => p.startsWith('proposals/')).sort();
-  assert.deepEqual(files.map(([, text]) => JSON.parse(text)).map((r) => r.format ?? r.why), ['1', '2', '4', '5', 'ufo', '7']);
+  assert.deepEqual(files.map(([, text]) => JSON.parse(text)).map((r) => r.format ?? r.why), ['2', '4', '5', 'ufo', '7']);
   for (const [path, text] of files) assert.equal(path, `proposals/${JSON.parse(text).id}.json`);
-  assert.deepEqual(extra.removeFiles.filter((/** @type {string} */ p) => p.startsWith('proposals/')), [`proposals/${third.fileId}.json`]);
+  assert.deepEqual(extra.removeFiles.filter((/** @type {string} */ p) => p.startsWith('proposals/')), [held, first, third].map((p) => `proposals/${p.fileId}.json`));
 });
