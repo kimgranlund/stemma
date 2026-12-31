@@ -66,7 +66,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   // person deletes the project, so another tab's freeStorage() never takes a copy that is still coming.
   let copying = null;
   let unwritten = null; // { id, copy, release } of a copy that failed
-  async function writeProject(id, entries) {
+  /** @param {string} id @param {[string, unknown][]} entries @param {(() => void) | null} [held] lets go of the project's lock, when the caller took it with hold(); this lets it go from here on */
+  async function writeProject(id, entries, held = null) {
     const fs = projectFS(id);
     const isManifest = (p) => basename(p) === 'stemma.json';
     const put = async ([p, d]) => fs.write(p, typeof d === 'function' ? await d() : d);
@@ -74,8 +75,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       await eachFile(entries.filter(([p]) => !isManifest(p)), put);
       await eachFile(entries.filter(([p]) => isManifest(p)), put);
     };
-    if (!deferCopy) return holding(id, copy);
-    const release = await hold(id);
+    const release = held ?? await hold(id);
+    if (!deferCopy) { try { await copy(); } finally { release(); } return; }
     copying = copy().then(release, (err) => {
       unwritten = { id, copy, release };
       throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, delete projects you no longer need or free storage (the storage command, or Free storage under Open… in the Stemma menu), then save.`);
@@ -174,30 +175,35 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         tree = new Map([...tree].map(([p, d]) => [join(dir, p), d]));
         root = dir;
       }
-      await checkJournals(createMemoryFS(tree, { copies: false })); // before the copy here goes to the trash
+      await checkJournals(createMemoryFS(tree, { copies: false })); // also of a folder beside the project
       const id = isProjectId(manifest?.id) ? manifest.id : ulid();
       const nameTaken = freeOriginals(tree, root, linked);
       if (nameTaken) tree = nameTaken.tree;
-      // The copy here before goes to the trash, and what it kept in originals/ comes along (docs/design/originals.md): the
-      // folder may have lost its own. An import that stopped after that left them there, so every copy of this project in the trash is asked.
-      const before = new Set(await rootFS.children('trash'));
+      // Read from the bytes in memory before anything here moves, so a file that does not open leaves the project here as it
+      // is. The journal of a save that was cut short is finished there too (issues #190, #1349).
+      const mem = createMemoryFS(tree);
+      const { font, report: read, unknownWords, skills } = await loadProject(mem);
+      /** @type {typeof read & { cameBack?: number, cameOver?: { files: number, from: string | null, goesThere: boolean }, emptied?: import('./originalsJoin.js').Emptied & { goesThere: boolean } }} */
+      const report = read;
+      tree = mem.files;
+      // One hold of the project's lock, from the look whether it is here to the last file written: a save of another tab waits,
+      // and then lands on the new files. Let go between the two, it would be written over, in neither the project nor the trash (#1349).
+      const release = await hold(id);
       let cameBack = 0;
       /** @type {{ files: number, from: string | null } | null} */
       let cameOver = null;
       /** @type {import('./originalsJoin.js').Emptied | null} */
       let emptied = null;
-      const takeOver = async () => { ({ tree, cameBack, cameOver, emptied } = await withOriginals(tree, root, id, before)); };
-      await (await exists(id) ? holding(id, () => trash(id, takeOver)) : holding('trash', takeOver));
-      // Two folders with one project id share what they kept, and the next open says whose it was (#993).
-      if (place) tree.set(join(root, OPENED_FROM), toBytes(JSON.stringify({ name: place })));
-      // Read from the bytes in memory, not back from the file system, unless a save was cut short
-      // and the journal must be finished there (issue #190): then written and opened under one hold
-      // of the folder's lock, so no other tab saves between the files and their recovery.
-      const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
-      const read = journal
-        ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
-        : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
-      const { font, report, unknownWords, skills } = read;
+      try {
+        // The copy here before goes to the trash, and what it kept in originals/ comes along (docs/design/originals.md): the
+        // folder may have lost its own. An import that stopped after that left them there, so every copy of this project in the trash is asked.
+        const before = new Set(await rootFS.children('trash'));
+        const takeOver = async () => { ({ tree, cameBack, cameOver, emptied } = await withOriginals(tree, root, id, before)); };
+        await (await exists(id) ? trash(id, takeOver) : holding('trash', takeOver));
+        // Two folders with one project id share what they kept, and the next open says whose it was (#993).
+        if (place) tree.set(join(root, OPENED_FROM), toBytes(JSON.stringify({ name: place })));
+      } catch (err) { release(); throw err; }
+      await writeProject(id, [...tree], release);
       ownFolder(font, id);
       if (nameTaken) report.problems.push(nameTaken.note);
       if (cameBack) report.cameBack = cameBack;
