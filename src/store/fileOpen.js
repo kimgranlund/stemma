@@ -43,28 +43,35 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     requireLatest(ticket);
     if (taken) throw new Error(`save --as: a project called ${name} is already saved here (${taken.id}); pick another name, or open that one`);
     const from = projectId();
-    ensureGlyphIds(session.font);
-    // The copy keeps the source file names the original uses, so its sources folder holds one set:
-    // a font never reloaded from disk has no file names yet and would get new ones from the new family.
-    const { designspace, ufoDirs } = writeSources(session.font, '');
-    // Its folders are in the copy too; a master not saved yet has none.
-    const own = Object.fromEntries(session.font.masters.filter((/** @type {any} */ m) => ownUfoDir(session.font, m)).map((/** @type {any} */ m) => { const dir = /** @type {string} */ (ufoDirs.get(m.id)); return [m.id, { [dir.toLowerCase()]: dir }]; }));
-    const pinned = {
-      ...session.font,
-      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id), ...(m.ufo?.copyFrom ? { copyFrom: donorDir(session.font, m, ufoDirs) } : {}) } })),
-      designspace: { ...(session.font.designspace ?? {}), file: designspace },
+    /** The copy's font, made of the session's as it is now. */
+    const build = () => {
+      ensureGlyphIds(session.font);
+      // The copy keeps the source file names the original uses, so its sources folder holds one set:
+      // a font never reloaded from disk has no file names yet and would get new ones from the new family.
+      const { designspace, ufoDirs } = writeSources(session.font, '');
+      // Its folders are in the copy too; a master not saved yet has none.
+      const own = Object.fromEntries(session.font.masters.filter((/** @type {any} */ m) => ownUfoDir(session.font, m)).map((/** @type {any} */ m) => { const dir = /** @type {string} */ (ufoDirs.get(m.id)); return [m.id, { [dir.toLowerCase()]: dir }]; }));
+      const pinned = {
+        ...session.font,
+        masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id), ...(m.ufo?.copyFrom ? { copyFrom: donorDir(session.font, m, ufoDirs) } : {}) } })),
+        designspace: { ...(session.font.designspace ?? {}), file: designspace },
+      };
+      // The rename runs on the copy only, outside the undo history and never as a proposal.
+      const font = runStepsOnFont(session.registry, pinned, defaultMasterOf(pinned).id, [{ op: 'setFamilyName', args: { familyName: name } }]).font;
+      return { of: session.font, own, font };
     };
-    // The rename runs on the copy only, outside the undo history and never as a proposal.
-    const renamed = runStepsOnFont(session.registry, pinned, defaultMasterOf(pinned).id, [{ op: 'setFamilyName', args: { familyName: name } }]).font;
-    const pending = pendingHistory();
+    let made = build(); // before anything is written, so a name that is refused leaves nothing behind
+    const { own } = made; // the folders that the copy starts with
     let copy = null;
     try {
       if (from) copy = await store.copy({ projectId: from, familyName: name, now: now() });
       requireLatest(ticket);
-      const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest, ufoDirs: own } : null };
       const extra = { extraFiles: {}, removeFiles: [], newProject: true };
       for (const fn of hooks.beforeSave) await fn(extra);
       requireLatest(ticket);
+      // A proposal accepted meanwhile is no longer among the files, so the copy takes the edit (savedProposals.js).
+      if (made.of !== session.font) made = build();
+      const font = { ...made.font, project: copy ? { dir: copy.root, manifest: copy.manifest, ufoDirs: own } : null }, pending = pendingHistory();
       // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
