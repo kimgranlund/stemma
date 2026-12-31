@@ -542,6 +542,8 @@ export async function openHost({ folder, from = null, family = null, surface = '
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** @type {string[]} */
   const exported = [];
+  /** Those of them that were there with the same bytes, and were not written. @type {Set<string>} */
+  const same = new Set();
   /** The format each .woff2 was made by: a TrueType and an OpenType font packed have one name. @type {Map<string, string>} */
   const packedBy = new Map();
   const disk = createNodeFS(target, { aside: true });
@@ -555,7 +557,9 @@ export async function openHost({ folder, from = null, family = null, surface = '
         if (by && by !== format) throw new Error(`export ${format}: ${basename(path)} is already the file that export ${by} --woff2 wrote in this run, so it was not written over. Run one of them on its own, in another run and with another --out folder.`);
         packedBy.set(path, format);
       }
-      exported.push(await exporting.write(bytes, fileName, format));
+      const r = await exporting.write(bytes, fileName, format);
+      exported.push(r.path);
+      if (r.wrote) same.delete(r.path); else same.add(r.path);
     },
   });
   files.markSaved();
@@ -635,7 +639,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     return out;
   };
   return {
-    session, files, opened, exported, folder: target,
+    session, files, opened, exported, same, folder: target,
     /** What the folder lacks: unsaved, the session has changes that are not all in it; stopped, since a save did not finish; wrote, a save has written to it. */
     folderState: () => ({ unsaved: files.dirty() || link.stopped, stopped: link.stopped, wrote: link.wrote }),
     /**

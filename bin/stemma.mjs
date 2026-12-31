@@ -28,6 +28,7 @@ import { createInterface } from 'node:readline';
 import { commandEcho } from '../src/agent/cli.js';
 import { readScriptHeader } from '../src/agent/scriptFile.js';
 import { openHost } from './host.mjs';
+import { exportedLine } from './exportFile.mjs';
 import { oneLine, printable, printableJson, problemLines, problemsForClient } from './terminal.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
 import { triage, triageText } from './triage.mjs';
@@ -166,7 +167,7 @@ async function runVerb() {
         for (const x of r.results) if (!x.pass) say([`FAIL ${oneLine(x.id)} (${oneLine(x.file)})`, ...x.failures.map((f) => printable(f).replaceAll('\n', '\n    '))].join('\n  '));
         say(r.cases ? `Project evals: ${r.cases - r.failed}/${r.cases} pass` : `Project evals: no cases in ${folder}/eval/cases; add one as eval/cases/NAME.json`);
       }
-      for (const p of r.exported) tell(`wrote ${p}`);
+      for (const p of r.exported) tell(exportedLine(p, r.same));
       await finish(r.failed ? 1 : 0);
     }
     if (verb === 'triage') {
@@ -309,6 +310,6 @@ if (mcp) {
   if (skipped) tell(`stemma: --save skipped because a line failed, so ${!stopped && !wrote ? `nothing in ${host.folder} was written` : unsaved ? `not all changes are in ${host.folder}` : `it wrote nothing more to ${host.folder}`}; fix it and run again, or use --save-anyway.`);
   else if (stopped) tell(`stemma: a save did not finish, so not all changes are in ${host.folder}; make sure it can be written, and run again.`);
   else if (!ci && unsaved) tell(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.`);
-  for (const p of host.exported) tell(`wrote ${p}`);
+  for (const p of host.exported) tell(exportedLine(p, host.same));
   await finish(failed ? 1 : 0);
 }
