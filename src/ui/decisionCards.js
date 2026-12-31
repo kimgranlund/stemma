@@ -24,6 +24,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   const chips = chatRoot.querySelector('[data-open-chips]');
   const els = new Map();
   let queued = false;
+  /** What became of proposals since it was last said: an answer that picks one variant settles the others too. @type {string[]} */
+  const settled = [];
   const ac = new AbortController(); // P7: dispose() stops following the session, and a queued refresh
   const { signal } = ac;
 
@@ -47,6 +49,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
       els.set(id, el);
     }
     for (const id of els.keys()) draw(id);
+    if (settled.length) tell(settled.splice(0).join('. '));
     drawChips();
     onChange(tracker.open.length);
   }
@@ -55,7 +58,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     const el = els.get(id);
     const v = tracker.view(id);
     // One that closed because another project opened is no news: the opening is.
-    if (el.dataset.status && el.dataset.status !== v.status && v.status !== 'closed') tell(plainText(v.text));
+    if (el.dataset.status && el.dataset.status !== v.status && v.status !== 'closed') settled.push(plainText(v.text));
     el.dataset.status = v.status;
     const hadFocus = el.contains(document.activeElement);
     const linkAt = [...el.querySelectorAll('.why a')].findIndex((a) => a === document.activeElement);

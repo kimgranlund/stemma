@@ -697,5 +697,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { offer, deliver, tell: (/** @type {string} */ text) => spoken.now(heard(text, 'A proposal in the chat was settled.')), mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, deliver, tell: (/** @type {string} */ text) => spoken.now(heard(text, 'Proposals in the chat were settled.')), mode: () => settings.status?.mode, dispose: () => { ac.abort(); chat.stop(); } });
 }
