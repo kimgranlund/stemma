@@ -6,11 +6,12 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createSession } from '../src/agent/session.js';
-import { createMemoryFS } from '../src/store/fs.js';
+import { createDirectoryFS, createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { saveProject } from '../src/store/project.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
 import { mountFileControls } from '../src/ui/fileMenu.js';
+import { dirHandle } from './fixtures/dirHandle.js';
 
 /** Just enough of an element for the menu: a selector finds the same bare element each time, and nothing is parsed or drawn. */
 function fakeElement() {
@@ -269,17 +270,27 @@ test('the Open window writes a project\'s id as text, never as markup (#1322)', 
   assert.doesNotMatch(list.innerHTML, /<img/);
 });
 
-test('a file that would put away work saved here is asked about, by every button: a no changes nothing, a yes opens it (#1349)', async (t) => {
+test('a file that would put away work saved here is asked about, by every button: Cancel changes nothing, Replace opens it, Keep both leaves the one here (#1349)', async (t) => {
   const store = createProjectStore(createMemoryFS()), { projectId } = await store.save({ font: createSampleFont() });
   const { bytes } = await store.exportZip({ projectId }), f = { name: 'Exp.stemma.zip', arrayBuffer: async () => bytes.slice().buffer };
   const picked = [...await unzipTree(bytes)].map(([p, d]) => ({ name: p, webkitRelativePath: `fonts/${p}`, arrayBuffer: async () => d.slice().buffer }));
   const asked = /** @type {string[]} */ ([]), said = /** @type {string[]} */ ([]), failed = /** @type {any[]} */ ([]);
-  let yes = (/** @type {string} */ _m) => true;
+  let answer = () => 'place-replace';
   /** @type {Promise<any> | null} */
   let other = null; // what another tab does, which every later request waits for
-  globals(t, { window: Object.assign(new EventTarget(), { confirm: (/** @type {string} */ m) => { asked.push(m); return yes(m); } }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf({ request: async (/** @type {any[]} */ ...a) => { await other; return (/** @type {any} */ (store)).request(...a); } }) });
+  const folder = Object.assign(dirHandle(), { name: 'Exp.stemma' }), disk = createDirectoryFS(folder);
+  for (const [p, d] of await unzipTree(bytes)) await disk.write(p.slice(p.indexOf('/') + 1), d);
+  globals(t, { window: Object.assign(new EventTarget(), { showDirectoryPicker: async () => folder }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf({ request: async (/** @type {any[]} */ ...a) => { await other; return (/** @type {any} */ (store)).request(...a); } }) });
   t.mock.method(console, 'info', () => {});
   const el = fakeElement(), session = createSession({ font: createSampleFont(), glyph: 'n' });
+  /** The window that asks: as it shows, the button that `answer` names is pressed, or with none a browser closes it. */
+  const by = (/** @type {string} */ act) => el.querySelector(`[data-act="${act}"]`);
+  let focused = '';
+  for (const act of ['place-both', 'place-replace', 'place-cancel']) by(act).focus = () => { focused = act; };
+  Object.assign(by('place-dialog'), {
+    showModal() { asked.push(by('place-said').innerHTML); this.open = true; const act = answer(); queueMicrotask(() => (act ? by(act).onclick() : this.close())); },
+    close() { this.open = false; this.onclose(); },
+  });
   const menu = mountFileControls({ session, el, onStatus: (m) => said.push(m), onFailed: (x) => failed.push(x) });
   t.after(() => menu.dispose());
   const width = () => /** @type {any} */ (session.font).glyphs.n.layers['m-light'].width;
@@ -291,17 +302,34 @@ test('a file that would put away work saved here is asked about, by every button
     await el.querySelector('[data-act="save"]').onclick();
     await runCommand(session, 'edit setWidth width=650 --glyph n');
     const { font } = session;
-    asked.length = 0; yes = () => false;
-    await pick(act);
-    assert.equal(asked.length, 1, act);
-    assert.match(asked[0], act === 'dir-input' ? /is not the same as the one in fonts\. / : /^The Stemma Test in this browser is not the same as the one in Exp\.stemma\.zip\. 1 glyph and \d+ other files differ\./);
+    for (const no of ['place-cancel', '']) {
+      asked.length = 0; answer = () => no;
+      await pick(act);
+      assert.deepEqual([asked.length, focused, by('place-both').hidden], [1, 'place-both', false], act);
+    }
+    assert.match(asked[0], act === 'dir-input' ? /is not the same as the one in fonts\. / : /^<p>The Stemma Test in this browser is not the same as the one in Exp\.stemma\.zip\. 1 glyph and \d+ other files differ\./);
     assert.ok(session.font === font && width() === 650, act);
     assert.equal(said.at(-1), 'Not opened. Stemma Test in this browser is as it was.');
-    assert.deepEqual(failed, [], 'a no is no problem to report');
+    assert.deepEqual(failed, [], 'Cancel is no problem to report');
     // Another tab saves while the question is on screen: it comes again.
     asked.length = 0;
-    yes = () => { if (asked.length === 1) other = store.load({ projectId }).then((/** @type {any} */ r) => store.save({ font: { ...r.font, familyName: `Mine ${act}` } })); return true; };
+    answer = () => { if (asked.length === 1) other = store.load({ projectId }).then((/** @type {any} */ r) => store.save({ font: { ...r.font, familyName: `Mine ${act}` } })); return 'place-replace'; };
     await pick(act);
     assert.deepEqual([asked.length, width()], [2, 560], act);
   }
+  await runCommand(session, 'edit setWidth width=640 --glyph n');
+  await by('save').onclick();
+  answer = () => 'place-both';
+  for (const [act, count] of /** @type {const} */ ([['zip-input', 2], ['dir-input', 3]])) {
+    await pick(act);
+    assert.match(said.at(-1) ?? '', /^Opened Stemma Test from .* · the Stemma Test that was here is as it was, and Open… lists both/, act);
+    assert.deepEqual([width(), (await store.list()).length], [560, count], act);
+    assert.equal((await store.load({ projectId })).font.glyphs.n.layers['m-light'].width, 640, act);
+  }
+  // A folder that would stay linked has no Keep both, and the focus is on Cancel.
+  answer = () => 'place-cancel'; asked.length = 0;
+  await by('open-folder').onclick();
+  assert.deepEqual([asked.length, focused, by('place-both').hidden], [1, 'place-cancel', true]);
+  assert.match(asked[0], /<p>A linked folder has no Keep both: /);
+  assert.equal((await store.list()).length, 3);
 });

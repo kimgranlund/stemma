@@ -1,5 +1,5 @@
-// A stand-in for the FileSystemDirectoryHandle of the browser's private file system, for test/fsDirectory.test.js
-// and test/saveAfterCutSave.test.js.
+// A stand-in for the FileSystemDirectoryHandle of the browser's private file system, for test/fsDirectory.test.js,
+// test/saveAfterCutSave.test.js and test/fileMenu.test.js.
 const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
 
 /**

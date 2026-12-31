@@ -2,6 +2,8 @@
 // (src/ui/fileMenu.js) and the stemma binary (bin/terminal.mjs) both say a problem with problemLine, so the
 // words are the same whichever door opened the font.
 
+import { ulidTime } from '../core/ids.js';
+
 /**
  * A problem found on opening a font: the glyph or the file it is about, when it is about one, and what is wrong.
  * altered: reading changed or left out something the file has, so a save keeps it that way; set where the problem is
@@ -45,7 +47,7 @@ export function openedMessage({ opened, from, notes, problems }) {
  * @typedef {{ name: string | null, seen: string, times: { here: number | null, file: number | null }, differs: { glyphs: number, files: number } | null }} InTheWay
  */
 
-/** The same, with its id. @typedef {InTheWay & { id: string }} ProjectHere */
+/** The same, with its id. linked: what is opened is a folder that stays linked. @typedef {InTheWay & { id: string, linked: boolean }} ProjectHere */
 
 /** @param {number} n @param {string} one */
 const count = (n, one) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
@@ -57,16 +59,33 @@ function differsText(differs) {
   return `${parts.join(' and ')} ${glyphs + files === 1 ? 'differs' : 'differ'}.`;
 }
 
+/** A time in words. @param {number} at */
+const inWords = (at) => new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
+
 /**
- * The question before an open takes the place of a project that may have work the file does not have (#1349).
+ * The question before an open takes the place of a project that may have work the file does not have (#1349), a paragraph each.
+ * The page's window offers Keep both, Replace and Cancel; a linked folder has no Keep both.
  * @param {ProjectHere} here @param {string} from the name of the file or folder @param {(at: number) => string} [when] a time in words
  */
-export function replaceQuestion({ name, times, differs }, from, when = (at) => new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })) {
+export function placeQuestion({ name, linked, times, differs }, from, when = inWords) {
+  const called = name ?? 'project';
   return [
-    `The ${name ?? 'project'} in this browser is not the same as the one in ${from}. ${differsText(differs)} It may have work that ${from} does not have.`,
+    `The ${called} in this browser is not the same as the one in ${from}. ${differsText(differs)} It may have work that ${from} does not have.`,
     [times.here !== null && `Last edit here: ${when(times.here)}.`, times.file !== null && `In ${from}: ${when(times.file)}.`].filter(Boolean).join(' '),
-    'Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first.',
-  ].filter(Boolean).join('\n\n');
+    linked ? `Replace puts the one in ${from} in place of the one here. Stemma cannot bring that one back afterwards. To keep it, cancel and export it first.`
+      : `Keep both opens the one in ${from} as another project, and the one here stays as it is. Replace puts it in place of the one here, which Stemma cannot bring back afterwards.`,
+    linked && 'A linked folder has no Keep both: the next save would turn the project in your folder into another one.',
+  ].filter((line) => typeof line === 'string' && line !== '');
+}
+
+/**
+ * What to call each project of a list: its name, and where two have the same one, when each was made too, or the id where that does not say.
+ * @param {{ id: string, name: string }[]} list @param {(at: number) => string} [when]
+ */
+export function projectLabels(list, when = (at) => new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'medium' })) {
+  const times = new Map();
+  for (const { name } of list) times.set(name, (times.get(name) ?? 0) + 1);
+  return new Map(list.map(({ id, name }) => { const at = ulidTime(id); return [id, times.get(name) === 1 ? name : `${name} (${at === null ? id : `made ${when(at)}`})`]; }));
 }
 
 /** What a caller that asks nothing says of the same. @param {ProjectHere} here @param {string} from */

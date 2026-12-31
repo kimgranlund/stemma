@@ -28,7 +28,7 @@ The commands run in the folder of Stemma, on a project folder. Its answers fit t
 - Never write the person's own file.
 - Make an edit as a proposal, show it, and accept it only after a yes. In the shell that takes `--propose`: without it, an edit applies at once. Or leave it open and save: the drawings stay as they were, and the project folder and its `.stemma.zip` carry the proposal.
 - With proposals still open, give the `.stemma.zip` back. The person opens it at https://stemma.nonoun.io/ (Stemma menu, **Open…**, **Open .stemma.zip…**) and decides in the Proposals tab.
-- If the font came as a `.stemma.zip`, or they opened an earlier file from you, tell them first: opening the file you give back takes the place of the same project in their browser. Stemma asks first where that project has saved work of its own, and cannot bring it back afterwards. They export that work before they say yes.
+- If the font came as a `.stemma.zip`, or they opened an earlier file from you, tell them first: opening the file you give back takes the place of the same project in their browser. Where that project has saved work of its own, Stemma asks first. **Keep both** loses nothing. **Replace** cannot be undone.
 - Stemma keeps quadratic curves as they are. `check all` names them, since it does not judge their handles and extremes, and Stemma refuses an edit that would change the shape of one, unless the edit moves points or replaces the curve.
 - Say what was not checked. No warnings does not mean that the font is finished.
 

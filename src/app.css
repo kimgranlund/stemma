@@ -934,6 +934,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .name-dialog .report-fields { border-right: 0; }
 .name-dialog input[aria-invalid="true"] { border-color: var(--warn); }
 #copy-name-error { color: var(--warn); }
+#place-said > p { margin: 0; }
 /* The Open and Export windows of the File menu (#1219): the choices scroll, the title and the buttons stay. */
 .file-dialog { width: min(var(--dialog-w), calc(100vw - 2 * var(--page-inset))); white-space: normal; }
 .file-choices { min-block-size: 0; overflow: auto; padding: var(--gap-fields) var(--dialog-pad); }

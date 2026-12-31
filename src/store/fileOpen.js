@@ -16,6 +16,8 @@ import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
+/** What an open knows beside the font. beside: it was opened beside the project here with its id. @typedef {{ linkedTo?: { handle: unknown, name: string } | null, fresh?: boolean, keepHandles?: boolean, closedProposals?: string[], beside?: boolean }} OpenedHow */
+
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
  * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, tell: (message: string) => void, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
@@ -154,7 +156,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   store.onSave?.(askFirst);
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [], beside = false } = /** @type {OpenedHow} */ ({})) {
     // The script's digest of the font is taken by the store worker, which holds the same font as base,
     // unless an id is filled here, which changes the font from the one the worker holds. It hashes the whole
     // font, and the worker answers in turn, so it is asked for after what the opening reads, or sooner by a save.
@@ -178,6 +180,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       session.loadFont(font, { unknownWords, skills, keepHandles, digest });
       saved.finishOpen(linkedTo);
       const notes = [];
+      if (beside) notes.push(`the ${font.familyName} that was here is as it was, and Open… lists both`);
       if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
       if (report.cameBack) notes.push(`${report.cameBack === 1 ? '1 file' : `${report.cameBack} files`} in originals/ came back from the trash, with a copy of this project that had been deleted`);
       if (report.cameOver) {
@@ -226,7 +229,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   /**
    * Load what an import gave, then have the store write the import's record (originals.js): after all that the open reads, and
    * not waited for. The project is there also when another open has overtaken this one, or loading it failed, so its record is too.
-   * @param {number} ticket @param {any} r @param {string} how @param {Parameters<typeof opened>[2]} [opts]
+   * @param {number} ticket @param {any} r @param {string} how @param {OpenedHow} [opts]
    */
   async function broughtIn(ticket, r, how, opts) {
     try {
@@ -259,16 +262,16 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
    * folder read again (the Node host, after it changed on disk), so $p handles go on counting; then
    * closedProposals names the proposal files this session closed that are still in the folder, which are
    * not rebuilt and go with the next save. replace: the answer where a project here may have work the folder does not have
-   * (openHere.js); without it such an open throws with here, and nothing changed.
+   * (openHere.js); beside: the other answer, a project of its own; without either such an open throws with here, and nothing changed.
    */
-  async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false, closedProposals = [], replace = null }) {
+  async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false, closedProposals = [], replace = null, beside = false }) {
     refuseUnsaved(discard, 'open');
     const isProject = !!handle && files.some(([p]) => p === 'stemma.json'), from = name ?? /** @type {{ name: string } | null} */ (handle)?.name ?? null;
     const ticket = ++requested;
-    const r = await store.importFiles({ files, linked: isProject, name: from, replace });
+    const r = await store.importFiles({ files, linked: isProject, name: from, replace, beside });
     if (r.here) throw inThePlace(r.here, from ?? 'the folder');
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
-    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
+    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals, beside });
   }
 
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
@@ -287,13 +290,13 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     return broughtIn(ticket, imported, name);
   }
 
-  /** A zip of a project, of UFOs or of a .glyphspackage. replace: as openFiles has it. */
-  async function openZip({ bytes, name = null, discard = false, replace = null }) {
+  /** A zip of a project, of UFOs or of a .glyphspackage. replace, beside: as openFiles has them. */
+  async function openZip({ bytes, name = null, discard = false, replace = null, beside = false }) {
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
-    const imported = await store.importZip({ bytes, name, replace });
+    const imported = await store.importZip({ bytes, name, replace, beside });
     if (imported.here) throw inThePlace(imported.here, name ?? 'the zip');
-    return broughtIn(ticket, imported, name ?? 'a zip');
+    return broughtIn(ticket, imported, name ?? 'a zip', { beside });
   }
 
   /**

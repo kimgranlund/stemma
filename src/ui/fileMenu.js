@@ -7,7 +7,7 @@
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
-//   Open…           a window: projects saved in this browser (one that does not open can then be downloaded as it is, #1093), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
+//   Open…           a window: projects saved in this browser (one that does not open can then be downloaded as it is, #1093; a file of one that has other work here asks first: keep both, replace or cancel, #1349), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font
 //                   Also there: delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
@@ -23,7 +23,7 @@ import { sectionNamed } from './imageSections.js';
 import { sectionFile } from './sectionImage.js';
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
-import { openedMessage, replaceQuestion } from '../store/openingReport.js';
+import { openedMessage, placeQuestion, projectLabels } from '../store/openingReport.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
 import { quoteWord } from '../core/words.js';
@@ -107,6 +107,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <footer><p class="muted small" data-act="open-said" role="status"></p><button type="button" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button><button type="button" data-act="open-close">Close</button></footer>
       </form>
     </dialog>
+    <dialog class="report-dialog name-dialog" data-act="place-dialog" aria-labelledby="place-title" aria-describedby="place-said">
+      <form data-act="place-form">
+        <header><h2 id="place-title">This project is here already</h2></header>
+        <div class="report-fields" id="place-said" data-act="place-said"></div>
+        <footer><button type="button" class="primary" data-act="place-both">Keep both</button><button type="button" data-act="place-replace">Replace</button><button type="button" data-act="place-cancel">Cancel</button></footer>
+      </form>
+    </dialog>
     <dialog class="report-dialog file-dialog" data-act="export-dialog" aria-labelledby="export-title">
       <form data-act="export-form">
         <header><h2 id="export-title">Export</h2></header>
@@ -126,7 +133,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
    */
   const q = (act) => el.querySelector(`[data-act="${act}"]`);
   const closeMenus = () => { for (const d of /** @type {NodeListOf<HTMLDetailsElement>} */ (el.querySelectorAll('details.menu'))) d.open = false; };
-  const openDialog = q('open-dialog'), exportDialog = q('export-dialog');
+  const openDialog = q('open-dialog'), exportDialog = q('export-dialog'), placeDialog = q('place-dialog');
   /** The status line, and the Open window's own line while it is open: the page behind a dialog is dimmed. @param {string} msg */
   const status = (msg) => { onStatus(msg); if (openDialog.open) q('open-said').textContent = msg; };
 
@@ -219,13 +226,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   async function refreshProjects() {
     try {
-      const list = await files.list();
+      const list = await files.list(), labels = projectLabels(list), label = (/** @type {{ id: string }} */ p) => escapeHtml(labels.get(p.id) ?? p.id);
       // The rows are made again while the window is open, so the focus goes to the row it was on, or the one now in its place.
       const buttons = () => /** @type {HTMLElement[]} */ ([...q('projects').querySelectorAll('button')]);
       const was = document.activeElement, at = buttons().findIndex((b) => b === was), key = JSON.stringify({ .../** @type {HTMLElement | null} */ (was)?.dataset });
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       q('projects').innerHTML = list.length
-        ? list.map((p) => `<div class="pane-row"><button type="button" class="row-pick" data-project="${escapeHtml(p.id)}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${p.current ? '' : `<button type="button" class="icon-btn" data-delete="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" aria-label="Delete ${escapeHtml(p.name)}…" title="Move to the trash; Shift-click deletes it for good and frees its room now"><span class="icon icon-x" aria-hidden="true"></span></button>`}</div>${refused.has(p.id) ? `<div class="pane-row row-nested"><button type="button" class="row-pick" data-download="${escapeHtml(p.id)}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button></div>` : ''}`).join('')
+        ? list.map((p) => `<div class="pane-row"><button type="button" class="row-pick" data-project="${escapeHtml(p.id)}"${p.current ? ' aria-current="true"' : ''}>${label(p)}${p.current ? ' (open)' : ''}</button>${p.current ? '' : `<button type="button" class="icon-btn" data-delete="${escapeHtml(p.id)}" data-name="${label(p)}" aria-label="Delete ${label(p)}…" title="Move to the trash; Shift-click deletes it for good and frees its room now"><span class="icon icon-x" aria-hidden="true"></span></button>`}</div>${refused.has(p.id) ? `<div class="pane-row row-nested"><button type="button" class="row-pick" data-download="${escapeHtml(p.id)}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${label(p)}</button></div>` : ''}`).join('')
         : '<p class="muted">None yet</p>';
       if (at >= 0) (buttons().find((b) => JSON.stringify({ ...b.dataset }) === key) ?? buttons()[Math.min(at, buttons().length - 1)] ?? q('open-folder')).focus();
       const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
@@ -251,19 +258,38 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   }
 
   /**
-   * Open files from this computer, and ask before that puts away work saved here that they do not have (#1349). A no opens
-   * nothing. The one here is looked at again after a yes, so where another tab saved it meanwhile the question comes again.
+   * The window that asks what to do with a project that is here already: 'both', 'replace', or null for Cancel, Escape and any
+   * other way a browser closes it. It is over the Open window, which gets the focus back.
+   * @param {import('../store/openingReport.js').ProjectHere} here @param {string} from @returns {Promise<'both' | 'replace' | null>}
+   */
+  const askPlace = (here, from) => new Promise((resolve) => {
+    /** @type {'both' | 'replace' | null} */
+    let answer = null;
+    q('place-said').innerHTML = placeQuestion(here, from).map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+    q('place-both').hidden = here.linked;
+    q('place-both').onclick = () => { answer = 'both'; placeDialog.close(); };
+    q('place-replace').onclick = () => { answer = 'replace'; placeDialog.close(); };
+    q('place-cancel').onclick = () => placeDialog.close();
+    placeDialog.onclose = () => resolve(answer);
+    placeDialog.showModal();
+    q(here.linked ? 'place-cancel' : 'place-both').focus(); // never Replace
+  });
+
+  /**
+   * Open files from this computer, and ask before that puts away work saved here that they do not have (#1349). Cancel opens
+   * nothing. The one here is looked at again after Replace, so where another tab saved it meanwhile the question comes again.
    * @template T @param {(req: never) => Promise<T>} open files.openFiles, openZip or openGlyphs @param {Record<string, unknown>} req @param {string} from the name of the file or folder
    */
   async function openAsking(open, req, from) {
-    /** @type {string | null} */
-    let replace = null;
+    /** @type {{ replace?: string, beside?: true }} */
+    let place = {};
     for (;;) {
-      try { return await open(/** @type {never} */ ({ ...req, discard: true, replace })); } catch (err) {
+      try { return await open(/** @type {never} */ ({ ...req, discard: true, ...place })); } catch (err) {
         const { here } = /** @type {{ here?: import('../store/openingReport.js').ProjectHere }} */ (err);
         if (!here) throw err;
-        if (!window.confirm(replaceQuestion(here, from))) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
-        replace = here.seen;
+        const answer = await askPlace(here, from);
+        if (!answer) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
+        place = answer === 'both' ? { beside: true } : { replace: here.seen };
       }
     }
   }
@@ -370,7 +396,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   openDialog.addEventListener('cancel', (/** @type {Event} */ e) => { if (landing) e.preventDefault(); }, { signal });
   // However else a browser closes it (a second back gesture, say), it is there again.
   openDialog.addEventListener('close', () => { if (landing) openDialog.showModal(); }, { signal });
-  q('open-form').onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
+  for (const act of ['open-form', 'place-form']) q(act).onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
   openDialog.addEventListener('click', (/** @type {MouseEvent} */ e) => {
     if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-close"]')) { e.preventDefault(); e.stopPropagation(); }
   }, { capture: true, signal });
@@ -391,7 +417,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
   q('formats').onchange = showWeb;
   q('copy-cancel').onclick = () => copyDialog.close();
-  const dialogs = [copyDialog, openDialog, exportDialog];
+  const dialogs = [copyDialog, openDialog, exportDialog, placeDialog];
   signal.addEventListener('abort', () => { for (const d of dialogs) d.close(); });
   // The page's own shortcuts would act behind a dialog. The Enter that opened a window, still held, chooses nothing in it.
   for (const d of dialogs) d.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
@@ -491,8 +517,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     // While a font opens, Escape is stopped wherever the focus is (a browser lets the second one past the cancel event), and
     // with the focus on the page no key reaches it, so nothing is done there that the open would replace.
     if (landing && openDialog.open) {
-      if (e.key === 'Escape') e.preventDefault();
-      if (!openDialog.contains(/** @type {Node} */ (e.target))) e.stopImmediatePropagation();
+      if (e.key === 'Escape' && !placeDialog.open) e.preventDefault(); // Escape is Cancel in the window that asks
+      if (!(placeDialog.open ? placeDialog : openDialog).contains(/** @type {Node} */ (e.target))) e.stopImmediatePropagation();
     }
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!dialogs.some((d) => d.open)) save(); }
   }, { capture: true, signal });

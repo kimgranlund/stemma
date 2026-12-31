@@ -158,9 +158,12 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
    * openedFrom: the name of the folder or zip that holds the tree.
    * replace: the answer to the question that an open asks when the project here may have work the tree does not have (openHere.js):
    * its `seen`, or 'any' from a caller that knows. Without it, or where the one here is another by now, nothing is written and the answer is { here }.
-   * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null, openedFrom?: string | null, replace?: string | null }} [opts]
+   * beside: the other answer: the tree becomes a project of its own under a new id, and the one here is not touched. Never for a
+   * linked folder, where the next save would write the new id into the person's own stemma.json.
+   * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null, openedFrom?: string | null, replace?: string | null, beside?: boolean }} [opts]
    */
-  async function importTree(tree, { linked = false, name = null, openedFrom = name, replace = null } = {}) {
+  async function importTree(tree, { linked = false, name = null, openedFrom = name, replace = null, beside = false } = {}) {
+    if (beside && linked) throw new Error('A linked folder opens in place of the project here, not beside it. Nothing was opened, and nothing was changed.');
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
     // Where a tree says it was opened from, or what a linked folder had, is another browser's word, at any depth.
@@ -181,7 +184,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         root = dir;
       }
       await checkJournals(createMemoryFS(tree, { copies: false })); // also of a folder beside the project
-      const id = isProjectId(manifest?.id) ? manifest.id : ulid();
+      const id = !beside && isProjectId(manifest?.id) ? manifest.id : ulid();
       const nameTaken = freeOriginals(tree, root, linked);
       if (nameTaken) tree = nameTaken.tree;
       // Read from the bytes in memory before anything here moves, so a file that does not open leaves the project here as it
@@ -191,6 +194,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       /** @type {typeof read & { cameBack?: number, cameOver?: { files: number, from: string | null, goesThere: boolean }, emptied?: import('./originalsJoin.js').Emptied & { goesThere: boolean } }} */
       const report = read;
       tree = withoutMarks(mem.files); // the journal may have brought one
+      // Before the files are hashed for the record, which is of what is written here.
+      if (beside) tree.set(join(root, 'stemma.json'), toBytes(`${JSON.stringify({ ...JSON.parse(await manifestText(mem, root) ?? ''), id }, null, 2)}\n`));
       const { files } = await comparedFiles(createMemoryFS(tree, { copies: false }));
       // One hold of the project's lock, from the look whether it is here to the last file written: a save of another tab waits,
       // and then lands on the new files. Let go between the two, it would be written over, in neither the project nor the trash (#1349).
@@ -203,7 +208,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       try {
         // Looked at in the hold that writes, so that no save lands between the answer and the write.
         const here = replace === 'any' ? null : await inTheWay(projectFS(id), files);
-        if (here && here.seen !== replace) { release(); return { here: { id, ...here } }; }
+        if (here && here.seen !== replace) { release(); return { here: { id, linked, ...here } }; }
         // The copy here before goes to the trash, and what it kept in originals/ comes along (docs/design/originals.md): the
         // folder may have lost its own. An import that stopped after that left them there, so every copy of this project in the trash is asked.
         const before = new Set(await rootFS.children('trash')), isHere = await exists(id);
@@ -291,8 +296,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       unwritten = null;
     },
 
-    /** @param {{ bytes: Uint8Array, name?: string | null, replace?: string | null }} req replace: as importTree has it */
-    async importZip({ bytes, name = null, replace = null }) { return importTree(await unzipTree(bytes), { openedFrom: name, replace }); },
+    /** @param {{ bytes: Uint8Array, name?: string | null, replace?: string | null, beside?: boolean }} req replace, beside: as importTree has them */
+    async importZip({ bytes, name = null, replace = null, beside = false }) { return importTree(await unzipTree(bytes), { openedFrom: name, replace, beside }); },
 
     /**
      * A Glyphs 2 or 3 .glyphs file becomes a new project: converted to UFOs, then opened
@@ -326,10 +331,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     /**
      * Files from a folder the person picked (webkitdirectory or a directory handle read on the main thread).
      * With linked: true the folder stays linked, so the files as read become the sync baseline:
-     * the next syncLinked writes what Stemma changed and only reports files changed on disk since. replace: as importTree has it.
+     * the next syncLinked writes what Stemma changed and only reports files changed on disk since. replace, beside: as importTree has them.
      */
-    async importFiles({ files, linked = false, name = null, replace = null }) {
-      const r = await importTree(new Map(files), { linked, name, replace });
+    async importFiles({ files, linked = false, name = null, replace = null, beside = false }) {
+      const r = await importTree(new Map(files), { linked, name, replace, beside });
       if (r.here) return r;
       if (linked) {
         const pickedRoot = (await rootOfTree(new Map(files))) ?? '';
