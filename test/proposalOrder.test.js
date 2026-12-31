@@ -142,4 +142,7 @@ for (const how of ['save', 'saveAs']) test(`${how}: an edit accepted while the p
   assert.deepEqual(b.open(), ['two']);
   for (const s of [a, b]) assert.ok(Object.values(s.session.font.glyphs.n.layers).some((l) => l.width === 701), 'the accepted width');
   assert.equal(b.session.font.familyName, how === 'save' ? 'Stemma Test' : 'Another');
+  if (how === 'save') await a.files.save(); // the edit came after the history of the save was taken, so its line comes with the next one
+  const [[, history]] = await createProjectStore(fs).readFiles({ projectId: a.files.projectId, prefix: 'history/index.jsonl' });
+  assert.equal(history.split('\n').filter((l) => l.includes('"one"')).length, 1, 'one history line for it');
 });
