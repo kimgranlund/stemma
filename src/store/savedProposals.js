@@ -63,6 +63,10 @@ function idAfter(others, now) {
   return next().slice(0, 10) + id.slice(10);
 }
 
+/** An open edit or export proposal; a save gives it the name of its file. @typedef {{ id: string, kind?: string, format?: string, why?: string | null, caller?: string, options?: object, fileId: string, createdAt?: string }} OpenProposal */
+/** The open proposals that a save keeps: not a skill proposal, nor a picture of the app, which is of this screen. @param {{ state: { proposals: Map<string, OpenProposal>, exports: Map<string, OpenProposal> } }} session */
+export const proposalsToSave = (session) => [...session.state.proposals.values(), ...[...session.state.exports.values()].filter((p) => p.kind === 'export' && p.format !== 'image')];
+
 /** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
 const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint', 'woff2']);
 
@@ -76,9 +80,6 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
   /** @type {Set<string>} */
   const knownProposalFiles = new Set(); // proposal files this session wrote or opened
 
-  /** A skill proposal is not kept, nor a picture of the app, which is of this screen. @param {any} p one of the held exports */
-  const isKept = (p) => p.kind === 'export' && p.format !== 'image';
-
   hooks.beforeSave.push(async (extra) => {
     /** @type {Set<string>} */
     const open = new Set();
@@ -86,8 +87,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     // since one can be made or closed while the record of another is awaited.
     /** @type {Set<{ id: string, fileId: string }>} */
     const seen = new Set();
-    const next = () => [...session.state.proposals.values(), ...[...session.state.exports.values()].filter(isKept)]
-      .filter((p) => !seen.has(p)).sort((a, b) => a.id.slice(2) - b.id.slice(2))[0];
+    const next = () => proposalsToSave(session)
+      .filter((p) => !seen.has(p)).sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))[0];
     for (let p = next(); p; p = next()) {
       seen.add(p);
       p.fileId ??= idAfter(open, now());

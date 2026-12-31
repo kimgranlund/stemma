@@ -188,7 +188,7 @@
     "src/store/plistTypes.js": 15,
     "src/store/proofSamples.js": 7,
     "src/store/reopenCache.js": 8,
-    "src/store/savedProposals.js": 13,
+    "src/store/savedProposals.js": 12,
     "src/store/savedReferences.js": 7,
     "src/store/savedView.js": 6,
     "src/store/store.js": 5,

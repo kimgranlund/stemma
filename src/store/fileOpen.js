@@ -3,6 +3,8 @@
 // session. Split from files.js. The open hooks here read each master's feature code and the images
 // the layers trace over.
 
+import { proposalPath } from './checkpoints.js';
+import { proposalsToSave } from './savedProposals.js';
 import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
@@ -80,6 +82,13 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       copy = null; // durable now, never trash a completed copy if a later open supersedes it
       const loaded = await store.load({ projectId: r.projectId });
       requireLatest(ticket);
+      // The copy takes the place of what is open, so a change made meanwhile, to the font or to its proposals, would be gone (#1342).
+      const open = proposalsToSave(session), written = Object.keys(extra.extraFiles).filter((p) => p.startsWith('proposals/'));
+      // By rev, as the save marks go: a plain save that lands meanwhile gives a new font object with nothing changed in it.
+      if (made.of.rev !== session.font.rev || open.length !== written.length || open.some((p) => !written.includes(proposalPath(p.fileId)))) {
+        copy = { projectId: r.projectId }; // it goes, as one that failed does
+        throw new Error(`${made.of.familyName} changed while the copy was being made, so the copy went to the trash. What is open keeps the change. Save it as ${name} again.`);
+      }
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
       if (notice) tell(notice);
       return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.', ...(notice ? { notice, kept: r.originals.files } : {}) };
