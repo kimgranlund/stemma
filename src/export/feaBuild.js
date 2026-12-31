@@ -25,7 +25,7 @@ import { assembleLayout, buildGDEF, maxContext } from './layout.js';
 import { RuleBuilder, keyOf } from './feaRules.js';
 import { normalizeValue } from '../core/variation.js';
 import { mapToDesign } from '../formats/designspace.js';
-import { LookupB, SubstB, AlternateB } from './feaLookups.js';
+import { LookupB, SubstB, AlternateB, CursiveB, MarkLigB } from './feaLookups.js';
 
 // ---------------------------------------------------------------- the builder
 
@@ -367,6 +367,13 @@ function mergeRecords(records) {
   return out;
 }
 
+/** The glyphs feature code places on a curve of joined letters, on a ligature's parts and with carets inside, in any lookup. @param {Builder} b @returns {import('./marks.js').Positioned} */
+function positionedBy(b) {
+  const cursive = b.lookups.flatMap((l) => (l instanceof CursiveB ? [...l.attach.keys()] : []));
+  const ligature = b.lookups.flatMap((l) => (l instanceof MarkLigB ? l.parts().flatMap(([, bases]) => [...bases.keys()]) : []));
+  return { cursive: new Set(cursive), ligature: new Set(ligature), caret: new Set(b.ligCarets.keys()) };
+}
+
 /**
  * Compile features.fea and Stemma's generated features into GSUB, GPOS and GDEF.
  * generated: [{ tag, lookups: [GeneratedLookup], inFeature (those the feature lists, default all), skipNote }] in the order ufo2ft writes them (kern,
@@ -380,7 +387,7 @@ function mergeRecords(records) {
  * variable value becomes (feaScalars.js); its finish() builds the GDEF item variation store once every
  * scalar is known and returns its bytes (in place of gdef.store).
  * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number, variations?: { tags: string[], processLast: boolean, lookups: GeneratedLookup[], records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: GeneratedLookup[] }[] } | null, axes?: { tag: string, min: number, max: number, default: number, inner?: string }[] | null, location?: Record<string, number> | null, scalars?: { resolve: (scalar: any) => any, finish?: () => Uint8Array | null } | null }} opts
- * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[], ast: any }}
+ * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[], positioned: import('./marks.js').Positioned, ast: any }}
  */
 export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256, variations = null, axes = null, location = null, scalars = null }) {
   const ast = fea ? parseFea(fea, { glyphs: new Set(gidOf.keys()), file, include }) : { statements: [], markClasses: new Map() };
@@ -390,7 +397,7 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
   b.variation = axes?.length ? { axes, location } : null;
   b.run();
   const store = scalars?.finish ? scalars.finish() : gdef.store ?? null;
-  const out = { GSUB: null, GPOS: null, GDEF: null, names: b.nameRecords, maxContext: 0, notes: b.notes, ast };
+  const out = { GSUB: null, GPOS: null, GDEF: null, names: b.nameRecords, maxContext: 0, notes: b.notes, ast, positioned: positionedBy(b) };
   const params = new Map(b.params);
   if (b.size) {
     const w = new BinWriter();

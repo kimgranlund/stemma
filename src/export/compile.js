@@ -17,7 +17,7 @@ import { componentLoop, glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
-import { categoriesOf, markAttachment } from './marks.js';
+import { anchorsLeftOut, categoriesOf, markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { checkInfoNumbers, checkInfoValues, gaspRanges, infoList, openEndedGasp } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
@@ -391,6 +391,8 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const userLocation = (target.kind === 'derived' ? target.source : target).userLocation ?? {};
   const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt, fromNames: featuresFromNamesOf(font), unicodes: unicodesByName(font), axes, location: userLocation, scalars: staticScalars(axes, userLocation) });
   layout.notes.forEach((n) => notes.add(n));
+  const leftOut = anchorsLeftOut(glyphs.map((g) => g.name), resolved.layers, layout.positioned);
+  if (leftOut) notes.add(leftOut);
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };
   /** @type {Record<string, Uint8Array>} */

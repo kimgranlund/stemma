@@ -45,7 +45,7 @@ Atlas.stemma/
 ## Limits
 
 - Of built fonts, only an `.otf` with CFF outlines opens; a `.ttf` is refused.
-- Ligature, caret and cursive anchors (`top_1`, `caret_1`, `entry`, `exit`) are kept in the font and are not built into an exported one.
+- Ligature, caret and cursive anchors (`top_1`, `caret_1`, `entry`, `exit`) are kept in the font and are not built into an exported one. The export names them and their glyphs, but for a glyph that the font's own feature code positions.
 - A linked folder is picked again after the page is loaded again.
 - Exported TrueType fonts have no hinting. `STAT` names axis values from the named instances, not from the designspace's axis labels.
 - Feature code with device tables is refused with its line.

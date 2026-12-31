@@ -33,7 +33,7 @@ import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { boundsUnion, resolveInfo, checkFixedInfo, FIXED_RANGE, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGasp, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
-import { categoriesOf, variableMarkAttachment } from './marks.js';
+import { anchorsLeftOut, categoriesOf, variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { optimizeTuple } from './iup.js';
 import { checkInfoNumbers, checkInfoValues, gaspRanges, openEndedGasp } from './infoLimits.js';
@@ -714,6 +714,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (fvars?.records.length) notes.add(`${rules.length} designspace rule${rules.length === 1 ? '' : 's'} became glyph swaps by location (${featureTags.join(', ')} feature variations).`);
   const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, fromNames: featuresFromNamesOf(font), unicodes: unicodesByName(font), firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags), axes, scalars: { resolve: featureScalars.resolve, finish: finishStore } });
   layout.notes.forEach((n) => notes.add(n));
+  const leftOut = anchorsLeftOut(glyphs.map((g) => g.name), sources[defIdx].layers, layout.positioned);
+  if (leftOut) notes.add(leftOut);
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
   const mvar = makeMvar(regions, mvarRecords);
