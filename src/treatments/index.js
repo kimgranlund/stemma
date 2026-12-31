@@ -25,7 +25,7 @@
 import { inkOutline } from '../pathops/index.js';
 import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget } from '../core/model.js';
 import { designAxesOf } from '../core/designspace.js';
-import { brokenRun, holdsRun, runName } from '../core/quadratic.js';
+import { brokenRun, firstRun, runName } from '../core/quadratic.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
 
@@ -179,7 +179,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   const ink = inked ? inkOutline(layer) : null;
   // A quadratic curve stays as it is stored (src/core/quadratic.js). The ink outline has lost it, so then no junction is cut and the
   // stored paths are drawn; and a treatment that changes one is left out.
-  const curves = holdsRun(layer), inkLoses = curves && inked ? brokenRun(layer, ink.layer) : null;
+  const curves = !!firstRun(layer), inkLoses = curves && inked ? brokenRun(layer, ink.layer) : null;
   const keeps = (/** @type {import('../core/quadratic.js').Run} */ run) => `it would change ${runName(run)}, a quadratic curve, which Stemma keeps as it is and does not edit`;
   const base = inked && !inkLoses ? ink.layer : layer;
   // Plan every treatment on the untreated outline, then cut them in order. The layer as it is stored goes along, since

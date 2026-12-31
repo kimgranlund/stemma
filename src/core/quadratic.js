@@ -2,7 +2,8 @@
 // them as UFO writes it: a start node, one or more handles with a node implied between each two, and an end node with the
 // mark (ufoType "qcurve"). Two handles without the mark are a cubic; one handle is quadratic either way. The registry asks
 // here, after each layer operation, whether every run of the layer is still there, and liveLayer (src/treatments/index.js) after
-// each treatment. Exports isRun, holdsRun, brokenRun, runName and dropBareMarks.
+// each treatment. Exports isRun, firstRun, quadraticSide, brokenRun, runName and
+// dropBareMarks.
 
 import { segIdFor, segmentsOf } from './model.js';
 
@@ -16,6 +17,9 @@ const isMarked = (/** @type {Point} */ p) => p.ufoType === 'qcurve';
 /** Whether a segment is a quadratic curve. @param {Path} path @param {Segment} seg */
 export const isRun = (path, seg) => seg.handles.length === 1 || (seg.handles.length > 0 && isMarked(path.points[seg.end]));
 
+/** Why a treatment is not put at a corner or an ending: one of its sides is a quadratic curve. @param {string} id @param {Path} path @param {Segment[]} sides @returns {string | null} */
+export const quadraticSide = (id, path, sides) => (sides.some((seg) => isRun(path, seg)) ? `${id} has a quadratic side, which Stemma keeps as it is and does not edit` : null);
+
 /** Whether a path may hold a run, without its segments: a drag asks this of every path on each move. @param {Path} path */
 function mayHoldRun({ points: P }) {
   for (let i = 0; i < P.length; i++) {
@@ -25,7 +29,7 @@ function mayHoldRun({ points: P }) {
   return P.length > 0 && P.every((p) => p.kind === 'handle');
 }
 
-/** @param {Layer} layer @returns {Run[]} */
+/** @param {Pick<Layer, 'paths'>} layer @returns {Run[]} */
 function runsOf(layer) {
   /** @type {Run[]} */
   const out = [];
@@ -38,8 +42,8 @@ function runsOf(layer) {
   return out;
 }
 
-/** Whether a layer has a quadratic curve at all. @param {Layer} layer */
-export const holdsRun = (layer) => runsOf(layer).length > 0;
+/** The first quadratic curve of these paths, or null. @param {Pick<Layer, 'paths'>} layer @returns {Run | null} */
+export const firstRun = (layer) => runsOf(layer)[0] ?? null;
 
 /** The lesser of a list and the list backwards, as one text, so a run that was turned round is the same. @param {string[]} list */
 const eitherWay = (list) => { const a = list.join(' '), b = [...list].reverse().join(' '); return a < b ? a : b; };
@@ -83,7 +87,8 @@ export const runName = ({ path, end }) => (end ? segIdFor(end.id) : path.id);
 
 /**
  * UFO allows a marked node with no handles before it, a straight line. When an operation gives such a line handles, the person
- * asked for a cubic, so the mark goes from the draft.
+ * asked for a cubic, so the mark goes from the draft. A curve that was there before and ends at such a node now keeps it: it was
+ * turned round, or came with it.
  * @param {Layer} before @param {Layer} draft
  */
 export function dropBareMarks(before, draft) {
@@ -94,5 +99,6 @@ export function dropBareMarks(before, draft) {
     for (const seg of segmentsOf(path)) if (!seg.handles.length && isMarked(path.points[seg.end])) (bare ??= new Set()).add(path.points[seg.end].id);
   }
   if (!bare) return;
-  for (const path of draft.paths) for (const seg of segmentsOf(path)) if (seg.handles.length && bare.has(path.points[seg.end].id)) delete path.points[seg.end].ufoType;
+  const had = new Set(runsOf(before).map((r) => keyOf(r, false)));
+  for (const r of runsOf(draft)) if (r.end?.ufoType && bare.has(r.end.id) && !had.has(keyOf(r, false))) delete r.end.ufoType;
 }

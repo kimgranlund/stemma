@@ -198,6 +198,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `publicChat.test.js` | The public chat's Worker (gateway/public/), over a stand-in for the API, a clock and a store: no network and no key. |
 | `publicChatPage.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/publicChat.js`. |
+| `quadraticKept.test.js` | No operation changes a quadratic curve unasked (docs/design/bezier-editor-spec.md, the plan for #1335). |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |

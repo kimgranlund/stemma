@@ -126,5 +126,5 @@ test('refused: a stem-wide counter, a square dot, a corner that is not square, a
   const quad = makeLayer('quad', 'm1', 300, [{ closed: true, points: [[0, 0], [84, 0], [84, 700], [42, 760, 'o'], [0, 700]] }]);
   assert.equal(roundEnding.plan(quad, segBetween(quad, [0, 0], [84, 0]), {}, env).ok, true);
   const quadSide = makeLayer('qs', 'm1', 300, [{ closed: true, points: [[0, 0], [84, 0], [100, 350, 'o'], [84, 700], [0, 700]] }]);
-  assert.match(roundEnding.plan(quadSide, segBetween(quadSide, [0, 0], [84, 0]), {}, env).reason, /is quadratic/);
+  assert.match(roundEnding.plan(quadSide, segBetween(quadSide, [0, 0], [84, 0]), {}, env).reason, /quadratic side/);
 });

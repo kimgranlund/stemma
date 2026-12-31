@@ -64,7 +64,6 @@ const round = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : x);
 function plan(layer, segId, params = {}, env = {}) {
   const g = /** @type {any} */ (endingGeometry(layer, segId)); // a reason, or every field
   if (g.reason) return { ok: false, reason: g.reason };
-  if (g.inc.type === 'quadratic' || g.out.type === 'quadratic') return { ok: false, reason: `a side of ${segId} is quadratic; Stemma edits cubics (convert it first)` };
   const tin = unitTangentIn(g.cin), tout = unitTangentOut(g.cout);
   for (const [t, node] of /** @type {any[][]} */ ([[tin, g.A], [tout, g.B]])) {
     if (Math.abs(dot(t, g.d)) > SQUARE) return { ok: false, reason: `the corner at ${node.id} is not square (within 15°); rounded endings go on square stroke endings` };

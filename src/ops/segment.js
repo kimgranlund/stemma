@@ -71,6 +71,7 @@ export function register(registry) {
     example: { segment: 's7', dx: 0, dy: 10, keepAngles: true },
     run(layer, { segment, dx, dy, keepAngles = false }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
+      if (isRun(path, seg)) return ctx.keepsQuadratic(seg.id);
       if (seg.type !== 'cubic') return ctx.fail(`${segment} is a ${seg.type}; Option-click a line to make it a curve first`);
       const [p0, h0, h1, p3] = segmentCubic(path, seg);
       const d = { x: dx, y: dy };

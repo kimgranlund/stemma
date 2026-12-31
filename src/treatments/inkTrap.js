@@ -22,6 +22,7 @@ import {
   sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn, unitTangentIn, unitTangentOut,
 } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
+import { quadraticSide } from '../core/quadratic.js';
 import { measureLayer } from '../measure/index.js';
 import { inkOutline } from '../pathops/index.js';
 
@@ -110,6 +111,8 @@ function cornerGeometry(layer, nodeId) {
   if (!hit || hit.point.kind !== 'node') return { reason: `${nodeId} is not a node on this outline` };
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return { reason: `${nodeId} is the end of an open path, not a corner` };
+  const kept = quadraticSide(nodeId, hit.path, [incoming, outgoing]);
+  if (kept) return { reason: kept };
   const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
   const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   if (!din || !dout) return { reason: `${nodeId} sits on a zero-length segment` };
