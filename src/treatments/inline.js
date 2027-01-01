@@ -202,7 +202,8 @@ function channelOf(layer, target, params, env) {
     const firsts = /** @type {Map<string, Places>} */ (new Map(r.parts.map(placed)));
     const turned = read.parts.map(placed).some((/** @type {[string, Places]} */ [ids, places]) => { const first = firsts.get(ids); return first && turnsOf(places, first); });
     const like = turned ? firsts : null, inOrder = like && readShape(layer, shape, where, env, JOG, like);
-    if (inOrder && !('reason' in inOrder)) read = inOrder;
+    if (inOrder && 'reason' in inOrder) return { ok: false, reason: inOrder.reason };
+    if (inOrder) read = inOrder;
     numberLike(read, r);
     const same = () => r.key === read.key && cornersAlike(read, r);
     // Each master judges its own jogs, so one near a limit can be straight here and not there: the first decides.
@@ -663,12 +664,17 @@ function referenceOf(refLayer, ids, where, env) {
  * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[], origins: (Vec | null)[] }}
  */
 function readPart(paths, upm, where, jog = JOG, sks = new Map(), first = null) {
-  const id = `${paths.map((p) => p.id).join(' ')}${first ? ` ${JSON.stringify(first)}` : ''}`;
-  if (!sks.has(id)) {
-    const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true }, first);
-    sks.set(id, 'reason' in sk ? { sk } : { sk, j: joinedSkeleton(sk, paths) });
-  }
-  const kept = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton>, strokes?: { st: Stroke, sharp: Sharp }[] }} */ (sks.get(id));
+  const ids = paths.map((p) => p.id).join(' ');
+  /** The part's skeleton, kept by how far its order is turned and not by the first master, each edit of which would leave another here. @param {string} id @param {Places | null} like */
+  const skeleton = (id, like) => {
+    if (!sks.has(id)) {
+      const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true }, like);
+      sks.set(id, 'reason' in sk ? { sk } : { sk, j: joinedSkeleton(sk, paths) });
+    }
+    return sks.get(id);
+  };
+  const plain = skeleton(ids, null), turns = first && !('reason' in plain.sk) ? turnsOf(plain.sk.places, first) : null;
+  const kept = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton>, strokes?: { st: Stroke, sharp: Sharp }[] }} */ (turns ? skeleton(`${ids} turned ${turns}`, first) : plain);
   const { sk, j } = kept;
   if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };

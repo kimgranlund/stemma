@@ -24,6 +24,7 @@ import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
 import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
+import { inline } from '../src/treatments/inline.js';
 import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -1421,6 +1422,35 @@ test('inline and flow strands: joined strokes whose path starts part way up a si
     assert.equal(now.length, want.length);
     for (const [i, ends] of now.entries()) for (const [k, q] of ends.entries()) assert.ok(Math.hypot(q.x - want[i][k].x, q.y - want[i][k].y) < 12, `${pattern}: line ${i} runs as it does where Bold starts where Light does`);
   }
+});
+
+test('inline and flow strands: a counter whose path starts part way along a side draws in every master too (#737)', () => {
+  // A window of four panes: the bars between them have a counter on either side, so a counter's start orders the strokes.
+  const pane = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ X, /** @type {number} */ Y) => [[x, y], [x, Y], [X, Y], [X, y]];
+  const panes = (/** @type {number} */ w, /** @type {number} */ x) => { const a = 300 - w / 2, b = 300 + w / 2; return [boxAt(0, 0, 600, 600), [[x, a], [a, a], [a, w], [w, w], [w, a]], pane(b, w, 600 - w, a), pane(w, b, a, 600 - w), pane(b, b, 600 - w, 600 - w)]; };
+  for (const pattern of ['inline', 'flow']) {
+    const b = flowSession([panes(60, 110), panes(80, 230)], ['*'], undefined, pattern);
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], pattern);
+  }
+});
+
+test('inline: edits of the first master leave no more skeletons of a later one whose order is turned (#737)', () => {
+  const tee = (/** @type {number} */ w, /** @type {number} */ y) => [[250 - w / 2, y], [250 - w / 2, 0], [250 + w / 2, 0], [250 + w / 2, 600 - w], [500, 600 - w], [500, 600], [0, 600], [0, 600 - w], [250 - w / 2, 600 - w]];
+  const layer = (/** @type {string} */ id, /** @type {number[][]} */ points) => makeLayer('g', id, 600, [{ closed: true, points }]), Bold = layer('Bold', tee(100, 400));
+  // The skeletons of one outline are kept in a map of its own, each with what was read from it: counted there, for the map that holds most.
+  const set = Map.prototype.set, own = Bold.paths[0].id;
+  /** @type {WeakMap<object, number>} */ const held = new WeakMap();
+  let most = 0;
+  Map.prototype.set = function (key, value) { if (typeof key === 'string' && key.startsWith(own) && value && typeof value === 'object' && 'sk' in value) { const n = (held.get(this) ?? 0) + 1; held.set(this, n); most = Math.max(most, n); } return set.call(this, key, value); };
+  try {
+    for (let i = 0; i < 20; i++) {
+      const light = layer('Light', tee(60, 200 + i));
+      light.paths[0].id = own;
+      const plan = /** @type {any} */ (inline.plan(Bold, 'shape:*', { width: 8 }, { unitsPerEm: 1000, glyphs: { g: { name: 'T', layers: { Light: light, Bold } } }, master: { id: 'Bold', name: 'Bold' } }));
+      assert.equal(plan.reason, undefined);
+    }
+  } finally { Map.prototype.set = set; }
+  assert.equal(most, 2, 'one as it stands and one turned');
 });
 
 test('flow strands: a path that starts at another node, where the strands read the same from it, still draws them (#737)', () => {
