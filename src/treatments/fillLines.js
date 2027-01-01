@@ -118,6 +118,8 @@ function plan(layer, target, params, env = {}, stored = layer) {
   const parts = partsOfShape(polys);
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
+  const lost = leftOut(polys, parts, where);
+  if (lost) return { ok: false, reason: lost };
   if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap, stored });
   if (pattern === 'hatch') return planHatch(parts, params, env, where, paths);
   const refLayer = firstLayer(layer, env);
@@ -647,6 +649,17 @@ export function partsOfShape(polys) {
     if (k >= 0) parts[k].counters.push(c.poly);
   }
   return parts;
+}
+
+/**
+ * Why a shape can't be drawn whole: a path that runs as a counter does and lies in no part, such as an equals sign's second
+ * bar drawn the other way round. It is ink, since the app fills by nonzero winding, but would get no lines (#737). Null where every path is in a part.
+ * @param {Vec[][]} polys @param {{ outer: Vec[], counters: Vec[][] }[]} parts @param {string} where
+ */
+export function leftOut(polys, parts, where) {
+  const inPart = new Set(parts.flatMap((part) => [part.outer, ...part.counters]));
+  const out = polys.find((poly) => !inPart.has(poly) && Math.abs(polygonArea(poly)) > 1e-6);
+  return out ? `the path near ${Math.round(out[0].x)}, ${Math.round(out[0].y)} in ${where} runs the way a counter does but lies inside no other path, so it would be left out; run correctDirection first` : null;
 }
 
 /**

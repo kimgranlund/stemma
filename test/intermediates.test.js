@@ -1466,6 +1466,28 @@ test('flow strands: a path that starts at another node, where the strands read t
   assert.match(across.why('Bold'), /from another start node in Bold/);
 });
 
+test('line fills and inlines: a part drawn the other way round is refused by name, not left out, and Correct Path Direction mends it (#737)', () => {
+  const back = (/** @type {number[][]} */ l) => [...l].reverse();
+  const equals = (/** @type {number} */ h, /** @type {boolean} */ turned) => { const top = boxAt(50, 300, 410, h); return [boxAt(50, 100, 400, h), turned ? back(top) : top]; };
+  const colon = (/** @type {number} */ r) => [boxAt(0, 200, 400, r + 20), back(boxAt(150, 400, r, r)), back(boxAt(150, 20, r, r))];
+  for (const pattern of ['flow', 'concentric', 'hatch', 'inline']) {
+    const how = flowSession([equals(60, false), equals(90, true)], ['*'], undefined, pattern), good = flowSession([equals(60, false), equals(90, false)], ['*'], undefined, pattern);
+    assert.equal(how.why('Light'), null, pattern);
+    // An inline reads a later master once more with its paths put right, and names what differs from the first.
+    assert.match(how.why('Bold') ?? 'drawn', pattern === 'inline' ? /^the points of b pair with the first master's the other way round in Bold/ : /^the path near 50, \d+ in the glyph runs the way a counter does but lies inside no other path, so it would be left out; run correctDirection first$/, pattern);
+    how.land([{ op: 'correctDirection', glyph: 'b', master: 'Bold', scope: 'this', args: {} }]);
+    assert.equal(good.why('Bold'), null, pattern);
+    // The bar's start moves with its direction, so a later master can still ask for the first one's start; it says so, and no bar goes.
+    assert.ok(how.why('Bold') === null || /another start node/.test(how.why('Bold')), `${pattern}: ${how.why('Bold')}`);
+    // The first master, which compares with no other, loses the part just so, and all its paths turned together are no fault.
+    assert.match(flowSession([colon(90), colon(90)], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, pattern);
+    assert.equal(flowSession([equals(60, false).map(back), equals(90, false).map(back)], ['*'], undefined, pattern).why('Light'), null, pattern);
+  }
+  // A path with no area is no ink, so nothing is lost with it.
+  const flat = [[600, 0], [700, 0], [650, 0]];
+  assert.equal(flowSession([[...equals(60, false), flat], [...equals(90, false), flat]], ['*'], undefined, 'concentric').why('Light'), null);
+});
+
 test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {
   const own = { at: [0.1, 2.5], round: 5 };
   assert.deepEqual(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }]), [1]);
