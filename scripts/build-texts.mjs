@@ -2,7 +2,8 @@
 // Writes the product's own texts where people and search engines read them, from src/ui/product.json, the one place they are
 // changed: the head of index.html, the picture a shared link shows, which scripts/make-share-card.cjs draws, and the sentences
 // that stand among others' words (PLACES), which are compared and put in by hand. The copies of the logo are made here too, from
-// design-system/identity.js: the tab's icon, the File menu's and the mark on about.html.
+// design-system/identity.js: the tab's icon, the File menu's and the mark on about.html. Each published page gets its policy here
+// as well (scripts/page-policy.mjs).
 //
 //   node scripts/build-texts.mjs          write the head of index.html and the copies of the logo
 //   node scripts/build-texts.mjs --check  fail where one differs from the source (npm run validate)
@@ -10,6 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ink, mark, paper } from '../design-system/identity.js';
+import { withPolicy } from './page-policy.mjs';
 import { CARD, SIZE, cardProblem, esc } from './share-card.mjs';
 
 /** @typedef {{ title: string, description: string }} Head */
@@ -44,7 +46,8 @@ export function withMark(html) {
 
 /** The files written whole or in part from a source, by what each should hold. @type {Record<string, { from: string, make: (now: string, p: Product) => string }>} */
 export const MADE = {
-  'index.html': { from: 'src/ui/product.json', make: (now, p) => withTexts(now, p) },
+  'index.html': { from: 'src/ui/product.json or scripts/page-policy.mjs', make: (now, p) => withPolicy(withTexts(now, p)) },
+  ...Object.fromEntries(['index', 'editors', 'key-sample'].map((name) => [`design-system/${name}.html`, { from: 'scripts/page-policy.mjs', make: (/** @type {string} */ now) => withPolicy(now) }])),
   'about.html': { from: 'design-system/identity.js', make: withMark },
   'src/ui/favicon.svg': { from: 'design-system/identity.js', make: () => `${mark(true, 'poster', 16)}\n` },
   'src/ui/stemma.svg': { from: 'design-system/identity.js', make: () => `${mark(true, 'poster', 24)}\n` },

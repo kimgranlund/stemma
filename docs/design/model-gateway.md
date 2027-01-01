@@ -76,6 +76,15 @@ Every tool call ran through the registry dispatcher, no call returned an error, 
 - `test/modelTools.test.js`: the tool list matches the registry, inputs are validated, and every model call's CLI line replays to the same font.
 - `evals/geometric.json`: four `model` cases run tool calls `{ tool, input }` through the same dispatcher and check the geometry, including the arc-length midpoint at (189, 449) in Light and the live run's named-set ink trap.
 
+## What a page may run
+
+The app and the design guide carry a content security policy, so the browser runs the scripts a page ships with and no other. A value that was not escaped then shows as odd text or a broken picture and runs nothing.
+
+- **One home.** `scripts/page-policy.mjs` makes the policy. `npm run validate` fails when a page's own is not what it makes; `node scripts/build-texts.mjs` writes it again. An inline script is allowed by its hash, so a change to one needs that run.
+- **What is allowed.** Files of the page's own address. Styles written in the page. Pictures made in it (`blob:`, `data:`) and fonts put in a picture of a section. Calls to its own address, and on main's page to the chat's Worker, which the build adds. No plugin, no `<base>`, no form sent anywhere, no code made from text, no WebAssembly.
+- **Workers are outside it.** A worker takes the policy of its own file's response, and ours have none ([HTML, Policy containers](https://html.spec.whatwg.org/multipage/browsers.html#policy-containers), checked 2026-12-31, and seen in the three browsers: the encoder works there and is refused on the page). The WOFF2 encoder makes code from text and so runs only in the store's worker. Where a browser has no such worker, the store runs on the page, and a web font is refused with a message; every other export works.
+- **Check.** `test/pagePolicy.test.js`, and `scripts/page-policy-smoke.cjs` in the timing job: scripts planted in each page do not run, and do without the policy.
+
 ## Static previews
 
 Main and every open pull request are published as browser previews on GitHub Pages: main at `https://stemma.nonoun.io/`, pull request N at `.../pr/N/`. A preview has no gateway and never a key. Its chat runs the gateway's replay mode in the page instead; main's page alone can ask Claude, through our Worker ("The public chat").
@@ -207,6 +216,7 @@ All reasoning goes with the old history, since it cannot move to another one ([p
 
 ## Decisions
 
+- **2026-12-31. A page runs the scripts it ships with and no other (#1323, a thread's calls).** The app writes much of its page as markup, each value escaped by hand, and a script in it could reach every project in the browser's storage. The policy is a second guard; the escaping stays the first. It is in the page, since GitHub Pages sends no header of ours, and comes before anything the page loads. The design guide has it too: it is at the editor's address and can reach the same storage. Inline styles stay allowed, since the app sets many; they can change how the page looks and run nothing. A browser that runs the store on the page no longer packs web fonts, in place of letting every page make code from text. `about.html` is not on the site and has none.
 - **2026-12-31. The public page is at `https://stemma.nonoun.io/`.** Kim decided the switch, and that nothing is kept at the old address: no notice and no page that reads projects saved there. Asked about projects saved in a browser at the old address, including Kim's own, which cannot be opened after the switch ([why](stemma-project-folder.md#all-projects-in-one-file)), Kim chose "Now, nothing to keep" (told to the session that made the switch). This settles the notice and the page that the plan of 30 December left open.
   - The domain is set in the repository's Pages settings, with "Enforce HTTPS". A CNAME record points it to `kimgranlund.github.io`. The site comes from a workflow, so no `CNAME` file is needed ([GitHub, Managing a custom domain](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site), read 2026-12-30).
   - `https://kimgranlund.github.io/stemma/` answers 301 to the new address, path included (seen that day). So links in the notes of versions that are out still work, and they stay as they were written.

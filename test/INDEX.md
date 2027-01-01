@@ -179,6 +179,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `ownNamesFiles.test.js` | A font's files may use the names every JavaScript object has as the name of an entry: __proto__ too (#1277). |
 | `ownValue.test.js` | A proposal that sets a project value to what it already was shows no change there. |
+| `pagePolicy.test.js` | What a published page may run (scripts/page-policy.mjs, #1323). |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
 | `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
