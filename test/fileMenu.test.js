@@ -224,7 +224,7 @@ test('a saved project that does not open can be downloaded as it is, and one tha
 test('the Export window\'s check box packs the chosen font for a website, and counts for a font format alone (#1197)', async (t) => {
   const store = createProjectStore(createMemoryFS());
   const names = /** @type {string[]} */ ([]), blobs = /** @type {Blob[]} */ ([]), failed = /** @type {any[]} */ ([]);
-  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement(), createElement: () => ({ click() { names.push(this.download); } }) }), Worker: workerOf(store) });
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement(), createElement: () => ({ click() { names.push(this.download); } }) }), Worker: workerOf(store), WorkerGlobalScope: Object }); // the store's worker is this thread, and packs in it
   t.mock.method(URL, 'createObjectURL', (/** @type {Blob} */ b) => { blobs.push(b); return 'blob:x'; });
   t.mock.method(URL, 'revokeObjectURL', () => {});
   const el = fakeElement(), choice = el.querySelector('[data-act="export-dialog"]').querySelector('[name="stemma-format"]:checked'), web = el.querySelector('[data-act="export-web"]');
