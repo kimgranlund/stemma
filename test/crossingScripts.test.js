@@ -49,7 +49,7 @@ test('a script with such a crossing says so once, in both copies, and gives the 
   const cases = [
     ['merged', font, [MERGE], 'f5d3e81b19e39d551977'],
     ['extruded', font, ['edit convertPathsToShadow offset=40 angle=-45 --glyph n -- Extrude'], '582910691780b7189b35'],
-    ['a baked trap', trap, ['edit bakeTreatments --glyph n -- Bake'], null],
+    ['a baked trap', trap, ['edit bakeTreatments --glyph n -- Bake'], '1c3001c3eb6a655cfa73'],
     ['a baked hatch', hatch, ['edit bakeTreatments --glyph n -- Bake'], '02fb18c060d5a8622282'],
     ['a selector, which found one corner more', font, [`apply inkTrap "${INSIDE}" depth=10 -- Cut`], 'c4e02fa6ca818cb6d0e5'],
     ['a selector that finds nothing now', font, [`apply inkTrap "${INSIDE}[turnAngle<70]" depth=10 -- Cut`], null],
@@ -100,6 +100,17 @@ test('a line held for its caller, and one that fails again for its own reason, e
     assert.deepEqual(r.s.font, open(font).font);
   }
   assert.deepEqual((await replayed(font, `# stemma-script 17\n${CROSSING_MARK}\n# failed (person): ${both}\n${WIDER}\n`)).failures, []);
+});
+
+test('a line of two commands runs both before it ends an older script', async () => {
+  const font = fontWithCrossing(), width = (/** @type {any} */ s, /** @type {string} */ g) => s.font.glyphs[g].layers['m-light'].width;
+  // A why runs to the end of the line, so the first command has none.
+  const look = 'find n / all >> corner[concave]', second = 'edit setWidth width=300 --glyph v -- Narrower';
+  const r = await replayed(font, `# stemma-script 15\n${look} ; ${WIDER}\n${second}\n`);
+  assert.deepEqual([r.failures.length, r.errors[0].crossing, width(r.s, 'o'), width(r.s, 'v')], [1, true, 700, width(open(font), 'v')]);
+  assert.match(r.failures[0], SAID);
+  const broken = await replayed(font, `# stemma-script 15\n${look} ; edit setWidth width=700 --glyph zzz -- Wider\n${second}\n`);
+  assert.match(broken.errors[0].message, /zzz[^]*\nAlso, this line met a crossing/);
 });
 
 test('each script speaks for itself, and it is said once where the lines after it run on', async () => {
