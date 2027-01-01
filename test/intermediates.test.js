@@ -23,7 +23,7 @@ import { forAllMasters } from '../src/core/compose.js';
 import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
-import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
+import { pairedElsewhere, pairedStart, partsOfShape, shapePaths } from '../src/treatments/fillLines.js';
 import { inline } from '../src/treatments/inline.js';
 import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
@@ -1497,6 +1497,13 @@ test('line fills: a counter that touches its outer path is its counter, and a ba
     assert.doesNotMatch(why ?? '', /left out/, `${pattern}, from ${k}`);
     // No line stands in the counter.
     if (!why) for (const path of b.live('Light').layer.paths.slice(pattern === 'inline' ? 2 : 0)) assert.ok(!path.points.some((/** @type {any} */ p) => p.x > 190 && p.x < 210 && p.y > 250 && p.y < 350), `${pattern}, from ${k}: a line in the counter`);
+  }
+  // A wedge with every point on the box, so that only the middles of its sides lie clear of it; and a fill on the box alone takes its counter with it.
+  const wedge = [[0, 300], [400, 100], [400, 500]].reverse();
+  for (const counter of [diamond, flush, wedge]) for (let k = 0; k < counter.length; k++) {
+    const layer = makeLayer('q', 'm', 400, [box, from(counter, k)].map((points) => ({ closed: true, points }))), polys = layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => ({ x: q.x, y: q.y })));
+    assert.deepEqual(partsOfShape(polys).map((part) => part.counters.length), [1], `counter of ${counter.length}, from ${k}`);
+    assert.equal(/** @type {any} */ (shapePaths(layer, layer.paths[0].id)).paths.length, 2, `a fill on the box, counter of ${counter.length}, from ${k}`);
   }
   const stem = [[150, 0], [50, 0], [50, 300], [150, 300]];
   for (const pattern of ['flow', 'concentric', 'hatch']) for (let k = 0; k < 4; k++) assert.match(flowSession([[boxAt(0, 300, 400, 100), from(stem, k)], [boxAt(0, 300, 400, 100), from(stem, k)]], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, `${pattern}, from ${k}`);
