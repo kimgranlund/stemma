@@ -135,6 +135,7 @@ test("main's page alone has the design guide: every file it loads, no check or n
   assert.ok(!(await readdir(pr)).includes('design-system'));
   const guide = join(out, 'design-system');
   assert.deepEqual((await readdir(guide)).sort(), [...runtime].sort());
+  assert.deepEqual(runtime.filter((name) => !/^[\w-]+\.(?:html|css|js)$/.test(name)), [], 'the list names pages, styles and page scripts only: notes are .md and checks .mjs');
   let found = 0;
   for (const name of runtime) {
     const text = await readFile(join(guide, name), 'utf8');
@@ -150,4 +151,6 @@ test("main's page alone has the design guide: every file it loads, no check or n
   assert.match(html, new RegExp(`https://github\\.com/kimgranlund/stemma/blob/${sha}/docs/design/ui-components\\.md`));
   await rm(join(src, 'design-system', 'kit.css'));
   await assert.rejects(buildPreview({ src, out: await tempDir('stemma-out-'), scope: 'main' }), /design-system\/kit\.css is missing/);
+  await rm(join(src, 'design-system', 'index.html'));
+  await assert.rejects(buildPreview({ src, out: await tempDir('stemma-out-'), scope: 'main' }), /design-system\/index\.html is missing/);
 });

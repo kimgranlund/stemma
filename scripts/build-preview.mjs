@@ -20,6 +20,7 @@
 // recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
 
+import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,7 +118,7 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
     files.push(join(out, 'llms.txt'));
   }
 
-  if (scope === 'main' && await regularFile(join(src, 'design-system', 'index.html'), src)) {
+  if (scope === 'main' && existsSync(join(src, 'design-system'))) {
     await mkdir(join(out, 'design-system'), { recursive: true });
     for (const name of runtime) {
       if (!(await regularFile(join(src, 'design-system', name), src))) throw new BuildError(`The guide's design-system/${name} is missing.`);
