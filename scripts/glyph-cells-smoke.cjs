@@ -12,7 +12,8 @@
 // Space and Enter, a master change in the Grid keeping its scroll and focus, the forced-colours selected fill, and the
 // pane as a list (one column of rows, kept over a reload; every code point back at one width; the full filtered count
 // inside the header; the header in place over a scrolled list, with no cell left under it;
-// Space on the header's button by the keyboard and after a click). Needs
+// Space on the header's button by the keyboard and after a click), and on the pane's selected cell the warning icon and the
+// focus ring, each against the fill. Needs
 // Playwright's Chromium and a running server (npm run smoke:timing starts one).
 //   node scripts/glyph-cells-smoke.cjs [url]
 
@@ -69,14 +70,14 @@ async function checkCellWarning(page, fail, ok) {
         fail(result + ' ' + JSON.stringify({ mark, face, expected, named, masked }));
       else ok(result);
     }
-    // The focus ring on the selected cell, reached by Tab and the arrows, against the fill it lies on (#1171). The Grid's selected cell has no fill.
+    // The focus ring on the selected cell, reached by Tab and the arrows, against the fill it lies on (#1171). The Grid's selected cell has no fill outside forced colors.
     if (layout !== 'grid') {
       const selected = page.locator(host + '[aria-selected="true"]');
       const ring = (/** @type {import('playwright').Locator} */ cell) => cell.evaluate((el) => {
         const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
         const rgb = (colour) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1); return Array.from(ctx.getImageData(0, 0, 1, 1).data, (v) => v / 255); };
         const width = parseFloat(style.outlineWidth), inside = -parseFloat(style.outlineOffset);
-        return { focused: el.matches(':focus-visible'), line: style.outlineStyle, ring: rgb(style.outlineColor), face: rgb(style.backgroundColor), width, inside };
+        return { focused: el.matches(':focus-visible'), line: style.outlineStyle, drawing: el.querySelector('svg').getBoundingClientRect().top - el.getBoundingClientRect().top, ring: rgb(style.outlineColor), face: rgb(style.backgroundColor), width, inside };
       });
       // By Tab from the filter: after the click on the button, Tab and the arrows are the canvas's until a key moves focus.
       await page.focus('#glyph-filter');
@@ -89,8 +90,8 @@ async function checkCellWarning(page, fail, ok) {
       for (const colorScheme of ['light', 'dark']) for (const mode of ['normal', 'more', 'forced']) {
         await page.emulateMedia({ colorScheme, contrast: mode === 'more' ? 'more' : 'no-preference', forcedColors: mode === 'forced' ? 'active' : 'none' });
         const r = await ring(selected), lc = Math.abs(apcaLc(r.ring, r.face)), result = `${colorScheme} ${mode} ${layout} focus ring on the selected cell Lc ${lc.toFixed(1)}`;
-        // Inside the cell with the fill on both sides of it: at the very edge it would read as a smaller cell.
-        if (!r.focused || r.line === 'none' || r.face[3] !== 1 || lc < (mode === 'more' ? 60 : 45) || r.inside < 2 * r.width) fail(result + ' ' + JSON.stringify(r));
+        // Inside the cell with the fill on both sides of it (at the very edge it would read as a smaller cell), and clear of the drawing, which has its color.
+        if (!r.focused || r.line === 'none' || r.face[3] !== 1 || r.ring[3] !== 1 || !(r.width > 0) || lc < (mode === 'more' ? 60 : 45) || r.inside <= r.width || r.drawing < r.inside - 0.01) fail(result + ' ' + JSON.stringify(r));
         else ok(result);
       }
     }
