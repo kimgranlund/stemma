@@ -1524,6 +1524,9 @@ test('line fills: a sliver where two rounds meet is no part left out, and a coun
   // A round of two nodes loses more when it is flattened, so a counter 1.2 units inside it has points outside the flattened outline.
   const two = makeLayer('q', 'm', 1200, [{ points: [[1001, 600], [1001, 1135, 'o'], [199, 1135, 'o'], [199, 600], [199, 65, 'o'], [1001, 65, 'o']] }, { points: [[993, 677], [993, 616, 'o'], [901, 616, 'o'], [901, 677], [901, 738, 'o'], [993, 738, 'o']] }]);
   assert.doesNotMatch(/** @type {any} */ (fillLines.plan(two, 'shape:*', { pattern: 'hatch', count: 2, weight: 4 })).reason ?? '', /left out/);
+  // And one whose first point, half a unit inside, lies 3.65 units outside that outline, more than twice the limit.
+  const near = makeLayer('q', 'm', 1200, [{ points: two.paths[0].points.map((/** @type {any} */ p) => (p.kind === 'handle' ? [p.x, p.y, 'o'] : [p.x, p.y])) }, { points: [[996.6, 663], [900, 600], [850, 663], [900, 720]] }]);
+  assert.doesNotMatch(/** @type {any} */ (fillLines.plan(near, 'shape:*', { pattern: 'hatch', count: 2, weight: 4 })).reason ?? '', /left out/);
   // All of it within the limit: the place farthest from the outline says which side, here a third of a unit inside and the first point on it.
   const ring = boxAt(0, 0, 400, 600), hug = [[400, 600], [400, 0], [399.7, 0], [399.7, 599.7], [0, 599.7], [0, 600]];
   assert.deepEqual(partsOfShape([ring, hug].map((points) => points.map(([x, y]) => ({ x, y })))).map((part) => part.counters.length), [1]);

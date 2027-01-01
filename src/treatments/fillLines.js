@@ -635,7 +635,7 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
 
 /**
  * As a share of a path's longer side: nearer to it than this, a point does not tell which side of it another path lies on, and a path
- * thinner than half of it is no part. Twice what a round of four nodes loses when it is flattened (STEPS), and about what one of two nodes does.
+ * thinner than half of it is no part. Flattened (STEPS), a round of four nodes loses 1/871 of it and one of two nodes 1/193.
  */
 const ON_EDGE = 1 / 500;
 
@@ -678,7 +678,7 @@ function liesIn(poly, round) {
   for (const q of placesOn(poly)) {
     const d = offEdge(q, round);
     if (d > off) { off = d; p = q; }
-    // Four times as far, no curve loses so much; less than that may still be the wrong side of a flattened round.
+    // Four times as far is more than a round of two nodes loses; nearer than that may still be the wrong side of a flattened one.
     if (off > 16 * clear || (++asked >= SPREAD && off > clear)) break;
   }
   return pointInPolygon(p, round);
