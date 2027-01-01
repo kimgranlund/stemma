@@ -1393,6 +1393,43 @@ test('inline: refused by name where a layer\'s path starts at another node than 
   assert.deepEqual([one.why('Bold'), drawn(one).at(-1)], [null, before]);
 });
 
+/** How high a glyph's last path stands half way between Light and Bold, as it is drawn. @param {ReturnType<typeof flowSession>} b */
+const halfHeight = (b) => {
+  const half = /** @type {any} */ (glyphAt(b.s.font, 'b', { wght: 500 }, { axes: designAxes(b.s.font), draw: (l, m) => b.s.live(l, m).layer })).layer, box = /** @type {any} */ (layerBounds({ paths: half.paths.slice(-1) }));
+  return Math.round(box.yMax - box.yMin);
+};
+
+test('inline: a bar whose path starts part way up its side keeps its channel half way between masters (#737)', () => {
+  // The start lies above the middle of that side in one master and below it in the other: the channel ran up in one and down in the other.
+  const bar = (/** @type {number} */ w, /** @type {number} */ y) => [[0, y], [0, 600], [w, 600], [w, 0], [0, 0]];
+  for (const [light, bold] of [[250, 250], [250, 350], [350, 250], [290, 310]]) {
+    const b = flowSession([[bar(60, light)], [bar(100, bold)]], ['*'], undefined, 'inline');
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
+    assert.ok(halfHeight(b) > 500, `from ${light} to ${bold} the channel is ${halfHeight(b)} high half way`);
+  }
+});
+
+test('inline and flow strands: joined strokes whose path starts part way up a side draw in every master, each line in its own stroke (#737)', () => {
+  const tee = (/** @type {number} */ w, /** @type {number} */ y) => [[250 - w / 2, y], [250 - w / 2, 0], [250 + w / 2, 0], [250 + w / 2, 600 - w], [500, 600 - w], [500, 600], [0, 600], [0, 600 - w], [250 - w / 2, 600 - w]];
+  for (const pattern of ['inline', 'flow']) for (const [light, bold] of [[200, 400], [400, 200]]) {
+    const b = flowSession([[tee(60, light)], [tee(100, bold)]], ['*'], undefined, pattern), same = flowSession([[tee(60, light)], [tee(100, light)]], ['*'], undefined, pattern);
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], `${pattern}, ${light} to ${bold}`);
+    /** Where Bold's lines start and end, to a few units, since the walls are sampled from the path's start. @param {ReturnType<typeof flowSession>} s */
+    const lines = (s) => s.live('Bold').layer.paths.slice(pattern === 'inline' ? 1 : 0).map((/** @type {any} */ p) => [p.points[0], p.points[p.points.length >> 1]]);
+    const now = lines(b), want = lines(same);
+    assert.equal(now.length, want.length);
+    for (const [i, ends] of now.entries()) for (const [k, q] of ends.entries()) assert.ok(Math.hypot(q.x - want[i][k].x, q.y - want[i][k].y) < 12, `${pattern}: line ${i} runs as it does where Bold starts where Light does`);
+  }
+});
+
+test('flow strands: a path that starts at another node, where the strands read the same from it, still draws them (#737)', () => {
+  const vee = (/** @type {number} */ w) => [[0, 600], [w, 600], [200, w * 2], [400 - w, 600], [400, 600], [200 + w / 2, 0], [200 - w / 2, 0]], from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  const b = flowSession([[from(vee(60), 1)], [from(vee(90), 5)]]), same = flowSession([[from(vee(60), 1)], [from(vee(90), 1)]]);
+  assert.ok(pairedElsewhere(b.layer('Light').paths[0], b.layer('Bold').paths[0], false), 'the start is another one');
+  assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
+  assert.deepEqual(b.middles('Bold'), same.middles('Bold'));
+});
+
 test('the start of a path that pairs with the first master\'s is the one that trying each in turn finds (#727)', () => {
   // Ovals of 24 nodes, every other one smooth: near starts pair as well as the closest, which cannot pair where the others are the smooth ones.
   const oval = (/** @type {number} */ w, corner = 0) => Array.from({ length: 24 }, (_, i) => ({ kind: 'node', nodeType: i % 2 === corner ? 'corner' : 'smooth', x: w * Math.cos(i * Math.PI / 12), y: 300 * Math.sin(i * Math.PI / 12) }));

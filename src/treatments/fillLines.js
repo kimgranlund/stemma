@@ -276,8 +276,10 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     // Strands that would run between other ends than the first master's, or blend into the far side, are refused (#727).
     const single = !!one && 'caps' in one;
     const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
-    const sk = single ? null : skeletonOf(own, shape);
-    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) return startedElsewhere(layer, env, own, turned, single, where, 'strands');
+    // A later master's walls come in the first one's order, also where the path starts part way along one (#737); one that starts at another node is read as it stands.
+    const want = refLayer && !single ? refSignature(refLayer, ref, shape) : null;
+    const sk = single ? null : skeletonOf(own, shape, turned.some(Boolean) ? null : want?.places);
+    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape, want?.places))) return startedElsewhere(layer, env, own, turned, single, where, 'strands');
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
@@ -288,8 +290,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if (!sk) continue;
     // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
-    if (refLayer) {
-      const want = refSignature(refLayer, ref, shape);
+    if (want) {
       if (want.reason) return unread(want.reason);
       const have = signature(sk);
       if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${layerName(layer, env)} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
@@ -433,12 +434,13 @@ export function pairedStart(ref, path) {
  * A counter's start counts too: it says which end of a wall a stroke's lines begin at where the wall goes round the counter (a P's bowl).
  * @param {any[]} ref @param {any[]} own @param {Turned[]} turned
  * @param {ReturnType<typeof skeletonOf>} now the part as it is read from its own starts @param {{ spacing: number, reach: number }} shape
+ * @param {import('./skeleton.js').Places} [places] the first master's walls
  */
-function readsAlike(ref, own, turned, now, shape) {
+function readsAlike(ref, own, turned, now, shape, places) {
   if ('reason' in now || turned.includes('reversed')) return false;
   const right = own.map((path, k) => (turned[k] ? pairedStart(ref[k], path) : path));
   if (right.some((path) => !path)) return false;
-  const then = skeletonOf(right, shape);
+  const then = skeletonOf(right, shape, places);
   if ('reason' in then || signature(now) !== signature(then)) return false;
   const near = (/** @type {Vec} */ p, /** @type {Vec} */ q) => Math.hypot(p.x - q.x, p.y - q.y) <= shape.reach;
   return now.branches.every((/** @type {any} */ b, /** @type {number} */ i) => {
@@ -574,7 +576,7 @@ function refSignature(refLayer, ref, shape) {
   let byKey = refSignatures.get(refLayer.paths);
   if (!byKey) { byKey = new Map(); refSignatures.set(refLayer.paths, byKey); }
   const key = `${ref.map((p) => p.id).join(' ')} ${shape.spacing}`;
-  if (!byKey.has(key)) { const sk = skeletonOf(ref, shape); byKey.set(key, 'reason' in sk ? { sig: '', reason: sk.reason } : { sig: signature(sk), reason: '' }); }
+  if (!byKey.has(key)) { const sk = skeletonOf(ref, shape); byKey.set(key, 'reason' in sk ? { sig: '', reason: sk.reason } : { sig: signature(sk), places: sk.places, reason: '' }); }
   return byKey.get(key);
 }
 
