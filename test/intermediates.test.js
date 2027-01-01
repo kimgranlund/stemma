@@ -1495,8 +1495,9 @@ test('line fills: a counter that touches its outer path is its counter, and a ba
   for (const pattern of ['flow', 'concentric', 'hatch', 'inline']) for (const counter of [diamond, flush]) for (let k = 0; k < 4; k++) {
     const b = flowSession([[box, from(counter, k)], [box, from(counter, k)]], ['*'], undefined, pattern), why = b.why('Light');
     assert.doesNotMatch(why ?? '', /left out/, `${pattern}, from ${k}`);
-    // No line stands in the counter.
-    if (!why) for (const path of b.live('Light').layer.paths.slice(pattern === 'inline' ? 2 : 0)) assert.ok(!path.points.some((/** @type {any} */ p) => p.x > 190 && p.x < 210 && p.y > 250 && p.y < 350), `${pattern}, from ${k}: a line in the counter`);
+    // No line stands in the counter: an odd number of the lines' outlines round a place is ink.
+    const lines = why ? [] : b.live('Light').layer.paths.slice(pattern === 'inline' ? 2 : 0).map((/** @type {any} */ p) => p.points);
+    for (let x = 190; x <= 210; x += 4) for (let y = 251; y < 350; y += 2) assert.equal(lines.filter((/** @type {any} */ l) => pointInPolygon({ x, y }, l)).length % 2, 0, `${pattern}, from ${k}: a line in the counter at ${x}, ${y}`);
   }
   // A wedge with every point on the box, so that only the middles of its sides lie clear of it; and a fill on the box alone takes its counter with it.
   const wedge = [[0, 300], [400, 100], [400, 500]].reverse();
