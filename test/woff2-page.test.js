@@ -12,7 +12,7 @@ test('on the page a font is packed and read in a worker, a fault keeps its words
   scope.Worker = class {
     /** @param {URL} url */
     constructor(url) {
-      const code = `import { parentPort } from 'node:worker_threads'; globalThis.WorkerGlobalScope = Object; globalThis.postMessage = (d) => parentPort.postMessage(d);
+      const code = `import { parentPort } from 'node:worker_threads'; globalThis.WorkerGlobalScope = Object; globalThis.Worker = class { constructor() { throw new Error('a worker in the worker'); } }; globalThis.postMessage = (d) => parentPort.postMessage(d);
         const held = []; parentPort.on('message', (data) => globalThis.onmessage ? globalThis.onmessage({ data }) : held.push(data)); await import('${url}'); for (const data of held) globalThis.onmessage({ data });`;
       const thread = new Thread(new URL(`data:text/javascript,${encodeURIComponent(code)}`));
       thread.on('message', (data) => /** @type {any} */ (this).onmessage({ data }));
