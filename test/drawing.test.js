@@ -312,6 +312,60 @@ test('#76: the preview names the scope the edit resolves to, and a disjoint unio
   assert.equal(none.union[0].masters.Light.changed, false);
 });
 
+/** A glyph with one path left alone and two overlapping paths to join (#1361). */
+function unionPreviewFont(untouched) {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const masters = [{ id: 'm1', name: 'Regular', location: { wght: 400 }, metrics }];
+  const G = { name: 'G', unicodes: [0x47], category: 'Letter', case: 'upper', layers: {
+    m1: makeLayer('G', 'm1', 1200, [untouched, rect(900, 0, 100, 100), rect(950, 50, 100, 100)]),
+  } };
+  return { familyName: 'Stemma union preview', unitsPerEm: 1000, masters, glyphs: { G }, rev: 0 };
+}
+
+test('#1361: the union preview says overlapsLeft only where paths really overlap, whichever way they run', () => {
+  const cwBox = (x, y, w, h) => ({ closed: true, points: [[x, y], [x, y + h], [x + w, y + h], [x + w, y]] });
+  const oval = (cx, cy, rx, ry) => {
+    const k = 0.5523;
+    return { closed: true, points: [
+      [cx, cy - ry, 'smooth'], [cx + rx * k, cy - ry, 'o'], [cx + rx, cy - ry * k, 'o'], [cx + rx, cy, 'smooth'],
+      [cx + rx, cy + ry * k, 'o'], [cx + rx * k, cy + ry, 'o'], [cx, cy + ry, 'smooth'],
+      [cx - rx * k, cy + ry, 'o'], [cx - rx, cy + ry * k, 'o'], [cx - rx, cy, 'smooth'],
+      [cx - rx, cy - ry * k, 'o'], [cx - rx * k, cy - ry, 'o'],
+    ] };
+  };
+  const quadratic = (cx, cy, rx, ry) => ({ closed: true, points: [
+    [cx, cy - ry, 'smooth'], [cx + rx, cy - ry, 'o'], [cx + rx, cy, 'smooth'], [cx + rx, cy + ry, 'o'],
+    [cx, cy + ry, 'smooth'], [cx - rx, cy + ry, 'o'], [cx - rx, cy, 'smooth'], [cx - rx, cy - ry, 'o'],
+  ] });
+  const reversed = (spec) => ({ closed: true, points: [spec.points[0], ...spec.points.slice(1).reverse()] });
+  const dirOf = (spec) => pathDirection(makeLayer('G', 'm1', 1200, [spec]).paths[0]);
+  assert.equal(dirOf(cwBox(0, 0, 100, 100)), 'clockwise');
+  assert.equal(dirOf(oval(50, 50, 40, 45)), 'counterclockwise');
+  assert.equal(dirOf(reversed(oval(50, 50, 40, 45))), 'clockwise');
+  assert.equal(dirOf(quadratic(50, 50, 40, 45)), 'counterclockwise');
+  assert.equal(dirOf(reversed(quadratic(50, 50, 40, 45))), 'clockwise');
+  const preview = (untouched) => {
+    const s = createSession({ font: unionPreviewFont(untouched), glyph: 'G', master: 'm1' });
+    const ids = s.layer.paths.map((p) => p.id);
+    const r = s.tools.edit([{ op: 'removeOverlap', args: { paths: [ids[1], ids[2]] } }], { why: 'Join the two paths that overlap', propose: true });
+    assert.ok(r.proposal);
+    s.tools.commit(r.proposal, { reject: true });
+    return r.union[0].masters.Regular;
+  };
+  // A clockwise outer path, as TrueType draws it, beside the joined pair: nothing overlaps it.
+  assert.deepEqual(preview(cwBox(0, 0, 100, 100)), { paths: [3, 2], changed: true, overlapsLeft: false });
+  // The same path counterclockwise gives the same answer.
+  assert.deepEqual(preview(rect(0, 0, 100, 100)), { paths: [3, 2], changed: true, overlapsLeft: false });
+  // Curves running counterclockwise and clockwise.
+  assert.equal(preview(oval(50, 50, 40, 45)).overlapsLeft, false);
+  assert.equal(preview(reversed(oval(50, 50, 40, 45))).overlapsLeft, false);
+  assert.equal(preview(quadratic(50, 50, 40, 45)).overlapsLeft, false);
+  assert.equal(preview(reversed(quadratic(50, 50, 40, 45))).overlapsLeft, false);
+  // Real overlaps are still reported: another path over the joined pair, and a path over itself.
+  assert.equal(preview(cwBox(880, 20, 100, 100)).overlapsLeft, true);
+  assert.equal(preview({ closed: true, points: [[0, 0], [100, 100], [100, 0], [0, 100]] }).overlapsLeft, true);
+});
+
 // ---------------------------------------------------------------- split and join a corner (#77)
 
 test('splitCorner keeps the closed silhouette; an edge then moves alone; joinCorner solves the new corner', () => {

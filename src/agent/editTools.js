@@ -8,7 +8,7 @@ import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { seqFloorOf } from './seqFloor.js';
 import { actOf, keepNames } from './apartNames.js';
 import { blendOf } from './blendWay.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer, putOwn } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer, putOwn, flattenPath } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -37,7 +37,7 @@ import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
 import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { RunBlend, Step } from '../core/compose.js' */
-/** @import { Font, Glyph, Treatment } from '../core/types.js' */
+/** @import { Font, Glyph, Path, Treatment } from '../core/types.js' */
 
 /** Why a target of a treatment got none. @typedef {{ glyph: string, target: string, reason: string }} Skipped */
 /** A stroke ending, tagged or inferred. @typedef {NonNullable<NonNullable<Glyph['anatomy']>['endings']>[number]} Ending */
@@ -150,6 +150,29 @@ function atomicGroups(p) {
 }
 
 /**
+ * A closed path's outline as a key that ignores its direction, its start point and whether a quadratic
+ * curve was written out as cubics: its flattened points, sorted. Equal keys trace the same shape.
+ * @param {Path} path
+ */
+function outlineKey(path) {
+  return flattenPath(path).map((q) => `${Math.round(q.x * 1e4)},${Math.round(q.y * 1e4)}`).sort().join(' ');
+}
+
+/**
+ * Whether any two of these closed paths overlap, or one overlaps itself, whichever way they run (#1361).
+ * A union that only turns a clockwise path round leaves every shape as it was; one that merges, splits
+ * or drops a path changes the shapes.
+ * @param {Path[]} paths
+ */
+function pathsOverlap(paths) {
+  if (!paths.length) return false;
+  const union = pathOps.union(paths);
+  if (union.paths.length !== paths.length) return true;
+  const was = paths.map(outlineKey).sort(), now = union.paths.map(outlineKey).sort();
+  return now.some((k, i) => k !== was[i]);
+}
+
+/**
  * What a union of named paths will do, for its preview (#76): per glyph, the paths it joins and,
  * per master, the path count before and after, whether that master's paths change, and whether the
  * layer's paths (all of them, not only the inputs) still overlap afterwards. Masters are named. Empty when no step is a union of named paths.
@@ -169,7 +192,7 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
       const old = was.layers[mid];
       const closed = layer.paths.filter((q) => q.closed);
       const changed = !old || old.paths.length !== layer.paths.length || JSON.stringify(old.paths) !== JSON.stringify(layer.paths);
-      putOwn(masters, nameOf(mid), { paths: [old?.paths.length ?? 0, layer.paths.length], changed, overlapsLeft: closed.length > 1 && pathOps.union(closed).changed });
+      putOwn(masters, nameOf(mid), { paths: [old?.paths.length ?? 0, layer.paths.length], changed, overlapsLeft: pathsOverlap(closed) });
     }
     out.push({ glyph: name, inputs: st.args.paths, scope: (st.allMasters ?? allMasters) === false ? 'this' : 'all', masters });
   }
