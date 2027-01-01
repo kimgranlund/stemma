@@ -352,6 +352,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
   background: var(--solid-face); border-color: var(--solid-face); color: var(--on-solid); box-shadow: none;
 }
 .glyph-cell[aria-selected="true"] :is(svg, span, .grid-name, .cell-note) { color: var(--on-solid); }
+/* --focus is too close to the solid face, so the ring takes the color of what is drawn on it, a ring's width in from the edge. */
+.glyph-cell[aria-selected="true"]:focus-visible { outline-color: var(--on-solid); outline-offset: calc(-2 * var(--focus-w)); }
+/* A list row's drawing fills its height: there the ring lies just inside the row's border, and the drawing gives way, so a tall letter never runs into it. */
+.glyph-cells-list .glyph-cell[aria-selected="true"]:focus-visible { outline-offset: calc(-1 * (var(--border) + var(--focus-w))); }
+.glyph-cells-list .glyph-cell[aria-selected="true"]:focus-visible svg { block-size: calc(100% - 2 * var(--focus-w)); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
