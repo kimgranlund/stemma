@@ -939,10 +939,11 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .file-dialog { width: min(var(--dialog-w), calc(100vw - 2 * var(--page-inset))); white-space: normal; }
 .file-choices { min-block-size: 0; overflow: auto; padding: var(--gap-fields) var(--dialog-pad); }
 .file-choices h3 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--gap-label); }
-.file-choices [role="group"] + h3 { margin-block-start: var(--gap-fields); }
+.file-choices :is([role="group"], [data-act="all-said"]) + h3 { margin-block-start: var(--gap-fields); }
 .file-choices p, .file-dialog footer p { margin: 0; }
 .file-choices .pane-row > .row-pick { overflow-wrap: anywhere; }
 .file-choices .pane-row > .row-pick[aria-current] { font-weight: 600; }
+.file-choices [data-act="all-said"] { margin: var(--gap-label) 0 0; padding-inline-start: var(--slot); overflow-wrap: anywhere; }
 .file-dialog footer p:empty { display: none; }
 .file-choice { display: flex; align-items: start; gap: var(--gap-label); padding: var(--inset) 0; cursor: pointer; }
 .file-choice > input { flex: none; margin: 0; }

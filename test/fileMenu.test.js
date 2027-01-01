@@ -10,6 +10,7 @@ import { createDirectoryFS, createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { saveProject } from '../src/store/project.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
+import { broughtInSaid, takenOutSaid } from '../src/ui/allProjects.js';
 import { mountFileControls } from '../src/ui/fileMenu.js';
 import { dirHandle } from './fixtures/dirHandle.js';
 
@@ -23,7 +24,7 @@ function fakeElement() {
       contains: (/** @type {string} */ name) => classes.has(name),
     },
     removeAttribute(/** @type {string} */ name) { delete (/** @type {any} */ (this))[name]; },
-    dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, close() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
+    dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, close() {}, focus() {}, scrollIntoView() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
     querySelector(/** @type {string} */ selector) { if (!found.has(selector)) found.set(selector, fakeElement()); return found.get(selector); },
   });
 }
@@ -280,7 +281,7 @@ test('a file that would put away work saved here is asked about, by every button
   let other = null; // what another tab does, which every later request waits for
   const folder = Object.assign(dirHandle(), { name: 'Exp.stemma' }), disk = createDirectoryFS(folder);
   for (const [p, d] of await unzipTree(bytes)) await disk.write(p.slice(p.indexOf('/') + 1), d);
-  globals(t, { window: Object.assign(new EventTarget(), { showDirectoryPicker: async () => folder }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf({ request: async (/** @type {any[]} */ ...a) => { await other; return (/** @type {any} */ (store)).request(...a); } }) });
+  globals(t, { window: Object.assign(new EventTarget(), { showDirectoryPicker: async () => folder, confirm: () => true }), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf({ request: async (/** @type {any[]} */ ...a) => { await other; return (/** @type {any} */ (store)).request(...a); } }) });
   t.mock.method(console, 'info', () => {});
   const el = fakeElement(), session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** The window that asks: as it shows, the button that `answer` names is pressed, or with none a browser closes it. */
@@ -334,20 +335,20 @@ test('a file that would put away work saved here is asked about, by every button
   wait = async () => {};
   assert.deepEqual(asked.map((m) => /the one in (fonts|Exp\.stemma\.zip)\. /.exec(m)?.[1]).sort(), ['Exp.stemma.zip', 'fonts']);
   // What the agent changes while the window waits is asked about before it goes.
-  const discards = /** @type {string[]} */ ([]), confirm = (/** @type {string} */ m) => { discards.push(m); return false; };
+  const discards = /** @type {string[]} */ ([]), confirm = (/** @type {string} */ m) => { discards.push(m); return discards.length % 2 === 1; }; // yes before the open, no after what came meanwhile
   Object.assign(window, { confirm });
-  await runCommand(session, 'edit setWidth width=641 --glyph n'); // unsaved before too, which the person was asked about before the pick
+  await runCommand(session, 'edit setWidth width=641 --glyph n'); // unsaved before too, which the person is asked about first
   answer = () => { session.tools.edit([{ op: 'setWidth', args: { width: 777 } }], { why: 'meanwhile', glyph: 'n' }); return 'place-both'; };
   await pick('zip-input');
-  assert.match(discards.join(), /^Open another font\? Changes since the last save will be lost\.$/);
+  assert.deepEqual(discards, Array(2).fill('Open another font? Changes since the last save will be lost.'));
   assert.deepEqual([width(), (await store.list()).length, said.at(-1)], [777, 3, 'Not opened. Stemma Test in this browser is as it was.']);
   await by('save').onclick();
   // So is what makes the project unsaved with the font as it was, such as a reference.
-  let unsaved = false; discards.length = 0;
+  let unsaved = false; discards.splice(0, 2, 'the first is the one after the answer');
   t.mock.method(menu.files, 'dirty', () => unsaved);
   answer = () => { unsaved = true; return 'place-both'; };
   await pick('zip-input');
-  assert.deepEqual([discards.length, (await store.list()).length], [1, 3]);
+  assert.deepEqual([discards.length, (await store.list()).length], [2, 3]);
   t.mock.restoreAll();
   t.mock.method(console, 'info', () => {});
   // A folder that would stay linked has no Keep both, and the focus is on Cancel.
@@ -356,4 +357,121 @@ test('a file that would put away work saved here is asked about, by every button
   assert.deepEqual([asked.length, focused, by('place-both').hidden], [1, 'place-cancel', true]);
   assert.match(asked[0], /<p>A linked folder has no Keep both: /);
   assert.equal((await store.list()).length, 3);
+});
+
+test('every project goes into one file and comes back into another browser, and the open font stays with its changes', async (t) => {
+  const fs = createMemoryFS(), store = createProjectStore(fs), sample = createSampleFont();
+  for (const familyName of ['One', '<i>Two', 'Three']) await store.save({ font: { ...sample, familyName } });
+  const files = /** @type {any[]} */ ([]), blobs = /** @type {Blob[]} */ ([]), failed = /** @type {any[]} */ ([]), asked = /** @type {string[]} */ ([]), stores = [store];
+  globals(t, {
+    window: Object.assign(new EventTarget(), { confirm: (/** @type {string} */ m) => { asked.push(m); return false; } }),
+    document: Object.assign(new EventTarget(), { documentElement: fakeElement(), createElement: () => ({ click() { files.push(this); } }) }),
+    Worker: workerOf({ request: (/** @type {any[]} */ ...a) => (/** @type {any} */ (stores[0])).request(...a) }),
+  });
+  t.mock.method(console, 'info', () => {});
+  t.mock.method(URL, 'createObjectURL', (/** @type {Blob} */ b) => { blobs.push(b); return 'blob:x'; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  /** The menu of one browser: its font, what it said last, and the list under the button. */
+  const browser = () => {
+    const el = fakeElement(), said = /** @type {string[]} */ ([]), session = createSession({ font: createSampleFont(), glyph: 'n' }), by = (/** @type {string} */ act) => el.querySelector(`[data-act="${act}"]`);
+    /** @type {() => void} */
+    let onClose = () => {};
+    Object.assign(by('open-dialog'), { open: false, showModal() { this.open = true; }, close() { this.open = false; onClose(); }, addEventListener(/** @type {string} */ type, /** @type {() => void} */ fn) { if (type === 'close') onClose = fn; } });
+    const menu = mountFileControls({ session, el, onStatus: (m) => said.push(m), onFailed: (x) => failed.push(x) });
+    t.after(() => menu.dispose());
+    return { by, said, session, lines: () => (by('all-said').hidden ? [] : [...by('all-said').innerHTML.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1])) };
+  };
+  /** The list of projects is read when the menu is made, and after an action, with nothing that says when it is there. @param {{ by: (act: string) => any }} page @param {boolean} has */
+  const listed = async ({ by }, has) => { for (let i = 0; i < 20_000 && (!by('projects').innerHTML || by('all-projects').hidden === has); i++) await new Promise((done) => setImmediate(done)); };
+  const a = browser();
+  await listed(a, true);
+  assert.equal(a.by('all-projects').hidden, false);
+  await runCommand(a.session, 'edit setWidth width=700 --glyph n');
+  await a.by('download-all').onclick();
+  assert.deepEqual([files.length, a.said.at(-1)], [0, 'No file was made. Save the open font first: its last changes are not saved, so they would not be in the file']);
+  await a.by('save').onclick();
+  await a.by('download-all').onclick();
+  assert.deepEqual([files.length, files[0].download, a.said.at(-1)], [1, 'stemma-projects.zip', 'Downloaded stemma-projects.zip with 4 projects']);
+  assert.match(a.lines()[0], /^In the file: (One|&lt;i&gt;Two|Three|Stemma Test)(, (One|&lt;i&gt;Two|Three|Stemma Test)){3}\.$/, 'a name is text, never markup');
+  assert.match((await a.session.scriptFile()).text, /^# downloaded stemma-projects\.zip from the File menu \(not replayed\)$/m);
+
+  // The list goes with the window, and one made while the window is shut is there when it opens; the download does not open it.
+  a.by('open-dialog').showModal(); a.by('open-dialog').close();
+  assert.deepEqual(a.lines(), []);
+  await a.by('download-all').onclick();
+  assert.deepEqual([a.by('open-dialog').open, a.lines().length], [false, 1]);
+  await runCommand(a.session, 'edit setWidth width=701 --glyph n');
+  await a.by('download-all').onclick();
+  assert.deepEqual([files.length, a.lines()], [2, []], 'a download that is not made says nothing of the one before');
+  await a.by('save').onclick();
+  t.mock.method(store, 'request', async () => { throw new Error('the disk is gone'); }, { times: 1 });
+  await a.by('download-all').onclick();
+  assert.deepEqual([files.length, failed.splice(0).map((x) => [x.action, x.file, x.error.message])], [2, [['export', 'all projects (stemma-projects.zip)', 'the disk is gone']]]);
+
+  stores[0] = createProjectStore(createMemoryFS());
+  const b = browser(), f = { name: 'mine.zip', arrayBuffer: () => blobs[0].arrayBuffer() }, pick = (/** @type {string} */ act, /** @type {any} */ file) => b.by(act).onchange({ target: { files: [file], value: 'x' } });
+  await listed(b, false);
+  assert.equal(b.by('all-projects').hidden, true, 'an empty browser has nothing to download');
+  await runCommand(b.session, 'edit setWidth width=710 --glyph n');
+  const { font } = b.session;
+  await pick('zip-input', f); await listed(b, true);
+  assert.deepEqual([b.said.at(-1), b.by('open-dialog').open, (await stores[0].list()).length, asked.length], ['Brought 4 projects from mine.zip into this browser', true, 4, 0]);
+  assert.match(b.lines().join(), /^New in this browser: /);
+  assert.match((await b.session.scriptFile()).text, /^# brought projects from mine\.zip \(not replayed\)$/m);
+  assert.ok(b.session.font === font && b.by('all-projects').hidden === false);
+  // Picked for the .glyphs field, it is the same file.
+  await pick('glyphs-input', f);
+  assert.deepEqual([b.said.at(-1), asked.length], ['Every project of mine.zip is in this browser already', 0]);
+  // While another window asks, this one does not come over it: that one could not be answered any more.
+  b.by('open-dialog').close(); b.by('place-dialog').open = true;
+  await pick('zip-input', f);
+  assert.deepEqual([b.by('open-dialog').open, b.lines().length], [false, 1]);
+  b.by('place-dialog').open = false;
+  // Closed by the browser while a font opens, it is there again with its list, but not over the window that asks.
+  let go = () => {};
+  const held = new Promise((done) => { go = () => done(undefined); }), once = stores[0], win = b.by('open-dialog');
+  stores[0] = /** @type {any} */ ({ request: async (/** @type {any[]} */ ...a) => { await held; return (/** @type {any} */ (once)).request(...a); } });
+  await b.by('show-open').onclick();
+  const coming = pick('zip-input', f);
+  b.by('all-said').hidden = false; // as another action would have left it meanwhile
+  win.close();
+  assert.deepEqual([win.open, b.lines().length], [true, 1]);
+  b.by('place-dialog').open = true; win.close();
+  assert.equal(win.open, false);
+  b.by('place-dialog').open = false; go(); await coming; stores[0] = once;
+  // A .glyphs file is no zip, and is not read as one.
+  await pick('glyphs-input', { name: 'One.glyphs', arrayBuffer: async () => new TextEncoder().encode('{}').buffer });
+  assert.deepEqual([asked.splice(0).length, b.said.at(-1), failed], [1, 'Not opened. The open font is as it was.', []]);
+  // Any other file asks before the changes go, once it is picked.
+  const own = (await store.exportZip({ projectId: (await store.list())[0].id })).bytes;
+  await pick('zip-input', { name: 'One.stemma.zip', arrayBuffer: async () => own.slice().buffer });
+  assert.deepEqual([asked, b.said.at(-1), b.lines()], [['Open another font? Changes since the last save will be lost.'], 'Not opened. The open font is as it was.', []]);
+  assert.ok(b.session.font === font);
+  assert.deepEqual(failed, []);
+  // A file whose index cannot be read goes to Problems under its name, and nothing is asked.
+  await pick('zip-input', { name: 'bad.zip', arrayBuffer: async () => (await zipTree(new Map([['stemma-projects.json', new TextEncoder().encode('{')]]))).slice().buffer });
+  assert.deepEqual([failed.map((x) => [x.action, x.file]), asked.length], [[['open', 'bad.zip']], 1]);
+  assert.match(b.said.at(-1) ?? '', /^stemma-projects\.json in this file cannot be read\. Nothing was imported/);
+});
+
+test('the words of the file of all projects name every project, first those that stayed behind, with the reason', () => {
+  const p = (/** @type {string} */ name, more = {}) => ({ id: `id-${name}`, name, ...more }), none = { brought: [], same: [], kept: [], failed: [], missing: [] };
+  assert.deepEqual(takenOutSaid({ fileName: 'stemma-projects.zip', projects: [p('One')], missing: [/** @type {any} */ (p('Two', { why: 'Another tab is using it.' }))], renamed: [p('One')] }), {
+    said: 'Downloaded stemma-projects.zip with 1 project. 1 project could not go along',
+    lines: ['Two is not in the file. Another tab is using it.', 'One has a new id in the file, since its own is not one that Stemma gives.', 'In the file: One.'],
+  });
+  assert.match(takenOutSaid({ fileName: null, projects: [], missing: [{ id: 'a', name: 'Two', why: 'x' }], renamed: [] }).said, /^No file was made: no project here could be read/);
+  assert.match(takenOutSaid({ fileName: null, projects: [], missing: [], renamed: [] }).said, /^No file was made: no project is saved/);
+  assert.deepEqual(broughtInSaid({
+    brought: [{ id: 'a', name: 'One', note: 'It is here whole' }, { id: 'b', name: 'Two', note: null }], same: [p('Three')], kept: [{ id: 'c', name: 'Four', way: 'Unpack it' }],
+    failed: [{ id: 'd', name: 'Five', why: 'It is damaged' }, { id: null, name: 'projects/9.stemma.zip', why: 'Not named' }], missing: [{ id: null, name: 'Six', why: 'Too large.' }],
+  }, 'p.zip'), {
+    said: 'Brought 2 projects from p.zip into this browser. 4 projects did not come along',
+    lines: ['Five did not come along. It is damaged.', 'projects/9.stemma.zip did not come along. Not named.', 'Six was not in the file when it was made. Too large.', 'Four is here in another version, which stays as it is. Unpack it.', 'One: It is here whole.', 'New in this browser: One, Two.', 'Here already, and the same: Three.'],
+  });
+  assert.deepEqual(broughtInSaid({ ...none, same: [{ id: 'a', name: 'One' }], kept: [{ id: 'b', name: 'One', way: 'x' }] }, 'p.zip'), {
+    said: 'Nothing new came from p.zip. 1 project did not come along',
+    lines: ['One (b) is here in another version, which stays as it is. x.', 'Here already, and the same: One (a).'],
+  });
+  assert.equal(broughtInSaid(none, 'p.zip').said, 'Nothing new came from p.zip');
 });

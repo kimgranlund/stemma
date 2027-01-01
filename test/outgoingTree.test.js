@@ -105,7 +105,8 @@ for (const [where, other] of [['deeper', `${ROOT}/kept/Deeper.stemma`], ['as dee
   assert.deepEqual([font.familyName, font.project.dir, report.recovered], ['Stemma Sans', ROOT, 'finished']);
 });
 
-test('after a cut save, a copy, a font export and the sample comparison read the finished save', async () => {
+test('after a cut save, a copy, a font export and the sample comparison read the finished save', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // a font holds the second it was made in, and two are compared
   const { files, next } = await project(), steps = await stepsOf(files, next);
   const cut = await cutAt(files, next, steps.indexOf(MANIFEST)), whole = createMemoryFS(files);
   await saveProject(whole, next);

@@ -6,6 +6,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 
 | File | What it is |
 |---|---|
+| `allProjects.js` | What the Open window says of the file of all projects (src/store/storeProjects.js): a line for the status, and under the button every project by name, first those that stayed … |
 | `askBeforeLeaving.js` | The browser's own question before the page goes away with unsaved work (docs/design/stemma-project-folder.md, decision of 23 December 2026). |
 | `binaryFace.js` | One isolated font face for a built binary (issue #86): the exact bytes the designer received, loaded under a family name made from their digest, so it can never be confused with … |
 | `browserCollections.js` | Browser operator interface (#830). |
