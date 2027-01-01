@@ -2,22 +2,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPreview } from '../scripts/build-preview.mjs';
-import { runtime, snapshot } from './serve.mjs';
+import { pinSources, runtime } from './published.mjs';
+import { snapshot } from './serve.mjs';
 
 const git = (...args) => execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
-
-function pinSources(text, tree, sha) {
-  return text.replace(/href="([^"]+\.(?:md|mjs))"/g, (_, href) => {
-    const path = posix.join('design-system', href);
-    if (!/^(docs\/design|design-system)\/[\w.-]+$/.test(path) || !existsSync(join(tree, path))) {
-      throw new Error('Missing source for ' + href);
-    }
-    return 'href="https://github.com/kimgranlund/stemma/blob/' + sha + '/' + path + '"';
-  });
-}
 
 export async function build() {
   const sha = git('rev-parse', 'HEAD').toString().trim();

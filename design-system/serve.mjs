@@ -7,26 +7,8 @@ import { extname, join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { KEY_PATTERN } from '../scripts/build-preview.mjs';
+import { runtime } from './published.mjs';
 
-export const runtime = [
-  'index.html', 'guide.js', 'guide.css', 'identity.js', 'identity.css', 'cell.js', 'specimens.js', 'review.js',
-  'type-tools.js', 'type-tools.css', 'spelling.js', 'tool-catalog.js', 'tool-studies.js',
-  'font-entries.js', 'outline-entries.js', 'balance-entries.js',
-  'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
-  'geometry.js', 'geometry.css', 'surfaces.js', 'surfaces.css', 'ownership.js', 'ownership.css',
-  'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css', 'kit-index.js', 'kit-controls.js',
-  'spacing.js', 'spacing.css', 'kerning.js', 'kerning.css',
-  'alternate-sample.js', 'alternates.js', 'alternates.css',
-  'accent-sample.js', 'accents.js', 'accents.css', 'shared.js', 'shared.css',
-  'tension.js', 'tension.css', 'tension-proof.js',
-  'continuity.js', 'continuity.css', 'continuity-proof.js',
-  'handles.js', 'drag.js', 'drag.css', 'drag-proof.js',
-  'editors.html', 'editors.js', 'editors.css',
-  'keys.js', 'keys.css', 'key-sample.html', 'key-sample.js',
-  'states.js', 'states.css', 'key-routes.js', 'key-routes.css', 'state-proofs.js', 'state-matrix.js',
-  'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',
-  'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
-];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 

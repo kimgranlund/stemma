@@ -10,7 +10,7 @@ test('a search in British spelling is put in the guide\'s, and every other word 
 });
 
 test('every script, style sheet and page of the guide that a packaged file names is in the package', async () => {
-  const { runtime } = await import('../design-system/serve.mjs'), at = (/** @type {string} */ name) => new URL(`../design-system/${name}`, import.meta.url), missing = [];
+  const { runtime } = await import('../design-system/published.mjs'), at = (/** @type {string} */ name) => new URL(`../design-system/${name}`, import.meta.url), missing = [];
   for (const name of runtime) for (const [, file] of readFileSync(at(name), 'utf8').matchAll(/["'`(](?:\.\/)?([\w-]+\.(?:js|css|html))(?=[?#"'`)])/g))
     if (!runtime.includes(file) && existsSync(at(file))) missing.push(`${name} names ${file}`);
   assert.deepEqual(missing, []);
