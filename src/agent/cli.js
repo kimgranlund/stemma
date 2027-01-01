@@ -71,7 +71,6 @@
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
 import { registry } from '../kernel/index.js';
-import { secondTries } from '../pathops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
@@ -1019,9 +1018,9 @@ export function findLine(line) {
  * once and set again for each part of the line and each stage of a pipeline, and not across a wait, so what the
  * designer does meanwhile is theirs. A caller that holds its row until the line settles (the shell, CI, a replay)
  * goes on doing so.
- * @param {Session} session @param {string} line @param {{ record?: boolean, inner?: boolean, part?: boolean } & Partial<LineCaller>} [opts] part: one of the commands of a line a ; b @returns {Promise<any>}
+ * @param {Session} session @param {string} line @param {{ record?: boolean, inner?: boolean} & Partial<LineCaller>} [opts] @returns {Promise<any>}
  */
-export async function runCommand(session, line, { record = true, inner = false, part = false, by, turn = null, hold = false, replay } = {}) {
+export async function runCommand(session, line, { record = true, inner = false, by, turn = null, hold = false, replay } = {}) {
   if (by !== undefined && !CALLER_KINDS.includes(by)) throw new Error(`runCommand: no caller kind ${JSON.stringify(by)}; give one of ${CALLER_KINDS.join(', ')}`);
   const text = bareLine(line);
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
@@ -1086,7 +1085,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // answers, if it answers one, so a mark typed meanwhile takes no act out of the count.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
   const held = mark && noLooser(mark.by, running.by) ? { by: mark.by, turn: running.turn, hold: mark.hold || running.hold, replay: running.replay } : null;
-  const replayed = running.replay && !inner, tries = secondTries();
+  const replayed = running.replay && !inner, look = replayed ? session.lookForCrossings?.() : null;
   let result, failed = false, error = null;
   try {
     if (replayed) numbers?.before(text);
@@ -1100,8 +1099,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
     if (!inner) session.spendIds?.();
   }
   // Looked at once the line has settled and is written as it ran, whatever line it is: it may have landed, been held, or only looked.
-  // The parts of a ; b are looked at together, so the ones after a crossing run as well.
-  const stop = replayed && !part ? session.crossingStop?.(tries, error) : null;
+  const stop = look?.(error);
   if (stop) throw stop;
   if (failed) throw error;
   return result;
@@ -1191,7 +1189,7 @@ async function runAct(session, text, record, who) {
   const sequence = commandParts(text, ';');
   if (sequence) {
     const out = [];
-    for (const part of sequence) out.push(await runCommand(session, part, { record, part: true, ...who }));
+    for (const part of sequence) out.push(await runCommand(session, part, { record, ...who }));
     return out;
   }
   const stages = commandParts(text, '|');

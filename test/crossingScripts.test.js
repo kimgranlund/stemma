@@ -102,13 +102,15 @@ test('a line held for its caller, and one that fails again for its own reason, e
   assert.deepEqual((await replayed(font, `# stemma-script 17\n${CROSSING_MARK}\n# failed (person): ${both}\n${WIDER}\n`)).failures, []);
 });
 
-test('a line of two commands runs both before it ends an older script', async () => {
+test('a line of several commands runs them all before it ends an older script', async () => {
   const font = fontWithCrossing(), width = (/** @type {any} */ s, /** @type {string} */ g) => s.font.glyphs[g].layers['m-light'].width;
   // A why runs to the end of the line, so the first command has none.
   const look = 'find n / all >> corner[concave]', second = 'edit setWidth width=300 --glyph v -- Narrower';
-  const r = await replayed(font, `# stemma-script 15\n${look} ; ${WIDER}\n${second}\n`);
-  assert.deepEqual([r.failures.length, r.errors[0].crossing, width(r.s, 'o'), width(r.s, 'v')], [1, true, 700, width(open(font), 'v')]);
-  assert.match(r.failures[0], SAID);
+  for (const line of [`${look} ; ${WIDER}`, `status ; command ${look} ; ${WIDER}`, `status ; command ${look} | apply inkTrap depth=10 ; ${WIDER}`]) {
+    const r = await replayed(font, `# stemma-script 15\n${line}\n${second}\n`);
+    assert.deepEqual([r.failures.length, r.errors[0].crossing, width(r.s, 'o'), width(r.s, 'v')], [1, true, 700, width(open(font), 'v')], line);
+    assert.match(r.failures[0], SAID);
+  }
   const broken = await replayed(font, `# stemma-script 15\n${look} ; edit setWidth width=700 --glyph zzz -- Wider\n${second}\n`);
   assert.match(broken.errors[0].message, /zzz[^]*\nAlso, this line met a crossing/);
 });
