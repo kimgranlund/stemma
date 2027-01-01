@@ -8,7 +8,7 @@
 //       [--backend js | pathkit | canvaskit | clipper2 | path/to/backend.mjs] [--modules DIR] [--compare]
 //
 // --backend names a WebAssembly adapter in scripts/bench-backends/ or a module whose default export is
-// a backend ({ name, boolean, fit }) or an async function returning one. The WebAssembly packages are
+// a backend ({ name, boolean, fit, countsSecondTries: true }) or an async function returning one. The WebAssembly packages are
 // not dependencies of this repo: --modules is a folder outside it where they are installed with
 // `npm i --no-save`. --compare checks every layer's result against the JS backend's: the area of
 // their xor and the signed area (which catches a reversed contour) for the shape, then, where the
@@ -163,7 +163,7 @@ async function loadBackend(name) {
   const { resolve } = await import('node:path');
   const mod = await import(pathToFileURL(resolve(name)).href);
   const b = typeof mod.default === 'function' ? await mod.default({ modules: MODULES }) : mod.default;
-  if (!b) { console.error(`--backend ${name}: the module has no default export. Export a backend ({ name, boolean, fit }) or an async function returning one.`); process.exit(2); }
+  if (!b) { console.error(`--backend ${name}: the module has no default export. Export a backend ({ name, boolean, fit, countsSecondTries: true }) or an async function returning one.`); process.exit(2); }
   return b;
 }
 function needModules() {

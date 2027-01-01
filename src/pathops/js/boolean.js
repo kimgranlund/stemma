@@ -28,6 +28,7 @@ import {
 const FLATNESS = 0.2; // font units: largest gap between a curve and its polyline
 const MERGE = 1e-4; // font units: vertices closer than this are one graph vertex
 const T_EPS = 1e-9;
+const APART = 0.05; // font units: the two places of one crossing further apart than this are looked for again
 
 // ------------------------------------------------------------ flattening
 
@@ -144,12 +145,29 @@ function refine(ca, sa, cb, sb) {
 
 function srcT(e, f) { return e.t0 + (e.t1 - e.t0) * f; }
 
+/**
+ * The t of an edge's curve whose place lies a fraction of the way along the edge. On a straight curve with its handles on its
+ * nodes t runs unevenly, so that is not the same fraction of the edge's t.
+ * @param {Cubic} c @param {{ a: { x: number, y: number }, b: { x: number, y: number }, t0: number, t1: number }} e @param {number} fraction
+ */
+function alongEdge(c, e, fraction) {
+  const d = sub(e.b, e.a), l2 = dot(d, d);
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 50; k++) {
+    const mid = (lo + hi) / 2;
+    if (dot(sub(cubicAt(c, srcT(e, mid)), e.a), d) < fraction * l2) lo = mid; else hi = mid;
+  }
+  return srcT(e, (lo + hi) / 2);
+}
+
 function addCrossing(e, fe, f, ff, junctions) {
   // fe, ff: fractions along edges e and f. Returns nothing; records splits.
   // Topology uses the polyline crossing (so splits and inside tests agree);
   // the source t values are refined on the real curves for the rebuilt
   // outline, but kept inside each edge's own t range so runs stay in order.
-  let ta = srcT(e, fe), tb = srcT(f, ff);
+  // Where that finds nothing and the two places are apart, it is looked for a second time, from
+  // where the crossing lies along each edge (#1358).
+  let ta = srcT(e, fe), tb = srcT(f, ff), second = false;
   const p = lerp(e.a, e.b, fe);
   const ca = e.contour.cubics[e.seg], cb = f.contour.cubics[f.seg];
   const lineA = e.contour.segs[e.seg].type === 'line', lineB = f.contour.segs[f.seg].type === 'line';
@@ -157,12 +175,17 @@ function addCrossing(e, fe, f, ff, junctions) {
     const r = refine(ca, ta, cb, tb);
     const clampTo = (t, g) => Math.min(Math.max(g.t0, g.t1), Math.max(Math.min(g.t0, g.t1), t));
     if (r) { ta = clampTo(r.s, e); tb = clampTo(r.u, f); }
+    else if (dist(cubicAt(ca, ta), cubicAt(cb, tb)) > APART) {
+      second = true;
+      const ga = alongEdge(ca, e, fe), gb = alongEdge(cb, f, ff), again = refine(ca, ga, cb, gb);
+      ta = clampTo(again ? again.s : ga, e); tb = clampTo(again ? again.u : gb, f);
+    }
   }
   const tagA = { contour: e.contour, seg: e.seg, t: ta };
   const tagB = { contour: f.contour, seg: f.seg, t: tb };
   if (fe > T_EPS && fe < 1 - T_EPS) e.splits.push({ f: fe, p, tag: tagA });
   if (ff > T_EPS && ff < 1 - T_EPS) f.splits.push({ f: ff, p, tag: tagB });
-  junctions.push({ p, tags: [tagA, tagB] });
+  junctions.push({ p, tags: [tagA, tagB], second });
 }
 
 function adjacent(e, f) {
@@ -378,7 +401,7 @@ export function booleanOp(subject, clip = [], op = 'union') {
     if (loop.length >= 2 && loop[loop.length - 1].to === loop[0].from) loops.push(loop);
   }
 
-  return rebuild(loops, contours);
+  return { ...rebuild(loops, contours), second: junctions.filter((/** @type {{ second: boolean }} */ j) => j.second).length };
 }
 
 // ------------------------------------------------------------ rebuilding curves

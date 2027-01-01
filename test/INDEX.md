@@ -53,6 +53,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correlate.test.js` | Comparing rings from every start at once (src/core/correlate.js) against trying each start in turn (#525). |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
+| `crossingPlace.test.js` | Where two paths cross, the node of each is put where they cross, also on a curve with a handle on its own node (#1358, src/pathops/js/boolean.js). |
+| `crossingScripts.test.js` | A saved script says that it puts a crossing where the two paths cross, and an older one ends at the first line that meets one which Stemma up to 0.5.1 put elsewhere (#1358, … |
 | `curveWarnings.test.js` | What an edit says when it slides the top of a round off its node, or bends a smooth node (src/agent/curveWarnings.js). |
 | `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
@@ -316,6 +318,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `answerWalk.js` | A seeded walk of answers and a person over the undo stack, each step on a glyph of its own, with the presence marks read after every act (test/presence.test.js). |
 | `blendCases.js` | The fonts and the acts of test/blendOlder.test.js: each place where an operation blends a glyph between masters (#1218; docs/design/masters-and-axes.md, "Drawing a new layer as … |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
+| `crossings.js` | A triangle whose long side is a straight curve with both handles on its own nodes, where t runs unevenly, and what crosses it (#1358): for crossingPlace.test.js (where the … |
 | `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
 | `firstSave.js` | What the first save after an open loses of the files on disk, by the problem that explains it: for the tests of src/store/lostItems.js, and for the table of a font's losses in a … |

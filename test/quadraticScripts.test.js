@@ -11,7 +11,7 @@ import { stopsReplay } from '../src/agent/apartNames.js';
 import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { replayScript, readScriptHeader, QUADRATIC_MARK, NEWEST_FORMAT, SKIP_FORMAT, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, QUADRATIC_MARK, QUADRATIC_FORMAT, SKIP_FORMAT, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
 import { fontHasQuadratic, readsQuadratics } from '../src/agent/quadraticReading.js';
 import { createNodeFS } from '../bin/host.mjs';
 import { saveProject } from '../src/store/project.js';
@@ -44,7 +44,7 @@ test('a script on a font with a quadratic curve says once how it reads, in both 
   for (const kind of KINDS) {
     const font = fontWith(kind), s = await run(open(font), LINES), { text, committed } = await saved(s);
     for (const t of [text, committed]) {
-      assert.deepEqual([marks(t), readScriptHeader(t)?.format], [1, NEWEST_FORMAT], t);
+      assert.deepEqual([marks(t), readScriptHeader(t)?.format], [1, QUADRATIC_FORMAT], t);
       assert.match(t, new RegExp(`^(# (stemma-script|ops|font|from) .*\n)+${QUADRATIC_MARK}\n`), 'right under the header');
       const again = await replayed(font, t);
       assert.deepEqual([again.failures, again.s.font], [[], s.font], kind);
@@ -204,7 +204,7 @@ test('a curve in an intermediate or a smart layer alone counts, in the font and 
     for (const [start, lines] of /** @type {[any, string[]][]} */ ([[{ ...font, glyphs: { ...font.glyphs, n: glyph } }, [line]], [font, [`edit ${JSON.stringify([{ op: 'restoreGlyphs', args: { glyphs: { n: glyph } } }])} -- Bring it`, line, 'undo', 'undo']]])) {
       const s = await run(open(start), lines), { text } = await saved(s);
       assert.doesNotMatch(text, /# failed/, text);
-      assert.deepEqual([marks(text), readScriptHeader(text)?.format], [1, NEWEST_FORMAT], target);
+      assert.deepEqual([marks(text), readScriptHeader(text)?.format], [1, QUADRATIC_FORMAT], target);
       assert.deepEqual((await replayed(start, text)).failures, [], target);
       assert.match((await replayed(start, older(text))).failures[0], /quadratic curve/, target);
     }

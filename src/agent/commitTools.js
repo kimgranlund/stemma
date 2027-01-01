@@ -24,6 +24,7 @@ import { hatchWarnings } from './hatchWarnings.js';
 import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
 import { blendOf } from './blendWay.js';
 import { actOf, keepNames, stopsReplay } from './apartNames.js';
+import { addSecondTries } from '../pathops/index.js';
 /** @import { Font, Glyph } from '../core/types.js' */
 /** @import { RunBlend } from '../core/compose.js' */
 
@@ -693,6 +694,8 @@ export function commitTools(shared) {
         throw staleFields(staleLeaves.map((f) => f.key));
       }
       if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
+      // What it lands was worked out when it was made, which for one opened with the project was before any line (crossingPlace.js).
+      addSecondTries(p.second ?? 0);
       // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
       /** @type {Map<string, { now: string, id: string }>} */
       const renamedSince = new Map(), gone = new Set(); // gone: the names of those that are not in the font any more

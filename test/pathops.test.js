@@ -145,7 +145,7 @@ test('fit: a smooth run fits within tolerance; corners stay nodes', () => {
 
 test('the backend is swappable behind one interface', () => {
   let calls = 0;
-  const prev = pathOps.use({ name: 'counting', boolean: (...a) => { calls++; return jsBackend.boolean(...a); }, fit: jsBackend.fit });
+  const prev = pathOps.use({ name: 'counting', countsSecondTries: true, boolean: (...a) => { calls++; return jsBackend.boolean(...a); }, fit: jsBackend.fit });
   try {
     assert.equal(pathOps.backend, 'counting');
     inkOutline(makeLayer('t', 'm', 600, [rect(0, 0, 10, 10)]));

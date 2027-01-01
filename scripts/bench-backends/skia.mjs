@@ -93,11 +93,12 @@ export async function loadSkia({ modules, build }) {
     const out = recoverSource([...subject, ...clip], contours);
     stats.recoverMs += performance.now() - t;
     stats.unmatched += out.unmatched;
-    return { paths: out.paths, source: out.source, changed: out.changed };
+    return { paths: out.paths, source: out.source, changed: out.changed, second: 0 };
   }
 
   return {
     name: `${build} (Skia PathOps, WebAssembly)`,
+    countsSecondTries: true, // for the bench alone: it reports none, and a saved script never runs on it
     boolean,
     fit: fitPoints, // Skia has no curve fitting; the JS fit stays.
     stats,

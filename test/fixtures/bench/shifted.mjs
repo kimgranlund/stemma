@@ -4,6 +4,7 @@ import { jsBackend } from '../../../src/pathops/index.js';
 
 export default {
   name: 'shifted',
+  countsSecondTries: true,
   fit: jsBackend.fit,
   boolean(subject, clip, op) {
     const r = jsBackend.boolean(subject, clip, op);

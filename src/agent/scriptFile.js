@@ -29,7 +29,7 @@ import { CALLER_KINDS } from '../core/policy.js';
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK, format 13 one that holds APART_MARK, format 14 one that holds KERN_MARK, format 15 one that holds a "# skip" line with numbers and format 16 one that holds QUADRATIC_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK, format 7 one that holds WHOLE_MARK, format 8 one that holds BETWEEN_MARK, format 9 one that holds HOLDS_MARK, format 10 one that holds ANSWER_MARK, format 11 one that holds LINKS_MARK, format 12 one that holds BLEND_MARK, format 13 one that holds APART_MARK, format 14 one that holds KERN_MARK, format 15 one that holds a "# skip" line with numbers, format 16 one that holds QUADRATIC_MARK and format 17 one that holds CROSSING_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -71,8 +71,11 @@ export const KERN_FORMAT = 14;
 /** The format it writes for a file that holds a "# skip" line with numbers (replayNumbers.js): an older reader would accept another proposal. */
 export const SKIP_FORMAT = 15;
 
-/** The newest format this module reads, and the one it writes for a file that holds QUADRATIC_MARK: an older reader would read the curves otherwise. */
-export const NEWEST_FORMAT = 16;
+/** The format it writes for a file that holds QUADRATIC_MARK: an older reader would read the curves otherwise. */
+export const QUADRATIC_FORMAT = 16;
+
+/** The newest format this module reads, and the one it writes for a file that holds CROSSING_MARK: an older reader would put a crossing elsewhere. */
+export const NEWEST_FORMAT = 17;
 
 /**
  * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
@@ -162,6 +165,15 @@ export const QUADRATIC_MARK = '# quadratic curves are read as they are';
 /** Whether a line of a script is QUADRATIC_MARK, as a replay reads it. @param {string} line */
 export const isQuadraticMark = (line) => /^#\s*quadratic curves are read as they are$/.test(line.trim());
 
+/**
+ * The line under the header of a script that met a crossing which Stemma up to 0.5.1 put elsewhere (#1358). It counts for every line after
+ * it: without it a replay ends at the first line that meets one (crossingPlace.js).
+ */
+export const CROSSING_MARK = '# a crossing is where the two paths cross';
+
+/** Whether a line of a script is CROSSING_MARK, as a replay reads it. @param {string} line */
+export const isCrossingMark = (line) => /^#\s*a crossing is where the two paths cross$/.test(line.trim());
+
 /** Whether a line of a script is a "# skip" line with numbers. @param {string} line */
 const isSkipLine = (line) => /^#\s*skip \$p/.test(line.trim());
 
@@ -202,7 +214,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isQuadraticMark) ? NEWEST_FORMAT : lines.some(isSkipLine) ? SKIP_FORMAT : lines.some(isKernMark) ? KERN_FORMAT : lines.some(isApartMark) ? APART_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isCrossingMark) ? NEWEST_FORMAT : lines.some(isQuadraticMark) ? QUADRATIC_FORMAT : lines.some(isSkipLine) ? SKIP_FORMAT : lines.some(isKernMark) ? KERN_FORMAT : lines.some(isApartMark) ? APART_FORMAT : lines.some(isBlendMark) ? BLEND_FORMAT : lines.some(isLinksMark) ? LINKS_FORMAT : lines.some(isAnswerMark) ? ANSWER_FORMAT : lines.some(isHoldsMark) ? HOLDS_FORMAT : lines.some(isBetweenMark) ? BETWEEN_FORMAT : lines.some(isWholeMark) ? WHOLE_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),
@@ -318,6 +330,8 @@ export async function replayScript(text, { registry, run }) {
       failures.push(failed ? `${line} stopped on replay at the name ${err.sharedName}.\nAn older Stemma may have changed other values here. To run the lines after this one all the same, put the line "${APART_MARK}" before it` : `${line} failed on replay: ${err?.message ?? err}`);
       break;
     }
+    // A line that met a crossing put elsewhere now may have landed, also where it failed when it was saved (CROSSING_MARK).
+    if (replay && err?.crossing) { failures.push(`${line} ended the replay: ${err.message}`); break; }
     apart = isApartMark(raw) || (apart && !failed && raw.trim().startsWith('#'));
     if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
     if (!err && failed) { failures.push(`${line} failed when it was saved but ran on replay`); break; }
