@@ -23,7 +23,7 @@ import { forAllMasters } from '../src/core/compose.js';
 import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
-import { pairedElsewhere, pairedStart, partsOfShape, shapePaths } from '../src/treatments/fillLines.js';
+import { fillLines, pairedElsewhere, pairedStart, partsOfShape, shapePaths } from '../src/treatments/fillLines.js';
 import { inline } from '../src/treatments/inline.js';
 import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
@@ -1508,6 +1508,25 @@ test('line fills: a counter that touches its outer path is its counter, and a ba
   }
   const stem = [[150, 0], [50, 0], [50, 300], [150, 300]];
   for (const pattern of ['flow', 'concentric', 'hatch']) for (let k = 0; k < 4; k++) assert.match(flowSession([[boxAt(0, 300, 400, 100), from(stem, k)], [boxAt(0, 300, 400, 100), from(stem, k)]], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, `${pattern}, from ${k}`);
+});
+
+test('line fills: a sliver where two rounds meet is no part left out, and a counter on its outer path is placed without asking all of it (#737)', () => {
+  const round = (/** @type {number[][]} */ on, /** @type {number} */ k) => on.flatMap(([x, y], i) => {
+    const [nx, ny] = on[(i + 1) % 4], cx = (on[0][0] + on[2][0]) / 2, cy = (on[0][1] + on[2][1]) / 2;
+    return [[x, y], [Math.round(x + (nx - cx) * k), Math.round(y + (ny - cy) * k), 'o'], [Math.round(nx + (x - cx) * k), Math.round(ny + (y - cy) * k), 'o']];
+  });
+  const K = 0.5523, outer = round([[1350, 1000], [1000, 1350], [650, 1000], [1000, 650]], K), counter = round([[1264, 1099], [1014, 849], [764, 1099], [1014, 1349]], K);
+  const layer = makeLayer('q', 'm', 2000, [outer, counter].map((points) => ({ closed: true, points })));
+  assert.equal(inkOutline(layer)?.layer.paths.length, 2, 'the ink outline has the letter and a sliver');
+  const reason = (/** @type {string} */ pattern) => /** @type {any} */ (fillLines.plan(layer, 'shape:*', { pattern, count: 2, weight: 4 })).reason;
+  assert.equal(reason('hatch'), undefined);
+  assert.match(reason('flow'), /overlap; flow strands follow one outline/);
+  // Work, and not time: how often the outer path's points are read for a counter of 800 points that lies on it for nine tenths of its way.
+  let reads = 0;
+  const big = Array.from({ length: 800 }, (_, i) => { const a = i * Math.PI / 400; return { get x() { reads++; return 400 * Math.cos(a); }, y: 400 * Math.sin(a) }; });
+  const small = Array.from({ length: 800 }, (_, i) => { const a = -i * Math.PI / 400, r = i < 720 ? 400 : 200; return { x: r * Math.cos(a), y: r * Math.sin(a) }; });
+  assert.deepEqual(partsOfShape([big, small]).map((part) => part.counters.length), [1]);
+  assert.ok(reads < 150 * 800, `${reads} reads of 800 points`);
 });
 
 test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {

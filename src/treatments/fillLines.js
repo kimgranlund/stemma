@@ -118,9 +118,10 @@ function plan(layer, target, params, env = {}, stored = layer) {
   const parts = partsOfShape(polys);
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
+  if (pattern === 'flow' && overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
   const lost = leftOut(polys, parts, where);
   if (lost) return { ok: false, reason: lost };
-  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap, stored });
+  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, stored });
   if (pattern === 'hatch') return planHatch(parts, params, env, where, paths);
   const refLayer = firstLayer(layer, env);
   const from = ink ? sourcesOf(drawn, ink.source, paths) : paths.map((/** @type {any} */ _, /** @type {number} */ i) => [i]);
@@ -239,10 +240,9 @@ function outsideOf(polys, limit) {
  * from the first master's is not drawn, and says why.
  * @param {any} layer
  * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts
- * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], overlap: boolean, stored: any }} o
+ * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], stored: any }} o
  */
-function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap, stored }) {
-  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
+function planFlow(layer, parts, { count, params, env, where, paths, flat, stored }) {
   const upm = unitsPerEmOf(env);
   const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
@@ -633,8 +633,18 @@ export function shapePaths(layer, shape) {
 /** @param {Vec} a @param {Vec} b @param {number} t */
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
-/** Within this many units of an outline, a point does not tell which side of it a path lies on. */
-const ON_EDGE = 1;
+/**
+ * As a share of a path's longer side: nearer to it than this, a point does not tell which side of it another path lies on, and a path
+ * thinner than half of it is no part. Twice what a round loses when it is flattened (STEPS).
+ */
+const ON_EDGE = 1 / 500;
+
+/** The longer side of a polygon's bounds. @param {Vec[]} poly */
+function longSide(poly) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of poly) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  return Math.max(x1 - x0, y1 - y0);
+}
 
 /** How far a point lies from the nearest edge of a polygon, squared. @param {Vec} p @param {Vec[]} poly */
 function offEdge(p, poly) {
@@ -646,16 +656,25 @@ function offEdge(p, poly) {
   return least;
 }
 
+/** The places that may tell where a path lies: its first point, 31 more spread round it, then all of them and the middles of its sides. @param {Vec[]} poly */
+function* placesOn(poly) {
+  for (let k = 0; k < 32; k++) yield poly[Math.floor(k * poly.length / 32)];
+  yield* poly;
+  for (const [i, a] of poly.entries()) yield lerp(a, poly[(i + 1) % poly.length], 0.5);
+}
+
 /**
- * Whether a path lies inside another that it does not cross, by its first point; where that one lies on the other's outline,
- * as where a counter touches its outer path or one bar stands on another, by the point that lies farthest from it, the middles of its sides too.
+ * Whether a path lies inside another that it does not cross: by its first point, or, where that one lies on the other's outline, as where a
+ * counter touches its outer path or one bar stands on another, by the first place on it that does not. Where all do, by the farthest.
  * @param {Vec[]} poly @param {Vec[]} round
  */
 function liesIn(poly, round) {
-  let [p] = poly, off = offEdge(p, round);
-  if (off < ON_EDGE ** 2) for (const [i, a] of poly.entries()) {
-    const b = poly[(i + 1) % poly.length];
-    for (const q of [a, lerp(a, b, 0.5)]) { const d = offEdge(q, round); if (d > off) { off = d; p = q; } }
+  const clear = (longSide(round) * ON_EDGE) ** 2;
+  let [p] = poly, off = -1;
+  for (const q of placesOn(poly)) {
+    const d = offEdge(q, round);
+    if (d > off) { off = d; p = q; }
+    if (d > clear) break;
   }
   return pointInPolygon(p, round);
 }
@@ -680,12 +699,16 @@ export function partsOfShape(polys) {
 
 /**
  * Why a shape can't be drawn whole: a path that runs as a counter does and lies in no part, such as an equals sign's second
- * bar drawn the other way round. It is ink, since the app fills by nonzero winding, but would get no lines (#737). Null where every path is in a part.
+ * bar drawn the other way round. It is ink, since the app fills by nonzero winding, but would get no lines (#737). Null where every path is in a part,
+ * but for slivers: an ink outline has them where two rounds meet.
  * @param {Vec[][]} polys @param {{ outer: Vec[], counters: Vec[][] }[]} parts @param {string} where
  */
 export function leftOut(polys, parts, where) {
   const inPart = new Set(parts.flatMap((part) => [part.outer, ...part.counters]));
-  const out = polys.find((poly) => !inPart.has(poly) && Math.abs(polygonArea(poly)) > 1e-6);
+  const lost = polys.filter((poly) => !inPart.has(poly) && Math.abs(polygonArea(poly)) > 1e-6);
+  if (!lost.length) return null;
+  const least = Math.max(...parts.map((part) => longSide(part.outer))) * ON_EDGE / 2;
+  const out = lost.find((poly) => 2 * Math.abs(polygonArea(poly)) > least * poly.reduce((sum, p, i) => sum + Math.hypot(p.x - poly[(i + 1) % poly.length].x, p.y - poly[(i + 1) % poly.length].y), 0));
   return out ? `the path near ${Math.round(out[0].x)}, ${Math.round(out[0].y)} in ${where} runs the way a counter does but lies inside no other path, so it would be left out; run correctDirection first` : null;
 }
 
