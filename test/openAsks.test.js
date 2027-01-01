@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ulid, ulidTime } from '../src/core/ids.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
-import { notOpenedText, replaceQuestion } from '../src/store/openingReport.js';
+import { notOpenedText, placeQuestion, projectLabels } from '../src/store/openingReport.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
 import { setup } from './support/files.js';
 import { tabLocks } from './support/stopping.js';
@@ -319,7 +320,7 @@ test('a copy whose save was cut short is compared as that save finished, and one
   b.root.files.set(`${at}cache/journal.jsonl`, enc('{"begin":1,"files":["../../x"],"remove":[]}\n{"ready":true}\n'));
   const was = copyOf(b.root), { here } = await b.zip(tree, '');
   assert.deepEqual([here.differs, here.times.here], [null, null]);
-  assert.match(replaceQuestion(here, 'F.zip'), /The one here could not be read, so the two were not compared\./);
+  assert.match(placeQuestion(here, 'F.zip').join(' '), /The one here could not be read, so the two were not compared\./);
   assert.deepEqual(copyOf(b.root), was);
   assert.equal((await b.zip(tree, here.seen)).projectId, id);
 });
@@ -352,17 +353,107 @@ test('an open that must ask leaves the open project, its unsaved changes and its
   assert.match(plain.glif[0], /width="650"/);
 });
 
-test('the words of the question leave out what is not known', () => {
-  const when = (/** @type {number} */ at) => `day ${at}`, here = { id: 'x', name: 'Exp', seen: 's', times: { here: 2, file: 1 }, differs: { glyphs: 3, files: 2 } };
-  assert.equal(replaceQuestion(here, 'Exp.stemma.zip', when), [
+test('the words of the question leave out what is not known, and a linked folder has no Keep both', () => {
+  const when = (/** @type {number} */ at) => `day ${at}`, here = { id: 'x', linked: false, name: 'Exp', seen: 's', times: { here: 2, file: 1 }, differs: { glyphs: 3, files: 2 } };
+  assert.deepEqual(placeQuestion(here, 'Exp.stemma.zip', when), [
     'The Exp in this browser is not the same as the one in Exp.stemma.zip. 3 glyphs and 2 other files differ. It may have work that Exp.stemma.zip does not have.',
     'Last edit here: day 2. In Exp.stemma.zip: day 1.',
-    'Replace the one here? Stemma cannot bring it back afterwards. To keep it, cancel and export it first.',
-  ].join('\n\n'));
+    'Keep both opens the one in Exp.stemma.zip as another project, and the one here stays as it is. Replace puts it in place of the one here, which Stemma cannot bring back afterwards.',
+  ]);
+  assert.deepEqual(placeQuestion({ ...here, linked: true }, 'Exp.stemma', when).slice(2), [
+    'Replace puts the one in Exp.stemma in place of the one here. Stemma cannot bring that one back afterwards. To keep it, cancel and export it first.',
+    'A linked folder has no Keep both: the next save would turn the project in your folder into another one.',
+  ]);
   const bare = { ...here, name: null, times: { here: null, file: null }, differs: { glyphs: 1, files: 0 } };
-  assert.equal(replaceQuestion(bare, 'F', when).split('\n\n').length, 2);
-  assert.match(replaceQuestion(bare, 'F', when), /^The project in this browser .* 1 glyph differs\./);
+  assert.equal(placeQuestion(bare, 'F', when).length, 2);
+  assert.match(placeQuestion(bare, 'F', when)[0], /^The project in this browser .* 1 glyph differs\./);
   assert.match(notOpenedText({ ...bare, differs: { glyphs: 0, files: 1 } }, 'F'), /this browser has the same project already.* 1 file differs\./);
+});
+
+test('kept both, the file is a project of its own that saves apart, and the one here and the trash are as they were', async () => {
+  const { id, tree } = await file();
+  for (const as of /** @type {const} */ (['importZip', 'importFiles'])) {
+    const b = browser(), open = async (/** @type {Tree} */ t, more = {}) => b.store[as](as === 'importZip' ? { bytes: await zipTree(t), name: 'F.zip', ...more } : { files: [...t], name: 'fonts', ...more });
+    await open(tree);
+    await b.save(id);
+    const { here } = await open(tree);
+    assert.equal(here.linked, false);
+    await b.store.importZip({ bytes: await zipTree(changed(tree, N, (x) => x.replace('<glyph', '<!-- x --><glyph'))), replace: here.seen }); // so that the trash has a copy too
+    await b.save(id);
+    const was = copyOf(b.root), r = await open(tree, { beside: true });
+    assert.notEqual(r.projectId, id, as);
+    assert.equal(r.font.project.manifest.id, r.projectId);
+    const mine = (/** @type {[string, string][]} */ files) => files.filter(([p]) => !p.startsWith(`projects/${r.projectId}/`));
+    assert.deepEqual(mine(copyOf(b.root)), was, as);
+    // On disk too, with every other file as the zip has it.
+    const out = await b.exported(r.projectId), manifest = JSON.parse(dec(out.get(`${ROOT}/stemma.json`))), before = JSON.parse(dec(tree.get(`${ROOT}/stemma.json`)));
+    assert.deepEqual(manifest, { ...before, id: r.projectId });
+    const rest = (/** @type {Tree} */ t) => [...t].filter(([p]) => p !== `${ROOT}/stemma.json`).map(([p, d]) => [p, dec(d)]).sort();
+    assert.deepEqual(rest(out), rest(tree), as);
+    // Its own file asks nothing, nor a newer one over a save that changed nothing, and its save stays in it.
+    saved(b.root, r.projectId, () => {});
+    assert.equal((await b.zip(changed(out, N, (x) => x.replace('<glyph', '<!-- newer --><glyph')), '')).projectId, r.projectId);
+    assert.ok((await b.zip(out, '')).projectId);
+    await b.save(r.projectId);
+    assert.deepEqual(mine(copyOf(b.root)).filter(([p]) => !p.startsWith('trash/')), was.filter(([p]) => !p.startsWith('trash/')), as);
+    // The file still has the first one's id, so it asks again.
+    assert.equal((await open(tree)).here?.id, id, as);
+  }
+});
+
+test('kept both where the one here is gone meanwhile, the file opens under its own id, and nothing is said of another', async () => {
+  const { id, tree } = await file(), r = await setup({ remember: true }).files.openZip({ bytes: await zipTree(tree), name: 'F.zip', beside: true, discard: true });
+  assert.equal(r.projectId, id);
+  assert.ok(!r.notes.some((/** @type {string} */ n) => /that was here/.test(n)), r.notes.join());
+});
+
+test('kept both, a project that another tab makes before the lock is given is asked about, and is as it was', async () => {
+  const { id, tree } = await file(), root = createMemoryFS(), other = createProjectStore(root, { locks: null }), locks = tabLocks();
+  let made = false, was = /** @type {string[][]} */ ([]);
+  const request = async (/** @type {any[]} */ ...a) => {
+    if (!made && String(a[0]).includes(id)) { made = true; await other.importZip({ bytes: await zipTree(tree) }); await other.save({ font: wider((await other.load({ projectId: id })).font, 40) }); was = copyOf(root); }
+    return (/** @type {any} */ (locks)).request(...a);
+  };
+  const store = createProjectStore(root, { locks: /** @type {any} */ ({ ...locks, request }) });
+  const r = await store.importZip({ bytes: await zipTree(tree), beside: true });
+  assert.ok(made);
+  assert.equal(r.here?.id, id);
+  assert.deepEqual(copyOf(root), was);
+});
+
+test('a linked folder is never opened beside the project here, whoever asks', async () => {
+  const { id, tree } = await file(), b = browser();
+  await b.linked(tree);
+  await b.save(id);
+  const was = copyOf(b.root);
+  assert.equal((await b.linked(tree)).here.linked, true);
+  await assert.rejects(b.store.importFiles({ files: own(tree), linked: true, name: ROOT, beside: true }), /opens in place of the project here, not beside it\. Nothing was opened/);
+  assert.deepEqual(copyOf(b.root), was);
+});
+
+test('kept both in the app, the message says so, the first is found by its id, and the list tells the two apart', async () => {
+  const { id, tree } = await file(), bytes = await zipTree(tree), s = setup({ remember: true });
+  await s.files.openZip({ bytes, name: 'F.zip', discard: true });
+  await s.run('edit setWidth width=640 --glyph n');
+  await s.run('save');
+  const r = await s.files.openZip({ bytes, name: 'F.zip', discard: true, beside: true });
+  assert.ok(r.projectId !== id && r.notes.includes('the project that was here is as it was, and Open… lists both'), r.notes.join());
+  assert.equal(s.session.font.glyphs.n.layers['m-light'].width, 560);
+  await s.run('edit setWidth width=700 --glyph n');
+  await s.run('save');
+  await assert.rejects(s.files.open({ project: 'Stemma Test' }), (/** @type {Error} */ e) => /2 projects are called/.test(e.message) && e.message.includes(id) && e.message.includes(r.projectId));
+  await s.files.open({ project: id });
+  assert.equal(s.session.font.glyphs.n.layers['m-light'].width, 640);
+  await s.files.open({ project: r.projectId });
+  assert.equal(s.session.font.glyphs.n.layers['m-light'].width, 700);
+  assert.equal(new Set(projectLabels(await s.files.list(), String).values()).size, 2);
+});
+
+test('only projects with the same name say when they were made, and one whose id does not tell gives its id', () => {
+  const [a, b] = [ulid(1000), ulid(2000)], when = (/** @type {number} */ at) => `at ${at}`;
+  assert.deepEqual([...projectLabels([{ id: a, name: 'Exp' }, { id: b, name: 'Exp' }, { id: 'old-one', name: 'Exp' }, { id: ulid(3), name: 'Other' }], when).values()], ['Exp (made at 1000)', 'Exp (made at 2000)', 'Exp (old-one)', 'Other']);
+  assert.deepEqual([...projectLabels([{ id: a, name: 'Exp' }, { id: b, name: 'Exp' }], () => 'the same second').values()], [`Exp (${a})`, `Exp (${b})`]);
+  assert.deepEqual([ulidTime(a), ulidTime(`8${'Z'.repeat(25)}`), ulidTime('old-one')], [1000, null, null]);
 });
 
 test('only the binary\'s rereads of its own folder replace with no question', () => {

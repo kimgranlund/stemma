@@ -7,6 +7,7 @@
 // (font.masters[].id); their names are labels too.
 //
 //   ulid()                    a new id
+//   ulidTime(id)              when a ULID was made, in milliseconds, or null for another kind of id
 //   ulidRun(first)            a mint of ids that count up from first, the same on every side that runs it
 //   ensureGlyphIds(font, mint) give every glyph an id; mutates the glyph records, returns how many.
 //                             mint(name) makes each id (default ulid()); a session passes one that
@@ -28,6 +29,9 @@ export function ulid(now = Date.now()) {
   for (let i = 0; i < 16; i++) r += CROCKFORD[rnd[i] % 32];
   return t + r;
 }
+
+/** When a ULID was made, in milliseconds; null for an id of another form. @param {string} id @returns {number | null} */
+export const ulidTime = (id) => (/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) ? [...id.slice(0, 10)].reduce((ms, c) => ms * 32 + CROCKFORD.indexOf(c), 0) : null);
 
 /**
  * A mint of ids that follow one another from `first`, a ULID: first itself, then its random part
