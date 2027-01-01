@@ -110,6 +110,7 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 | `ownership.css` |  |
 | `ownership.js` | Only the owner label and the outer ring are proposed. |
 | `plates.js` | Six graphic studies of the Bold n. |
+| `published.mjs` | What of the guide is published: the files its pages load, and no check, note or record. |
 | `replay-check.mjs` | Exercise the built guide at its real prefix. |
 | `review-check.mjs` | Exercise the guide's disposable sessions through the controls a reviewer sees. |
 | `review.js` | A link describes a sequence of edits to a fresh sample. |

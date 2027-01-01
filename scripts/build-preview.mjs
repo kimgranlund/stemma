@@ -13,18 +13,21 @@
 // replay/ (recordings only: no gateway code, settings or dotfiles), writes
 // preview.json and adds the preview's two meta tags to index.html
 // (src/preview.js reads them). Every page but main's asks search engines to leave it out, and has no
-// canonical link: the one in index.html is main's address. Main's alone has llms.txt, the page for agents.
+// canonical link: the one in index.html is main's address. Main's alone has llms.txt, the page for agents,
+// and the design guide at design-system/: the files its pages load (design-system/published.mjs), links to other sources turned to GitHub.
 // --chat is the address of the public chat's Worker, for
 // main's page alone (docs/design/model-gateway.md); without it the chat plays the
 // recording, and the page's description says which. Fails if anything in the output looks like an
 // Anthropic API key.
 
+import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { recordedModel } from '../gateway/upstream.mjs';
 import { withTexts } from './build-texts.mjs';
+import { pinSources, runtime } from '../design-system/published.mjs';
 
 export const KEY_PATTERN = /sk-ant-[A-Za-z0-9_-]{8,}/;
 const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -113,6 +116,16 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
   if (scope === 'main' && await regularFile(join(src, 'llms.txt'), src)) {
     await copyFile(join(src, 'llms.txt'), join(out, 'llms.txt'));
     files.push(join(out, 'llms.txt'));
+  }
+
+  if (scope === 'main' && existsSync(join(src, 'design-system'))) {
+    await mkdir(join(out, 'design-system'), { recursive: true });
+    for (const name of runtime) {
+      if (!(await regularFile(join(src, 'design-system', name), src))) throw new BuildError(`The guide's design-system/${name} is missing.`);
+      const text = pinSources(await readFile(join(src, 'design-system', name), 'utf8'), src, sha || 'main');
+      await writeFile(join(out, 'design-system', name), name === 'index.html' ? text.replace('<head>', `<head>\n  <meta name="stemma-published" content="${escAttr(sha || 'main')}">`) : text);
+      files.push(join(out, 'design-system', name));
+    }
   }
 
   for await (const p of walk(out)) {

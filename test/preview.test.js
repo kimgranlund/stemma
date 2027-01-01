@@ -9,6 +9,7 @@ import { previewConfig, loadPreview } from '../src/preview.js';
 import { opfsRoot } from '../src/store/fs.js';
 import { storeWorkerUrl } from '../src/store/client.js';
 import { buildPreview, BuildError } from '../scripts/build-preview.mjs';
+import { runtime } from '../design-system/published.mjs';
 import { tempDir } from './support/tempDirs.js';
 
 const REPO = new URL('..', import.meta.url).pathname;
@@ -122,4 +123,34 @@ test('buildPreview refuses symlinks, key-like strings, a missing page and a bad 
     await rm(join(src, 'index.html'));
     await assert.rejects(buildPreview({ src, out: await out(), scope: 'pr-1' }), /no index\.html/);
   } finally { await rm(src, { recursive: true }); }
+});
+
+test("main's page alone has the design guide: every file it loads, no check or note, and its sources on GitHub", async () => {
+  const src = await tree(), sha = 'a'.repeat(40);
+  await cp(join(REPO, 'design-system'), join(src, 'design-system'), { recursive: true });
+  await cp(join(REPO, 'docs/design'), join(src, 'docs/design'), { recursive: true });
+  const out = await tempDir('stemma-out-'), pr = await tempDir('stemma-out-');
+  await buildPreview({ src, out, scope: 'main', sha });
+  await buildPreview({ src, out: pr, scope: 'pr-7', sha });
+  assert.ok(!(await readdir(pr)).includes('design-system'));
+  const guide = join(out, 'design-system');
+  assert.deepEqual((await readdir(guide)).sort(), [...runtime].sort());
+  assert.deepEqual(runtime.filter((name) => !/^[\w-]+\.(?:html|css|js)$/.test(name)), [], 'the list names pages, styles and page scripts only: notes are .md and checks .mjs');
+  let found = 0;
+  for (const name of runtime) {
+    const text = await readFile(join(guide, name), 'utf8');
+    // What a page or module loads, and where its links lead.
+    const loads = name.endsWith('.html') ? /(?:href|src)="(?![a-z]+:)([^"#?]+)[^"]*"/g : name.endsWith('.css') ? /url\(["']?(?![a-z]+:)([^"')#]+)/g : /^(?:import|export|\}) .*?'(\.[^']+)';/gm;
+    const local = [...text.matchAll(loads)].map((m) => m[1]);
+    for (const l of local) { await readFile(join(guide, l.endsWith('/') ? `${l}index.html` : l)).catch(() => assert.fail(`${name} needs ${l}`)); found++; }
+    assert.doesNotMatch(text, /href="(?!https:)[^"]*\.(?:md|mjs)"/, name);
+  }
+  assert.ok(found > 200, String(found));
+  const html = await readFile(join(guide, 'index.html'), 'utf8');
+  assert.match(html, new RegExp(`<meta name="stemma-published" content="${sha}">`));
+  assert.match(html, new RegExp(`https://github\\.com/kimgranlund/stemma/blob/${sha}/docs/design/ui-components\\.md`));
+  await rm(join(src, 'design-system', 'kit.css'));
+  await assert.rejects(buildPreview({ src, out: await tempDir('stemma-out-'), scope: 'main' }), /design-system\/kit\.css is missing/);
+  await rm(join(src, 'design-system', 'index.html'));
+  await assert.rejects(buildPreview({ src, out: await tempDir('stemma-out-'), scope: 'main' }), /design-system\/index\.html is missing/);
 });

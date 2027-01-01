@@ -1,6 +1,6 @@
 # Stemma design system
 
-Run `npm start` and open [the guide](http://localhost:5173/design-system/). The local server serves the source links too. The static editor preview copies only the app and its replay, so it omits this guide. The guide is a development reference. Its editorial sizes and page layout apply here only.
+Run `npm start` and open [the guide](http://localhost:5173/design-system/). The local server serves the source links too. Main's site has it at [stemma.nonoun.io/design-system/](https://stemma.nonoun.io/design-system/), with the files [published.mjs](published.mjs) lists and nothing else; a pull request's preview omits it. Its editorial sizes and page layout apply here only.
 
 See the [design system handoff](HANDOFF.md) for the handle comparison and reproducible measurements.
 

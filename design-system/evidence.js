@@ -18,10 +18,12 @@ async function readRecord(sha) {
 }
 
 export async function mountEvidence() {
-  const sha = document.querySelector('meta[name=stemma-review]')?.content;
-  const record = await readRecord(sha);
+  // The public site's copy names its revision and has no record of its own (scripts/build-preview.mjs).
+  const published = document.querySelector('meta[name=stemma-published]')?.content;
+  const review = document.querySelector('meta[name=stemma-review]')?.content, sha = published ?? review;
+  const record = await readRecord(review);
   const checked = record.state === 'checked';
-  const result = checked ? 'Two replays checked' : record.state === 'stale' ? 'Out of date' : 'Unverified';
+  const result = checked ? 'Two replays checked' : record.state === 'stale' ? 'Out of date' : published ? 'No record here' : 'Unverified';
   if (sha) {
     const link = document.createElement('a');
     link.href = 'https://github.com/kimgranlund/stemma/blob/' + sha + '/design-system/index.html';
@@ -29,12 +31,14 @@ export async function mountEvidence() {
     byId('revision').replaceChildren(link);
   }
   byId('review-result').textContent = result;
-  byId('review-stamp').textContent = (sha ? sha.slice(0, 7) : 'Local checkout') + ' · ' + result + ' · View evidence';
+  byId('review-stamp').textContent = published ? 'Revision ' + sha.slice(0, 7) + ' · View evidence' : (sha ? sha.slice(0, 7) : 'Local checkout') + ' · ' + result + ' · View evidence';
   if (checked) {
     byId('checked-at').textContent = 'Checked ' + date(record.checkedAt);
     byId('engines').textContent = 'Chromium ' + record.browsers.Chromium + '\nWebKit ' + record.browsers.WebKit;
     byId('review-scope').textContent = 'Both browsers reopened the moved point and changed glyph from copied links in fresh sessions.';
     byId('review-detail').textContent = 'The checks covered keyboard recovery and a 320 px viewport. The ring check emulated reduced motion, higher contrast and forced colors. Physical devices and assistive technology remain untested. Built ' + date(record.builtAt) + '.';
+  } else if (published) {
+    byId('review-detail').textContent = 'This page is built from the revision above and carries no browser record of its own.';
   } else {
     byId('review-detail').textContent = (record.state === 'stale'
       ? 'Files changed after verification. '
