@@ -24,6 +24,7 @@ import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
 import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
+import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { runCommand } from '../src/agent/cli.js';
 
@@ -1428,6 +1429,19 @@ test('flow strands: a path that starts at another node, where the strands read t
   assert.ok(pairedElsewhere(b.layer('Light').paths[0], b.layer('Bold').paths[0], false), 'the start is another one');
   assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
   assert.deepEqual(b.middles('Bold'), same.middles('Bold'));
+  // A V whose left wall has its middle by the path's start: read from some other starts its strands follow the first master's, from others each would run into the other's side.
+  const wide = (/** @type {number} */ w, /** @type {number} */ y) => [[300 - w * 0.35, 0], [0, 700], [w * 1.1, 700], [302, y], [600 - w * 1.1, 700], [600, 700], [300 + w * 0.35, 0]];
+  const [near, across] = [1, 3].map((k) => flowSession([[wide(70, 180)], [from(wide(90, 160), k)]]));
+  assert.equal(near.why('Bold'), null);
+  assert.match(across.why('Bold'), /from another start node in Bold/);
+});
+
+test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {
+  const own = { at: [0.1, 2.5], round: 5 };
+  assert.deepEqual(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }]), [1]);
+  for (const first of [{ at: [0.2, 2.4], round: 5 }, { at: [1.3, 3.8], round: 5 }, { at: [2.4, 4.9], round: 6 }, { at: [1, 2.4, 4.9], round: 5 }]) assert.equal(turnsOf([own], [first]), null, JSON.stringify(first));
+  assert.equal(turnsOf([{ at: [0.1, 2.4, 4.9], round: 5 }], [{ at: [2.4, 4.9], round: 5 }]), null, 'a wall more');
+  assert.equal(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }, own]), null);
 });
 
 test('the start of a path that pairs with the first master\'s is the one that trying each in turn finds (#727)', () => {
