@@ -1488,6 +1488,20 @@ test('line fills and inlines: a part drawn the other way round is refused by nam
   assert.equal(flowSession([[...equals(60, false), flat], [...equals(90, false), flat]], ['*'], undefined, 'concentric').why('Light'), null);
 });
 
+test('line fills: a counter that touches its outer path is its counter, and a bar drawn the other way round against another is not (#737)', () => {
+  const box = boxAt(0, 0, 400, 600), from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  // Clockwise, as a counter runs, touching the box at one point, and along a side.
+  const diamond = [[400, 300], [200, 200], [100, 300], [200, 400]], flush = [[400, 100], [100, 100], [100, 500], [400, 500]];
+  for (const pattern of ['flow', 'concentric', 'hatch', 'inline']) for (const counter of [diamond, flush]) for (let k = 0; k < 4; k++) {
+    const b = flowSession([[box, from(counter, k)], [box, from(counter, k)]], ['*'], undefined, pattern), why = b.why('Light');
+    assert.doesNotMatch(why ?? '', /left out/, `${pattern}, from ${k}`);
+    // No line stands in the counter.
+    if (!why) for (const path of b.live('Light').layer.paths.slice(pattern === 'inline' ? 2 : 0)) assert.ok(!path.points.some((/** @type {any} */ p) => p.x > 190 && p.x < 210 && p.y > 250 && p.y < 350), `${pattern}, from ${k}: a line in the counter`);
+  }
+  const stem = [[150, 0], [50, 0], [50, 300], [150, 300]];
+  for (const pattern of ['flow', 'concentric', 'hatch']) for (let k = 0; k < 4; k++) assert.match(flowSession([[boxAt(0, 300, 400, 100), from(stem, k)], [boxAt(0, 300, 400, 100), from(stem, k)]], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, `${pattern}, from ${k}`);
+});
+
 test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {
   const own = { at: [0.1, 2.5], round: 5 };
   assert.deepEqual(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }]), [1]);

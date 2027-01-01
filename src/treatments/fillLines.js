@@ -620,7 +620,7 @@ export function shapePaths(layer, shape) {
   const area = new Map(closed.map((p) => [p.id, polygonArea(/** @type {Vec[]} */ (polys.get(p.id)))]));
   const biggest = closed.reduce((a, b) => (Math.abs(/** @type {number} */ (area.get(b.id))) > Math.abs(/** @type {number} */ (area.get(a.id))) ? b : a));
   const sign = Math.sign(/** @type {number} */ (area.get(biggest.id)));
-  const inside = (/** @type {any} */ p, /** @type {any} */ q) => pointInPolygon(/** @type {Vec[]} */ (polys.get(p.id))[0], /** @type {Vec[]} */ (polys.get(q.id)));
+  const inside = (/** @type {any} */ p, /** @type {any} */ q) => liesIn(/** @type {Vec[]} */ (polys.get(p.id)), /** @type {Vec[]} */ (polys.get(q.id)));
   // A path with a point that has no place runs neither way: the fills say so themselves.
   const way = Math.sign(/** @type {number} */ (area.get(shape)));
   if (!Number.isNaN(way) && way !== sign) return { reason: `${shape} is a counter (it runs the other way); fill the path round it, or the whole glyph with *` };
@@ -632,6 +632,33 @@ export function shapePaths(layer, shape) {
 
 /** @param {Vec} a @param {Vec} b @param {number} t */
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/** Within this many units of an outline, a point does not tell which side of it a path lies on. */
+const ON_EDGE = 1;
+
+/** How far a point lies from the nearest edge of a polygon, squared. @param {Vec} p @param {Vec[]} poly */
+function offEdge(p, poly) {
+  let least = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], dx = poly[i].x - a.x, dy = poly[i].y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    least = Math.min(least, (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2);
+  }
+  return least;
+}
+
+/**
+ * Whether a path lies inside another that it does not cross, by its first point; where that one lies on the other's outline,
+ * as where a counter touches its outer path or one bar stands on another, by the point that lies farthest from it, the middles of its sides too.
+ * @param {Vec[]} poly @param {Vec[]} round
+ */
+function liesIn(poly, round) {
+  let [p] = poly, off = offEdge(p, round);
+  if (off < ON_EDGE ** 2) for (const [i, a] of poly.entries()) {
+    const b = poly[(i + 1) % poly.length];
+    for (const q of [a, lerp(a, b, 0.5)]) { const d = offEdge(q, round); if (d > off) { off = d; p = q; } }
+  }
+  return pointInPolygon(p, round);
+}
 
 /**
  * The shape's parts: each outer polygon with the counters directly inside it. Outer polygons run
@@ -645,7 +672,7 @@ export function partsOfShape(polys) {
   const outers = withArea.filter((p) => Math.sign(p.area) === sign).sort((a, b) => Math.abs(a.area) - Math.abs(b.area));
   const parts = outers.map((o) => ({ outer: o.poly, counters: /** @type {Vec[][]} */ ([]), sign }));
   for (const c of withArea.filter((p) => Math.sign(p.area) !== sign)) {
-    const k = outers.findIndex((o) => pointInPolygon(c.poly[0], o.poly));
+    const k = outers.findIndex((o) => liesIn(c.poly, o.poly));
     if (k >= 0) parts[k].counters.push(c.poly);
   }
   return parts;
