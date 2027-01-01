@@ -43,4 +43,6 @@ test('a worker that does not load is refused as an encoder that did not start', 
   t.after(() => { delete scope.Worker; });
   const { packWoff2: pack } = await import(`../src/export/woff2.js?${'unloaded'}`);
   await assert.rejects(pack(new Uint8Array(4)), /^Error: The WOFF2 encoder did not start \(no such file\), so no web font can be packed or read\. Open Stemma again/);
+  scope.Worker = class { constructor() { throw new Error('no workers here'); } };
+  await assert.rejects(pack(new Uint8Array(4)), /^Error: The WOFF2 encoder did not start \(no workers here\), so no web font/);
 });

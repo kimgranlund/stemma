@@ -17,9 +17,11 @@ const REFUSED = 'Failed to compress the font data.';
 /** @type {Promise<{ compress: Turn, decompress: Turn }> | null} */
 let encoder = null;
 
-/** The encoder in a worker, for the page. One that crashed is let go, so the next font starts another. */
+/** The encoder in a worker, for the page. One that crashed or did not load is let go, so the next font starts another. */
 async function aside() {
-  const worker = new Worker(new URL('./woff2Worker.js', import.meta.url), { type: 'module' });
+  /** @type {Worker} */
+  let worker;
+  try { worker = new Worker(new URL('./woff2Worker.js', import.meta.url), { type: 'module' }); } catch (err) { throw new Error(refusal(err instanceof Error ? err.message : String(err))); }
   const waiting = /** @type {Map<number, { ok: (bytes: Packed) => void, no: (err: Error) => void }>} */ (new Map());
   let last = 0;
   worker.onmessage = ({ data: { id, bytes, error } }) => {
@@ -34,7 +36,7 @@ async function aside() {
     waiting.clear();
   };
   const ask = (/** @type {'start' | 'pack' | 'unpack'} */ act, /** @type {Uint8Array} */ bytes = new Uint8Array(0)) => /** @type {Promise<Packed>} */ (new Promise((ok, no) => { waiting.set(++last, { ok, no }); worker.postMessage({ id: last, act, bytes }); }));
-  await ask('start');
+  await ask('start').catch((err) => { worker.terminate(); throw err; });
   return { compress: (/** @type {Uint8Array} */ bytes) => ask('pack', bytes), decompress: (/** @type {Uint8Array} */ bytes) => ask('unpack', bytes) };
 }
 
@@ -55,7 +57,7 @@ async function start() {
   throw new Error(refusal(why instanceof Error ? why.message : String(why)));
 }
 
-/** The encoder, started once: one that did not start is refused at once until Stemma is opened again. */
+/** The encoder, started once: one that did not start is refused at once until Stemma is opened again, but for a worker of the page's that did not load (aside). */
 export const startWoff2 = () => (encoder ??= start());
 
 /** @param {Uint8Array} bytes an .otf or .ttf */
