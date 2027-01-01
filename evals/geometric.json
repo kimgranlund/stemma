@@ -8617,6 +8617,54 @@
    ]
   },
   {
+   "id": "treatment-flow-part-turned",
+   "category": "treatment",
+   "request": "Fill with flowing lines an equals sign whose upper bar is drawn the other way round.",
+   "glyph": "equal",
+   "calls": [
+    "edit createGlyph glyph=equal width=500 -- New equals",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"equal\",\"allMasters\":true,\"args\":{\"points\":[[50,100],[450,100],[450,180],[50,180]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"allMasters\":true,\"args\":{\"points\":[[50,380],[450,380],[450,300],[50,300]],\"closed\":true}}] -- Two bars",
+    "apply fillLines equal --pattern flow --count 1 --weight 10"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "the path near 50, 380 .*lies inside no other path.*run correctDirection first"
+    }
+   ]
+  },
+  {
+   "id": "treatment-flow-part-turned-mended",
+   "category": "treatment",
+   "request": "Correct the path directions of an equals sign whose upper bar is drawn the other way round, then run one line along each bar, and show it at 500.",
+   "glyph": "equal",
+   "calls": [
+    "edit createGlyph glyph=equal width=500 -- New equals",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"equal\",\"allMasters\":true,\"args\":{\"points\":[[50,100],[450,100],[450,180],[50,180]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"allMasters\":true,\"args\":{\"points\":[[50,380],[450,380],[450,300],[50,300]],\"closed\":true}}] -- Two bars",
+    "edit correctDirection --glyph equal --all-masters -- Both bars run one way",
+    "apply fillLines equal --pattern flow --count 1 --weight 10",
+    "interpolate equal wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.paths.length",
+     "equals": 2
+    },
+    {
+     "result": "places.0.bounds.yMin",
+     "equals": 135
+    },
+    {
+     "result": "places.0.bounds.yMax",
+     "equals": 345
+    }
+   ]
+  },
+  {
    "id": "treatment-flow-path-order",
    "category": "treatment",
    "request": "Fill with flowing lines an i whose dot is drawn first in Light and whose stem is drawn first in Bold.",

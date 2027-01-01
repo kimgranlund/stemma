@@ -1521,6 +1521,12 @@ test('line fills: a sliver where two rounds meet is no part left out, and a coun
   const reason = (/** @type {string} */ pattern) => /** @type {any} */ (fillLines.plan(layer, 'shape:*', { pattern, count: 2, weight: 4 })).reason;
   assert.equal(reason('hatch'), undefined);
   assert.match(reason('flow'), /overlap; flow strands follow one outline/);
+  // A round of two nodes loses more when it is flattened, so a counter 1.2 units inside it has points outside the flattened outline.
+  const two = makeLayer('q', 'm', 1200, [{ points: [[1001, 600], [1001, 1135, 'o'], [199, 1135, 'o'], [199, 600], [199, 65, 'o'], [1001, 65, 'o']] }, { points: [[993, 677], [993, 616, 'o'], [901, 616, 'o'], [901, 677], [901, 738, 'o'], [993, 738, 'o']] }]);
+  assert.doesNotMatch(/** @type {any} */ (fillLines.plan(two, 'shape:*', { pattern: 'hatch', count: 2, weight: 4 })).reason ?? '', /left out/);
+  // All of it within the limit: the place farthest from the outline says which side, here a third of a unit inside and the first point on it.
+  const ring = boxAt(0, 0, 400, 600), hug = [[400, 600], [400, 0], [399.7, 0], [399.7, 599.7], [0, 599.7], [0, 600]];
+  assert.deepEqual(partsOfShape([ring, hug].map((points) => points.map(([x, y]) => ({ x, y })))).map((part) => part.counters.length), [1]);
   // Work, and not time: how often the outer path's points are read for a counter of 800 points that lies on it for nine tenths of its way.
   let reads = 0;
   const big = Array.from({ length: 800 }, (_, i) => { const a = i * Math.PI / 400; return { get x() { reads++; return 400 * Math.cos(a); }, y: 400 * Math.sin(a) }; });

@@ -635,9 +635,12 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
 
 /**
  * As a share of a path's longer side: nearer to it than this, a point does not tell which side of it another path lies on, and a path
- * thinner than half of it is no part. Twice what a round loses when it is flattened (STEPS).
+ * thinner than half of it is no part. Twice what a round of four nodes loses when it is flattened (STEPS), and about what one of two nodes does.
  */
 const ON_EDGE = 1 / 500;
+
+/** How many places spread round a path are asked before all of them (liesIn). */
+const SPREAD = 32;
 
 /** The longer side of a polygon's bounds. @param {Vec[]} poly */
 function longSide(poly) {
@@ -656,25 +659,27 @@ function offEdge(p, poly) {
   return least;
 }
 
-/** The places that may tell where a path lies: its first point, 31 more spread round it, then all of them and the middles of its sides. @param {Vec[]} poly */
+/** The places that may tell where a path lies: its first point and others spread round it, SPREAD in all, then all of them and the middles of its sides. @param {Vec[]} poly */
 function* placesOn(poly) {
-  for (let k = 0; k < 32; k++) yield poly[Math.floor(k * poly.length / 32)];
+  for (let k = 0; k < SPREAD; k++) yield poly[Math.floor(k * poly.length / SPREAD)];
   yield* poly;
   for (const [i, a] of poly.entries()) yield lerp(a, poly[(i + 1) % poly.length], 0.5);
 }
 
 /**
- * Whether a path lies inside another that it does not cross: by its first point, or, where that one lies on the other's outline, as where a
- * counter touches its outer path or one bar stands on another, by the first place on it that does not. Where all do, by the farthest.
+ * Whether a path lies inside another that it does not cross: by its first point, or, where that one is not well clear of the other's outline,
+ * as where a counter touches its outer path or one bar stands on another, by the farthest of SPREAD places round it; where none of
+ * those is clear either, by the first place that is, and else by the farthest of all.
  * @param {Vec[]} poly @param {Vec[]} round
  */
 function liesIn(poly, round) {
   const clear = (longSide(round) * ON_EDGE) ** 2;
-  let [p] = poly, off = -1;
+  let [p] = poly, off = -1, asked = 0;
   for (const q of placesOn(poly)) {
     const d = offEdge(q, round);
     if (d > off) { off = d; p = q; }
-    if (d > clear) break;
+    // Four times as far, no curve loses so much; less than that may still be the wrong side of a flattened round.
+    if (off > 16 * clear || (++asked >= SPREAD && off > clear)) break;
   }
   return pointInPolygon(p, round);
 }
