@@ -336,11 +336,20 @@ test('a file that would put away work saved here is asked about, by every button
   // What the agent changes while the window waits is asked about before it goes.
   const discards = /** @type {string[]} */ ([]), confirm = (/** @type {string} */ m) => { discards.push(m); return false; };
   Object.assign(window, { confirm });
+  await runCommand(session, 'edit setWidth width=641 --glyph n'); // unsaved before too, which the person was asked about before the pick
   answer = () => { session.tools.edit([{ op: 'setWidth', args: { width: 777 } }], { why: 'meanwhile', glyph: 'n' }); return 'place-both'; };
   await pick('zip-input');
   assert.match(discards.join(), /^Open another font\? Changes since the last save will be lost\.$/);
   assert.deepEqual([width(), (await store.list()).length, said.at(-1)], [777, 3, 'Not opened. Stemma Test in this browser is as it was.']);
   await by('save').onclick();
+  // So is what makes the project unsaved with the font as it was, such as a reference.
+  let unsaved = false; discards.length = 0;
+  t.mock.method(menu.files, 'dirty', () => unsaved);
+  answer = () => { unsaved = true; return 'place-both'; };
+  await pick('zip-input');
+  assert.deepEqual([discards.length, (await store.list()).length], [1, 3]);
+  t.mock.restoreAll();
+  t.mock.method(console, 'info', () => {});
   // A folder that would stay linked has no Keep both, and the focus is on Cancel.
   answer = () => 'place-cancel'; asked.length = 0;
   await by('open-folder').onclick();

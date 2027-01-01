@@ -407,6 +407,20 @@ test('kept both where the one here is gone meanwhile, the file opens under its o
   assert.ok(!r.notes.some((/** @type {string} */ n) => /that was here/.test(n)), r.notes.join());
 });
 
+test('kept both, a project that another tab makes before the lock is given is asked about, and is as it was', async () => {
+  const { id, tree } = await file(), root = createMemoryFS(), other = createProjectStore(root, { locks: null }), locks = tabLocks();
+  let made = false, was = /** @type {string[][]} */ ([]);
+  const request = async (/** @type {any[]} */ ...a) => {
+    if (!made && String(a[0]).includes(id)) { made = true; await other.importZip({ bytes: await zipTree(tree) }); await other.save({ font: wider((await other.load({ projectId: id })).font, 40) }); was = copyOf(root); }
+    return (/** @type {any} */ (locks)).request(...a);
+  };
+  const store = createProjectStore(root, { locks: /** @type {any} */ ({ ...locks, request }) });
+  const r = await store.importZip({ bytes: await zipTree(tree), beside: true });
+  assert.ok(made);
+  assert.equal(r.here?.id, id);
+  assert.deepEqual(copyOf(root), was);
+});
+
 test('a linked folder is never opened beside the project here, whoever asks', async () => {
   const { id, tree } = await file(), b = browser();
   await b.linked(tree);

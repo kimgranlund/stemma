@@ -291,11 +291,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       try { return await open(/** @type {never} */ ({ ...req, discard: true, ...place })); } catch (err) {
         const { here } = /** @type {{ here?: import('../store/openingReport.js').ProjectHere }} */ (err);
         if (!here) throw err;
-        const before = session.font, question = asked.then(() => askPlace(here, from));
+        const before = session.font, clean = !files.dirty(), question = asked.then(() => askPlace(here, from));
         asked = question.catch(() => null);
         const answer = await question;
-        // The page goes on behind the window: what the agent changed meanwhile is not dropped without a question of its own.
-        if (!answer || (session.font !== before && !confirmDiscard())) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
+        // The page goes on behind the window: what the agent changed meanwhile, a reference it kept too, is not dropped without a question of its own.
+        if (!answer || ((clean || session.font !== before) && !confirmDiscard())) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
         place = answer === 'both' ? { beside: true } : { replace: here.seen };
       }
     }
