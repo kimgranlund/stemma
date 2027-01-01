@@ -1459,7 +1459,7 @@ test('flow strands: a path that starts at another node, where the strands read t
   assert.ok(pairedElsewhere(b.layer('Light').paths[0], b.layer('Bold').paths[0], false), 'the start is another one');
   assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
   assert.deepEqual(b.middles('Bold'), same.middles('Bold'));
-  // A V whose left wall has its middle by the path's start: read from some other starts its strands follow the first master's, from others each would run into the other's side.
+  // A V whose left wall has its middle by the path's start: read from some other starts its strands follow the first master's, from others they would run from the other end.
   const wide = (/** @type {number} */ w, /** @type {number} */ y) => [[300 - w * 0.35, 0], [0, 700], [w * 1.1, 700], [302, y], [600 - w * 1.1, 700], [600, 700], [300 + w * 0.35, 0]];
   const [near, across] = [1, 3].map((k) => flowSession([[wide(70, 180)], [from(wide(90, 160), k)]]));
   assert.equal(near.why('Bold'), null);
