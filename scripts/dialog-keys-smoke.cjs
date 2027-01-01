@@ -335,7 +335,7 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       await page.locator('[data-act="show-open"]').click();
       const chosen = page.waitForEvent('filechooser');
       await page.locator('[data-act="open-zip"]').click();
-      await (await chosen).setFiles({ name: 'Other.stemma.zip', mimeType: 'application/zip', buffer: Buffer.from('x') });
+      await (await chosen).setFiles({ name: 'Other.stemma.zip', mimeType: 'application/zip', buffer: Buffer.from(`504b0506${'00'.repeat(18)}`, 'hex') }); // a zip with nothing in it: the page looks into a zip before it opens it
       await page.waitForFunction(() => window.land);
       const on = await focus(at, DIALOGS.Open), after = [];
       for (const key of [`${cmd}+k`, 'Escape', 'Escape', 'Escape', 'Escape', `${cmd}+k`]) { await page.keyboard.press(key); await page.waitForTimeout(60); after.push(await shown()); }

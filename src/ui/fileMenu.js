@@ -24,6 +24,7 @@ import { sectionFile } from './sectionImage.js';
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { openedMessage, placeQuestion, projectLabels } from '../store/openingReport.js';
+import { broughtInSaid, takenOutSaid } from './allProjects.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
 import { quoteWord } from '../core/words.js';
@@ -96,10 +97,15 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <div class="file-choices">
           <h3 id="open-saved">Saved in this browser</h3>
           <div data-act="projects" role="group" aria-labelledby="open-saved"></div>
+          <div data-act="all-projects" hidden>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="download-all" aria-describedby="all-leaves-out">Download all projects</button></div>
+            <p class="muted small" id="all-leaves-out">One file with every project as last saved. Open .stemma.zip… brings them back, in this browser or another. Reference collections, links to folders, the trash, unfinished copies and your settings are not in it.</p>
+          </div>
+          <ul class="small" data-act="all-said" aria-label="What happened to each project" hidden></ul>
           <h3 id="open-files">Files on this computer</h3>
           <div role="group" aria-labelledby="open-files">
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button></div>
-            <div class="pane-row"><button type="button" class="row-pick" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button></div>
+            <div class="pane-row"><button type="button" class="row-pick" data-act="open-zip" title="Open a .stemma.zip, or bring back the file of Download all projects">Open .stemma.zip…</button></div>
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-glyphs" title="Import a .glyphs file (format 2 or 3), or a zipped .glyphspackage, as a new project">Import .glyphs file…</button></div>
             <div class="pane-row"><button type="button" class="row-pick" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button></div>
           </div>
@@ -224,6 +230,28 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return { fileName };
   }
 
+  /** Show what came of the file of all projects: the sentence in the status line, each project in the list of the Open window, which goes when the window closes. @param {{ said: string, lines: string[] }} what */
+  function sayAll({ said, lines }) {
+    const list = q('all-said');
+    list.innerHTML = lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
+    list.hidden = !lines.length;
+    list.scrollIntoView({ block: 'nearest' });
+    return said;
+  }
+
+  /** Every project saved here in one file, for the person alone: no command and no tool does it. Changes that are not saved would not be in it. */
+  function downloadAll() {
+    return run(async () => {
+      if (files.dirty()) throw Object.assign(new Error('No file was made. Save the open font first: its last changes are not saved, so they would not be in the file'), { declined: true });
+      const r = await store.exportProjects();
+      if (r.fileName) {
+        download(r.bytes, r.fileName);
+        session.noteLine(`# downloaded ${r.fileName} from the File menu (not replayed)`);
+      }
+      return r;
+    }, (r) => sayAll(takenOutSaid(r)), exportOf('all projects (stemma-projects.zip)'));
+  }
+
   async function refreshProjects() {
     try {
       const list = await files.list(), labels = projectLabels(list), label = (/** @type {{ id: string }} */ p) => escapeHtml(labels.get(p.id) ?? p.id);
@@ -234,6 +262,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       q('projects').innerHTML = list.length
         ? list.map((p) => `<div class="pane-row"><button type="button" class="row-pick" data-project="${escapeHtml(p.id)}"${p.current ? ' aria-current="true"' : ''}>${label(p)}${p.current ? ' (open)' : ''}</button>${p.current ? '' : `<button type="button" class="icon-btn" data-delete="${escapeHtml(p.id)}" data-name="${label(p)}" aria-label="Delete ${label(p)}…" title="Move to the trash; Shift-click deletes it for good and frees its room now"><span class="icon icon-x" aria-hidden="true"></span></button>`}</div>${refused.has(p.id) ? `<div class="pane-row row-nested"><button type="button" class="row-pick" data-download="${escapeHtml(p.id)}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${label(p)}</button></div>` : ''}`).join('')
         : '<p class="muted">None yet</p>';
+      q('all-projects').hidden = !list.length;
       if (at >= 0) (buttons().find((b) => JSON.stringify({ ...b.dataset }) === key) ?? buttons()[Math.min(at, buttons().length - 1)] ?? q('open-folder')).focus();
       const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(openSaved(b.dataset.project, savedName(b)), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(savedName(b))); };
@@ -320,6 +349,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     closeMenus();
     const opens = failure?.action === 'open' ? 1 : 0;
     running++;
+    q('all-said').hidden = true; // it was of an earlier action
     holdWindow(opens);
     if (openDialog.open) q('open-said').textContent = working();
     try {
@@ -368,6 +398,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     r.removed.length && `removed ${r.removed.length} unfinished cop${r.removed.length === 1 ? 'y' : 'ies'}`,
     r.kept.length && `kept ${r.kept.map((k) => `${k.id} (${k.why})`).join(', ')}`,
   ].filter(Boolean).join(' · ');
+  q('download-all').onclick = downloadAll;
   q('free-storage').onclick = () => run(() => noted(project({ action: 'free' }), () => '# freed storage (not replayed)'), freedMsg);
 
   for (const it of extraItems) /** @type {HTMLElement} */ (el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`)).onclick = () => { closeMenus(); it.run(); };
@@ -401,8 +432,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('show-open').onclick = () => { q('open-said').textContent = working(); show(openDialog); refreshProjects(); };
   q('open-close').onclick = () => openDialog.close();
   openDialog.addEventListener('cancel', (/** @type {Event} */ e) => { if (landing) e.preventDefault(); }, { signal });
-  // However else a browser closes it (a second back gesture, say), it is there again.
-  openDialog.addEventListener('close', () => { if (landing) openDialog.showModal(); }, { signal });
+  // However else a browser closes it (a second back gesture, say), it is there again, but not over the window that asks, which would be out of reach.
+  openDialog.addEventListener('close', () => { if (!landing) q('all-said').hidden = true; else if (!placeDialog.open) openDialog.showModal(); }, { signal });
   for (const act of ['open-form', 'place-form']) q(act).onsubmit = (/** @type {SubmitEvent} */ e) => e.preventDefault();
   openDialog.addEventListener('click', (/** @type {MouseEvent} */ e) => {
     if (running && openDialog.open && !/** @type {Element} */ (e.target).closest('[data-act="open-close"]')) { e.preventDefault(); e.stopPropagation(); }
@@ -491,18 +522,33 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     el.querySelector('details.app-menu')?.addEventListener('toggle', showTheme, { signal });
     for (const r of radios()) r.addEventListener('change', () => { if (r.checked) theme.set(/** @type {import('./theme.js').Theme} */ (r.value)); }, { signal });
   }
-  q('open-zip').onclick = () => { closeMenus(); if (confirmDiscard()) q('zip-input').click(); };
+  /**
+   * Open a file picked on this computer. The file of all projects is told by what is in it, and brings back those that are not
+   * here: the open font stays, so only another file asks about unsaved changes, which is why that waits until one is picked.
+   * @param {File} f @param {typeof files.openZip | typeof files.openGlyphs} open
+   */
+  const openPicked = (f, open) => run(async () => {
+    const bytes = new Uint8Array(await f.arrayBuffer()), all = open === files.openZip ? await store.importProjects({ bytes }) : null;
+    if (all) { session.noteLine(`# brought projects from ${f.name} (not replayed)`); return { all }; }
+    if (!confirmDiscard()) throw Object.assign(new Error('Not opened. The open font is as it was.'), { declined: true });
+    return noted(openAsking(open, { bytes, name: f.name }, f.name), () => `# opened ${f.name} from disk (not replayed)`);
+  }, (r) => {
+    if (!r.all) return openedMsg(r);
+    // A button of the chat opens a file with the window shut. Over another window of this menu, such as the one that asks, it would leave that one out of reach.
+    if (!dialogs.some((d) => d.open)) show(openDialog);
+    return sayAll(broughtInSaid(r.all, f.name));
+  }, opening(f.name));
+  q('open-zip').onclick = () => { closeMenus(); q('zip-input').click(); };
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];
-    if (f) await run(async () => noted(openAsking(files.openZip, { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }, f.name), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
+    if (f) await openPicked(f, files.openZip);
     e.target.value = '';
   };
-  q('open-glyphs').onclick = () => { closeMenus(); if (confirmDiscard()) q('glyphs-input').click(); };
+  q('open-glyphs').onclick = () => { closeMenus(); q('glyphs-input').click(); };
   q('glyphs-input').onchange = async (e) => {
     const f = e.target.files[0];
     // A zipped .glyphspackage opens like any zip: the store finds the package in it.
-    const open = f && /\.zip$/i.test(f.name) ? files.openZip : files.openGlyphs;
-    if (f) await run(async () => noted(openAsking(open, { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }, f.name), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, opening(f.name));
+    if (f) await openPicked(f, /\.zip$/i.test(f.name) ? files.openZip : files.openGlyphs);
     e.target.value = '';
   };
   q('open-font').onclick = () => { closeMenus(); if (confirmDiscard()) q('font-input').click(); };

@@ -12,6 +12,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 
 | File | What it is |
 |---|---|
+| `all-projects-smoke.cjs` | A browser check of Download all projects: the Open window downloads one file with every project of an address, and the same window at another address, which is another origin with … |
 | `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `bench-open-font.mjs` | Times opening a compiled font as a project (docs/design/opening-compiled-fonts.md, decision of 16 December 2026) on a crafted font (test/fixtures/craftedFont.js) of --glyphs … |
