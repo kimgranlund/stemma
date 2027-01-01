@@ -4,28 +4,41 @@
 //   pathOps.boolean(subject, clip, op)       op: union | intersection | difference | xor
 //   pathOps.fit(points, { tolerance })       points to cubics
 //   pathOps.use(backend)                     swap the implementation
+//   secondTries()                            how many crossings were looked for a second time so far, in this page or worker
 //
 // The default backend is pure JS (src/pathops/js). A WebAssembly backend can
 // be dropped in with use() as long as it keeps the same contract: plain data
 // in and out, nothing mutated, and the source map from every output node back
 // to a source node or to the two source segments that cross there. A path's
 // per-master mark is carried here, from that map, so a backend need not know it.
+// A backend says with each boolean how many crossings it put where Stemma up to 0.5.1 did not
+// (second), and declares that it does (countsSecondTries): a saved script rests on it (#1358).
 // scripts/bench-ink-outline.mjs times the 200-glyph ink-outline pass so the
 // two can be compared on the same work.
 //
-// Everything here is a pure function of plain data, so it runs the same in a
-// Web Worker as on the main thread.
+// Every answer here is a pure function of plain data, so it runs the same in a
+// Web Worker as on the main thread. The count of second tries changes no answer.
 
 import { booleanOp } from './js/boolean.js';
 import { fitPoints, cubicsToSpec } from './js/fit.js';
 
 export const jsBackend = Object.freeze({
   name: 'js',
+  countsSecondTries: true,
   boolean: booleanOp,
   fit: fitPoints,
 });
 
 let backend = jsBackend;
+
+let tries = 0;
+/**
+ * How many crossings were looked for a second time so far (js/boolean.js), by anyone who read an outline that has one, a kept one too. Up to 0.5.1
+ * they were put elsewhere, so who runs a saved script compares it before and after a line (src/agent/crossingPlace.js).
+ */
+export const secondTries = () => tries;
+/** Add what was counted elsewhere: in a worker, or when a kept answer was made. @param {number} n */
+export function addSecondTries(n) { tries += n; }
 
 /**
  * The backend's boolean, with the per-master mark (Path.perMaster, #540) on each output path that has a node from a
@@ -34,6 +47,9 @@ let backend = jsBackend;
  */
 function booleanWithMarks(subject, clip, op) {
   const r = backend.boolean(subject, clip, op);
+  // Anything else would make the count no number, and stop every saved script that is run again.
+  if (!Number.isInteger(r.second)) throw new Error(`The path-ops backend ${backend.name} did not say how many crossings it looked for a second time (second)`);
+  addSecondTries(r.second);
   /** @type {Map<string, string>} node number -> mark; segment s7 ends at node n7 */
   const marks = new Map();
   for (const p of [...subject, ...clip]) if (p.perMaster) for (const q of p.points) if (q.kind === 'node') marks.set(q.id.slice(1), p.perMaster);
@@ -49,7 +65,7 @@ export const pathOps = {
   get backend() { return backend.name; },
   /** Replace the implementation. Returns the previous one. */
   use(next) {
-    for (const k of ['name', 'boolean', 'fit']) if (!next?.[k]) throw new Error(`A path-ops backend needs ${k}`);
+    for (const k of ['name', 'boolean', 'fit', 'countsSecondTries']) if (!next?.[k]) throw new Error(`A path-ops backend needs ${k}`);
     const prev = backend;
     backend = next;
     return prev;
@@ -73,7 +89,7 @@ const inkCache = new WeakMap();
  */
 export function inkOutline(layer) {
   const hit = inkCache.get(layer);
-  if (hit && hit.backend === backend) return hit;
+  if (hit && hit.backend === backend) { addSecondTries(hit.second); return hit; }
   const closed = layer.paths.filter((p) => p.closed);
   const open = layer.paths.filter((p) => !p.closed);
   const r = booleanWithMarks(closed, [], 'union');
@@ -81,6 +97,7 @@ export function inkOutline(layer) {
     layer: { glyph: layer.glyph, masterId: layer.masterId, width: layer.width, seq: layer.seq, paths: [...r.paths, ...open] },
     source: r.source,
     changed: r.changed,
+    second: r.second,
     backend,
   };
   inkCache.set(layer, out);

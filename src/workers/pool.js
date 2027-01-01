@@ -2,6 +2,8 @@
 // Tasks queue until a worker is idle. Each task is { type, ... } and resolves
 // with the worker's result.
 
+import { addSecondTries } from '../pathops/index.js';
+
 export function defaultPoolSize() {
   const hc = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
   return Math.max(1, Math.min(4, hc - 1));
@@ -24,9 +26,10 @@ export function createWorkerPool({ size = defaultPoolSize(), factory = defaultFa
   for (let i = 0; i < size; i++) {
     const w = factory();
     w.onmessage = (event) => {
-      const { id, ok, result, error } = event.data;
+      const { id, ok, result, error, second = 0 } = event.data;
       const job = pending.get(id);
       pending.delete(id);
+      addSecondTries(second);
       idle.push(w);
       pump();
       if (!job) return;

@@ -71,13 +71,14 @@
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
 import { registry } from '../kernel/index.js';
+import { secondTries } from '../pathops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark, isApartMark, isKernMark, isQuadraticMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark, isWholeMark, isBetweenMark, isHoldsMark, isAnswerMark, isLinksMark, isBlendMark, isApartMark, isKernMark, isQuadraticMark, isCrossingMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -1042,7 +1043,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // "# skip $p1 to $p3": numbers that steps outside a replay took; a header says a saved script starts here.
   if (running.replay) {
     const format = text.match(/^#\s*stemma-script\s+(\d+)$/)?.[1];
-    if (format) { numbers?.starts(Number(format)); session.readQuadratics?.(false); }
+    if (format) { numbers?.starts(Number(format)); session.readQuadratics?.(false); session.readCrossings?.(false); }
     if (numbers?.skip(text)) return null;
   }
   // The next act's redraw kept the corrections of the letters it names; without the line a replayed one draws over them, as it did when it was saved.
@@ -1063,6 +1064,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (running.replay && isKernMark(text)) { session.queueKern?.(); return null; }
   // All lines after it read quadratic curves as they are; without it a replayed act on a font with one stops, as they were read otherwise then.
   if (running.replay && isQuadraticMark(text)) { session.readQuadratics?.(true); return null; }
+  // All lines after it put a crossing where the two paths cross; without it a replay ends at the first line that meets one put elsewhere then.
+  if (running.replay && isCrossingMark(text)) { session.readCrossings?.(true); return null; }
   // That a redraw waited says nothing to a replay, which holds it again by its caller; it must not end the marks before it.
   if (running.replay && isHoldsMark(text)) return null;
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
@@ -1083,18 +1086,24 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // answers, if it answers one, so a mark typed meanwhile takes no act out of the count.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
   const held = mark && noLooser(mark.by, running.by) ? { by: mark.by, turn: running.turn, hold: mark.hold || running.hold, replay: running.replay } : null;
-  const replayed = running.replay && !inner;
+  const replayed = running.replay && !inner, tries = secondTries();
+  let result, failed = false, error = null;
   try {
     if (replayed) numbers?.before(text);
     // The line hands its caller on to what it starts. Set on the session until the line settles, two that overlap would
     // put it back in the wrong order, and the designer's next edits would be the agent's (#1113).
-    return await runAct(session, text, record, held ?? running);
+    result = await runAct(session, text, record, held ?? running);
   } catch (err) {
     if (replayed) numbers?.failedAgain();
-    throw err;
+    failed = true; error = err;
   } finally {
     if (!inner) session.spendIds?.();
   }
+  // Looked at once the line has settled and is written as it ran, whatever line it is: it may have landed, been held, or only looked.
+  const stop = replayed ? session.crossingStop?.(tries, error) : null;
+  if (stop) throw stop;
+  if (failed) throw error;
+  return result;
 }
 
 /**

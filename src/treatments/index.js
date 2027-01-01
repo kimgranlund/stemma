@@ -22,7 +22,7 @@
 //   bakeLayer(layer, env, ids) the same, as ordinary nodes, with those treatments removed
 //   treatmentEnv(font, target) the env for a font and a layer: a master ('m1'), or one of its sub-layers ('m1~i1')
 
-import { inkOutline } from '../pathops/index.js';
+import { addSecondTries, inkOutline, secondTries } from '../pathops/index.js';
 import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget } from '../core/model.js';
 import { designAxesOf } from '../core/designspace.js';
 import { lostQuadratic, firstQuadratic, quadraticName } from '../core/quadratic.js';
@@ -171,10 +171,11 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   // first master's layer for flow strands).
   const deps = list.flatMap((t) => getTreatment(t.type).deps?.(effectiveParams(t, env), env, layer) ?? []);
   let hit = !only && liveCache.get(layer);
+  const tries = secondTries();
   const same = (/** @type {any[]} */ a, /** @type {any[]} */ b) => a.length === b.length && a.every((d, i) => d === b[i]);
   // Every master's layer of this glyph but this one, for a plan that compared them all (a refusal naming the odd one out).
   const otherLayers = () => Object.values(env.glyphs?.[layer.glyph]?.layers ?? {}).filter((l) => l !== layer);
-  if (hit && hit.env === env && same(hit.deps, deps) && (!hit.others || same(hit.others, otherLayers()))) return hit.result;
+  if (hit && hit.env === env && same(hit.deps, deps) && (!hit.others || same(hit.others, otherLayers()))) { addSecondTries(hit.second); return hit.result; }
   const inked = list.some((t) => isJunction(t.target));
   const ink = inked ? inkOutline(layer) : null;
   // A quadratic curve stays as it is stored (src/core/quadratic.js). Where another path crosses one, the ink outline has it as cubics,
@@ -219,7 +220,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
   const result = { layer: draft, applied, skipped, inked: inked && !inkLoses };
-  if (!only) liveCache.set(layer, { env, deps, others: plans.some((/** @type {any} */ p) => p.r.comparedAll) ? otherLayers() : null, result });
+  if (!only) liveCache.set(layer, { env, deps, others: plans.some((/** @type {any} */ p) => p.r.comparedAll) ? otherLayers() : null, second: secondTries() - tries, result });
   return result;
 }
 

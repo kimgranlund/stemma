@@ -16,6 +16,7 @@ import { createNumeralRegistry } from './numeralRegistry.js';
 import { checkRecord } from '../reference/index.js';
 import { changesNothing, refuseDesignersStep } from './commitTools.js';
 import { keepNumbers } from './seqFloor.js';
+import { crossingStop } from './crossingPlace.js';
 
 /** @import { Glyph, Layer } from '../core/types.js' */
 /** @import { LogEntry, SessionShared } from './sessionState.js' */
@@ -249,6 +250,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     queueKern: () => script.queueKern(),
     /** A replayed QUADRATIC_MARK (true) or script header (false): whether the lines after it say how they read quadratic curves (runCommand). @param {boolean} reads */
     readQuadratics: (reads) => script.readQuadratics(reads),
+    /** A replayed CROSSING_MARK (true) or script header (false): whether the lines after it say where they put crossings (runCommand). @param {boolean} known */
+    readCrossings: (known) => script.readCrossings(known),
+    /** The error a replayed line ends with where it met a crossing that an older Stemma put elsewhere, or null (runCommand; crossingPlace.js). @param {number} before @param {unknown} err */
+    crossingStop: (before, err) => crossingStop(script, before, err),
     /** What a replay knows of its $p numbers: a line whose number, or whose proposal, is in doubt stops it (runCommand; replayNumbers.js). */
     replayNumbers: script.numbers,
     dropMarks: () => script.dropMarks(),

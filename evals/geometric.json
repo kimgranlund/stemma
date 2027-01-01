@@ -15383,6 +15383,66 @@
      "afterError": true
     }
    ]
+  },
+  {
+   "id": "path-remove-overlap-where-the-paths-cross",
+   "category": "path",
+   "request": "The designer joins a bar to a wedge whose long side is a straight curve with both handles on its nodes.",
+   "calls": [
+    "edit createGlyph glyph=V width=450 -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"V\",\"args\":{\"points\":[[0,0],[300,0],[300,0,\"o\"],[0,300,\"o\"],[0,300]]}},{\"op\":\"addPath\",\"glyph\":\"V\",\"args\":{\"points\":[[-50,45],[400,45],[400,65],[-50,65]]}}] -- A wedge and a bar",
+    "edit removeOverlap --glyph V -- Join the bar and the wedge"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "pathCount": "V/Light",
+     "equals": 1
+    },
+    {
+     "nodeCount": "V/Light",
+     "equals": 11
+    },
+    {
+     "nodeNear": "V/Light",
+     "x": 255,
+     "y": 45,
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "V/Light",
+     "x": 235,
+     "y": 65,
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "V/Light",
+     "x": 0,
+     "y": 65,
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "V/Light",
+     "x": 0,
+     "y": 45,
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "V/Bold",
+     "x": 255,
+     "y": 45,
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "V/Bold",
+     "x": 235,
+     "y": 65,
+     "tolerance": 0
+    }
+   ]
   }
  ]
 }

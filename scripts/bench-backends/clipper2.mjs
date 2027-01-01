@@ -69,8 +69,8 @@ export async function loadClipper2({ modules }) {
       return { id: `px${i + 1}`, closed: true, points };
     });
     stats.recoverMs += performance.now() - t;
-    return { paths, source: new Map(), changed: true };
+    return { paths, source: new Map(), changed: true, second: 0 };
   }
 
-  return { name: 'clipper2 (polygons, WebAssembly; refitted, no source map)', boolean, fit: fitPoints, stats, initMs, wasmBytes: statSync(wasmFile).size, glueBytes: statSync(glue).size };
+  return { name: 'clipper2 (polygons, WebAssembly; refitted, no source map)', boolean, countsSecondTries: true /* for the bench alone, as Skia's */, fit: fitPoints, stats, initMs, wasmBytes: statSync(wasmFile).size, glueBytes: statSync(glue).size };
 }

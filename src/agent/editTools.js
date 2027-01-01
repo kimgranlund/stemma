@@ -25,7 +25,7 @@ import { layersOfItsOwn } from './redrawInPlace.js';
 import { labelledFields } from '../core/projectFields.js';
 import { checkSteps, outlinesAsLand, redrawFromRecord, redrawSteps, spacingAsLands } from './redrawRecord.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
-import { pathOps } from '../pathops/index.js';
+import { pathOps, secondTries } from '../pathops/index.js';
 import { asksDesigner, landsChanges, maySetSystem, changesSystem, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
 import { curveWarnings } from './curveWarnings.js';
@@ -392,6 +392,7 @@ export function editTools(shared) {
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       const redraw = redrawRecord === undefined ? made : redrawFromRecord(redrawRecord);
+      const tries = secondTries();
       if (redraw) { checkSteps(font, redraw); steps = redrawSteps(redraw); }
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
       // It moves every point of a letter to where a redraw worked out, and only system redraw knows that the ids still name those places.
@@ -450,6 +451,8 @@ export function editTools(shared) {
         ranOn: r.ranOn,
         // How it blends a glyph between masters, for an accept that runs it again, and whether the two ways gave it other layers (blendWay.js).
         blend: way.blend, ...(blendMatters ? { blendMatters } : {}),
+        // The crossings it met that were put elsewhere up to 0.5.1, for the line that accepts it (crossingPlace.js).
+        ...(secondTries() > tries ? { second: secondTries() - tries } : {}),
         // The counters its run started from where a lift raised them, by glyph id and layer (seqFloor.js).
         ...(Object.keys(starts).length ? { starts } : {}),
         warnings: Object.keys(after).length > 1 ? namedWarnings(summarizeWarnings, warnings, hasFontOps) : summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
