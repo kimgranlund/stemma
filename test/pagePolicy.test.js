@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { policyOf, withPolicy } from '../scripts/page-policy.mjs';
 import { MADE } from '../scripts/build-texts.mjs';
+import { buildPreview } from '../scripts/build-preview.mjs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { tempDir } from './support/tempDirs.js';
 import { runtime } from '../design-system/published.mjs';
 
 const read = (/** @type {string} */ file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -39,4 +43,14 @@ test('an address the page may call is its origin alone, and no script comes from
   const html = await read('index.html'), policy = policyOf(html, { connect: 'https://chat.example.dev/v1/messages' });
   assert.match(policy, /connect-src 'self' blob: data: https:\/\/chat\.example\.dev;/);
   assert.equal(policy.split('chat.example.dev').length, 2);
+});
+
+test("the page built with the chat's address may call it, and the guide and a page without one may not", async () => {
+  const src = fileURLToPath(new URL('..', import.meta.url));
+  const built = async (/** @type {string} */ chat) => { const out = await tempDir('stemma-policy-'); await buildPreview({ src, out, scope: 'main', chat }); return out; };
+  const calls = async (/** @type {string} */ out, file = 'index.html') => rules(await readFile(join(out, file), 'utf8')).get('connect-src');
+  const live = await built('https://chat.example.dev/v1/messages'), own = ["'self'", 'blob:', 'data:'];
+  assert.deepEqual(await calls(live), [...own, 'https://chat.example.dev']);
+  assert.deepEqual(await calls(live, 'design-system/index.html'), own);
+  assert.deepEqual(await calls(await built('')), own);
 });
