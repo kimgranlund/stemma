@@ -12,6 +12,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 
 const dir = path.resolve(process.argv[2] ?? '/tmp/site'), root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.sse': 'text/event-stream' };
+if (!JSON.parse(fs.readFileSync(path.join(dir, 'preview.json'), 'utf8')).chat) throw new Error('build the site with --chat https://chat.example/v1/messages first');
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${server.address().port}`)));
 

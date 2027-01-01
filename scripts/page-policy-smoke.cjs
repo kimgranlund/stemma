@@ -3,10 +3,10 @@
 // server in replay mode: npm start -- --replay gateway/replay
 //   node scripts/page-policy-smoke.cjs [url] [--webkit | --firefox]
 // Scripts put in the page the way a value that was not escaped would put them do not run, in the app and in the design guide;
-// without the policy the same ones do, so the check can fail. The app still exports a web font, plays a chat turn and draws a
+// without the policy the same ones do, so the check can fail. The app still exports a web font, also where the store runs on the page, plays a chat turn and draws a
 // picture of itself, and no page is refused anything it asks for by itself.
 
-const { mkdtempSync } = require('node:fs');
+const { mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const playwright = require('playwright');
@@ -25,7 +25,8 @@ const PLANTS = {
 
 (async () => {
   // A profile on disk: WebKit gives a private window no file storage, and so no project to export.
-  const browser = await playwright[engine].launchPersistentContext(mkdtempSync(join(tmpdir(), 'stemma-policy-smoke-')), { viewport: { width: 1280, height: 800 } });
+  const profile = mkdtempSync(join(tmpdir(), 'stemma-policy-smoke-'));
+  const browser = await playwright[engine].launchPersistentContext(profile, { viewport: { width: 1280, height: 800 } });
   let failed = false;
   const check = (ok, msg) => { console.log(ok ? 'ok' : 'FAIL', msg); if (!ok) failed = true; };
   try {
@@ -79,7 +80,23 @@ const PLANTS = {
       else check(Object.keys(PLANTS).every((p) => ran.includes(p)), `without the policy every one of them runs (${ran})`);
       await page.close();
     }
-  } finally { await browser.close(); }
+    // Where the store has no worker it runs on the page, and there the encoder gets a worker of its own.
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.refused = [];
+      document.addEventListener('securitypolicyviolation', (e) => window.refused.push(e.effectiveDirective));
+      const { Worker } = window;
+      window.Worker = function (at, opts) { if (String(at).includes('storeWorker')) throw new Error('no worker for the store'); return new Worker(at, opts); };
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.session?.font && window.stemma?.files);
+    const packed = await page.evaluate(async () => {
+      await window.stemma.session.files.save();
+      const r = await window.stemma.files.store.exportFile({ projectId: window.stemma.session.font.project.manifest.id, format: 'variable', options: { woff2: true } });
+      return `${r.fileName} ${new TextDecoder().decode(r.bytes.slice(0, 4))} ${window.refused.length} refused`;
+    }).catch((e) => String(e));
+    check(/\.woff2 wOF2 0 refused$/.test(packed), `with the store on the page, a web font is exported (${packed})`);
+  } finally { await browser.close(); rmSync(profile, { recursive: true, force: true }); }
   console.log(failed ? 'page policy: failed' : 'page policy: passed');
   process.exitCode = failed ? 1 : 0;
 })();

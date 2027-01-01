@@ -39,5 +39,6 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `variableFonts.js` | Every variable font a designspace describes (issue #236), as fontTools 4.69.1 finds and splits them (designspaceLib/__init__.py getVariableFonts, designspaceLib/types.py … |
 | `vartables.js` | The OpenType tables of a variable font that static fonts do not have: fvar, avar, STAT, gvar, HVAR, MVAR and the item variation store that HVAR, MVAR and GDEF share. |
 | `woff2.js` | Fonts packed for a website (WOFF2, issue #1197; docs/design/stemma-project-folder.md, "Web fonts (WOFF2)"). |
+| `woff2Worker.js` | The WOFF2 encoder in a worker of its own, for the page (woff2.js, aside). |
 
 <!-- end of generated part -->

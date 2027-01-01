@@ -6,24 +6,53 @@
 //   isWoff2(bytes), woff2Name(fileName), webNames(value, fileNames)
 //
 // The encoder is Google's, as WebAssembly, in one file of 1 MB (src/vendor/woff2-encoder/), so it is imported here
-// when a font is first packed or unpacked, and nowhere else.
+// when a font is first packed or unpacked, and nowhere else. On the page, where the store runs when it has no worker or its
+// worker crashed, the encoder gets a worker of its own (woff2Worker.js): it makes code from text, and the page may not.
 
 /** What a started encoder says of anything it cannot pack. */
 const REFUSED = 'Failed to compress the font data.';
 
-/** @type {Promise<typeof import('../vendor/woff2-encoder/index.js')> | null} */
+/** @typedef {Uint8Array<ArrayBuffer>} Packed */
+/** @typedef {(bytes: Uint8Array) => Promise<Packed>} Turn */
+/** @type {Promise<{ compress: Turn, decompress: Turn }> | null} */
 let encoder = null;
+
+/** The encoder in a worker, for the page. One that crashed is let go, so the next font starts another. */
+async function aside() {
+  const worker = new Worker(new URL('./woff2Worker.js', import.meta.url), { type: 'module' });
+  const waiting = /** @type {Map<number, { ok: (bytes: Packed) => void, no: (err: Error) => void }>} */ (new Map());
+  let last = 0;
+  worker.onmessage = ({ data: { id, bytes, error } }) => {
+    const asked = waiting.get(id);
+    waiting.delete(id);
+    if (error) asked?.no(new Error(error)); else asked?.ok(bytes);
+  };
+  worker.onerror = (e) => {
+    encoder = null;
+    worker.terminate();
+    for (const { no } of waiting.values()) no(new Error(refusal(e.message || 'its worker stopped')));
+    waiting.clear();
+  };
+  const ask = (/** @type {'start' | 'pack' | 'unpack'} */ act, /** @type {Uint8Array} */ bytes = new Uint8Array(0)) => /** @type {Promise<Packed>} */ (new Promise((ok, no) => { waiting.set(++last, { ok, no }); worker.postMessage({ id: last, act, bytes }); }));
+  await ask('start');
+  return { compress: (/** @type {Uint8Array} */ bytes) => ask('pack', bytes), decompress: (/** @type {Uint8Array} */ bytes) => ask('unpack', bytes) };
+}
+
+/** Whether this is the page, and not a worker or Node. */
+const onPage = () => typeof Worker !== 'undefined' && !('WorkerGlobalScope' in globalThis);
+
+const refusal = (/** @type {string} */ why) => `The WOFF2 encoder did not start (${why.replace(/\.$/, '')}), so no web font can be packed or read. Open Stemma again to start it anew. The same export without --woff2 works.`;
 
 /** Import the encoder and see that it runs: four bytes that are no font are refused by a started one, in its own words. */
 async function start() {
+  if (onPage()) return aside();
   let why;
   try {
     const module = await import('../vendor/woff2-encoder/index.js');
     why = await module.compress(new Uint8Array(4)).then(() => null, (/** @type {unknown} */ err) => err);
     if (why === null || (why instanceof Error && why.message === REFUSED)) return module;
   } catch (err) { why = err; }
-  const said = (why instanceof Error ? why.message : String(why)).replace(/\.$/, '');
-  throw new Error(`The WOFF2 encoder did not start (${said}), so no web font can be packed or read. Open Stemma again to start it anew. The same export without --woff2 works.`);
+  throw new Error(refusal(why instanceof Error ? why.message : String(why)));
 }
 
 /** The encoder, started once: one that did not start is refused at once until Stemma is opened again. */
