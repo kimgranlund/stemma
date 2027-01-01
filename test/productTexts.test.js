@@ -130,7 +130,7 @@ test('validate runs the check, which fails for a page or a picture changed alone
   assert.match(JSON.parse(String(read('package.json'))).scripts.validate, /build-texts\.mjs --check/);
   // Its real path: a script asks whether it is the one run by comparing paths, and a Mac's temporary folder is a link.
   const dir = realpathSync(await tempDir('stemma-texts-')), at = (/** @type {string} */ p) => join(dir, p);
-  for (const p of ['scripts/build-texts.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'src/ui/product.json', CARD, ...Object.keys(PLACES), ...Object.keys(MADE)]) cpSync(join(REPO, p), at(p), { recursive: true });
+  for (const p of ['scripts/build-texts.mjs', 'scripts/page-policy.mjs', 'scripts/share-card.mjs', 'design-system/identity.js', 'src/ui/product.json', CARD, ...Object.keys(PLACES), ...Object.keys(MADE)]) cpSync(join(REPO, p), at(p), { recursive: true });
   for (const p of ['src/vendor', 'src/store', 'src/core']) symlinkSync(join(REPO, p), at(p));
   const run = (/** @type {string[]} */ ...a) => { const r = spawnSync(process.execPath, [at('scripts/build-texts.mjs'), ...a], { encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
   const says = (/** @type {any[]} */ [status, text], /** @type {number} */ want, /** @type {RegExp} */ words) => { assert.equal(status, want, text); assert.match(text, words); };
@@ -140,7 +140,7 @@ test('validate runs the check, which fails for a page or a picture changed alone
   says(run(), 0, /say what src\/ui\/product\.json says/);
   assert.equal(readFileSync(at('index.html'), 'utf8'), html);
   for (const file of Object.keys(MADE)) {
-    const own = String(read(file)), other = file === 'index.html' ? own.replace(product.page.title, 'Another title') : own.replace('stroke-width="', 'stroke-width="9');
+    const own = String(read(file)), [was, now] = file === 'index.html' ? [product.page.title, 'Another title'] : file.startsWith('design-system/') ? ["object-src 'none'", 'object-src *'] : ['stroke-width="', 'stroke-width="9'], other = own.replace(was, now);
     assert.notEqual(other, own);
     writeFileSync(at(file), other);
     says(run('--check'), 1, new RegExp(`^${file.replaceAll('.', '\\.')} differs from [^\\n]+\\n$`));

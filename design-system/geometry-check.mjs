@@ -72,6 +72,9 @@ export async function checkGeometry(browser, base) {
       assert.equal(await bar.getAttribute('data-fit'), fit);
       const [canvas, right] = await bar.evaluate(el => Array.from(el.children, child =>
         child.getBoundingClientRect().width / el.getBoundingClientRect().width).slice(2));
+      // The rail keeps its narrow width for a moment after the window grows, so wait for the layout to settle on the guide's proportion.
+      await editor.waitForFunction(([c, r]) => Math.abs(document.querySelector('#canvas-wrap').getBoundingClientRect().width - c) < 1
+        && Math.abs(document.querySelector('#right-pane').getBoundingClientRect().width - r) < 1, [canvas * width, right * width]).catch(() => {}); // the lines below say which differs
       const expected = (await editor.locator('#canvas-wrap').boundingBox()).width;
       assert.ok(Math.abs(canvas * width - expected) < 1, 'canvas proportion at ' + width);
       const actualRight = (await editor.locator('#right-pane').boundingBox()).width;

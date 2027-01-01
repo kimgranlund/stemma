@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { recordedModel } from '../gateway/upstream.mjs';
 import { withTexts } from './build-texts.mjs';
+import { withPolicy } from './page-policy.mjs';
 import { pinSources, runtime } from '../design-system/published.mjs';
 
 export const KEY_PATTERN = /sk-ant-[A-Za-z0-9_-]{8,}/;
@@ -109,8 +110,8 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
   const end = at + html.slice(at).match(/<meta charset[^>]*>\s*/i)[0].length;
   html = html.slice(0, end) + metas + html.slice(end);
   if (scope !== 'main') html = html.replace(/<link\b[^>]*\brel=["']?canonical\b[^>]*>\n?/gi, '');
-  // Where the chat answers, the page's description no longer says that it plays a recording.
-  if (chat) html = withTexts(html, JSON.parse(await readFile(join(src, 'src', 'ui', 'product.json'), 'utf8')), { live: true });
+  // Where the chat answers, the page's description no longer says that it plays a recording, and its policy lets it call that address.
+  if (chat) html = withPolicy(withTexts(html, JSON.parse(await readFile(join(src, 'src', 'ui', 'product.json'), 'utf8')), { live: true }), { connect: chat });
   await writeFile(join(out, 'index.html'), html);
   files.push(join(out, 'index.html'));
   if (scope === 'main' && await regularFile(join(src, 'llms.txt'), src)) {

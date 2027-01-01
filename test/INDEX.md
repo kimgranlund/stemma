@@ -179,6 +179,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `ownNamesFiles.test.js` | A font's files may use the names every JavaScript object has as the name of an entry: __proto__ too (#1277). |
 | `ownValue.test.js` | A proposal that sets a project value to what it already was shows no change there. |
+| `pagePolicy.test.js` | What a published page may run (scripts/page-policy.mjs, #1323). |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
 | `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
@@ -303,6 +304,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `view.test.js` | The view tool (src/agent/viewTools.js): the agent and the CLI change what the canvas and the page show, the same calls a click makes, recorded in the script and never an undo step. |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
 | `vocab.test.js` | Tests `src/vocab/index.js`, `src/agent/session.js`. |
+| `woff2-page.test.js` | The WOFF2 encoder as the page has it: in a worker of its own (src/export/woff2Worker.js, #1323). |
 | `woff2-start.test.js` | An encoder that does not start (src/export/woff2.js, issue #1197). |
 | `woff2.test.js` | Fonts packed for a website (src/export/woff2.js, issue #1197): the vendored encoder, the bytes, and the option on every way to ask for an export. |
 | `words.test.js` | One way to quote a word on the command line (#705): what a writer prints, every reader reads back. |

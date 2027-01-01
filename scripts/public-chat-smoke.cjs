@@ -12,6 +12,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 
 const dir = path.resolve(process.argv[2] ?? '/tmp/site'), root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.sse': 'text/event-stream' };
+if (!JSON.parse(fs.readFileSync(path.join(dir, 'preview.json'), 'utf8')).chat) throw new Error('build the site with --chat https://chat.example/v1/messages first');
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${server.address().port}`)));
 
@@ -22,7 +23,9 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
     let file = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (file.endsWith('/')) file += 'index.html';
     if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
-    const body = path.basename(file) === 'preview.json' ? JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), chat: chatAt }) : fs.readFileSync(file);
+    // The chat's address is known only now: in the page's list of what it may call as well (scripts/page-policy.mjs).
+    const name = path.relative(dir, file), text = () => fs.readFileSync(file, 'utf8');
+    const body = name === 'preview.json' ? JSON.stringify({ ...JSON.parse(text()), chat: chatAt }) : name === 'index.html' ? text().replace(new URL(JSON.parse(fs.readFileSync(path.join(dir, 'preview.json'), 'utf8')).chat).origin, new URL(chatAt).origin) : fs.readFileSync(file);
     res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(body);
   });
   const origin = await listen(pages), built = build();

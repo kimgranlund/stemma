@@ -85,6 +85,8 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `near-tests.mjs` | The unit tests near a change, for scripts/land.mjs: those that import a changed file, by however many steps, those whose text names one, and SCANS. |
 | `open-asks-smoke.cjs` | Opening the file of a project that was saved here since: the browser asks before the one here is replaced (#1349, docs/design/stemma-project-folder.md, "Opening a project that is … |
+| `page-policy-smoke.cjs` | What a page may run, in the browser (scripts/page-policy.mjs; docs/design/model-gateway.md, "What a page may run"). |
+| `page-policy.mjs` | The content security policy of a page: it runs the scripts it ships with and no other, so a value that was not escaped shows as odd text and runs nothing (#1323; … |
 | `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P), and the Layers … |
 | `perf-smoke.cjs` | Open and export time budget in the browser (GitHub issue #190, docs/design/stemma-project-folder.md). |
 | `pr-guard.mjs` | The pull request guard: decides whether a pull request may merge, from its lane, its changed files, its review and the kim-approved label, and posts that as the commit status … |
