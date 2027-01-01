@@ -241,7 +241,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       for (const b of q('projects').querySelectorAll('[data-delete]')) b.onclick = (e) => {
         const permanently = e.shiftKey;
         if (!window.confirm(permanently ? `Delete ${b.dataset.name} for good? This cannot be undone.` : `Move ${b.dataset.name} to the trash? Free storage empties the trash.`)) return;
-        run(() => noted(project({ action: 'delete', project: b.dataset.delete, permanently }), () => `# deleted project ${b.dataset.name}${permanently ? ' for good' : ''} (not replayed)`), deletedMsg);
+        run(() => noted(project({ action: 'delete', project: b.dataset.delete, permanently }), () => `# deleted project ${b.dataset.name}${permanently ? ' for good' : ''} (not replayed)`), (r) => deletedMsg({ ...r, deleted: b.dataset.name }));
       };
     } catch (err) { status(`Browser storage is unavailable: ${err.message}`); }
   }
@@ -263,6 +263,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
    * @param {import('../store/openingReport.js').ProjectHere} here @param {string} from @returns {Promise<'both' | 'replace' | null>}
    */
   const askPlace = (here, from) => new Promise((resolve) => {
+    if (signal.aborted) { resolve(null); return; }
     /** @type {'both' | 'replace' | null} */
     let answer = null;
     q('place-said').innerHTML = placeQuestion(here, from).map((line) => `<p>${escapeHtml(line)}</p>`).join('');
@@ -274,6 +275,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     placeDialog.showModal();
     q(here.linked ? 'place-cancel' : 'place-both').focus(); // never Replace
   });
+
+  /** The questions, one at a time: a second open that has to ask waits for the answer to the first. @type {Promise<unknown>} */
+  let asked = Promise.resolve();
 
   /**
    * Open files from this computer, and ask before that puts away work saved here that they do not have (#1349). Cancel opens
@@ -287,8 +291,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       try { return await open(/** @type {never} */ ({ ...req, discard: true, ...place })); } catch (err) {
         const { here } = /** @type {{ here?: import('../store/openingReport.js').ProjectHere }} */ (err);
         if (!here) throw err;
-        const answer = await askPlace(here, from);
-        if (!answer) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
+        const before = session.font, question = asked.then(() => askPlace(here, from));
+        asked = question.catch(() => null);
+        const answer = await question;
+        // The page goes on behind the window: what the agent changed meanwhile is not dropped without a question of its own.
+        if (!answer || (session.font !== before && !confirmDiscard())) throw Object.assign(new Error(`Not opened. ${here.name ?? 'The project'} in this browser is as it was.`), { declined: true });
         place = answer === 'both' ? { beside: true } : { replace: here.seen };
       }
     }

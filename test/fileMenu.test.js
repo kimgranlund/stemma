@@ -285,10 +285,10 @@ test('a file that would put away work saved here is asked about, by every button
   const el = fakeElement(), session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** The window that asks: as it shows, the button that `answer` names is pressed, or with none a browser closes it. */
   const by = (/** @type {string} */ act) => el.querySelector(`[data-act="${act}"]`);
-  let focused = '';
+  let focused = '', wait = async () => {};
   for (const act of ['place-both', 'place-replace', 'place-cancel']) by(act).focus = () => { focused = act; };
   Object.assign(by('place-dialog'), {
-    showModal() { asked.push(by('place-said').innerHTML); this.open = true; const act = answer(); queueMicrotask(() => (act ? by(act).onclick() : this.close())); },
+    showModal() { asked.push(by('place-said').innerHTML); this.open = true; const act = answer(); wait().then(() => (act ? by(act).onclick() : this.close())); },
     close() { this.open = false; this.onclose(); },
   });
   const menu = mountFileControls({ session, el, onStatus: (m) => said.push(m), onFailed: (x) => failed.push(x) });
@@ -322,10 +322,25 @@ test('a file that would put away work saved here is asked about, by every button
   answer = () => 'place-both';
   for (const [act, count] of /** @type {const} */ ([['zip-input', 2], ['dir-input', 3]])) {
     await pick(act);
-    assert.match(said.at(-1) ?? '', /^Opened Stemma Test from .* · the Stemma Test that was here is as it was, and Open… lists both/, act);
+    assert.match(said.at(-1) ?? '', /^Opened Stemma Test from .* · the project that was here is as it was, and Open… lists both/, act);
     assert.deepEqual([width(), (await store.list()).length], [560, count], act);
     assert.equal((await store.load({ projectId })).font.glyphs.n.layers['m-light'].width, 640, act);
   }
+  // Two opens that both have to ask: the questions come one after the other, and both end.
+  answer = () => 'place-cancel'; asked.length = 0;
+  const settled = async () => { for (let i = 0; i < 300; i++) await new Promise((done) => setImmediate(done)); };
+  wait = settled; // long enough for the second to come to its question
+  await Promise.all([pick('zip-input'), pick('dir-input')]);
+  wait = async () => {};
+  assert.deepEqual(asked.map((m) => /the one in (fonts|Exp\.stemma\.zip)\. /.exec(m)?.[1]).sort(), ['Exp.stemma.zip', 'fonts']);
+  // What the agent changes while the window waits is asked about before it goes.
+  const discards = /** @type {string[]} */ ([]), confirm = (/** @type {string} */ m) => { discards.push(m); return false; };
+  Object.assign(window, { confirm });
+  answer = () => { session.tools.edit([{ op: 'setWidth', args: { width: 777 } }], { why: 'meanwhile', glyph: 'n' }); return 'place-both'; };
+  await pick('zip-input');
+  assert.match(discards.join(), /^Open another font\? Changes since the last save will be lost\.$/);
+  assert.deepEqual([width(), (await store.list()).length, said.at(-1)], [777, 3, 'Not opened. Stemma Test in this browser is as it was.']);
+  await by('save').onclick();
   // A folder that would stay linked has no Keep both, and the focus is on Cancel.
   answer = () => 'place-cancel'; asked.length = 0;
   await by('open-folder').onclick();

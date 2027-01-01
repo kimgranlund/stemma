@@ -31,7 +31,7 @@ export function ulid(now = Date.now()) {
 }
 
 /** When a ULID was made, in milliseconds; null for an id of another form. @param {string} id @returns {number | null} */
-export const ulidTime = (id) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(id) ? [...id.slice(0, 10)].reduce((ms, c) => ms * 32 + CROCKFORD.indexOf(c), 0) : null);
+export const ulidTime = (id) => (/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) ? [...id.slice(0, 10)].reduce((ms, c) => ms * 32 + CROCKFORD.indexOf(c), 0) : null);
 
 /**
  * A mint of ids that follow one another from `first`, a ULID: first itself, then its random part

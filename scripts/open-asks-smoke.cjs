@@ -5,8 +5,8 @@
 //   SMOKE_BROWSER=chromium|webkit|firefox node scripts/open-asks-smoke.cjs [url]
 // It opens a .stemma.zip through the menu's own file input, widens the n and saves, and opens the same file again. The window
 // that asks: Escape and Cancel open nothing, also after a reload; Keep both opens the file as a second project, and both
-// are in the list, told apart; Replace brings the file's. No key but its own does anything meanwhile, and the browser's
-// own question never comes. A picture of the window with the argument --picture FILE.
+// are in the list, told apart; Replace brings the file's; and, in Chromium, a linked folder has no Keep both. ⌘K opens nothing meanwhile, and the browser's own question
+// never comes. A picture of the window with the argument --picture FILE.
 
 const playwright = require('playwright');
 const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
@@ -59,8 +59,8 @@ const check = (/** @type {unknown} */ cond, /** @type {string} */ msg) => (cond 
     const order = await asks.locator('button:visible').evaluateAll((b) => b.map((x) => /** @type {HTMLElement} */ (x).dataset.act).join());
     check(order === 'place-both,place-replace,place-cancel' && await focused() === 'place-both', `${engine}: Keep both is first and has the focus: ${order}, ${await focused()}`);
     if (picture) await page.screenshot({ path: picture });
-    await page.keyboard.press('Meta+k'); await page.keyboard.press('Delete');
-    check(await page.locator('dialog:modal').count() === 2 && await asks.isVisible(), `${engine}: the page's own keys do nothing meanwhile`);
+    await page.keyboard.press('Meta+k'); await page.keyboard.press('Control+k');
+    check(await page.locator('dialog:modal').count() === 2 && await asks.isVisible(), `${engine}: ⌘K opens nothing meanwhile`);
     await page.keyboard.press('Escape');
     await declined();
     check(!await asks.isVisible() && await width() === 640 && / is as it was\.$/.test(await said()), `${engine}: Escape keeps the project, and says so: ${await said()}`);
@@ -99,6 +99,31 @@ const check = (/** @type {unknown} */ cond, /** @type {string} */ msg) => (cond 
     await landed();
     check(await width() === 560 && (await ids()).length === 2, `${engine}: Replace opens the file in place of the first`);
     check(await open() === null && await width() === 560, `${engine}: and the same file again asks nothing`);
+    if (engine === 'chromium') {
+      // A folder that stays linked. No test can answer the browser's folder picker, so it gives a folder of the page's own storage.
+      const { unzipTree } = await import('../src/store/zip.js');
+      const files = [...await unzipTree((await store.exportZip({ projectId })).bytes)].map(([p, d]) => [p.slice(p.indexOf('/') + 1), new TextDecoder().decode(d)]);
+      await page.evaluate(async (all) => {
+        const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Linked.stemma', { create: true });
+        for (const [path, text] of all) {
+          const names = path.split('/'), last = /** @type {string} */ (names.pop());
+          let dir = folder;
+          for (const n of names) dir = await dir.getDirectoryHandle(n, { create: true });
+          const out = await (await dir.getFileHandle(last, { create: true })).createWritable();
+          await out.write(text); await out.close();
+        }
+        Object.assign(window, { showDirectoryPicker: async () => folder });
+      }, files);
+      await wider(720);
+      await page.click('[data-menu="app"] > summary'); await page.click('[data-act="show-open"]'); await page.click('[data-act="open-folder"]');
+      await asks.waitFor();
+      const text = await asks.innerText(), buttons = await asks.locator('button:visible').evaluateAll((b) => b.map((x) => /** @type {HTMLElement} */ (x).dataset.act).join());
+      check(buttons === 'place-replace,place-cancel' && await focused() === 'place-cancel' && /A linked folder has no Keep both/.test(text), `${engine}: a linked folder has no Keep both, and Cancel has the focus: ${buttons}, ${await focused()}`);
+      if (picture) await page.screenshot({ path: picture.replace(/\.png$/, '-linked.png') });
+      await page.click('[data-act="place-cancel"]');
+      await declined();
+      check(await width() === 720, `${engine}: and Cancel keeps the project`);
+    }
     check(!native.length, `${engine}: the browser's own question never came: ${JSON.stringify(native)}`);
   } finally { await browser.close(); rmSync(profile, { recursive: true, force: true }); }
 })().catch((err) => fail(err.stack ?? String(err)));

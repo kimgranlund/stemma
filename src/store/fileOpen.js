@@ -16,7 +16,7 @@ import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
-/** What an open knows beside the font. beside: it was opened beside the project here with its id. @typedef {{ linkedTo?: { handle: unknown, name: string } | null, fresh?: boolean, keepHandles?: boolean, closedProposals?: string[], beside?: boolean }} OpenedHow */
+/** What an open knows beside the font. @typedef {{ linkedTo?: { handle: unknown, name: string } | null, fresh?: boolean, keepHandles?: boolean, closedProposals?: string[] }} OpenedHow */
 
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
@@ -156,7 +156,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   store.onSave?.(askFirst);
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [], beside = false } = /** @type {OpenedHow} */ ({})) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = /** @type {OpenedHow} */ ({})) {
     // The script's digest of the font is taken by the store worker, which holds the same font as base,
     // unless an id is filled here, which changes the font from the one the worker holds. It hashes the whole
     // font, and the worker answers in turn, so it is asked for after what the opening reads, or sooner by a save.
@@ -180,7 +180,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       session.loadFont(font, { unknownWords, skills, keepHandles, digest });
       saved.finishOpen(linkedTo);
       const notes = [];
-      if (beside) notes.push(`the ${font.familyName} that was here is as it was, and Open… lists both`);
+      if (report.apart) notes.push('the project that was here is as it was, and Open… lists both');
       if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
       if (report.cameBack) notes.push(`${report.cameBack === 1 ? '1 file' : `${report.cameBack} files`} in originals/ came back from the trash, with a copy of this project that had been deleted`);
       if (report.cameOver) {
@@ -271,7 +271,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     const r = await store.importFiles({ files, linked: isProject, name: from, replace, beside });
     if (r.here) throw inThePlace(r.here, from ?? 'the folder');
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
-    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals, beside });
+    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
   }
 
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
@@ -296,7 +296,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     const ticket = ++requested;
     const imported = await store.importZip({ bytes, name, replace, beside });
     if (imported.here) throw inThePlace(imported.here, name ?? 'the zip');
-    return broughtIn(ticket, imported, name ?? 'a zip', { beside });
+    return broughtIn(ticket, imported, name ?? 'a zip');
   }
 
   /**

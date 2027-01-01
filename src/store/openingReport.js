@@ -79,13 +79,13 @@ export function placeQuestion({ name, linked, times, differs }, from, when = inW
 }
 
 /**
- * What to call each project of a list: its name, and where two have the same one, when each was made too, or the id where that does not say.
+ * What to call each project of a list: its name, and where two have the same one, when each was made or kept here too, or the id where that does not tell them apart.
  * @param {{ id: string, name: string }[]} list @param {(at: number) => string} [when]
  */
 export function projectLabels(list, when = (at) => new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'medium' })) {
-  const times = new Map();
-  for (const { name } of list) times.set(name, (times.get(name) ?? 0) + 1);
-  return new Map(list.map(({ id, name }) => { const at = ulidTime(id); return [id, times.get(name) === 1 ? name : `${name} (${at === null ? id : `made ${when(at)}`})`]; }));
+  const once = (/** @type {string[]} */ all) => { const seen = new Map(); for (const x of all) seen.set(x, (seen.get(x) ?? 0) + 1); return (/** @type {string} */ x) => seen.get(x) === 1; };
+  const dated = list.map(({ id, name }) => { const at = ulidTime(id); return `${name} (${at === null ? id : `made ${when(at)}`})`; }), ownName = once(list.map((p) => p.name)), ownDate = once(dated);
+  return new Map(list.map(({ id, name }, i) => [id, ownName(name) ? name : ownDate(dated[i]) ? dated[i] : `${name} (${id})`]));
 }
 
 /** What a caller that asks nothing says of the same. @param {ProjectHere} here @param {string} from */

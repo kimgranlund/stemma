@@ -159,7 +159,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
    * replace: the answer to the question that an open asks when the project here may have work the tree does not have (openHere.js):
    * its `seen`, or 'any' from a caller that knows. Without it, or where the one here is another by now, nothing is written and the answer is { here }.
    * beside: the other answer: the tree becomes a project of its own under a new id, and the one here is not touched. Never for a
-   * linked folder, where the next save would write the new id into the person's own stemma.json.
+   * linked folder, where the next save would write the new id into the person's own stemma.json. With none here it opens as any other.
    * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null, openedFrom?: string | null, replace?: string | null, beside?: boolean }} [opts]
    */
   async function importTree(tree, { linked = false, name = null, openedFrom = name, replace = null, beside = false } = {}) {
@@ -184,18 +184,20 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         root = dir;
       }
       await checkJournals(createMemoryFS(tree, { copies: false })); // also of a folder beside the project
-      const id = !beside && isProjectId(manifest?.id) ? manifest.id : ulid();
+      const given = isProjectId(manifest?.id) ? manifest.id : null;
+      const apart = beside && given !== null && (await projectRoot(projectFS(given), await projectFS(given).list())) != null;
+      const id = given !== null && !apart ? given : ulid();
       const nameTaken = freeOriginals(tree, root, linked);
       if (nameTaken) tree = nameTaken.tree;
       // Read from the bytes in memory before anything here moves, so a file that does not open leaves the project here as it
       // is. The journal of a save that was cut short is finished there too (issues #190, #1349).
       const mem = createMemoryFS(tree);
       const { font, report: read, unknownWords, skills } = await loadProject(mem);
-      /** @type {typeof read & { cameBack?: number, cameOver?: { files: number, from: string | null, goesThere: boolean }, emptied?: import('./originalsJoin.js').Emptied & { goesThere: boolean } }} */
+      /** @type {typeof read & { apart?: true, cameBack?: number, cameOver?: { files: number, from: string | null, goesThere: boolean }, emptied?: import('./originalsJoin.js').Emptied & { goesThere: boolean } }} */
       const report = read;
       tree = withoutMarks(mem.files); // the journal may have brought one
       // Before the files are hashed for the record, which is of what is written here.
-      if (beside) tree.set(join(root, 'stemma.json'), toBytes(`${JSON.stringify({ ...JSON.parse(await manifestText(mem, root) ?? ''), id }, null, 2)}\n`));
+      if (apart) tree.set(join(root, 'stemma.json'), toBytes(`${JSON.stringify({ ...JSON.parse(await manifestText(mem, root) ?? ''), id }, null, 2)}\n`));
       const { files } = await comparedFiles(createMemoryFS(tree, { copies: false }));
       // One hold of the project's lock, from the look whether it is here to the last file written: a save of another tab waits,
       // and then lands on the new files. Let go between the two, it would be written over, in neither the project nor the trash (#1349).
@@ -221,6 +223,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       await writeProject(id, [...tree], release);
       ownFolder(font, id);
       if (nameTaken) report.problems.push(nameTaken.note);
+      if (apart) report.apart = true;
       if (cameBack) report.cameBack = cameBack;
       const left = /** @type {import('./originalsJoin.js').Emptied | null} */ (emptied);
       if (left?.records || left?.waiting) report.emptied = { ...left, goesThere: linked && !nameTaken && !report.readOnly };
