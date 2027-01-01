@@ -23,7 +23,7 @@ import { forAllMasters } from '../src/core/compose.js';
 import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
-import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
+import { fillLines, pairedElsewhere, pairedStart, partsOfShape, shapePaths } from '../src/treatments/fillLines.js';
 import { inline } from '../src/treatments/inline.js';
 import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
@@ -1464,6 +1464,78 @@ test('flow strands: a path that starts at another node, where the strands read t
   const [near, across] = [1, 3].map((k) => flowSession([[wide(70, 180)], [from(wide(90, 160), k)]]));
   assert.equal(near.why('Bold'), null);
   assert.match(across.why('Bold'), /from another start node in Bold/);
+});
+
+test('line fills and inlines: a part drawn the other way round is refused by name, not left out, and Correct Path Direction mends it (#737)', () => {
+  const back = (/** @type {number[][]} */ l) => [...l].reverse();
+  const equals = (/** @type {number} */ h, /** @type {boolean} */ turned) => { const top = boxAt(50, 300, 410, h); return [boxAt(50, 100, 400, h), turned ? back(top) : top]; };
+  const colon = (/** @type {number} */ r) => [boxAt(0, 200, 400, r + 20), back(boxAt(150, 400, r, r)), back(boxAt(150, 20, r, r))];
+  for (const pattern of ['flow', 'concentric', 'hatch', 'inline']) {
+    const how = flowSession([equals(60, false), equals(90, true)], ['*'], undefined, pattern), good = flowSession([equals(60, false), equals(90, false)], ['*'], undefined, pattern);
+    assert.equal(how.why('Light'), null, pattern);
+    // An inline reads a later master once more with its paths put right, and names what differs from the first.
+    assert.match(how.why('Bold') ?? 'drawn', pattern === 'inline' ? /^the points of b pair with the first master's the other way round in Bold/ : /^the path near 50, \d+ in the glyph runs the way a counter does but lies inside no other path, so it would be left out; run correctDirection first$/, pattern);
+    how.land([{ op: 'correctDirection', glyph: 'b', master: 'Bold', scope: 'this', args: {} }]);
+    assert.equal(good.why('Bold'), null, pattern);
+    // The bar's start moves with its direction, so a later master can still ask for the first one's start; it says so, and no bar goes.
+    assert.ok(how.why('Bold') === null || /another start node/.test(how.why('Bold')), `${pattern}: ${how.why('Bold')}`);
+    // The first master, which compares with no other, loses the part just so, and all its paths turned together are no fault.
+    assert.match(flowSession([colon(90), colon(90)], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, pattern);
+    assert.equal(flowSession([equals(60, false).map(back), equals(90, false).map(back)], ['*'], undefined, pattern).why('Light'), null, pattern);
+  }
+  // A path with no area is no ink, so nothing is lost with it.
+  const flat = [[600, 0], [700, 0], [650, 0]];
+  assert.equal(flowSession([[...equals(60, false), flat], [...equals(90, false), flat]], ['*'], undefined, 'concentric').why('Light'), null);
+});
+
+test('line fills: a counter that touches its outer path is its counter, and a bar drawn the other way round against another is not (#737)', () => {
+  const box = boxAt(0, 0, 400, 600), from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  // Clockwise, as a counter runs, touching the box at one point, and along a side.
+  const diamond = [[400, 300], [200, 200], [100, 300], [200, 400]], flush = [[400, 100], [100, 100], [100, 500], [400, 500]];
+  for (const pattern of ['flow', 'concentric', 'hatch', 'inline']) for (const counter of [diamond, flush]) for (let k = 0; k < 4; k++) {
+    const b = flowSession([[box, from(counter, k)], [box, from(counter, k)]], ['*'], undefined, pattern), why = b.why('Light');
+    assert.doesNotMatch(why ?? '', /left out/, `${pattern}, from ${k}`);
+    // No line stands in the counter: an odd number of the lines' outlines round a place is ink.
+    const lines = why ? [] : b.live('Light').layer.paths.slice(pattern === 'inline' ? 2 : 0).map((/** @type {any} */ p) => p.points);
+    for (let x = 190; x <= 210; x += 4) for (let y = 251; y < 350; y += 2) assert.equal(lines.filter((/** @type {any} */ l) => pointInPolygon({ x, y }, l)).length % 2, 0, `${pattern}, from ${k}: a line in the counter at ${x}, ${y}`);
+  }
+  // A wedge with every point on the box, so that only the middles of its sides lie clear of it; and a fill on the box alone takes its counter with it.
+  const wedge = [[0, 300], [400, 100], [400, 500]].reverse();
+  for (const counter of [diamond, flush, wedge]) for (let k = 0; k < counter.length; k++) {
+    const layer = makeLayer('q', 'm', 400, [box, from(counter, k)].map((points) => ({ closed: true, points }))), polys = layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => ({ x: q.x, y: q.y })));
+    assert.deepEqual(partsOfShape(polys).map((part) => part.counters.length), [1], `counter of ${counter.length}, from ${k}`);
+    assert.equal(/** @type {any} */ (shapePaths(layer, layer.paths[0].id)).paths.length, 2, `a fill on the box, counter of ${counter.length}, from ${k}`);
+  }
+  const stem = [[150, 0], [50, 0], [50, 300], [150, 300]];
+  for (const pattern of ['flow', 'concentric', 'hatch']) for (let k = 0; k < 4; k++) assert.match(flowSession([[boxAt(0, 300, 400, 100), from(stem, k)], [boxAt(0, 300, 400, 100), from(stem, k)]], ['*'], undefined, pattern).why('Light') ?? 'drawn', /would be left out/, `${pattern}, from ${k}`);
+});
+
+test('line fills: a sliver where two rounds meet is no part left out, and a counter on its outer path is placed without asking all of it (#737)', () => {
+  const round = (/** @type {number[][]} */ on, /** @type {number} */ k) => on.flatMap(([x, y], i) => {
+    const [nx, ny] = on[(i + 1) % 4], cx = (on[0][0] + on[2][0]) / 2, cy = (on[0][1] + on[2][1]) / 2;
+    return [[x, y], [Math.round(x + (nx - cx) * k), Math.round(y + (ny - cy) * k), 'o'], [Math.round(nx + (x - cx) * k), Math.round(ny + (y - cy) * k), 'o']];
+  });
+  const K = 0.5523, outer = round([[1350, 1000], [1000, 1350], [650, 1000], [1000, 650]], K), counter = round([[1264, 1099], [1014, 849], [764, 1099], [1014, 1349]], K);
+  const layer = makeLayer('q', 'm', 2000, [outer, counter].map((points) => ({ closed: true, points })));
+  assert.equal(inkOutline(layer)?.layer.paths.length, 2, 'the ink outline has the letter and a sliver');
+  const reason = (/** @type {string} */ pattern) => /** @type {any} */ (fillLines.plan(layer, 'shape:*', { pattern, count: 2, weight: 4 })).reason;
+  assert.equal(reason('hatch'), undefined);
+  assert.match(reason('flow'), /overlap; flow strands follow one outline/);
+  // A round of two nodes loses more when it is flattened, so a counter 1.2 units inside it has points outside the flattened outline.
+  const two = makeLayer('q', 'm', 1200, [{ points: [[1001, 600], [1001, 1135, 'o'], [199, 1135, 'o'], [199, 600], [199, 65, 'o'], [1001, 65, 'o']] }, { points: [[993, 677], [993, 616, 'o'], [901, 616, 'o'], [901, 677], [901, 738, 'o'], [993, 738, 'o']] }]);
+  assert.doesNotMatch(/** @type {any} */ (fillLines.plan(two, 'shape:*', { pattern: 'hatch', count: 2, weight: 4 })).reason ?? '', /left out/);
+  // And one whose first point, half a unit inside, lies 3.65 units outside that outline, more than twice the limit.
+  const near = makeLayer('q', 'm', 1200, [{ points: two.paths[0].points.map((/** @type {any} */ p) => (p.kind === 'handle' ? [p.x, p.y, 'o'] : [p.x, p.y])) }, { points: [[996.6, 663], [900, 600], [850, 663], [900, 720]] }]);
+  assert.doesNotMatch(/** @type {any} */ (fillLines.plan(near, 'shape:*', { pattern: 'hatch', count: 2, weight: 4 })).reason ?? '', /left out/);
+  // All of it within the limit: the place farthest from the outline says which side, here a third of a unit inside and the first point on it.
+  const ring = boxAt(0, 0, 400, 600), hug = [[400, 600], [400, 0], [399.7, 0], [399.7, 599.7], [0, 599.7], [0, 600]];
+  assert.deepEqual(partsOfShape([ring, hug].map((points) => points.map(([x, y]) => ({ x, y })))).map((part) => part.counters.length), [1]);
+  // Work, and not time: how often the outer path's points are read for a counter of 800 points that lies on it for nine tenths of its way.
+  let reads = 0;
+  const big = Array.from({ length: 800 }, (_, i) => { const a = i * Math.PI / 400; return { get x() { reads++; return 400 * Math.cos(a); }, y: 400 * Math.sin(a) }; });
+  const small = Array.from({ length: 800 }, (_, i) => { const a = -i * Math.PI / 400, r = i < 720 ? 400 : 200; return { x: r * Math.cos(a), y: r * Math.sin(a) }; });
+  assert.deepEqual(partsOfShape([big, small]).map((part) => part.counters.length), [1]);
+  assert.ok(reads < 150 * 800, `${reads} reads of 800 points`);
 });
 
 test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {

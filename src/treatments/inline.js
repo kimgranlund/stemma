@@ -30,7 +30,7 @@ import { firstLayer, layerName, movedPaths } from './firstMaster.js';
 import { clone, newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, reversedPoints, segmentsCross, sideOf } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
-import { shapePaths, partsOfShape, distanceToEdges, elsewhere, pairedElsewhere, pairedStart, startedElsewhere } from './fillLines.js';
+import { shapePaths, partsOfShape, distanceToEdges, elsewhere, pairedElsewhere, pairedStart, startedElsewhere, leftOut } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature, tooLarge, turnsOf } from './skeleton.js';
 import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlineThrough.js';
 
@@ -605,6 +605,8 @@ function shapeOf(paths) {
 function readOutlines({ paths, flat, parts: parts0, sks }, where, upm, jog, like) {
   if (!parts0) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
   if (!parts0.length) return { reason: `${where} draws nothing` };
+  const lost = leftOut(flat, parts0, where);
+  if (lost) return { reason: lost };
   const parts = [], skipped = [], keys = [], ids = [];
   for (const part of parts0) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);

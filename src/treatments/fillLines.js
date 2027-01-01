@@ -118,7 +118,10 @@ function plan(layer, target, params, env = {}, stored = layer) {
   const parts = partsOfShape(polys);
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
-  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap, stored });
+  if (pattern === 'flow' && overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
+  const lost = leftOut(polys, parts, where);
+  if (lost) return { ok: false, reason: lost };
+  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, stored });
   if (pattern === 'hatch') return planHatch(parts, params, env, where, paths);
   const refLayer = firstLayer(layer, env);
   const from = ink ? sourcesOf(drawn, ink.source, paths) : paths.map((/** @type {any} */ _, /** @type {number} */ i) => [i]);
@@ -237,10 +240,9 @@ function outsideOf(polys, limit) {
  * from the first master's is not drawn, and says why.
  * @param {any} layer
  * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts
- * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], overlap: boolean, stored: any }} o
+ * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], stored: any }} o
  */
-function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap, stored }) {
-  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
+function planFlow(layer, parts, { count, params, env, where, paths, flat, stored }) {
   const upm = unitsPerEmOf(env);
   const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
@@ -618,7 +620,7 @@ export function shapePaths(layer, shape) {
   const area = new Map(closed.map((p) => [p.id, polygonArea(/** @type {Vec[]} */ (polys.get(p.id)))]));
   const biggest = closed.reduce((a, b) => (Math.abs(/** @type {number} */ (area.get(b.id))) > Math.abs(/** @type {number} */ (area.get(a.id))) ? b : a));
   const sign = Math.sign(/** @type {number} */ (area.get(biggest.id)));
-  const inside = (/** @type {any} */ p, /** @type {any} */ q) => pointInPolygon(/** @type {Vec[]} */ (polys.get(p.id))[0], /** @type {Vec[]} */ (polys.get(q.id)));
+  const inside = (/** @type {any} */ p, /** @type {any} */ q) => liesIn(/** @type {Vec[]} */ (polys.get(p.id)), /** @type {Vec[]} */ (polys.get(q.id)));
   // A path with a point that has no place runs neither way: the fills say so themselves.
   const way = Math.sign(/** @type {number} */ (area.get(shape)));
   if (!Number.isNaN(way) && way !== sign) return { reason: `${shape} is a counter (it runs the other way); fill the path round it, or the whole glyph with *` };
@@ -632,6 +634,57 @@ export function shapePaths(layer, shape) {
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 /**
+ * As a share of a path's longer side: nearer to it than this, a point does not tell which side of it another path lies on, and a path
+ * thinner than half of it is no part. Flattened (STEPS), a round of four nodes loses 1/871 of it and one of two nodes 1/193.
+ */
+const ON_EDGE = 1 / 500;
+
+/** How many places spread round a path are asked before all of them (liesIn). */
+const SPREAD = 32;
+
+/** The longer side of a polygon's bounds. @param {Vec[]} poly */
+function longSide(poly) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of poly) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  return Math.max(x1 - x0, y1 - y0);
+}
+
+/** How far a point lies from the nearest edge of a polygon, squared. @param {Vec} p @param {Vec[]} poly */
+function offEdge(p, poly) {
+  let least = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], dx = poly[i].x - a.x, dy = poly[i].y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    least = Math.min(least, (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2);
+  }
+  return least;
+}
+
+/** The places that may tell where a path lies: its first point and others spread round it, SPREAD in all, then all of them and the middles of its sides. @param {Vec[]} poly */
+function* placesOn(poly) {
+  for (let k = 0; k < SPREAD; k++) yield poly[Math.floor(k * poly.length / SPREAD)];
+  yield* poly;
+  for (const [i, a] of poly.entries()) yield lerp(a, poly[(i + 1) % poly.length], 0.5);
+}
+
+/**
+ * Whether a path lies inside another that it does not cross: by its first point, or, where that one is not well clear of the other's outline,
+ * as where a counter touches its outer path or one bar stands on another, by the farthest of SPREAD places round it; where none of
+ * those is clear either, by the first place that is, and else by the farthest of all.
+ * @param {Vec[]} poly @param {Vec[]} round
+ */
+function liesIn(poly, round) {
+  const clear = (longSide(round) * ON_EDGE) ** 2;
+  let [p] = poly, off = -1, asked = 0;
+  for (const q of placesOn(poly)) {
+    const d = offEdge(q, round);
+    if (d > off) { off = d; p = q; }
+    // Four times as far is more than a round of two nodes loses; nearer than that may still be the wrong side of a flattened one.
+    if (off > 16 * clear || (++asked >= SPREAD && off > clear)) break;
+  }
+  return pointInPolygon(p, round);
+}
+
+/**
  * The shape's parts: each outer polygon with the counters directly inside it. Outer polygons run
  * the way the largest one does; a counter belongs to the smallest outer that holds it.
  * @param {Vec[][]} polys
@@ -643,10 +696,25 @@ export function partsOfShape(polys) {
   const outers = withArea.filter((p) => Math.sign(p.area) === sign).sort((a, b) => Math.abs(a.area) - Math.abs(b.area));
   const parts = outers.map((o) => ({ outer: o.poly, counters: /** @type {Vec[][]} */ ([]), sign }));
   for (const c of withArea.filter((p) => Math.sign(p.area) !== sign)) {
-    const k = outers.findIndex((o) => pointInPolygon(c.poly[0], o.poly));
+    const k = outers.findIndex((o) => liesIn(c.poly, o.poly));
     if (k >= 0) parts[k].counters.push(c.poly);
   }
   return parts;
+}
+
+/**
+ * Why a shape can't be drawn whole: a path that runs as a counter does and lies in no part, such as an equals sign's second
+ * bar drawn the other way round. It is ink, since the app fills by nonzero winding, but would get no lines (#737). Null where every path is in a part,
+ * but for slivers: an ink outline has them where two rounds meet.
+ * @param {Vec[][]} polys @param {{ outer: Vec[], counters: Vec[][] }[]} parts @param {string} where
+ */
+export function leftOut(polys, parts, where) {
+  const inPart = new Set(parts.flatMap((part) => [part.outer, ...part.counters]));
+  const lost = polys.filter((poly) => !inPart.has(poly) && Math.abs(polygonArea(poly)) > 1e-6);
+  if (!lost.length) return null;
+  const least = Math.max(...parts.map((part) => longSide(part.outer))) * ON_EDGE / 2;
+  const out = lost.find((poly) => 2 * Math.abs(polygonArea(poly)) > least * poly.reduce((sum, p, i) => sum + Math.hypot(p.x - poly[(i + 1) % poly.length].x, p.y - poly[(i + 1) % poly.length].y), 0));
+  return out ? `the path near ${Math.round(out[0].x)}, ${Math.round(out[0].y)} in ${where} runs the way a counter does but lies inside no other path, so it would be left out; run correctDirection first` : null;
 }
 
 /**
