@@ -1690,7 +1690,9 @@ test('a channel runs straight past the step where a b\'s foot meets its bowl, in
     const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
     return ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', { width }, { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers } }, master: { id: m, name: m } })));
   };
-  for (const [first, second, width] of /** @type {[number[][][], number[][][], any][]} */ ([[b(7), b(30), 12], [b(34), b(36), 8], [b(36), b(34), 8], [b(24), b(24, 60), '0.15stem'], [b(24, 60), b(24), '0.15stem']])) {
+  /** The b with its path started under its bowl, so far along, before the middle of that side or after it (#737). @param {number[][][]} loops @param {number} x */
+  const under = ([outer, ...rest], x) => [[[x, -10], ...outer.slice(4), ...outer.slice(0, 4)], ...rest];
+  for (const [first, second, width] of /** @type {[number[][][], number[][][], any][]} */ ([[b(7), b(30), 12], [b(34), b(36), 8], [b(36), b(34), 8], [b(24), b(24, 60), '0.15stem'], [b(24, 60), b(24), '0.15stem'], [under(b(34), 256), under(b(36), 284), 8], [under(b(34), 284), under(b(36), 256), 8]])) {
     const [light, bold] = pair(first, second, width);
     assert.equal(bold.reason, undefined);
     assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));

@@ -24,6 +24,8 @@ import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
 import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
+import { inline } from '../src/treatments/inline.js';
+import { turnsOf } from '../src/treatments/skeleton.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { runCommand } from '../src/agent/cli.js';
 
@@ -1391,6 +1393,85 @@ test('inline: refused by name where a layer\'s path starts at another node than 
   const one = inlined([bars(60), bars(100)], undefined, [kept.layer('Light').paths[1].id]), before = drawn(one).at(-1);
   turn(one);
   assert.deepEqual([one.why('Bold'), drawn(one).at(-1)], [null, before]);
+});
+
+/** How high a glyph's last path stands half way between Light and Bold, as it is drawn. @param {ReturnType<typeof flowSession>} b */
+const halfHeight = (b) => {
+  const half = /** @type {any} */ (glyphAt(b.s.font, 'b', { wght: 500 }, { axes: designAxes(b.s.font), draw: (l, m) => b.s.live(l, m).layer })).layer, box = /** @type {any} */ (layerBounds({ paths: half.paths.slice(-1) }));
+  return Math.round(box.yMax - box.yMin);
+};
+
+test('inline: a bar whose path starts part way up its side keeps its channel half way between masters (#737)', () => {
+  // The start lies above the middle of that side in one master and below it in the other: the channel ran up in one and down in the other.
+  const bar = (/** @type {number} */ w, /** @type {number} */ y) => [[0, y], [0, 600], [w, 600], [w, 0], [0, 0]];
+  for (const [light, bold] of [[250, 250], [250, 350], [350, 250], [290, 310]]) {
+    const b = flowSession([[bar(60, light)], [bar(100, bold)]], ['*'], undefined, 'inline');
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
+    assert.ok(halfHeight(b) > 500, `from ${light} to ${bold} the channel is ${halfHeight(b)} high half way`);
+  }
+});
+
+test('inline and flow strands: joined strokes whose path starts part way up a side draw in every master, each line in its own stroke (#737)', () => {
+  const tee = (/** @type {number} */ w, /** @type {number} */ y) => [[250 - w / 2, y], [250 - w / 2, 0], [250 + w / 2, 0], [250 + w / 2, 600 - w], [500, 600 - w], [500, 600], [0, 600], [0, 600 - w], [250 - w / 2, 600 - w]];
+  for (const pattern of ['inline', 'flow']) for (const [light, bold] of [[200, 400], [400, 200]]) {
+    const b = flowSession([[tee(60, light)], [tee(100, bold)]], ['*'], undefined, pattern), same = flowSession([[tee(60, light)], [tee(100, light)]], ['*'], undefined, pattern);
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], `${pattern}, ${light} to ${bold}`);
+    /** Where Bold's lines start and end, to a few units, since the walls are sampled from the path's start. @param {ReturnType<typeof flowSession>} s */
+    const lines = (s) => s.live('Bold').layer.paths.slice(pattern === 'inline' ? 1 : 0).map((/** @type {any} */ p) => [p.points[0], p.points[p.points.length >> 1]]);
+    const now = lines(b), want = lines(same);
+    assert.equal(now.length, want.length);
+    for (const [i, ends] of now.entries()) for (const [k, q] of ends.entries()) assert.ok(Math.hypot(q.x - want[i][k].x, q.y - want[i][k].y) < 12, `${pattern}: line ${i} runs as it does where Bold starts where Light does`);
+  }
+});
+
+test('inline and flow strands: a counter whose path starts part way along a side draws in every master too (#737)', () => {
+  // A window of four panes: the bars between them have a counter on either side, so a counter's start orders the strokes.
+  const pane = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ X, /** @type {number} */ Y) => [[x, y], [x, Y], [X, Y], [X, y]];
+  const panes = (/** @type {number} */ w, /** @type {number} */ x) => { const a = 300 - w / 2, b = 300 + w / 2; return [boxAt(0, 0, 600, 600), [[x, a], [a, a], [a, w], [w, w], [w, a]], pane(b, w, 600 - w, a), pane(w, b, a, 600 - w), pane(b, b, 600 - w, 600 - w)]; };
+  for (const pattern of ['inline', 'flow']) {
+    const b = flowSession([panes(60, 110), panes(80, 230)], ['*'], undefined, pattern);
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], pattern);
+  }
+});
+
+test('inline: edits of the first master leave no more skeletons of a later one whose order is turned (#737)', () => {
+  const tee = (/** @type {number} */ w, /** @type {number} */ y) => [[250 - w / 2, y], [250 - w / 2, 0], [250 + w / 2, 0], [250 + w / 2, 600 - w], [500, 600 - w], [500, 600], [0, 600], [0, 600 - w], [250 - w / 2, 600 - w]];
+  const layer = (/** @type {string} */ id, /** @type {number[][]} */ points) => makeLayer('g', id, 600, [{ closed: true, points }]), Bold = layer('Bold', tee(100, 400));
+  // The skeletons of one outline are kept in a map of its own, each with what was read from it: counted there, for the map that holds most.
+  const set = Map.prototype.set, own = Bold.paths[0].id;
+  /** @type {WeakMap<object, number>} */ const held = new WeakMap();
+  let most = 0;
+  Map.prototype.set = function (key, value) { if (typeof key === 'string' && key.startsWith(own) && value && typeof value === 'object' && 'sk' in value) { const n = (held.get(this) ?? 0) + 1; held.set(this, n); most = Math.max(most, n); } return set.call(this, key, value); };
+  try {
+    for (let i = 0; i < 20; i++) {
+      const light = layer('Light', tee(60, 200 + i));
+      light.paths[0].id = own;
+      const plan = /** @type {any} */ (inline.plan(Bold, 'shape:*', { width: 8 }, { unitsPerEm: 1000, glyphs: { g: { name: 'T', layers: { Light: light, Bold } } }, master: { id: 'Bold', name: 'Bold' } }));
+      assert.equal(plan.reason, undefined);
+    }
+  } finally { Map.prototype.set = set; }
+  assert.equal(most, 2, 'one as it stands and one turned');
+});
+
+test('flow strands: a path that starts at another node, where the strands read the same from it, still draws them (#737)', () => {
+  const vee = (/** @type {number} */ w) => [[0, 600], [w, 600], [200, w * 2], [400 - w, 600], [400, 600], [200 + w / 2, 0], [200 - w / 2, 0]], from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  const b = flowSession([[from(vee(60), 1)], [from(vee(90), 5)]]), same = flowSession([[from(vee(60), 1)], [from(vee(90), 1)]]);
+  assert.ok(pairedElsewhere(b.layer('Light').paths[0], b.layer('Bold').paths[0], false), 'the start is another one');
+  assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null]);
+  assert.deepEqual(b.middles('Bold'), same.middles('Bold'));
+  // A V whose left wall has its middle by the path's start: read from some other starts its strands follow the first master's, from others they would run from the other end.
+  const wide = (/** @type {number} */ w, /** @type {number} */ y) => [[300 - w * 0.35, 0], [0, 700], [w * 1.1, 700], [302, y], [600 - w * 1.1, 700], [600, 700], [300 + w * 0.35, 0]];
+  const [near, across] = [1, 3].map((k) => flowSession([[wide(70, 180)], [from(wide(90, 160), k)]]));
+  assert.equal(near.why('Bold'), null);
+  assert.match(across.why('Bold'), /from another start node in Bold/);
+});
+
+test('the walls of a later master are turned only to lie clearly nearer the first one\'s, and only where both have as many (#737)', () => {
+  const own = { at: [0.1, 2.5], round: 5 };
+  assert.deepEqual(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }]), [1]);
+  for (const first of [{ at: [0.2, 2.4], round: 5 }, { at: [1.3, 3.8], round: 5 }, { at: [2.4, 4.9], round: 6 }, { at: [1, 2.4, 4.9], round: 5 }]) assert.equal(turnsOf([own], [first]), null, JSON.stringify(first));
+  assert.equal(turnsOf([{ at: [0.1, 2.4, 4.9], round: 5 }], [{ at: [2.4, 4.9], round: 5 }]), null, 'a wall more');
+  assert.equal(turnsOf([own], [{ at: [2.4, 4.9], round: 5 }, own]), null);
 });
 
 test('the start of a path that pairs with the first master\'s is the one that trying each in turn finds (#727)', () => {

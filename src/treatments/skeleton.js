@@ -24,12 +24,15 @@
 // Every master reads its own skeleton. Branches are ordered by where their walls sit along the
 // paths (segment and fraction, the same in every compatible master) and run from that wall
 // forward, so masters with the same skeleton give the same strands in the same order;
-// signature() says what to compare.
+// signature() says what to compare. A wall on which the path starts has its middle just before the
+// start in one master and just after it in another, so a later master takes the order of the
+// first one's walls (places, turnsOf).
 //
 // Source: J. Ma, S. W. Bae, S. Choi, "3D medial axis point approximation using nearest neighbors
 // and the normal field", The Visual Computer 28 (2012), checked 14 December 2026; here in 2D, on
 // outline samples.
 
+import { PAIRING_MARGIN } from '../core/checks.js';
 import { segmentsAsCubics, flattenPath } from '../core/model.js';
 import { cubicAt, polygonArea, EPS, JOIN_TURN } from '../core/geometry.js';
 
@@ -41,6 +44,9 @@ import { cubicAt, polygonArea, EPS, JOIN_TURN } from '../core/geometry.js';
  * @typedef {{ a: Vec[], b: Vec[], closed: boolean, ends: [EndKind, EndKind], walls: [number, number] }} Branch
  * @typedef {'cut' | 'round' | 'junction' | 'none'} EndKind
  * @typedef {{ at: Vec, r: number, ends: { branch: number, side: 0 | 1 }[] }} Junction
+ *
+ * Where the walls of each loop have their middles, in segments along the path from its start, and how many segments go round.
+ * @typedef {{ at: number[], round: number }[]} Places
  */
 
 const STEPS = 12; // line pieces per curve when flattening
@@ -98,10 +104,11 @@ function mendOf(points) {
  * @param {{ spacing: number, reach: number, blunt?: boolean }} o sample spacing, the length a corner's turn is measured over, and
  *   whether a blunter corner may pair with a clear one at a cap: for an inline, which follows the middle of the ends; strands
  *   run into a cap's corners, and one cut more steeply than its stem holds no room for them
- * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string }} balls: the inscribed ball at
+ * @param {Places | null} [first] the places of the first master's walls, for a later master to order its own by
+ * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls, places: Places } | { reason: string }} places: this one's own; balls: the inscribed ball at
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
-export function skeletonOf(paths, { spacing, reach, blunt = false }) {
+export function skeletonOf(paths, { spacing, reach, blunt = false }, first = null) {
   const beyond = tooLarge(paths, spacing);
   if (beyond) return { reason: beyond };
   const S = sampleLoops(paths, spacing);
@@ -120,7 +127,12 @@ export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   if (!pairs.length) return { reason: 'the shape has no two walls to run strands between' };
   const paired = new Set(pairs.flat());
   // Wall A is the run that comes first along the paths; the branch runs forward along it.
-  const ordered = pairs.map(([p, q]) => (before(runs[p], runs[q]) ? [p, q] : [q, p])).sort((x, y) => (before(runs[x[0]], runs[y[0]]) ? -1 : 1));
+  const inOrder = [...paired].sort((p, q) => runs[p].key - runs[q].key);
+  const places = S.first.map((_, L) => ({ at: inOrder.filter((k) => runs[k].loop === L).map((k) => runs[k].key - L * 1e6), round: S.round[L] }));
+  const turns = first && turnsOf(places, first);
+  const rank = new Map((turns ? turns.flatMap((by, L) => { const own = inOrder.filter((k) => runs[k].loop === L); return own.map((_, i) => own[(i + by) % own.length]); }) : inOrder).map((k, i) => [k, i]));
+  const before = (/** @type {number} */ p, /** @type {number} */ q) => /** @type {number} */ (rank.get(p)) - /** @type {number} */ (rank.get(q));
+  const ordered = pairs.map(([p, q]) => (before(p, q) < 0 ? [p, q] : [q, p])).sort((x, y) => before(x[0], y[0]));
   const raw = ordered.map(([p, q]) => branchOf(S, B, local, runs, runOf, paired, p, q, reach, blunt));
   // Ends that meet at a junction: their end lines lie within each other's balls.
   const ends = raw.flatMap((b, k) => b.endBalls.map((ball, side) => ({ k, side, ball }))).filter((e) => e.ball);
@@ -169,10 +181,31 @@ export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   }
   if (!branches.length) return { reason: 'a stroke is shorter than the junction it meets is wide' };
   // Each junction lists the branch ends that meet there, so a reader can carry centre lines through it (joinedSkeleton).
-  return { branches, balls: B, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
+  return { branches, balls: B, places, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
     const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g));
     return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g && kept.has(e.k) ? [{ branch: /** @type {number} */ (kept.get(e.k)), side: /** @type {0 | 1} */ (e.side) }] : [])) };
   }) };
+}
+
+/**
+ * How many walls each loop's order has to go on by for its walls to lie, along the path, where the first master's do; null
+ * where none has to, or the two cannot be compared. A path that starts part way along a wall has that wall's middle at the
+ * one end of the loop or at the other, by a few units, so that wall came first in one master and last in the next, and a
+ * stroke ran down in one and up in the other (#737). Only an order that lies PAIRING_MARGIN times closer is taken, as `check` asks
+ * of a path's start: a path that starts at another node altogether fits no order much better, and is refused for that (#727).
+ * @param {Places} own @param {Places} first @returns {number[] | null}
+ */
+export function turnsOf(own, first) {
+  if (own.length !== first.length || own.some((o, L) => o.round !== first[L].round || o.at.length !== first[L].at.length)) return null;
+  const turns = own.map(({ at, round }, L) => {
+    const n = at.length, ref = first[L].at;
+    /** How far apart the walls lie in all, going the shorter way round, with the order gone on by so many. */
+    const apart = (/** @type {number} */ by) => ref.reduce((sum, u, i) => { const d = Math.abs(u - at[(i + by) % n]); return sum + Math.min(d, round - d); }, 0);
+    let best = 0, least = n > 1 ? apart(0) / PAIRING_MARGIN : 0;
+    for (let by = 1; by < n; by++) { const d = apart(by); if (d < least) { least = d; best = by; } }
+    return best;
+  });
+  return turns.some(Boolean) ? turns : null;
 }
 
 /**
@@ -448,7 +481,7 @@ function sampleLoops(paths, spacing) {
     if (n === cap) { x = grown(x); y = grown(y); nx = grown(nx); ny = grown(ny); loop = grown(loop); s = grown(s); u = grown(u); cap *= 2; }
     x[n] = px; y[n] = py; nx[n] = qx; ny[n] = qy; loop[n] = l; s[n] = sv; u[n] = uv; n++;
   };
-  /** @type {number[]} */ const first = [], count = [], total = [];
+  /** @type {number[]} */ const first = [], count = [], total = [], round = [];
   /** @type {{ pts: Vec[], cum: number[] }[]} each loop's whole polyline, with its length to each point */ const flat = [];
   for (const [L, path] of paths.entries()) {
     /** @type {Vec[]} */ let pts = [];
@@ -520,11 +553,12 @@ function sampleLoops(paths, spacing) {
     }
     count.push(n - first[first.length - 1]);
     total.push(arc);
+    round.push(segs.length);
     /** @type {number[]} */ const cum = [0];
     for (let i = 0; i < m; i++) { const a = pts[i], b = pts[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b.x - a.x, b.y - a.y)); }
     flat.push({ pts, cum });
   }
-  return { x: x.slice(0, n), y: y.slice(0, n), nx: nx.slice(0, n), ny: ny.slice(0, n), loop: loop.slice(0, n), s: s.slice(0, n), u: u.slice(0, n), first, count, total, flat, n };
+  return { x: x.slice(0, n), y: y.slice(0, n), nx: nx.slice(0, n), ny: ny.slice(0, n), loop: loop.slice(0, n), s: s.slice(0, n), u: u.slice(0, n), first, count, total, round, flat, n };
 }
 
 /** @typedef {ReturnType<typeof sampleLoops>} Samples */
@@ -796,9 +830,6 @@ function joinOnce(S, B, runs) {
   }
   return out;
 }
-
-/** Whether run p comes before run q along the paths. @param {Run} p @param {Run} q */
-const before = (p, q) => p.key < q.key;
 
 /**
  * One branch from its two walls: the lines across it, the kind of each end, and the ball at each
