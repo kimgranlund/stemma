@@ -6,7 +6,7 @@
 // without the policy the same ones do, so the check can fail. The app still exports a web font, also where the store runs on the page, plays a chat turn and draws a
 // picture of itself, and no page is refused anything it asks for by itself.
 
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const playwright = require('playwright');
@@ -47,7 +47,10 @@ const PLANTS = {
       await page.waitForTimeout(1500);
       const name = path || 'the app';
       if (!path && kept) {
-        // The server plays its recorded answers in turn, whatever is asked, so the check is that one came and was carried out.
+        // Two recorded answers, one that calls a tool and one that ends the turn. The server plays its recording once, in turn, and the smokes
+        // before this one leave it anywhere, so they are given here; the page asks for them as ever, and its policy is asked before they are.
+        const turns = ['001', '007'].map((n) => readFileSync(join(__dirname, '..', 'gateway', 'replay', `${n}.sse`), 'utf8'));
+        await page.route((u) => u.pathname === '/api/messages', (route) => route.fulfill({ contentType: 'text/event-stream', body: turns.shift() ?? '' }));
         await page.evaluate(() => { void window.stemma.chat.send("add a point in the middle of the n's shoulder"); });
         await page.waitForFunction(() => window.stemma.chat.messages.length > 1 && !window.stemma.chat.busy, null, { timeout: 30000 });
         const blocks = await page.evaluate(() => window.stemma.chat.messages.flatMap((m) => Array.isArray(m.content) ? m.content.map((b) => b.type) : []));
